@@ -310,10 +310,15 @@ impl Shell {
         #[cfg(feature = "bus")]
         shell.attach_sources();
         shell.log(EDITOR, "info", format!("opened {}", shell.options.project.display()));
-        if !crate::recorder::permitted() {
-            shell.log(EDITOR, "warn", "no Screen Recording permission for the app that started the editor: Record and the screenshot button will ask for it (command editor.screen-permission-settings)".into());
+        if crate::recorder::use_screencapturekit() {
+            // only the fallback looks at the permission (and never asks here)
+            if !crate::recorder::permitted() {
+                shell.log(EDITOR, "warn", "recording through ScreenCaptureKit (the fallback) without Screen Recording permission: Record and the screenshot button will ask for it (command editor.screen-permission-settings; editor.record-source goes back to the built-in recorder)".into());
+            }
+            eprintln!("agpu-editor: recorder: ScreenCaptureKit, screen recording permission: {}", crate::recorder::permitted());
+        } else {
+            eprintln!("agpu-editor: recorder: built in (no screen recording permission needed)");
         }
-        eprintln!("agpu-editor: screen recording permission: {}", crate::recorder::permitted());
         shell
     }
 
@@ -358,6 +363,7 @@ impl Shell {
             CommandInfo { id: "editor.stop".into(), title: "Editor: Stop (start the scene over, paused)".into() },
             CommandInfo { id: "editor.record".into(), title: "Editor: Record the window to a video (start / stop)".into() },
             CommandInfo { id: "editor.screenshot".into(), title: "Editor: Screenshot of the window".into() },
+            CommandInfo { id: "editor.record-source".into(), title: "Editor: Record through ScreenCaptureKit instead of the built-in recorder (on / off; needs Screen Recording permission)".into() },
             CommandInfo { id: "editor.screen-permission-settings".into(), title: "Editor: Open System Settings at Screen Recording (permission for record / screenshot)".into() },
         ];
         for host in &self.hosts {
@@ -394,10 +400,18 @@ impl Shell {
             }
             "editor.record" => self.toggle_recording(),
             "editor.screen-permission-settings" => self.open_screen_permission_settings(),
+            "editor.record-source" => {
+                let on = !crate::recorder::use_screencapturekit();
+                match crate::recorder::set_use_screencapturekit(on) {
+                    Ok(()) if on => self.log(EDITOR, "info", "recording through ScreenCaptureKit (needs Screen Recording permission)".into()),
+                    Ok(()) => self.log(EDITOR, "info", "recording with the built-in recorder (no permission needed)".into()),
+                    Err(e) => self.log(EDITOR, "error", format!("the setting could not be saved: {e}")),
+                }
+            }
             "editor.screenshot" => {
                 let window = WINDOW_NUMBER.load(std::sync::atomic::Ordering::Relaxed);
                 let path = crate::recorder::output_path("png");
-                if !crate::recorder::permitted() {
+                if !crate::recorder::ready() {
                     self.screen_permission_missing("A screenshot");
                 } else if self.shot.is_none() && crate::recorder::screenshot(window, &path) {
                     self.shot = Some(path);
@@ -436,8 +450,8 @@ impl Shell {
                 }
             }
             State::Idle => {
-                if !recorder::permitted() {
-                    // never silent: macOS is asked once on a person's click, and a question says what to switch on
+                if !recorder::ready() {
+                    // the ScreenCaptureKit fallback only; never silent: macOS is asked once on a person's click, and a question says what to switch on
                     self.screen_permission_missing("Recording a video");
                     return;
                 }
@@ -461,7 +475,7 @@ impl Shell {
                 let error = recorder::error();
                 if error.is_empty() {
                     self.recorded += 1;
-                    self.log(EDITOR, "info", format!("saved {} ({} frames, {})", path.display(), recorder::frames(), recorder::info()));
+                    self.log(EDITOR, "info", format!("saved {} ({} frames, {:.2} s of sound, {})", path.display(), recorder::frames(), recorder::audio_frames() as f64 / 48000.0, recorder::info()));
                     eprintln!("agpu-editor: saved {}", path.display());
                 } else {
                     self.log(EDITOR, "error", format!("recording {}: {error}", path.display()));

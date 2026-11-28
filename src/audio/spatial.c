@@ -289,6 +289,7 @@ struct sg_spatial {
         int      dirty;
         float    priority;
         float    wpos[3];              /* world position (metres), from the head frame and the listener pose */
+        int      wpos_ok;              /* wpos was made with a listener pose that has not jumped since */
         double   t_end;                /* when its last voice ended */
         int      has_job;
         sp_job   last_job;             /* the last histogram posted, for a new voice here or nearby to start with */
@@ -1136,12 +1137,13 @@ uint32_t sg_spatial_voice_begin_at(sg_spatial* sp, uint32_t index, uint32_t gen3
     float w[3] = { 0, 0, 0 };
     if (pos_head_m) world_of(sp, pos_head_m, w);
     acoustic = acoustic && index < SG_SPATIAL_MAX_SOURCES;
-    if (pos_head_m && acoustic && g->acoustic && g->has_job && (g->active || sp->now - g->t_end < 2.0) && dist3(g->wpos, w) < 2.0f) {
+    if (pos_head_m && acoustic && g->acoustic && g->has_job && g->wpos_ok && (g->active || sp->now - g->t_end < 2.0) && dist3(g->wpos, w) < 2.0f) {
         g->active = 1;
         g->gen3 = gen3 & 7u;
         g->doppler = doppler;
         g->have_pos = 0;
         g->dirty = 1;
+        if (sp_trace()) fprintf(stderr, "[spatial] voice %u: index %u again where it was (%.1f %.1f %.1f)\n", g->serial, index, w[0], w[1], w[2]);
         return g->serial;
     }
     int from = -1;
@@ -1150,6 +1152,9 @@ uint32_t sg_spatial_voice_begin_at(sg_spatial* sp, uint32_t index, uint32_t gen3
         for (int k = 0; k < SG_SPATIAL_MAX_SOURCES; k++) {
             const struct sp_game* o = &sp->g[k];
             if ((uint32_t)k == index || !o->has_job || !(o->active || sp->now - o->t_end < 5.0)) continue;
+            /* not from a position worked out before the listener jumped: after a teleport a clap in the stone hall
+               borrowed the bathroom fan's paths through three walls and was silent until its own results came */
+            if (!o->wpos_ok) continue;
             const float d = dist3(o->wpos, w);
             if (d < best) { best = d; from = k; }
         }
@@ -1164,7 +1169,8 @@ uint32_t sg_spatial_voice_begin_at(sg_spatial* sp, uint32_t index, uint32_t gen3
     g->falloff = 1.0f;
     g->scale = 1.0f;
     g->dirty = 1;
-    if (pos_head_m) memcpy(g->wpos, w, sizeof w);
+    if (pos_head_m) { memcpy(g->wpos, w, sizeof w); g->wpos_ok = 1; }
+    if (sp_trace()) fprintf(stderr, "[spatial] voice %u: index %u at (%.1f %.1f %.1f), %s %d\n", g->serial, index, w[0], w[1], w[2], from >= 0 ? "borrows from" : "fresh", from);
     if (from >= 0) {
         const struct sp_game* o = &sp->g[from];
         sp_job* j = &sp->job[index * 3 + sp->job_tb[index].back];
@@ -1211,6 +1217,7 @@ void sg_spatial_voice_set(sg_spatial* sp, uint32_t index, const float pos_head_m
     if (!g->have_pos || now > g->t_pos + 1e-4) { g->dist = d; g->t_pos = now; }
     memcpy(g->pos, pos_head_m, sizeof g->pos);
     world_of(sp, pos_head_m, g->wpos);
+    g->wpos_ok = 1;
     g->have_pos = 1;
     g->falloff = falloff;
     g->scale = falloff * (d > 1.0f ? d : 1.0f);
@@ -1248,6 +1255,12 @@ void sg_spatial_set_listener(sg_spatial* sp, const float pos[3], const float fwd
     for (int i = 0; i < 3; i++) u[i] /= ul;
     float r[3] = { f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0] };
     const float rot[9] = { r[0], r[1], r[2], u[0], u[1], u[2], f[0], f[1], f[2] };
+    /* the listener jumped (a teleport, a cut): the world positions worked out with the pose before it are wrong for
+       records that came after the jump (records are head-relative and arrive every frame, the pose an update or two
+       later), so nobody borrows from them until their next record (sg_spatial_voice_begin_at) */
+    const float jx = pos[0] - sp->lpos[0], jy = pos[1] - sp->lpos[1], jz = pos[2] - sp->lpos[2];
+    if (jx * jx + jy * jy + jz * jz > 4.0f)
+        for (int i = 0; i < SG_SPATIAL_SOURCES; i++) sp->g[i].wpos_ok = 0;
     memcpy(sp->rot, rot, sizeof rot);
     memcpy(sp->lpos, pos, sizeof sp->lpos);
     memcpy(sp->lfwd, f, sizeof sp->lfwd);

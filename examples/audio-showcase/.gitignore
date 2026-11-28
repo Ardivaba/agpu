@@ -1,0 +1,3 @@
+# the sounds are generated with ElevenLabs by tools/make-sounds.mjs from tools/sounds.json: their terms forbid
+# distributing the audio on its own, so it stays out of the repository (the game runs silently without it)
+sounds/

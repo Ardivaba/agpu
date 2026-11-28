@@ -45,7 +45,7 @@ void main()
             if ((mask >> 31) != 0u) {
                 ivec3 c = acProbeCell(p);
                 for (uint k = 0u; k < 26u; k++) {
-                    if ((mask & (1u << k)) == 0u) continue;
+                    if ((mask & (1u << k)) == 0u || !acCellInside(c + acNeighbour(k))) continue;   /* edges tested before a move may point out */
                     uint n = acProbeIndex(c + acNeighbour(k));
                     float cand = uintBitsToFloat(scratch[src + n]) + edgeLen(k);
                     if (cand < best - 1e-4 || (cand < best + 1e-4 && cand < 1e29 && n < par && par != AC_NONE)) { best = min(best, cand); par = n; }

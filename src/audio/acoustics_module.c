@@ -135,6 +135,10 @@ typedef struct ac_state {
     FILE*       report;
     float       post[AC_MAX_BINS * AC_BANDS * 4];   /* a source's histogram as posted (accumulated + taps not sent as paths) */
     double      gpu_ms_last;
+    /* live control (GPU# Acoustics.SetEnabled / SetQuality, event 11) and what GPU# reads back (binding 29) */
+    int         bypass;          /* 1: the simulation runs, but every source is posted free field (dry, no occlusion) */
+    int         quality;         /* preset index 0..3 */
+    sg_buffer   info;            /* AC_INFO_BINDING: vec4[4] */
 } ac_state;
 
 static const cJSON* obj(const cJSON* o, const char* name) { return o ? cJSON_GetObjectItemCaseSensitive(o, name) : NULL; }
@@ -147,25 +151,65 @@ static const char* env(const char* name)
 }
 
 /* ------------------------------------------------------------------ GLSL for every pass (GPU# helpers) */
+/* What GPU# reads back of the simulation (Acoustics.ReverbTime, Enabled, Quality, ActiveSources): a small storage buffer
+   at binding 29 (module range 24..31: 24 components, 25 UI, 26 particles), written every frame. vec4 [0] T60 of bands
+   0..3, [1] bands 4..7 (seconds, the listener's room, smoothed), [2] (module present, simulation on, quality 0..3, live
+   sources), [3] (updates, mean free path m, escape fraction, sources budget). Declared only for projects the module
+   is on for (a pure function of project.json, as the module contract asks); elsewhere the accessors are stubs. */
+#define AC_INFO_BINDING 29u
 static const char k_glsl[] =
     "// ---- acoustics module (src/audio/acoustics_module.c, docs/audio-design.md)\n"
     "#define SG_EVENT_ACOUSTIC_MATERIAL 8u\n"
     "#define SG_EVENT_ACOUSTIC_SOURCE 9u\n"
     "#define SG_EVENT_ACOUSTIC_ORIENT 10u\n"
+    "#define SG_EVENT_ACOUSTIC_CONTROL 11u\n"
     "void sgSoundSource(int slot, float radius, float directivity, float sharpness, bool simulate, int priority) {\n"
     "    uint b = (simulate ? 1u : 0u) | (uint(clamp(priority, 0, 255)) << 8) | (uint(clamp(directivity, 0.0, 1.0) * 255.0 + 0.5) << 16)\n"
     "           | (uint(clamp(sharpness * 16.0 + 0.5, 0.0, 255.0)) << 24);\n"
     "    sgEmit(SG_EVENT_ACOUSTIC_SOURCE, uint(slot), b, 0u, vec4(radius, 0.0, 0.0, 0.0));\n"
     "}\n"
     "void sgSoundOrient(int slot, vec4 q) { sgEmit(SG_EVENT_ACOUSTIC_ORIENT, uint(slot), 0u, 0u, q); }\n"
-    "void sgAcousticMaterial(uint entity, int material) { sgEmit(SG_EVENT_ACOUSTIC_MATERIAL, entity, uint(max(material, 0)), 0u, vec4(0.0)); }\n";
+    "void sgAcousticMaterial(uint entity, int material) { sgEmit(SG_EVENT_ACOUSTIC_MATERIAL, entity, uint(max(material, 0)), 0u, vec4(0.0)); }\n"
+    "// on: 1 simulate, 0 free field (A/B), -1 keep; quality 0..3 (low .. ultra), -1 keep\n"
+    "void sgAcousticControl(int on, int quality) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, uint(on), uint(quality), 0u, vec4(0.0)); }\n";
+static const char k_glsl_info[] =
+    "layout(std430, set = 0, binding = 29) readonly buffer SG_AcousticsInfo { vec4 sg_acoustics_info[4]; };\n"
+    "float sgAcousticsT60(int band) { int b = clamp(band, 0, 7); return sg_acoustics_info[b >> 2][b & 3]; }\n"
+    "float sgAcousticsReverbTime() { return 0.5 * (sg_acoustics_info[0].w + sg_acoustics_info[1].x); }\n"
+    "bool  sgAcousticsOn() { return sg_acoustics_info[2].x > 0.5 && sg_acoustics_info[2].y > 0.5; }\n"
+    "int   sgAcousticsQuality() { return int(sg_acoustics_info[2].z + 0.5); }\n"
+    "int   sgAcousticsSources() { return int(sg_acoustics_info[2].w + 0.5); }\n"
+    "float sgAcousticsMeanFreePath() { return sg_acoustics_info[3].y; }\n";
+static const char k_glsl_stub[] =
+    "float sgAcousticsT60(int band) { return 0.0; }\n"
+    "float sgAcousticsReverbTime() { return 0.0; }\n"
+    "bool  sgAcousticsOn() { return false; }\n"
+    "int   sgAcousticsQuality() { return 0; }\n"
+    "int   sgAcousticsSources() { return 0; }\n"
+    "float sgAcousticsMeanFreePath() { return 0.0; }\n";
+
+/* on by default for a project with sounds (zero setup); "acoustics": false off: what the project asks, before env */
+static int ac_project_on(const cJSON* project)
+{
+    const cJSON* cfg = obj(obj(obj(project, "sgpu"), "audio"), "acoustics");
+    if (cJSON_IsFalse(cfg)) return 0;
+    return cJSON_IsObject(cfg) || cJSON_IsTrue(cfg) || cJSON_IsString(cfg) || cJSON_IsArray(obj(obj(obj(project, "sgpu"), "events"), "sounds"));
+}
 
 static char* ac_glsl(const cJSON* project)
 {
-    (void)project;
-    char* s = (char*)malloc(sizeof k_glsl);
-    if (s) memcpy(s, k_glsl, sizeof k_glsl);
+    const char* extra = ac_project_on(project) ? k_glsl_info : k_glsl_stub;
+    size_t a = sizeof k_glsl - 1, b = strlen(extra);
+    char* s = (char*)malloc(a + b + 1);
+    if (s) { memcpy(s, k_glsl, a); memcpy(s + a, extra, b + 1); }
     return s;
+}
+
+static uint32_t ac_layout(const cJSON* project, sg_binding_layout* out, uint32_t max)
+{
+    if (max < 1 || !ac_project_on(project)) return 0;
+    out[0] = (sg_binding_layout){ AC_INFO_BINDING, SG_BIND_STORAGE_BUFFER };
+    return 1;
 }
 
 /* ------------------------------------------------------------------ setup */
@@ -208,6 +252,7 @@ static sg_result ac_create(sg_game* game, const cJSON* project, void** out)
     const char* qs = cJSON_IsString(qn) ? qn->valuestring : env("SGPU_ACOUSTICS_QUALITY");
     if (qs) qi = !strcmp(qs, "low") ? 0 : !strcmp(qs, "high") ? 2 : !strcmp(qs, "ultra") ? 3 : 1;
     st->q = k_quality[qi];
+    st->quality = qi;
     st->q.rays = (uint32_t)num(cfg, "rays", st->q.rays);
     st->q.bounces = (uint32_t)num(cfg, "bounces", st->q.bounces);
     st->q.rain = (uint32_t)num(cfg, "rain", st->q.rain);
@@ -269,6 +314,7 @@ static sg_result ac_create(sg_game* game, const cJSON* project, void** out)
     if (!r) r = buf(st, (VkDeviceSize)st->q.rays * 64, SG_MEM_GPU, &st->rayrecs);   /* AcRayRec */
     if (!r) r = buf(st, st->stats_bytes, SG_MEM_GPU, &st->stats);
     if (!r) r = buf(st, 64, SG_MEM_GPU, &st->dummy);
+    if (!r) r = buf(st, 64, SG_MEM_GPU, &st->info);
     for (int k = 0; k < AC_RB_SLOTS && !r; k++)
         r = buf(st, st->hist_bytes + st->out_bytes + st->stats_bytes + st->src_bytes + st->dbg_bytes, SG_MEM_READBACK, &st->rb[k]);
     if (!r) {
@@ -309,7 +355,7 @@ static void ac_destroy(sg_game* game, void* state)
     sg_pipeline* ps[] = { &st->p_events, &st->p_tlas, &st->p_direct, &st->p_reflect, &st->p_gather, &st->p_probes, &st->p_sssp, &st->p_paths };
     for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) if (ps[i]->pipeline) sg_pipeline_destroy(st->ctx, ps[i]);
     sg_buffer* bs[] = { &st->meshes, &st->nodes, &st->tris, &st->tlas, &st->leaves, &st->sources, &st->hist, &st->outs, &st->instmat,
-                        &st->instgpu, &st->mats, &st->scratch, &st->stats, &st->dummy, &st->records, &st->rayrecs, &st->rb[0], &st->rb[1], &st->rb[2] };
+                        &st->instgpu, &st->mats, &st->scratch, &st->stats, &st->dummy, &st->info, &st->records, &st->rayrecs, &st->rb[0], &st->rb[1], &st->rb[2] };
     for (size_t i = 0; i < sizeof bs / sizeof bs[0]; i++) if (bs[i]->buffer) sg_buffer_destroy(st->ctx, bs[i]);
     for (uint32_t i = 0; i < st->cache_count; i++) ac_blas_free(&st->cache[i].blas);
     free(st->cache);
@@ -582,7 +628,7 @@ static uint32_t binds(ac_state* st, sg_scene_gpu* g, sg_bind* b)
 static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     ac_state* st = (ac_state*)state;
-    if (!st) return;
+    if (!st || st->failed) return;
     sg_scene* s = sg_scene_module_get(game);
     if (!s) return;
     sg_scene_gpu g;
@@ -590,6 +636,15 @@ static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     if (!g.instances || !g.camera) return;
     sync_geometry(st, s);
     sync_instances(st, s, g.instance_capacity);
+    {   /* what GPU# reads back this frame (binding 29): the room's decay, on / off, quality, sources */
+        float info[16];
+        for (int i = 0; i < 8; i++) info[i] = st->t60_smooth[i];
+        info[8] = 1.0f; info[9] = st->bypass ? 0.0f : 1.0f; info[10] = (float)st->quality;
+        info[11] = (float)(st->live_count > 0 ? st->live_count - 1 : 0);
+        info[12] = (float)st->updates; info[13] = st->lfree; info[14] = st->escape; info[15] = (float)st->q.sources;
+        vkCmdUpdateBuffer(cmd, st->info.buffer, 0, sizeof info, info);
+        sg_cmd_barrier(cmd);
+    }
     sg_bind b[B_COUNT];
     binds(st, &g, b);
     ac_push pc = { 0 };
@@ -609,8 +664,8 @@ static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     if (prof != UINT32_MAX) sg_game_profile_end(game, cmd, prof);
     st->frame++;
 
-    /* an update is spread over the frames of its period: frame 0 the top level, direct paths and the probe grid,
-       frame 1 (or 0) the shortest paths and opening paths, and the listener rays in equal batches over all of them;
+    /* an update is spread over the frames of its period: frame 0 the top level and direct paths, frame 1 the probe
+       grid, frame 2 the shortest and opening paths (fewer frames: sooner), the listener rays in equal batches over all;
        the last batch copies the results out */
     uint32_t k = st->rb_next;
     if (!st->batches) {
@@ -635,9 +690,12 @@ static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
         sg_cmd_barrier(cmd);
         STAGE("tlas", p_tlas, 1);
         STAGE("direct", p_direct, AC_MAX_SOURCES);
-        if (st->probes) STAGE("probes", p_probes, 8192 / 64);
     }
-    if (st->probes && st->batch == (st->batches > 1 ? 1u : 0u)) {
+    /* the probe grid, the shortest paths and the opening paths each in a frame of their own when the update spans
+       three or more (worst frames, not the mean: they were one 6-9 ms frame together with the direct paths) */
+    uint32_t b_probes = st->batches > 2 ? 1u : 0u, b_paths = st->batches > 2 ? 2u : st->batches > 1 ? 1u : 0u;
+    if (st->probes && st->batch == b_probes) STAGE("probes", p_probes, 8192 / 64);
+    if (st->probes && st->batch == b_paths) {
         STAGE("sssp", p_sssp, 1);
         STAGE("paths", p_paths, AC_MAX_SOURCES);
     }
@@ -915,6 +973,14 @@ static void process(ac_state* st, uint32_t k)
             late[b] = (float)(e + tail * r / (1.0 - r));
         }
         (void)late; (void)sim_time; (void)np;
+        if (st->bypass) {
+            /* A/B (Acoustics.SetEnabled(false)): free field, what the engine did before the simulation on this Mac:
+               the direct sound only, panned and by distance, nothing in the way, no openings, echoes or room */
+            for (int b = 0; b < 8; b++) paths[0].gain[b] = 1.0f;
+            np = 1;
+            memset(st->post, 0, sizeof(float) * send_bins * 32);
+            memset(late, 0, sizeof late);
+        }
 #if AC_HAVE_SPATIAL
         if (sp) {
             sg_spatial_set_paths(sp, s, c->gen & 7u, paths, np);
@@ -924,7 +990,8 @@ static void process(ac_state* st, uint32_t k)
     }
 #if AC_HAVE_SPATIAL
     if (sp && st->room_valid && sim_time - st->last_reverb_post >= 0.25) {
-        sg_spatial_set_reverb(sp, st->t60_smooth, st->late_dir, st->mixing);
+        static const float dry[8] = { 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f };
+        sg_spatial_set_reverb(sp, st->bypass ? dry : st->t60_smooth, st->late_dir, st->mixing);
         st->last_reverb_post = sim_time;
     }
 #endif
@@ -1128,12 +1195,52 @@ static void ac_update(sg_game* game, void* state, double dt)
     }
 }
 
+/* A live change of quality preset (GPU# Acoustics.SetQuality): the ray buffers and the readback ring are sized by
+   rays x bounces, so they are made again when they grow (a one-off wait for the GPU, on a key press); the histogram
+   length (irSeconds) and the overrides of project.json stay as they were. */
+static void set_quality(ac_state* st, int qi)
+{
+    ac_quality nq = k_quality[qi];
+    size_t rec = (size_t)nq.rays * (nq.bounces + 1) * 112, rays = (size_t)nq.rays * 64;
+    size_t dbg = (size_t)AC_DEBUG_RAYS * (nq.bounces + 1) * 112;
+    size_t rb = st->hist_bytes + st->out_bytes + st->stats_bytes + st->src_bytes + dbg;
+    vkDeviceWaitIdle(st->ctx->device);
+    int ok = 1;
+    if (st->records.size < rec) { sg_buffer_destroy(st->ctx, &st->records); ok &= buf(st, rec, SG_MEM_GPU, &st->records) == SG_OK; }
+    if (st->rayrecs.size < rays) { sg_buffer_destroy(st->ctx, &st->rayrecs); ok &= buf(st, rays, SG_MEM_GPU, &st->rayrecs) == SG_OK; }
+    for (int k = 0; k < AC_RB_SLOTS; k++)
+        if (st->rb[k].size < rb) { sg_buffer_destroy(st->ctx, &st->rb[k]); ok &= buf(st, rb, SG_MEM_READBACK, &st->rb[k]) == SG_OK; }
+    if (!ok) { sg_log(st->ctx, SG_LOG_ERROR, "acoustics: quality %d: out of memory", qi); st->failed = 1; return; }
+    st->q = nq;
+    st->quality = qi;
+    st->dbg_bytes = dbg;
+    st->batches = 0;
+    for (int k = 0; k < AC_RB_SLOTS; k++) st->rb_pending[k] = 0;
+    sg_log(st->ctx, SG_LOG_INFO, "acoustics: quality %d: %u rays x %u bounces, rain %u, %u sources, %.0f Hz", qi, nq.rays, nq.bounces, nq.rain,
+           nq.sources, nq.hz);
+}
+
+static uint32_t ac_bind(sg_game* game, void* state, sg_bind* out, uint32_t max)
+{
+    (void)game;
+    ac_state* st = (ac_state*)state;
+    if (!st || max < 1 || !st->info.buffer) return 0;
+    out[0] = (sg_bind){ .binding = AC_INFO_BINDING, .buffer = &st->info };
+    return 1;
+}
+
 static void ac_events(sg_game* game, void* state, const sg_event* events, uint32_t count)
 {
     (void)game;
     ac_state* st = (ac_state*)state;
     if (!st) return;
     for (uint32_t i = 0; i < count; i++) {
+        if (events[i].type == SG_AUDIO_EVENT_ACOUSTIC_CONTROL) {
+            if (events[i].a <= 1u) st->bypass = events[i].a == 0u;
+            sg_log(st->ctx, SG_LOG_INFO, "acoustics: control %d %d -> %s", (int)events[i].a, (int)events[i].b, st->bypass ? "free field" : "simulated");
+            if (events[i].b <= 3u && (int)events[i].b != st->quality) set_quality(st, (int)events[i].b);
+            continue;
+        }
         if (events[i].type != SG_AUDIO_EVENT_ACOUSTIC_MATERIAL) continue;
         uint32_t id = events[i].a, k = 0;
         while (k < st->moved_count && st->moved[k] != id) k++;
@@ -1162,6 +1269,8 @@ static const sg_module acoustics_module = {
     .name = "acoustics",
     .order = 45,
     .glsl = ac_glsl,
+    .layout = ac_layout,
+    .bind = ac_bind,
     .create = ac_create,
     .destroy = ac_destroy,
     .reset = ac_reset,

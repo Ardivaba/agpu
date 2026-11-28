@@ -19,7 +19,7 @@ use crate::state::TransformEdit;
 use gpui::{AnyElement, Context, NativeView, SharedString, Window, div, prelude::*, px, rgb, rgba as gpui_rgba};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
+use objc2::msg_send;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
@@ -43,7 +43,8 @@ impl Surface {
     pub fn new(panel: Panel, window: &mut Window, cx: &mut gpui::App) -> Surface {
         // SAFETY: plain AppKit / QuartzCore calls on the main thread
         let (ns_view, layer) = unsafe {
-            let layer: Retained<AnyObject> = msg_send![class!(CAMetalLayer), layer];
+            // a CAMetalLayer the recorder can read back what the engine presented (recorder.m: AgpuCaptureLayer)
+            let layer: Retained<AnyObject> = crate::recorder::capture_layer();
             let _: () = msg_send![&*layer, setOpaque: true];
             let ns_view = native_input::new_view(panel);
             // a layer-hosting view: the layer is set before wantsLayer, and AppKit sizes it with the view

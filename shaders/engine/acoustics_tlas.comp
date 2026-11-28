@@ -156,10 +156,18 @@ void main()
         for (uint s = 0u; s < AC_MAX_SOURCES; s++) if (acSourceLive(s)) scratch[AC_LIVE + 1u + c++] = s;
         scratch[AC_LIVE + 1u + c++] = AC_LISTENER;
         scratch[AC_LIVE] = c;
-        /* the probe grid moved a cell: every probe is tested this update, else a slice of them (acoustics_probes.comp) */
+        /* the probe grid moved: the probe slots are toroidal (acoustics_probes_common.glsl), so a move of a few cells
+           re-tests only the cells it brought in and the layer next to them (state 2, by the move in STATE+4..6); the
+           first update and a jump re-test every probe (1); otherwise a slice of them (0, acoustics_probes.comp) */
         ivec3 g = acGridOrigin();
-        bool moved = int(scratch[AC_PROBE_STATE]) != g.x || int(scratch[AC_PROBE_STATE + 1u]) != g.y || int(scratch[AC_PROBE_STATE + 2u]) != g.z;
+        ivec3 old = ivec3(int(scratch[AC_PROBE_STATE]), int(scratch[AC_PROBE_STATE + 1u]), int(scratch[AC_PROBE_STATE + 2u]));
+        ivec3 d = g - old;
+        bool moved = d != ivec3(0);
+        bool far = any(greaterThanEqual(abs(d), ivec3(AC_GX / 2, AC_GY / 2, AC_GZ / 2)));
+        bool fresh = pc.frame == 0u || scratch[AC_PROBE_STATE + 7u] != 0x5A5A5A5Au;
         scratch[AC_PROBE_STATE] = uint(g.x); scratch[AC_PROBE_STATE + 1u] = uint(g.y); scratch[AC_PROBE_STATE + 2u] = uint(g.z);
-        scratch[AC_PROBE_STATE + 3u] = moved || pc.frame == 0u ? 1u : 0u;
+        scratch[AC_PROBE_STATE + 3u] = fresh || (moved && far) ? 1u : moved ? 2u : 0u;
+        scratch[AC_PROBE_STATE + 4u] = uint(d.x); scratch[AC_PROBE_STATE + 5u] = uint(d.y); scratch[AC_PROBE_STATE + 6u] = uint(d.z);
+        scratch[AC_PROBE_STATE + 7u] = 0x5A5A5A5Au;
     }
 }

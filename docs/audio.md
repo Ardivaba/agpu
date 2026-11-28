@@ -97,7 +97,21 @@ fraction through the whole wall) or `transmissionLossDb` (its sound reduction in
 ```csharp
 Acoustics.SetMaterial( Curtains, "curtain" );   // a GameObject property; the name is checked at compile time
 Acoustics.SetMaterial( Floor, 5 );               // by index (wood)
+Floor.RenderMaterial = 3;                         // and what it looks like: a scene material index (0 "default", then the file's)
 ```
+
+**While it plays**, for comparisons and settings menus (examples/audio-showcase uses all of them):
+
+```csharp
+Acoustics.SetEnabled( false );   // A/B: every positional sound free field (direct, panned, by distance), the simulation keeps running
+Acoustics.SetQuality( 2 );       // 0 low .. 3 ultra, as the presets below
+float t60 = Acoustics.ReverbTime;              // the simulated reverberation time where the listener is (s, 500 Hz - 1 kHz)
+float bass = Acoustics.ReverbTimeBand( 1 );    // per octave band 0..7 (62.5 Hz .. 8 kHz)
+bool on = Acoustics.Enabled; int q = Acoustics.Quality; int heard = Acoustics.ActiveSources;
+```
+
+The read-backs come from a small buffer the acoustics module writes every frame (binding 29, only in projects with
+acoustics on; elsewhere they read 0).
 
 **In the editor**: select an entity: the inspector's **Acoustic** block shows the material it resolves to and why
 ("from material 'floor'", "by the entity's name 'Brick Wall'"), and its picker sets the entity's own (Inherit clears

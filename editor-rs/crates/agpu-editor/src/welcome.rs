@@ -445,8 +445,8 @@ impl Root {
         }
     }
 
-    /// The project's picture for the project list: the window as the window server has it (`screencapture -l`, a
-    /// short child process), made small; all of it on a thread. Only with the Screen Recording permission (never asked).
+    /// The project's picture for the project list: the built-in recorder's screenshot of the next frame (no permission),
+    /// made small on a thread.
     fn take_thumbnail(&mut self) {
         let Some((due, _, window_shot, out)) = self.thumbnail.clone() else { return };
         if self.shell.is_none() || self.options.read_only {
@@ -458,12 +458,12 @@ impl Root {
         }
         self.thumbnail = None;
         let window = crate::shell::WINDOW_NUMBER.load(std::sync::atomic::Ordering::Relaxed);
-        if !crate::recorder::permitted() || window == 0 || std::fs::create_dir_all(out.parent().unwrap_or(&out)).is_err() {
+        if window == 0 || std::fs::create_dir_all(out.parent().unwrap_or(&out)).is_err() || !crate::recorder::thumbnail(window, &window_shot) {
             return;
         }
         std::thread::spawn(move || {
-            let shot = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-o", "-l", &window.to_string()]).arg(&window_shot).status();
-            match shot.map_err(|e| e.to_string()).and_then(|_| image::open(&window_shot).and_then(|picture| picture.thumbnail(432, 264).save(&out)).map_err(|e| e.to_string())) {
+            let shot = if crate::recorder::wait_thumbnail(std::time::Duration::from_secs(3)) { Ok(()) } else { Err("the window gave no frame".to_string()) };
+            match shot.and_then(|_| image::open(&window_shot).and_then(|picture| picture.thumbnail(432, 264).save(&out)).map_err(|e| e.to_string())) {
                 Ok(()) => eprintln!("agpu-editor: project picture {}", out.display()),
                 Err(e) => eprintln!("agpu-editor: no project picture: {e}"),
             }
