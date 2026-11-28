@@ -120,6 +120,10 @@ unsafe extern "C" {
     pub fn sg_input_mouse_wheel(game: *mut sg_game, notches: f32);
     pub fn sg_input_mouse_delta(game: *mut sg_game, dx: f32, dy: f32);
     pub fn sg_input_focus_lost(game: *mut sg_game);
+    /// Pointer lock (mouse captured): iMouse becomes an endless drag driven by sg_input_mouse_delta.
+    pub fn sg_input_set_pointer_lock(game: *mut sg_game, locked: i32);
+    /// 1 while a modal screen UI ran within the last frames (a host releases the pointer lock then).
+    pub fn sg_game_ui_modal(game: *mut sg_game) -> i32;
 }
 
 // ---------------------------------------------------------------- editor: camera, views, picking, drawing (scene view)

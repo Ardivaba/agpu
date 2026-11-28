@@ -44,6 +44,15 @@ hardware state, so it works without frames), Cmd / Ctrl held, app resign-active 
 terminate (notification observers), project close (Shell's Drop), quit, a panic (panic hook) and after 20 s; it is
 only taken when the editor is active, its window key and the pointer over the view. `pointer-check:PATH` pretends a
 hold (the real pointer is never touched) and reports `AGPU_POINTER`.
+Game view mouse look (29 Nov, like the player): a click in the Game view while the game plays captures the pointer
+(same hardened hold, lock mode: `native_input::capture_lock`; hidden, held with CoreGraphics, moves forwarded as
+`sg_input_mouse_delta`, `sg_input_set_pointer_lock(game, 1)`); that click is not the game's. Given back by Esc (the
+view's key handler), Cmd / Ctrl (watchdog), app resign-active / window resign-key / close / terminate, project close,
+quit, panic, pause / stop, and while `sg_game_ui_modal` is 1 (taken back when the modal UI closes). No button
+requirement and no 20 s limit in lock mode. A test window (`--background`) never takes a real lock. The header says
+"Click to capture the mouse, Esc to release" / "mouse captured: Esc to release". Check: `pointer-fake:on` (pretended
+captures) + `click:game:50%,50%`, hovers, `key:game:escape`, pause: audio-lab flyby logged lock on (click), off (Esc,
+2 moves forwarded), on, off (paused / stopped), on (after play).
 
 ## What exists
 

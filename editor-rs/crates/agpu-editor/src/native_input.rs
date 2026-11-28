@@ -223,6 +223,13 @@ extern "C" fn key(this: &AnyObject, selector: Sel, event: *mut AnyObject) {
     let (code, flags): (u16, usize) = unsafe { (msg_send![event, keyCode], msg_send![event, modifierFlags]) };
     let mods = Mods::from_flags(flags);
     let down = selector == sel!(keyDown:);
+    // Esc gives the Game view's pointer lock back (that press is not the game's), as in the player
+    if code == 53 && locked() {
+        if down {
+            release_because("Esc");
+        }
+        return;
+    }
     // Command and Control combinations are the editor's shortcuts (the palette): they go on to GPUI
     match js_code(code).filter(|_| !mods.cmd && !mods.ctrl) {
         Some(js) => {
@@ -326,6 +333,9 @@ pub fn forget_view(view: &AnyObject) {
 // thread), so the watchdog can give it back itself.
 
 static CAPTURED: AtomicBool = AtomicBool::new(false);
+/// The capture is the Game view's pointer lock (a click took it; Esc, Cmd / Ctrl, losing the keyboard, pause / stop,
+/// a modal game UI give it back), not a right-drag look (the button going up gives that back).
+static LOCK: AtomicBool = AtomicBool::new(false);
 /// Bumped on every capture: a watchdog of an older capture stops.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Tests: the capture is pretended (no CoreGraphics call, the developer's pointer is never touched) and the
@@ -375,10 +385,41 @@ fn hardware_shortcut_held() -> bool {
 /// view's window is the key window and the pointer is over the view (a test window in the background never is: it
 /// must never take the pointer). Everything that gives it back: see above.
 pub fn capture(view: &AnyObject) -> bool {
+    take(view, false)
+}
+
+/// The Game view's pointer lock, like the player's: a click in the view captures the pointer (hidden, held in place,
+/// moves carry deltas) until Esc or any of the paths above (except the button and the time limit) give it back. Same
+/// conditions as a look: the editor active, the view's window key, the pointer over the view.
+pub fn capture_lock(view: &AnyObject) -> bool {
+    take(view, true)
+}
+
+/// The pointer is held by the Game view's lock.
+pub fn locked() -> bool {
+    CAPTURED.load(Ordering::SeqCst) && LOCK.load(Ordering::SeqCst)
+}
+
+/// Why the last capture ended ("" while none has).
+pub fn last_reason() -> &'static str {
+    LAST_REASON.lock().map(|r| *r).unwrap_or("")
+}
+
+/// Tests (`pointer-fake:on|off`): captures are pretended (no CoreGraphics call; the developer's pointer is never
+/// touched) and no button or modifier is held, so a scripted click in the Game view goes through the real handlers.
+pub fn fake(on: bool) {
+    FAKE.store(if on { FAKE_ON } else { 0 }, Ordering::SeqCst);
+}
+
+fn take(view: &AnyObject, lock: bool) -> bool {
     if CAPTURED.load(Ordering::SeqCst) {
-        return true;
+        return LOCK.load(Ordering::SeqCst) == lock;
     }
     let fake = FAKE.load(Ordering::Relaxed) & FAKE_ON != 0;
+    if !fake && lock && crate::project::background() {
+        // a test window never takes the developer's pointer, even if a real click reaches it
+        return false;
+    }
     if !fake {
         // SAFETY: AppKit on the main thread; `view` is a live NSView
         unsafe {
@@ -397,15 +438,16 @@ pub fn capture(view: &AnyObject) -> bool {
             let local: NSPoint = msg_send![view, convertPoint: at, fromView: std::ptr::null_mut::<AnyObject>()];
             let bounds: NSRect = msg_send![view, bounds];
             let inside = local.x >= bounds.origin.x && local.y >= bounds.origin.y && local.x <= bounds.origin.x + bounds.size.width && local.y <= bounds.origin.y + bounds.size.height;
-            if !inside || !hardware_right_down() {
+            if !inside || (!lock && !hardware_right_down()) {
                 return false;
             }
         }
         install_guards();
     }
     if CAPTURED.swap(true, Ordering::SeqCst) {
-        return true;
+        return LOCK.load(Ordering::SeqCst) == lock;
     }
+    LOCK.store(lock, Ordering::SeqCst);
     if !fake {
         // SAFETY: CoreGraphics, any thread
         unsafe {
@@ -423,11 +465,11 @@ pub fn capture(view: &AnyObject) -> bool {
             if GENERATION.load(Ordering::SeqCst) != generation || !CAPTURED.load(Ordering::SeqCst) {
                 return;
             }
-            let reason = if !hardware_right_down() {
+            let reason = if !lock && !hardware_right_down() {
                 "right button up (watchdog)"
             } else if hardware_shortcut_held() {
                 "Cmd / Ctrl held (watchdog)"
-            } else if started.elapsed() > limit {
+            } else if !lock && started.elapsed() > limit {
                 "time limit (watchdog)"
             } else {
                 continue;
@@ -446,6 +488,7 @@ pub fn release() {
 
 pub fn release_because(reason: &'static str) {
     if CAPTURED.swap(false, Ordering::SeqCst) {
+        LOCK.store(false, Ordering::SeqCst);
         if FAKE.load(Ordering::Relaxed) & FAKE_ON == 0 {
             // SAFETY: CoreGraphics, any thread; balanced with the hide in `capture` (CAPTURED is swapped once)
             unsafe {

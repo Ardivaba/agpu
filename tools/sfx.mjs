@@ -2,7 +2,7 @@
 // Generates a sound effect with ElevenLabs' sound-effects API and saves it.
 //
 //   node tools/sfx.mjs "<prompt>" --out <file.wav|.ogg|.mp3|.flac> [--duration 0.5..30] [--influence 0..1] [--loop]
-//                      [--variants N] [--model id] [--raw] [--peak dBFS] [--xfade seconds]
+//                      [--variants N] [--model id] [--raw] [--peak dBFS] [--level dB RMS] [--xfade seconds]
 //
 // Every sound is edited after generation (ffmpeg), unless --raw:
 //   one-shot: silence cut from the start (onset kept with 5 ms of lead-in) and the end, a 10 ms fade-out, peak
@@ -18,14 +18,14 @@
 // (`security find-generic-password -s elevenlabs-api-key -w`). It is never written anywhere.
 // Results are cached by prompt + options under ~/Library/Caches/agpu/sfx, so asking again costs nothing.
 // --variants N writes name-1.ext .. name-N.ext (different generations of the same prompt, e.g. footsteps).
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const args = process.argv.slice(2);
-const opt = { duration: null, influence: 0.3, loop: false, variants: 1, out: null, model: null, raw: false, peak: -1, xfade: null };
+const opt = { duration: null, influence: 0.3, loop: false, variants: 1, out: null, model: null, raw: false, peak: -1, xfade: null, level: null };
 let prompt = null;
 for (let i = 0; i < args.length; i++) {
 	const a = args[i];
@@ -36,6 +36,7 @@ for (let i = 0; i < args.length; i++) {
 	else if (a === "--model") opt.model = args[++i];
 	else if (a === "--raw") opt.raw = true;
 	else if (a === "--peak") opt.peak = Number(args[++i]);
+	else if (a === "--level") opt.level = Number(args[++i]);
 	else if (a === "--xfade") opt.xfade = Number(args[++i]);
 	else if (a === "--variants") opt.variants = Math.max(1, Number(args[++i]) | 0);
 	else if (!prompt) prompt = a;
@@ -115,7 +116,8 @@ for (let v = 1; v <= opt.variants; v++) {
 }
 
 function ff(argv) { return execFileSync("ffmpeg", ["-hide_banner", "-nostdin", "-y", ...argv], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
-function ffErr(argv) { try { execFileSync("ffmpeg", ["-hide_banner", "-nostdin", ...argv], { stdio: ["ignore", "pipe", "pipe"] }); return ""; } catch (e) { return String(e.stderr || ""); } }
+// ffmpeg prints its analysis (volumedetect) on stderr, also when it succeeds
+function ffErr(argv) { return spawnSync("ffmpeg", ["-hide_banner", "-nostdin", ...argv], { encoding: "utf8" }).stderr || ""; }
 function duration(file) {
 	const out = execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" });
 	return Number(out.trim());
@@ -143,9 +145,14 @@ function edit(input, target) {
 		ff(["-i", input, "-af", trim, "-ar", "48000", mid]);
 		note = `trimmed ${(duration(input) - duration(mid)).toFixed(2)} s of silence, ${duration(mid).toFixed(2)} s`;
 	}
-	const max = /max_volume: (-?[\d.]+) dB/.exec(ffErr(["-i", mid, "-af", "volumedetect", "-f", "null", "-"]));
-	const gain = max ? opt.peak - Number(max[1]) : 0;
+	const stats = ffErr(["-i", mid, "-af", "volumedetect", "-f", "null", "-"]);
+	const max = /max_volume: (-?[\d.]+) dB/.exec(stats), mean = /mean_volume: (-?[\d.]+) dB/.exec(stats);
+	// --level: the sound's average (RMS) level in dBFS, so sounds of one kind sit together in the mix whatever their
+	// peaks (a crunchy gravel step peaks like a soft grass step but is far louder); the peak still never passes --peak.
+	// Without --level: peak-normalised to --peak, as before.
+	let gain = max ? opt.peak - Number(max[1]) : 0;
+	if (opt.level != null && mean) gain = Math.min(opt.level - Number(mean[1]), gain);
 	ff(["-i", mid, "-af", `volume=${gain.toFixed(2)}dB`, target]);
 	fs.rmSync(mid, { force: true });
-	return `${note}, peak ${opt.peak} dBFS`;
+	return opt.level != null ? `${note}, level ${(Number(mean?.[1] ?? 0) + gain).toFixed(1)} dB RMS` : `${note}, peak ${opt.peak} dBFS`;
 }

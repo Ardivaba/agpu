@@ -513,6 +513,17 @@ impl Game {
     pub fn focus_lost(&mut self) {
         unsafe { sys::sg_input_focus_lost(self.raw) }
     }
+
+    /// Pointer lock: the host captured the mouse (cursor hidden, raw motion through [`Game::mouse_delta`]); iMouse
+    /// becomes an endless drag, like the player's mouse look.
+    pub fn set_pointer_lock(&mut self, locked: bool) {
+        unsafe { sys::sg_input_set_pointer_lock(self.raw, locked as i32) }
+    }
+
+    /// True while a modal screen UI (a pause menu) is up: the host gives the pointer back so it can be clicked.
+    pub fn ui_modal(&self) -> bool {
+        unsafe { sys::sg_game_ui_modal(self.raw) != 0 }
+    }
 }
 
 impl Drop for Game {
