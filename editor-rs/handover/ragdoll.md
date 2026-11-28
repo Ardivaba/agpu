@@ -5,6 +5,78 @@ Sidekick description `tools/ragdoll/humanoid-ragdoll.mjs`, score / contact sheet
 a6313bc72ea5ecb3a (partial ragdoll contract, below), **engine** = a113902917ac52e0e (build, physics.c destroy path),
 **anim-game** = adcfdf8a99f0945e2 (owner of examples/animation-playground), lead = "main".
 
+## FINAL STATE (ragdoll2, end of session; read this first, then LATEST / TRUE STATE below for detail)
+
+DONE (verified):
+- Joint solver: step A + separate warm-start pass (weld fix), twist rows about the halfway axis, cone row minus its
+  twist part, 2 joint passes, inertia boost for light parts, spin cap 36 rad/s (IntegratePositions + FinalizeBody).
+  Verified: demolition 9/9, tests/scene and tests/components all passed (0 validation), scenario table
+  tests/ragdoll/out/{before,after}/scores.md (140 -> 35 failed checks).
+- Generator by structure (16-part humanoid, frames identical to tools/ragdoll/humanoid-ragdoll.mjs), hits at a point,
+  self-collision with bind-overlap exclusion, partial ragdoll seam D (verified by anim-core2's tests/animation ragdoll),
+  web: spvweb fix (export2 applied) + ragdoll kernels optional, lab merged by playground2.
+- Spawn: the animated pose is projected onto the joint limits for HINGES ONLY (swing removed) in RgSpawn. Quick check:
+  T-pose drop unchanged (3.6 deg), hard push: the knee reads 21 deg at the first tick (with the push) and is in its
+  plane two ticks later (before: 34 deg of off-plane knee at spawn).
+STILL TO DO (order):
+1. Finish the spawn projection: twist-range clamp and cone (ellipse) clamp are in RgSpawn but switched off
+   (RG_PROJECT_CONES false; twist clamp removed): with either on, every ragdoll exploded at spawn (knees 128 deg,
+   gaps 59 cm) even from the T-pose; composition and hinge part proven fine by elimination; bug not found yet.
+2. Ankle opens ~5 cm at feet-first landings (jointHertz is applied but clamped to a quarter of the substep rate, 60 Hz).
+3. The pile scenario (hinge 24 deg, side 26).
+4. Rest pose 2.5-5 deg vs the table after the axis change: re-measure with score.mjs (not re-run since).
+KNOWN PROBLEMS:
+- JO_BIAS_CAP / RG_SETTLE_BIAS (limit push-back ramp at spawn) is in but off (0): a weak start let a hard hit push the
+  knee to 34 deg.
+- tests/ragdoll/run.mjs guards are loose (40 deg / 7 cm) and were not re-run after the last changes.
+
+## LATEST (ragdoll2, after the lead's "dial down tests"): one source of truth for joint frames: the generator snaps a
+rig's body axes to its model axes when within 15 deg and uses the table's elbow axis exactly (as
+tools/ragdoll/humanoid-ragdoll.mjs), hand line to the middle finger; feet 2 % of the body (tool + generator; sidekick.json
+regenerated, playground2 must rerun make-scene to inline it); spin cap 36 rad/s also applied in FinalizeBody (after
+relax). Quick check (soldier): drop-tpose violation 3.6 deg / rest 0.1, gap 4.9 cm (ankle at landing, open); drop-run
+10.7 (ankle at landing); push-front-300 10.9 = the idle pose's knee vs the hinge at the spawn tick; w max 36. Tried and
+dropped: jointHertz 120 (no effect in the harness). Heavy commands: editor-rs/tools/slot (builds with --exclusive).
+
+## TRUE STATE (ragdoll2 = a3360aab6d367a666, 28 Nov night; update this block first)
+
+Done (uncommitted, tree builds; tests/demolition 9/9 after the solver changes):
+- Step A re-applied + the weld regression FIXED: the joints' warm start is a pass of its own over all joints before any
+  joint is solved (it was applied inside each joint's first solve, colour by colour: redundant welds got their load
+  twice and snapped). Break test after the warm start. Per substep: contacts warm, joints warm, per biased iteration
+  contacts + JOINT_PASSES (2) joint passes, IntegratePositions, relax (contacts, joints). A positional projection pass
+  was tried and REMOVED (pushed feet 8 cm into the floor).
+- Twist rows act about the halfway axis normalize(aX + bX) (was bX: a coning limb read phantom twist rate
+  phi' (1 - cos swing), the twist and swing rows fought, wrists overshot 30 deg with no contact at all).
+- Ragdoll parts: inertia x up to 4 below 5 % of body mass (part word 22 -> SET_FILTER a.w), |w| <= 40 rad/s
+  (RG_MAX_ANGULAR in IntegratePositions), JOINT_MAX_BIAS 16 rad/s.
+- Generator by structure: rg_detect_humanoid + rg_generate_humanoid (16 parts with arms, mesh-fit shapes, Dempster
+  masses, hinge knees / elbows / ankles, cones, friction, drives 8 Hz off by default). Generic generator for the rest;
+  SGPU_RAGDOLL_GENERATOR=generic forces it; SGPU_RAGDOLL_DEBUG=1 prints parts / joints.
+- Hit at a point (step A) + G# Model.Ragdoll(impulse, point) (tools/gsharp/GSharp.Api/Component.cs). playground2
+  (a82fd2169d80d4363) switches Soldier.gs to it and sets substeps 4 (agreed, they edit the playground).
+- Authored examples/animation-playground/ragdoll/sidekick.json (tools/ragdoll/humanoid-ragdoll.mjs, now with drives).
+- Seam D (partial ragdoll) engine side: RGH_ADDR3/4 header words (ragdollPose, animTarget, motion); RagdollExport
+  writes sg_skin_ragdollPose for SG_SKIN_CODE instances; RgPartial (in RagdollTrack) = kinematic parts (weight 0) +
+  drive targets / strength. VERIFIED by anim-core2's tests/animation/run.mjs ragdoll (limp arm falls 20.8 in, driven
+  5.5 in, rest of the body 0.000 in off the animation, weight 0 returns home exactly).
+- Web: RagdollTick WGSL failure was spvweb lower.js privateBitsVar (export2 applied my fix); physics.c: ragdoll kernels
+  optional (rag_off: one error line, physics runs without ragdolls).
+- tests/ragdoll/make-fixture.mjs (procedural humanoid .glb), tests/ragdoll/run.mjs (regression guards around today's
+  numbers; 6 cases, soldier skipped when absent).
+- Final solver: twist rows about normalize(aX + bX), cone row axis minus its twist part. Regression: demolition 9/9,
+  tests/scene all passed (0 validation), tests/components all passed (0 validation).
+- Lab: build/ragdoll-lab drafts use Model.Ragdoll(impulse, point), run headless in a scratch copy; playground2 merges.
+- Before table (frozen engine, 11-part generated): tests/ragdoll/out/before/scores.md: 140 failed checks / 18, 0 clean.
+- Scenario table (soldier, generated ragdoll, 4 substeps; tests/ragdoll/out/{before,after}/scores.md + contact sheets):
+  before 140 failed checks / 18 scenarios, 0 clean (11 parts, knees 35-76 deg hyper / sideways, cones 34-140 over,
+  self 8-20 cm, gaps 4-13 cm); after 35 failed, 1 clean (16 parts, hinge hyper <= 3 except drop-run 9 and pile 24, cone
+  over 4-12, twist 0-4 (pile 19), self 1-2 cm, gaps 0.7-5.9 cm, rest 0.8-2.5 s). Still open: rest-pose 2.5-5 deg against
+  the reference table (the generator's frames vs the authored tool's), feet-first landing gap (ankle 5.9 cm), sideways
+  knee / elbow at some impacts (10-26 deg), the pile, part speed > 40 rad/s once in three scenarios.
+Next (old list): after table (scratch table.sh: score.mjs batches under the lock, label "after"), look at sheets, run.mjs, scene /
+components tests, README / docs final numbers, lab (build/ragdoll-lab drafts -> playground2 merges).
+
 ## LEAD NOTE, 28 Nov late evening (read before the block below)
 
 The ragdoll agent stopped at a usage limit mid step A and cannot be resumed. State found by the lead: the tree BUILT

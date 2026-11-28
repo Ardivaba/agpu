@@ -250,7 +250,9 @@ const run = async () => {
     // (window.__sgpuToolsModule: an ES module whose default export is async () => tools; tests)
     if (q.has("dev") && window.__sgpuToolsModule) window.__sgpuTools = await (await import(window.__sgpuToolsModule)).default();
     const dev = q.has("dev") ? { tools: window.__sgpuTools || {}, onLog: (level, text) => { (window.__sgpuLog || (window.__sgpuLog = [])).push([level, text]); } } : {};
-    game = await startGame({ canvas, base: "./", onStatus: status, scale: +(q.get("scale") || 1), stats: q.has("stats"), net, ...dev,
+    // CPU components of a shipped game: their JavaScript is in the game's cache (export.mjs translated it); this runs it
+    const cpu = config.cpu && !q.has("dev") ? (await import("./js/cpu/runtime.js?v=" + BUILD)).createCpuRuntime() : null;
+    game = await startGame({ canvas, base: "./", onStatus: status, scale: +(q.get("scale") || 1), stats: q.has("stats"), net, ...dev, ...(cpu ? { cpu } : {}),
       fixedDt: +(q.get("dt") || 0), input: q.get("input") || "", maxFrames: +(q.get("frames") || 0), safe, onDeviceLost: deviceLost,
       onError: (m) => showError("Something went wrong", "<p>The game stopped. Reloading the page usually helps.</p>", m) });
     window.__runner = game;

@@ -1,5 +1,150 @@
 # Handover: export (web export, native packaging, party on the web)
 
+## export2 (28 Nov evening; agent a6d14ff90a691d2e4; took over from export)
+
+Team ids: lead `main`, polish2 aef65969391a859f7 (has the Export command), engine2 ac880defd270dfab4, ragdoll2
+a3360aab6d367a666, playground2 a82fd2169d80d4363.
+
+**Plan change from the developer (via lead): the party game on the web is DROPPED.** `tools/web/party-web.mjs`,
+`party-test.mjs`, `web/js/stream.js` and the streamed-asset runtime calls stay as they are, PARKED (never built or run by
+export2; no Firebase deploy was made; the party native frame rate was not measured). The job became: web export as a
+first-class option of the general Export, for any project.
+
+### Verified
+- **A2 macOS package** on the current build (libsgpu 19:54): `node tools/export.mjs <copy of examples/scenes> --target
+  macos --out $TMPDIR/export2/pkg` -> Scenes.app 27.1 MB (14.3 MB of it warmed cache incl. pipelines.bin), both scenes
+  passed the tool's no-compiler check (0.46 s, 2.75 ms GPU). Then the source copy moved away and the launcher run from
+  another directory with `env -i HOME=$HOME PATH=/usr/bin:/bin <app>/Contents/MacOS/scenes --headless --frames 120
+  --screenshot x.png`: 120 frames, 0 validation errors, right picture. otool: system libs + @rpath/libsgpu only.
+  After a run `codesign --verify --deep` fails (the cache is written inside the bundle: engine change request, see
+  export's trap 2 below). Not verified: Windows, Intel Mac, Finder launch, notarisation.
+- **A3** `tools/export.mjs` run end to end for macos and web; command + JSON format sent to polish2 (and the web
+  additions below).
+
+### Web export as a general option (changed files)
+- `tools/web/export.mjs`: physics kernels ship only when the game uses physics (JSON keys physics/body/bodies/ragdoll...
+  or physics API names in code; `--physics` forces, `--no-physics` never; the runtime makes its world lazily, checked:
+  classic runs clean without kernels); `.sgpu/editor-*` and `.sgpu/thumbs/` never ship; URLs of dot folders are
+  `dot-<name>` (game/dot-sgpu/cache/...; the manifest maps them to the real /game/.sgpu paths) because GitHub Pages /
+  some upload tools skip dot folders; `.nojekyll`; README.md (how to host on any static host, one-liners) written into
+  every export; default touch controls when project.json has no `sgpu.web.touch` (finger = mouse, plus a stick / buttons
+  / menu derived from `sgpu.web.controls`; `"touch": false` turns it off).
+- `tools/web/browser.mjs` `serve(..., { compress, host })`: gzip like a static host (used by serve.mjs, site-test.mjs,
+  export --serve), so measured sizes are what a host sends. `serve.mjs --lan`.
+- `tools/export.mjs --serve [--port N] [--open]` (web): after the result prints `{"event":"serve","url"}` and serves
+  until SIGINT/SIGTERM; `--open` opens the default browser (never in tests). `--physics` passed through.
+- `tools/web/site-test.mjs` (new): any export in headless Chrome: desktop (load time, first-load bytes per folder, plays
+  W/A/S/D/arrows/Space + mouse for --play s, picture not blank, console / WebGPU errors, 404s), phone 844x390 with touch
+  (canvas fills, no scroll, a tap reaches the game as a click), no-WebGPU message. `SGPU_SITE_TEST {json}`.
+- Batch used: scratchpad `one.sh <example>` = copy to $TMPDIR/export2/web/<ex>-src (APFS clone, .sgpu/cache emptied),
+  `tools/export.mjs --target web`, `site-test.mjs`; one locked command per example.
+
+- `web/spvweb/lower.js`: (1) `gl_HelperInvocation` (BuiltIn 23; naga: UnsupportedBuiltIn(23)) -> its loads are
+  `false` and the variable is deleted (GPU# trace components' render code, comp_codegen.c, uses it; on WebGPU helper
+  lanes' stores have no effect anyway; only a helper elected by subgroupElect could delay a level by a frame).
+  (2) a subgroup op whose operand is an OpPhi result goes through an OpCopyObject: naga's SPIR-V reader panics
+  ("RuntimeError: unreachable") on spirv-opt's output of the same shaders (bisected on the lowered module:
+  `subgroupAny(<phi>)`; with a copy it parses, validates and writes WGSL).
+- Stale runtime guard in `tools/web/export.mjs`: stops when any engine source (src, include, shaders, web/src,
+  web/vkweb, web/compat) is newer than web/build/sgpu.wasm or (with --compile) build/libsgpu.dylib. Found because
+  the web runtime of 19:26 vs native of 19:54 made every GPU# / GLSL component of a web export missing ("no
+  precompiled SPIR-V (hash) and no glslang"). With nine teammates editing the engine the guard trips within minutes:
+  for team testing build a private consistent set (scratchpad `privbuild.sh`, 28 s: `node build.mjs --build-dir P/native`,
+  `node tools/web/build.mjs --jobs 4 --out P/web --gen P/native/gen`, `SGPU_JOBS=4 node tools/web/kernels.mjs --out
+  P/kernels`) and export with `--player P/native/sgpu-player --runtime P/web --kernels P/kernels` (tools/export.mjs
+  passes all three).
+- Open, not mine: physics `RagdollTick.spv` does not translate (InvalidId(6082), also in fresh kernels): ragdoll2.
+
+- CPU components on the web: `tools/web/export.mjs` translates the native game.cpp to JavaScript at export
+  (web/playground/cpu/export.mjs -> .sgpu/cache/cpu/<hash>/game.js), ships js/cpu/runtime.js + lib.js and index.html
+  passes `cpu: createCpuRuntime()` to startGame (config.cpu). Before: "CPU components need the page's tools".
+- Physics detection also counts skinned glTF (`"skins"`): the runtime gives every skinned entity a ragdoll in the
+  physics world. HLSL-compiled SPIR-V in the game's own cache (the kernels the native player compiles per game on
+  macOS, 67 files / 4 MB) never ships and is not translated: the page reads kernels from sgpu-shaders/ only.
+- **The engine an export runs with is always current** (`tools/engine-runtime.mjs`, lead's request after polish2's
+  failing export): a hash of the engine sources (src, include, shaders, third_party, mac, web/src, web/vkweb,
+  web/compat; 20 ms) picks the repository's builds when they are of those sources (web/build/sources.json is now
+  written by tools/web/build.mjs; native + kernels by file times), else `build/export-runtime/<hash>/{native,web,
+  kernels}`, built on the spot when missing (35 s native + web, +8 s kernels; the three newest sets are kept). Used by
+  tools/web/export.mjs (web) and tools/package.mjs (native, kernels). Progress: step "engine" in the JSON format. No
+  nested lock (the caller holds the build lock for the whole export; lockf inside would wait for itself). If the
+  sources do not compile (a teammate mid-edit) the export fails with the compiler's error lines. Not covered: the GPU#
+  compiler build/gsharp/gsc (tools/gsharp) is used as built.
+
+### Task C: the web playground's tests (web/playground in THIS repo is the current one: newer than sgpu-public's copy)
+Setup done once (all locked): `cd web/playground && npm install` (esbuild's postinstall is held by npm's install-script
+policy; esbuild works anyway through its platform package), `node web/playground/gsc/build.mjs` (41 s, 5.4 MB gzip),
+`node tools/web/build-glslang.mjs` (web/build/glslang was missing), `node tools/web/playground.mjs --out
+web/playground/dist` (78 MB with Frontier; ~4 min). playground.mjs and frontier-web.mjs now take player + runtime from
+tools/engine-runtime.mjs when no --player/--runtime is given (they forced build/sgpu-player before, which could pair a
+stale native player with a current web runtime). Runner: scratchpad pgtest.sh / pgall.sh (build, mock, real, gsc, cpu,
+primes, demolition, frontier, responsive, responsive-real; logs in $TMPDIR/export2/pg/). Not run: `npm run fixtures`
+(it rewrites src/mock-fixtures.json in the repository).
+
+Results, 28 Nov 22:00-23:00 (engine of ~22:00 sources, site built with it):
+| test | result |
+|---|---|
+| npm test (mock page) | 138 checks, 0 problems |
+| test/real.mjs (real engine + compiler) | 23 checks, 0 problems |
+| gsc/test/run.mjs (gsc in the page vs native) | ok: same output and diagnostics |
+| cpu/test/run.mjs | first FAILED 2: only `sgCpuMoved` differed (engine2 made it a per-part mask natively: 1 pos, 2 rot, 4 scale; cpu/test/harness.mjs, the test's JS copy of the native loop, still wrote 1; the page runs the shared C, so shipped games were fine). Harness updated: all passed (probe worst 5 float32 steps) |
+| test/primes.mjs | 17 checks, 0 problems (2.2 M primes, 0 wrong) |
+| test/demolition.mjs --root dist | REGRESSION found, 24 ok / 5 failed: Reset (setScene of the same level = sg_game_set_scene_json + sg_game_reset) left the rubble where it fell. engine2 confirmed natively (715 entities off, worst 34.6 m) and fixed src/scene/scene.c load_entity. Rerun on a site rebuilt from the fixed sources (23:30): 29 passed, 0 problems |
+| test/frontier.mjs --root dist | 137 checks, 0 problems (desktop, portrait, landscape) |
+| test/responsive.mjs (mock, 14 sizes) | 2447 checks, 0 problems (550 s in one run: now run per size) |
+| test/responsive.mjs --real dist --skip-mock --only WxH, 14 sizes one slot each | 500 checks, 0 problems (13-18 s a size) |
+| fixtures (npm run fixtures) | not run (rewrites src/mock-fixtures.json) |
+NO redeploy of sgpucpu.web.app (nothing was deployed anywhere).
+Tests write their screenshots / numbers into tracked files (test/shots-real/*.json, test/shots*/): those changes are
+test output of these runs, left as they are.
+
+### Open / next (export2, 28 Nov 23:45)
+- polish2: Export panel rerun with the "engine" step (they have the format; README.md / --serve in it).
+- Not verified: Windows package and web export on Windows; Intel Mac; Finder launch of the .app; notarisation; a phone
+  with a real GPU (only emulated touch / viewport in headless Chrome); a deployed copy on a real static host (Netlify /
+  GitHub Pages one-liners in the exported README are untested; Firebase deploy.mjs is the old tested path).
+- gsharp showcase: 22 fps in headless Chrome on M1 Pro (heavy scene); not compared with native.
+- Size floor 2.0 MB (runtime 1.2 + naga/js 0.8, gzip). Next trims worth measuring: one wasm build per browser is
+  already the case (asyncify only on demand); naga could load lazily on adapters whose limits match the export's.
+- Parked: party on the web (tools/web/party-web.mjs, party-test.mjs, web/js/stream.js, sg_game_file_changed); engine2
+  has the five cases a native test of streamed assets should cover.
+- The .app's code seal breaks after its first run (cache written inside the bundle): engine change request (read-only
+  shipped cache + per-user writable one) still open.
+
+### Lock and time caps (lead, 28 Nov 23:00)
+- Heavy commands: `editor-rs/tools/slot perl -e 'alarm 300; exec @ARGV' <cmd>` (3 slots; `--exclusive` for anything that
+  rewrites build/ or web/build). One locked command at a time per teammate. The export's own engine build writes only
+  build/export-runtime/<hash>/ (no --exclusive); two exports of the same sources meet at <hash>.building (the second
+  waits, max 5 min); sets used in the last hour are never pruned.
+- Long browser suites run in pieces: responsive.mjs `--only WxH` per command (~40 s each; the whole suite is 550 s and
+  held the single lock for 11 min once). site-test.mjs has `--max` (default 240 s: prints "gave up after N s while
+  <step>", kills its browser, exit 1); browser.mjs `launch({ protocolTimeout })` (tests pass 60 s; the default 30 min is
+  for long tools).
+- `tools/web/emenv.mjs` resolves the toolchain's REAL path: emscripten wipes its whole cache when reached through another
+  path, and the .toolchain symlink vs its target did exactly that at 23:00 (a build running meanwhile lost a port file).
+
+### Results per example (final run 21:30-22:20 on the sources of that time, headless Chrome 158, M1 Pro; tools/web/site-test.mjs: desktop play + phone with touch + no-WebGPU message; first load = network bytes until the first frames, gzip as a host sends)
+ALL 12 PASS every check (loads, keeps running, picture not blank, 0 console errors, 0 WebGPU errors, 0 404s, phone canvas
+fills / no scroll / tap reaches the game, no-WebGPU message).
+| example | kind | first load | ready s | notes |
+|---|---|---|---|---|
+| classic | Shadertoy, 1 pass | 2.05 MB | 0.46 | was 7.1 MB before the trims |
+| feedback | Shadertoy, buffers | 2.06 MB | 0.46 | |
+| sound | Shadertoy + sound pass | 2.06 MB | 0.64 | |
+| scene-gltf | scene + glTF | 2.2 MB | 0.62 | |
+| ui-kit | UI components, fonts | 2.43 MB | 6.3 | 6 s = font atlases |
+| cpu-components | CPU + Mixed + GPU components | 2.45 MB | 0.73 | CPU runtime fix (was: components missing) |
+| gsx | GPU# UI (.gsx/.css) | 2.59 MB | 1.2 | |
+| scenes | physics, 2 scenes | 3.6 MB | 2.3 | RagdollTick fix |
+| particles | particles + physics | 3.7 MB | 2.9 | engine2's aliasing fix (672 WebGPU errors before) |
+| skinning | skinned glTF (ragdolls) | 4.0 MB | 2.7 | was 5.0 MB |
+| demolition | physics, 720 bricks | 4.45 MB | 2.8 | was 6.5 MB |
+| gsharp | GPU# showcase, physics | 5.0 MB | 2.7 | was 6.9 MB; 22 fps headless (heavy; not compared natively) |
+`--serve` checked (scratchpad serve-test.sh): serve event, index.html + sgpu.wasm (gzip 1.35 MB, application/wasm) +
+README.md served, SIGINT -> exit 0, no server left. macOS package re-verified on the current build (above).
+Floor of every export: sgpu.wasm 1.2 MB + js (naga 0.75 MB, spvweb, player) 0.81 MB = 2.0 MB gzipped. naga stays:
+the engine's own shaders are translated in the page (Metal has 10 storage buffers per stage, the export assumes 16).
+
 Agent id a2aaf252fa8fbdeeb. Coordinating with: lead (`main`); **sources** a189ec93d2c89528a (export-set rules, done);
 **engine** a113902917ac52e0e (runtime change requests below; reviews the native side of streamed assets);
 **polish** a6e279733fca11fe0 (editor UI: gets the Export command line, see "A3"). The tree builds; nothing is mid-edit.

@@ -2,6 +2,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import puppeteer from "puppeteer-core";
 
 const CANDIDATES = [
@@ -25,8 +26,11 @@ const TYPES = {
 };
 
 // Serves `root` (a folder; extra: { "/url": "C:/abs/file" } routes) on localhost. Returns { url, close }.
-// mounts: [["/url", "dir"], ...] more folders under a URL prefix.
-export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [] } = {}) {
+// mounts: [["/url", "dir"], ...] more folders under a URL prefix. compress: gzip .html/.js/.json/.wasm/.css for a
+// browser that asks, as static hosts do (Firebase, Netlify, GitHub Pages), so sizes and times are a host's.
+// host: "127.0.0.1" (default), "0.0.0.0" to be reachable from other devices on the network.
+export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [], compress = false, host = "127.0.0.1" } = {}) {
+  const zipped = new Map();   // file -> { mtime, body }
   const server = http.createServer((req, res) => {
     let u = decodeURIComponent(new URL(req.url, "http://x").pathname);
     let file = extra[u] || path.join(root, u), base = root;
@@ -35,17 +39,25 @@ export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [] } 
     try { if (fs.statSync(file).isDirectory()) file = path.join(file, "index.html"); } catch { }
     fs.readFile(file, (err, data) => {
       if (err) { if (!quiet) console.log(`404 ${u}`); res.writeHead(404); res.end("not found"); return; }
-      res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "cache-control": "no-cache",
-        "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" });
+      const headers = { "content-type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "cache-control": "no-cache",
+        "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" };
+      if (compress && /\.(html|m?js|json|wasm|css|wgsl|txt|md)$/i.test(file) && /\bgzip\b/.test(req.headers["accept-encoding"] || "") && data.length > 1024) {
+        let z = zipped.get(file); const mtime = fs.statSync(file).mtimeMs;
+        if (!z || z.mtime !== mtime) zipped.set(file, z = { mtime, body: zlib.gzipSync(data, { level: 6 }) });
+        headers["content-encoding"] = "gzip"; headers.vary = "accept-encoding"; data = z.body;
+      }
+      res.writeHead(200, headers);
       res.end(data);
     });
   });
-  return new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", () => {
+  return new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, () => {
     resolve({ url: `http://localhost:${server.address().port}`, port: server.address().port, close: () => server.close() });
   }); });
 }
 
-export async function launch({ width = 1280, height = 720, headless = true } = {}) {
+// protocolTimeout: how long one call into the browser may take before it fails (default 30 min for the long tools;
+// tests pass a short one so a browser that stops answering fails the test instead of holding the build lock)
+export async function launch({ width = 1280, height = 720, headless = true, protocolTimeout = 30 * 60 * 1000 } = {}) {
   return puppeteer.launch({
     executablePath: findBrowser(),
     headless: headless ? "new" : false,
@@ -53,7 +65,7 @@ export async function launch({ width = 1280, height = 720, headless = true } = {
       `--window-size=${width},${height}`, "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding", ...(process.env.SGPU_BROWSER_ARGS || "").split(" ").filter(Boolean)],
     defaultViewport: { width, height, deviceScaleFactor: 1 },
-    protocolTimeout: 30 * 60 * 1000,
+    protocolTimeout,
     // a kept profile keeps the browser's shader cache between runs (SGPU_BROWSER_PROFILE=dir)
     ...(process.env.SGPU_BROWSER_PROFILE ? { userDataDir: process.env.SGPU_BROWSER_PROFILE } : {}),
   });

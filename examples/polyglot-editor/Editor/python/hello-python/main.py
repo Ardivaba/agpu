@@ -79,6 +79,57 @@ def main():
     return root
 
 
+# ---- The second view: the selected entity's components, with the v0.1 scene methods and nodes ----
+
+RUNS = {"GPU": "green", "CPU": "blue", "Mixed": "purple"}
+
+
+@plugin.view("components")
+def components():
+    with ui.column(gap=6) as root:
+        try:
+            dirty = editor.scene.is_dirty()
+            selected = editor.selection.get()
+            with ui.row(gap=6):
+                ui.text("Components (Python)", style="title")
+                ui.spacer()
+                ui.badge("%d unsaved" % dirty["unsavedEdits"], "yellow") if dirty["dirty"] else ui.badge("saved", "green")
+                ui.button("save", "Save", style="ghost", on_click=editor.scene.save)
+            if not selected:
+                ui.value("Entity", "none selected", style="dim")
+                return root
+            entity = selected[0]
+            ui.value("Entity", editor.scene.get(entity)["name"])
+            for c in editor.scene.components(entity):
+                index = c["index"]
+                with ui.section("c%d" % index, c.get("title") or c["type"], header=[
+                        ui.badge(c.get("runs", "?"), RUNS.get(c.get("runs"), "gray")),
+                        ui.toggle("c%d.enabled" % index, "", c.get("enabled", True),
+                                  on_change=lambda on, i=index: editor.scene.set_component(entity, i, "enabled", on))]):
+                    for field, value in c["values"].items():
+                        id = "c%d.%s" % (index, field)
+                        change = lambda v, i=index, f=field: editor.scene.set_component(entity, i, f, v)
+                        if isinstance(value, bool):
+                            ui.toggle(id, field, value, on_change=change)
+                        elif isinstance(value, (int, float)):
+                            ui.number(id, value, label=field, on_change=change)
+                        elif isinstance(value, list) and 2 <= len(value) <= 4 and all(isinstance(n, (int, float)) for n in value):
+                            (ui.color if "color" in field.lower() else ui.vector)(id, value, label=field, on_change=change)
+                        elif isinstance(value, str):
+                            ui.field(id, value, label=field, on_change=change)
+                        else:
+                            ui.value(field, value)
+                    ui.button("c%d.remove" % index, "Remove", style="danger",
+                              on_click=lambda i=index: editor.scene.remove_component(entity, i))
+            ui.picker("add", "Add component",
+                      [ui.option(t["type"], t.get("title") or t["type"], detail=t.get("category"), badge=t.get("runs"),
+                                 color=RUNS.get(t.get("runs"))) for t in editor.scene.component_types()],
+                      placeholder="Search components", on_change=lambda type: editor.scene.add_component(entity, type))
+        except agpu.BusError as error:
+            ui.value("Scene", str(error), style="warn")
+    return root
+
+
 @plugin.on("inc")
 def inc():
     state.count += 1
@@ -118,7 +169,8 @@ class Echo:
         return {"text": "%s (python)" % str(text).upper()}
 
 
-@plugin.subscribe("scene.changed")
-@plugin.subscribe("selection.changed")
+@plugin.subscribe(agpu.SCENE_CHANGED)
+@plugin.subscribe(agpu.SELECTION_CHANGED)
+@plugin.subscribe(agpu.SCENE_SAVED)
 def changed():
-    editor.invalidate("main")
+    editor.invalidate()                 # both views

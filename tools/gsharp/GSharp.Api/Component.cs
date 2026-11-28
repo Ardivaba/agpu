@@ -26,6 +26,16 @@ namespace Sandbox
 		[Glsl( "sgEntityBody({this})" )] public Rigidbody Rigidbody => default;
 		/// <summary>Moves the GameObject: through its kinematic body (keeping the body offset), else directly.</summary>
 		[Glsl( "sgMoveEntitySbox({this}, {0}, {1})" )] public void Move( Vector3 position, Rotation rotation ) { }
+		/// <summary>
+		/// Clones this GameObject <paramref name="count"/> times while the game runs: its mesh, skinned mesh (own bones),
+		/// animation, body and components, each clone with a new id, two or three frames later (between frames). The
+		/// clones' components start fresh; give a component an <c>int CloneIndex</c> (0..count-1), <c>int CloneTag</c>
+		/// or <c>uint CloneSource</c> [State] field and it is set for each clone, so its OnStart can place and vary it.
+		/// Each call is a request: call it once (OnStart, or behind a flag), not every frame.
+		/// </summary>
+		[Glsl( "sgCloneEntity({this}, uint(max({0}, 1)), uint({1}))" )] public void Clone( int count = 1, int tag = 0 ) { }
+		/// <summary>Clones this GameObject <paramref name="count"/> times at <paramref name="position"/> (world, inches).</summary>
+		[Glsl( "sgCloneEntityAt({this}, uint(max({1}, 1)), uint({2}), sgFromSbox({0}))" )] public void Clone( Vector3 position, int count = 1, int tag = 0 ) { }
 		/// <summary>The component of type T on this GameObject (an invalid reference when it has none).</summary>
 		[GlslIntrinsic( "Get" )] public T Get<T>() => default;
 		[GlslIntrinsic( "Get" )] public T GetComponent<T>() => default;
@@ -112,6 +122,9 @@ namespace Sandbox
 		[Glsl( "sgClipDuration({0})" )] public float ClipDuration( uint clip ) => 0;
 		/// <summary>Go limp: a ragdoll from the current pose, with an impulse (s&amp;box units).</summary>
 		[Glsl( "sgRagdollStartSbox(sgEntitySlot({this}), {0})" )] public void Ragdoll( Vector3 impulse ) { }
+		/// <summary>Go limp, hit at a world point (s&amp;box units): the part nearest the point takes the impulse there (and turns),
+		/// what it cannot take moves the whole body.</summary>
+		[Glsl( "sgRagdollStartSbox(sgEntitySlot({this}), {0}, {1})" )] public void Ragdoll( Vector3 impulse, Vector3 point ) { }
 		[Glsl( "sgRagdollStop(sgEntitySlot({this}), {0})" )] public void StopRagdoll( float fadeSeconds ) { }
 		/// <summary>Moves the GameObject: through its kinematic body (keeping the body offset; it arrives at the next physics step), else directly.</summary>
 		[Glsl( "sgMoveEntitySbox({this}, {0}, {1})" )] public void Move( Vector3 position, Rotation rotation ) { }

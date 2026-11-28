@@ -79,8 +79,35 @@ bool JointLive( uint j )
     return BodyU( a, BO_GEN ) == JointU( j, JO_GENA ) && BodyU( b, BO_GEN ) == JointU( j, JO_GENB );
 }
 
-/* Soft ball-socket pnt constraint (3x3 effective mass) + swing cone + twist limit, solved in place. */
-void SolveJointBiased( uint j, bool biased )
+#define JOINT_MAX_BIAS 16.0   /* rad/s: how fast a violated limit is pushed back at most */
+/* One-sided limit row of a joint, Box2D v3 soft-step form. C >= 0 is how far inside the limit the joint is (rad), cdot
+   its rate; kInv the row's effective mass; acc the accumulated impulse (>= 0). Speculative while inside: the joint
+   may close the remaining angle within this substep and no more, so the limit acts before it is crossed. Returns the
+   impulse to apply along the row. */
+float JointLimitRow( float C, float cdot, float kInv, bool biased, inout float acc, float maxBias )
+{
+    float bias = 0.0, massScale = 1.0, impulseScale = 0.0;
+    if ( C > 0.0 )
+        bias = C * InvH;
+    else if ( biased )
+    {
+        bias = max( JointSoft.x * C, -maxBias );
+        massScale = JointSoft.y;
+        impulseScale = JointSoft.z;
+    }
+    float impulse = -kInv * massScale * ( cdot + bias ) - impulseScale * acc;
+    float n = max( acc + impulse, 0.0 );
+    impulse = n - acc;
+    acc = n;
+    return impulse;
+}
+
+/* A joint: ball-socket point (3x3 effective mass), then the angular part about the joint frames (X = twist axis):
+   an angular drive toward a target rotation, friction (a clamped torque against relative rotation), the swing limit
+   (an elliptical cone about X with half angles about Y and Z, or SGP_JOINT_HINGE: the swing locked by two rows) and
+   the twist limits. Every row keeps its accumulated impulse in the joint record; `warm` only applies those (the
+   warm-start pass of a substep, over all joints before the first solve). biased: soft with position correction; else a rigid velocity projection (relax). */
+void SolveJointBiased( uint j, bool biased, bool warm )
 {
     uint jo = j * JOINT_FLOATS;
     if ( !JointLive( j ) )
@@ -125,6 +152,139 @@ void SolveJointBiased( uint j, bool biased )
     float3 pB0 = LoadV3( b, BO_POS );
     float3 C = ( pB0 + dpB + rB ) - ( pA0 + dpA + rA );
 
+    float3 ex = float3( 1.0, 0.0, 0.0 );
+    float3 ey = float3( 0.0, 1.0, 0.0 );
+    float3 ez = float3( 0.0, 0.0, 1.0 );
+
+    /* ---- the angular geometry of this pass */
+    uint flags = JointU( j, JO_FLAGS );
+    bool hinge = ( flags & SGP_JOINT_HINGE ) != 0u;
+    float swingY = Joints[jo + JO_SWING];
+    float swingZ = Joints[jo + JO_SWINGZ];
+    if ( swingZ <= 0.0 )
+        swingZ = swingY;
+    bool twistOn = Joints[jo + JO_TWISTON] > 0.5;
+    float friction = Joints[jo + JO_FRICTION];
+    float driveHz = Joints[jo + JO_DRIVE_HZ];
+    float driveScale = Joints[jo + JO_DRIVE_SCALE];
+    bool drive = driveHz > 0.0 && driveScale > 0.0;
+    bool swingOn = hinge || swingY > 0.0;
+    bool angular = swingOn || twistOn || friction > 0.0 || drive;
+
+    float3 accLin = float3( Joints[jo + JO_ACC_LIN], Joints[jo + JO_ACC_LIN + 1], Joints[jo + JO_ACC_LIN + 2] );
+    float accS0 = Joints[jo + JO_ACC_SWING], accS1 = Joints[jo + JO_ACC_SWING + 1];
+    float accT0 = Joints[jo + JO_ACC_TWIST], accT1 = Joints[jo + JO_ACC_TWIST + 1];
+    float3 accF = float3( Joints[jo + JO_ACC_FRICTION], Joints[jo + JO_ACC_FRICTION + 1], Joints[jo + JO_ACC_FRICTION + 2] );
+    float3 accD = float3( Joints[jo + JO_ACC_DRIVE], Joints[jo + JO_ACC_DRIVE + 1], Joints[jo + JO_ACC_DRIVE + 2] );
+
+    float3 aX = ex, aY = ey, aZ = ez, bX = ex, tX = ex, coneAxis = float3( 0.0, 0.0, 0.0 );
+    float2 sv = float2( 0.0, 0.0 );
+    float twist = 0.0, coneC = 0.0;
+    bool coneRow = false;
+    float4 qtA = float4( 0.0, 0.0, 0.0, 1.0 ), qRel = float4( 0.0, 0.0, 0.0, 1.0 );
+    if ( angular )
+    {
+        float4 fqA = float4( Joints[jo + JO_FRAMEA], Joints[jo + JO_FRAMEA + 1], Joints[jo + JO_FRAMEA + 2], Joints[jo + JO_FRAMEA + 3] );
+        float4 fqB = float4( Joints[jo + JO_FRAMEB], Joints[jo + JO_FRAMEB + 1], Joints[jo + JO_FRAMEB + 2], Joints[jo + JO_FRAMEB + 3] );
+        qtA = B3MulQuat( dqA, B3MulQuat( qA0, fqA ) );
+        float4 qtB = B3MulQuat( dqB, B3MulQuat( qB0, fqB ) );
+        aX = B3RotateVector( qtA, ex );
+        aY = B3RotateVector( qtA, ey );
+        aZ = B3RotateVector( qtA, ez );
+        bX = B3RotateVector( qtB, ex );
+        /* the twist rows act about the axis halfway between the two frames' X (as Jolt's swing-twist part): about B's
+           X alone, a coning motion of a swung limb (a hand whipping round at 50 degrees of swing) reads as twist rate
+           that is not there, and the twist and swing rows fight and let both limits go */
+        tX = aX + bX;
+        tX = dot( tX, tX ) > 1e-4 ? normalize( tX ) : bX;
+        qRel = B3InvMulQuat( qtA, qtB );
+        if ( qRel.w < 0.0 )
+            qRel = -qRel;   /* q and -q are the same rotation: keep the angles in (-180, 180] */
+        /* qRel = swing * twist: twist about X (B's X in the world), swing about an axis in A's YZ plane */
+        float tl = sqrt( qRel.x * qRel.x + qRel.w * qRel.w );
+        float4 tw = tl > 1e-6 ? float4( qRel.x / tl, 0.0, 0.0, qRel.w / tl ) : float4( 0.0, 0.0, 0.0, 1.0 );
+        twist = 2.0 * atan2( tw.x, tw.w );
+        float4 sw = B3MulQuat( qRel, float4( -tw.xyz, tw.w ) );
+        float sl = length( sw.yz );
+        float sang = 2.0 * atan2( sl, sw.w );
+        if ( sl > 1e-6 )
+            sv = sw.yz / sl * sang;
+        if ( !hinge && swingY > 0.0 && sang > 1e-4 )
+        {
+            /* ellipse (sy / swingY)^2 + (sz / swingZ)^2 <= 1 in swing space: the row acts along the ellipse's normal */
+            float2 gr = float2( sv.x / ( swingY * swingY ), sv.y / ( swingZ * swingZ ) );
+            float g = sv.x * gr.x + sv.y * gr.y;   /* 1 on the ellipse */
+            float gl = length( gr );
+            if ( gl > 1e-6 )
+            {
+                float2 nrm = gr / gl;
+                float radial = sang * ( 1.0 - 1.0 / sqrt( max( g, 1e-6 ) ) );   /* > 0 outside, along the ray from the centre */
+                coneC = -radial * dot( sv / sang, nrm );
+                coneAxis = aY * nrm.x + aZ * nrm.y;
+                /* the swing rate along the ellipse's normal is the relative rotation without its twist part
+                   (twist rate = (w . tX) / cos(swing / 2) about bX): off a circle the normal is not square to bX,
+                   and a twisting limb would push its own swing limit */
+                coneAxis -= tX * ( dot( coneAxis, bX ) / max( dot( tX, aX ), 0.2 ) );
+                coneRow = true;
+            }
+        }
+    }
+
+    /* how fast a violated angular limit is pushed back: a ragdoll starts from an animated pose that can be outside
+       its limits (an idle knee a little off its hinge plane); it starts with a low cap that grows each substep, so
+       the pose eases into the limits over a few ticks instead of snapping on the first one */
+    float biasCap = Joints[jo + JO_BIAS_CAP];
+    float maxBias = biasCap > 0.0 ? biasCap : JOINT_MAX_BIAS;
+
+    /* ---- warm start: the impulses the rows ended the last substep with */
+    if ( warm )
+    {
+        if ( biasCap > 0.0 )
+            Joints[jo + JO_BIAS_CAP] = biasCap * 1.15 >= JOINT_MAX_BIAS ? 0.0 : biasCap * 1.15;
+        if ( !hinge && !coneRow )
+            accS0 = 0.0;
+        if ( hinge == false )
+            accS1 = 0.0;
+        float3 L = accF + accD;
+        if ( hinge )
+            L += aY * accS0 + aZ * accS1;
+        else if ( coneRow )
+            L -= coneAxis * accS0;
+        if ( twistOn )
+            L += tX * ( accT0 - accT1 );
+        else
+        {
+            accT0 = 0.0;
+            accT1 = 0.0;
+        }
+        vA -= mA * accLin;
+        wA -= B3MulMV( iA, cross( rA, accLin ) + L );
+        vB += mB * accLin;
+        wB += B3MulMV( iB, cross( rB, accLin ) + L );
+        /* the warm start is a pass of its own over every joint before any joint is solved: warm-starting each joint
+           at its first solve let the joints solved before it make up for its missing load, then it added that load
+           again (welds side by side between two members were pumped apart and snapped) */
+        if ( angular )
+        {
+            Joints[jo + JO_ACC_SWING] = accS0;
+            Joints[jo + JO_ACC_SWING + 1] = accS1;
+            Joints[jo + JO_ACC_TWIST] = accT0;
+            Joints[jo + JO_ACC_TWIST + 1] = accT1;
+        }
+        if ( dynA )
+        {
+            StoreV3( a, BO_VEL, vA );
+            StoreV3( a, BO_ANGVEL, wA );
+        }
+        if ( dynB )
+        {
+            StoreV3( b, BO_VEL, vB );
+            StoreV3( b, BO_ANGVEL, wB );
+        }
+        return;
+    }
+
+    /* breaking: how fast the anchors part (with every joint's warm start applied) */
     float breakSpeed = Joints[jo + JO_BREAK];
     if ( breakSpeed > 0.0 )
     {
@@ -136,93 +296,143 @@ void SolveJointBiased( uint j, bool biased )
         }
     }
 
-    float3 ex = float3( 1.0, 0.0, 0.0 );
-    float3 ey = float3( 0.0, 1.0, 0.0 );
-    float3 ez = float3( 0.0, 0.0, 1.0 );
+    float3 js = biased ? JointSoft : float3( 0.0, 1.0, 0.0 );
 
+    if ( angular )
+    {
+        M3 sumI;
+        sumI.cx = iA.cx + iB.cx;
+        sumI.cy = iA.cy + iB.cy;
+        sumI.cz = iA.cz + iB.cz;
+
+        /* drive: a soft angular spring toward the target rotation, torque-limited */
+        if ( drive )
+        {
+            float4 qT = float4( Joints[jo + JO_TARGET], Joints[jo + JO_TARGET + 1], Joints[jo + JO_TARGET + 2], Joints[jo + JO_TARGET + 3] );
+            float4 qe = B3MulQuat( qRel, float4( -qT.xyz, qT.w ) );   /* target -> current, in A's frame */
+            if ( qe.w < 0.0 )
+                qe = -qe;
+            float el = length( qe.xyz );
+            float3 err = el > 1e-6 ? qe.xyz / el * ( 2.0 * atan2( el, qe.w ) ) : float3( 0.0, 0.0, 0.0 );
+            float3 errW = B3RotateVector( qtA, err );
+            float omega = 6.2831853 * driveHz;
+            float zeta = Joints[jo + JO_DRIVE_ZETA];
+            float a1 = 2.0 * zeta + H * omega;
+            float a2 = H * omega * a1;
+            float a3 = 1.0 / ( 1.0 + a2 );
+            float3 rhs = ( a2 * a3 ) * ( ( wB - wA ) + ( omega / a1 ) * errW );
+            float3 imp = -B3Solve3( sumI, rhs ) - a3 * accD;
+            float3 n = accD + imp;
+            float maxT = Joints[jo + JO_DRIVE_MAX];
+            float cap = maxT > 0.0 ? maxT * driveScale * H : ( driveScale < 1.0 ? length( n ) * driveScale : -1.0 );
+            float nl = length( n );
+            if ( cap >= 0.0 && nl > cap )
+                n *= cap / max( nl, 1e-12 );
+            imp = n - accD;
+            accD = n;
+            wA -= B3MulMV( iA, imp );
+            wB += B3MulMV( iB, imp );
+        }
+        else
+            accD = float3( 0.0, 0.0, 0.0 );
+
+        /* friction: a velocity motor toward no relative rotation, clamped to the torque */
+        if ( friction > 0.0 )
+        {
+            float3 imp = -B3Solve3( sumI, wB - wA );
+            float3 n = accF + imp;
+            float cap = friction * H;
+            float nl = length( n );
+            if ( nl > cap )
+                n *= cap / nl;
+            imp = n - accF;
+            accF = n;
+            wA -= B3MulMV( iA, imp );
+            wB += B3MulMV( iB, imp );
+        }
+        else
+            accF = float3( 0.0, 0.0, 0.0 );
+
+        if ( hinge )
+        {
+            /* the swing locked: two equality rows about A's Y and Z */
+            float kY = dot( aY, B3MulMV( sumI, aY ) );
+            if ( kY > 1e-9 )
+            {
+                float imp = -( js.y * ( dot( wB - wA, aY ) + clamp( js.x * sv.x, -maxBias, maxBias ) ) ) / kY - js.z * accS0;
+                accS0 += imp;
+                wA -= B3MulMV( iA, aY * imp );
+                wB += B3MulMV( iB, aY * imp );
+            }
+            float kZ = dot( aZ, B3MulMV( sumI, aZ ) );
+            if ( kZ > 1e-9 )
+            {
+                float imp = -( js.y * ( dot( wB - wA, aZ ) + clamp( js.x * sv.y, -maxBias, maxBias ) ) ) / kZ - js.z * accS1;
+                accS1 += imp;
+                wA -= B3MulMV( iA, aZ * imp );
+                wB += B3MulMV( iB, aZ * imp );
+            }
+        }
+        else if ( coneRow )
+        {
+            float km = dot( coneAxis, B3MulMV( sumI, coneAxis ) );
+            if ( km > 1e-9 )
+            {
+                float imp = JointLimitRow( coneC, -dot( wB - wA, coneAxis ), 1.0 / km, biased, accS0, maxBias );
+                wA += B3MulMV( iA, coneAxis * imp );
+                wB -= B3MulMV( iB, coneAxis * imp );
+            }
+        }
+        else
+            accS0 = 0.0;
+
+        if ( twistOn )
+        {
+            float tMin = Joints[jo + JO_TWISTMIN];
+            float tMax = Joints[jo + JO_TWISTMAX];
+            float km = dot( tX, B3MulMV( sumI, tX ) );
+            if ( km > 1e-9 )
+            {
+                float impLo = JointLimitRow( twist - tMin, dot( wB - wA, tX ), 1.0 / km, biased, accT0, maxBias );
+                wA -= B3MulMV( iA, tX * impLo );
+                wB += B3MulMV( iB, tX * impLo );
+                float impHi = JointLimitRow( tMax - twist, -dot( wB - wA, tX ), 1.0 / km, biased, accT1, maxBias );
+                wA += B3MulMV( iA, tX * impHi );
+                wB -= B3MulMV( iB, tX * impHi );
+            }
+        }
+    }
+
+    /* ---- the point, last: it matters most */
     M3 K;
     K.cx = ( mA + mB ) * ex - cross( rA, B3MulMV( iA, cross( rA, ex ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ex ) ) );
     K.cy = ( mA + mB ) * ey - cross( rA, B3MulMV( iA, cross( rA, ey ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ey ) ) );
     K.cz = ( mA + mB ) * ez - cross( rA, B3MulMV( iA, cross( rA, ez ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ez ) ) );
-    M3 Kinv = B3InvertMatrix( K );
-
-    /* biased: soft with position correction; relax (UseBias 0): rigid velocity projection without bias, so the
-       correction velocity does not stay in the bodies (Soft Step relaxes joints like contacts) */
-    float3 js = biased ? JointSoft : float3( 0.0, 1.0, 0.0 );
     float3 Cdot = ( vB + cross( wB, rB ) ) - ( vA + cross( wA, rA ) );
-    float3 impulse = -B3MulMV( Kinv, js.y * Cdot + js.y * js.x * C );
-    Joints[jo + JO_IMPULSE] = length( impulse );
+    float3 impulse = -B3Solve3( K, js.y * Cdot + js.y * js.x * C ) - js.z * accLin;
+    accLin += impulse;
 
     vA -= mA * impulse;
     wA -= B3MulMV( iA, cross( rA, impulse ) );
     vB += mB * impulse;
     wB += B3MulMV( iB, cross( rB, impulse ) );
 
-    float swingLimit = Joints[jo + JO_SWING];
-    float twistEnable = Joints[jo + JO_TWISTON];
-
-    if ( swingLimit > 0.0 || twistEnable > 0.5 )
+    Joints[jo + JO_IMPULSE] = length( accLin );
+    Joints[jo + JO_ACC_LIN] = accLin.x;
+    Joints[jo + JO_ACC_LIN + 1] = accLin.y;
+    Joints[jo + JO_ACC_LIN + 2] = accLin.z;
+    if ( angular )
     {
-        float4 fqA = float4( Joints[jo + JO_FRAMEA], Joints[jo + JO_FRAMEA + 1], Joints[jo + JO_FRAMEA + 2], Joints[jo + JO_FRAMEA + 3] );
-        float4 fqB = float4( Joints[jo + JO_FRAMEB], Joints[jo + JO_FRAMEB + 1], Joints[jo + JO_FRAMEB + 2], Joints[jo + JO_FRAMEB + 3] );
-        float4 qtA = B3MulQuat( dqA, B3MulQuat( qA0, fqA ) );
-        float4 qtB = B3MulQuat( dqB, B3MulQuat( qB0, fqB ) );
-        float3 axisA = B3RotateVector( qtA, ex );
-        float3 axisB = B3RotateVector( qtB, ex );
-
-        if ( swingLimit > 0.0 )
-        {
-            float cosAng = clamp( dot( axisA, axisB ), -1.0, 1.0 );
-            float ang = acos( cosAng );
-            if ( ang > swingLimit )
-            {
-                float3 u = cross( axisA, axisB );
-                float ul = length( u );
-                if ( ul > 1e-6 )
-                {
-                    u /= ul;
-                    float km = dot( u, B3MulMV( iA, u ) ) + dot( u, B3MulMV( iB, u ) );
-                    if ( km > 1e-9 )
-                    {
-                        float cd = dot( wB - wA, u );
-                        float lambda = -( js.y * cd + js.y * js.x * ( ang - swingLimit ) ) / km;
-                        lambda = min( lambda, 0.0 );
-                        wA -= B3MulMV( iA, u * lambda );
-                        wB += B3MulMV( iB, u * lambda );
-                    }
-                }
-            }
-        }
-
-        if ( twistEnable > 0.5 )
-        {
-            float4 qRel = B3InvMulQuat( qtA, qtB );
-            if ( qRel.w < 0.0 )
-                qRel = -qRel;   /* q and -q are the same rotation: keep the twist in (-180, 180] */
-            float twist = 2.0 * atan2( qRel.x, qRel.w );
-            float tMin = Joints[jo + JO_TWISTMIN];
-            float tMax = Joints[jo + JO_TWISTMAX];
-            float km = dot( axisA, B3MulMV( iA, axisA ) ) + dot( axisA, B3MulMV( iB, axisA ) );
-            if ( km > 1e-9 )
-            {
-                if ( twist > tMax )
-                {
-                    float cd = dot( wB - wA, axisA );
-                    float lambda = -( js.y * cd + js.y * js.x * ( twist - tMax ) ) / km;
-                    lambda = min( lambda, 0.0 );
-                    wA -= B3MulMV( iA, axisA * lambda );
-                    wB += B3MulMV( iB, axisA * lambda );
-                }
-                else if ( twist < tMin )
-                {
-                    float cd = dot( wB - wA, axisA );
-                    float lambda = -( js.y * cd + js.y * js.x * ( twist - tMin ) ) / km;
-                    lambda = max( lambda, 0.0 );
-                    wA -= B3MulMV( iA, axisA * lambda );
-                    wB += B3MulMV( iB, axisA * lambda );
-                }
-            }
-        }
+        Joints[jo + JO_ACC_SWING] = accS0;
+        Joints[jo + JO_ACC_SWING + 1] = accS1;
+        Joints[jo + JO_ACC_TWIST] = accT0;
+        Joints[jo + JO_ACC_TWIST + 1] = accT1;
+        Joints[jo + JO_ACC_FRICTION] = accF.x;
+        Joints[jo + JO_ACC_FRICTION + 1] = accF.y;
+        Joints[jo + JO_ACC_FRICTION + 2] = accF.z;
+        Joints[jo + JO_ACC_DRIVE] = accD.x;
+        Joints[jo + JO_ACC_DRIVE + 1] = accD.y;
+        Joints[jo + JO_ACC_DRIVE + 2] = accD.z;
     }
 
     if ( dynA )
@@ -381,9 +591,10 @@ void PrepareConstraint( uint p )
     Constraints[co + 40] = WarmImpulses[wo + 10];
 }
 
+/* Push.u: x = biased, y = colour, z = 1: the warm-start pass of the substep (applies the accumulated impulses only) */
 void SolveJoint( uint j )
 {
-    SolveJointBiased( j, UseBias != 0 );
+    SolveJointBiased( j, UseBias != 0, Push.u.z != 0u );
 }
 
 void WarmStartConstraint( uint p )

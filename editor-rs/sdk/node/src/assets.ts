@@ -560,7 +560,7 @@ class SourceService {
     const answered = await source.open(session);
     session.job = null;
     if (plain(answered)) {                          // open may also answer the members as an object
-      for (const key of ["title", "revision", "license", "counts"] as const) if (answered[key] !== undefined && answered[key] !== null) session[key] = answered[key];
+      for (const key of ["title", "revision", "license", "counts"] as const) if (answered[key] !== undefined && answered[key] !== null) (session as Record<string, unknown>)[key] = answered[key];
     }
     job.check();
     this.sessions.set(session.handle, { source, session });

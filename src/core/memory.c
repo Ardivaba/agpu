@@ -235,7 +235,7 @@ sg_result sg_image_create(sg_context* ctx, const sg_image_desc* desc, sg_image* 
     if (vt == VK_IMAGE_VIEW_TYPE_1D) vt = d > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     uint32_t mips = desc->mips ? desc->mips : full_mips(w, h, vt == VK_IMAGE_VIEW_TYPE_3D ? d : 1);
     VkImageCreateInfo ici = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .pNext = desc->pnext,
         .flags = vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0,
         .imageType = vt == VK_IMAGE_VIEW_TYPE_3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
         .format = desc->format,

@@ -223,6 +223,8 @@ impl Layout {
         let target = match (view.plugin.as_str(), hint) {
             ("editor", "left") => with(self, "editor", "hierarchy"),
             ("editor", "center") => with(self, "editor", "viewport"),
+            // the editor's own bottom views are tabs of one dock, the Assets first (Libraries, Animation, Export)
+            ("editor", "bottom") if view.view != "assets" => with(self, "editor", "assets"),
             (_, "right") => with(self, "editor", "inspector").or_else(|| with(self, "editor", "console")),
             // the dock that holds the most plugin views
             _ => self.docks().iter().map(|d| (d.tabs.iter().filter(|t| t.plugin != "editor").count(), d.id)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n).map(|(_, id)| id),

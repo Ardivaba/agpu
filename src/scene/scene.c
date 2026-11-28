@@ -141,7 +141,9 @@ void scene_diag(sg_scene* s, const char* fmt, ...)
     sg_log(s->ctx, SG_LOG_WARN, "scene: %.*s", n - 1, buf);
 }
 
-uint32_t sg_scene_generation(sg_scene* s) { return s ? s->load_gen + s->comp_gen : 0; }
+uint32_t sg_scene_generation(sg_scene* s) { return s ? s->load_gen + s->comp_gen + s->clone_gen : 0; }
+/* the same without run-time clones: a change here means the document itself changed */
+uint32_t sg_scene_document_generation(sg_scene* s) { return s ? s->load_gen + s->comp_gen : 0; }
 const void* sg_scene_root_json(sg_scene* s) { return s ? (const void*)s->doc : NULL; }
 const char* sg_scene_diagnostics(sg_scene* s) { return s && s->diagnostics ? s->diagnostics : ""; }
 
@@ -564,7 +566,7 @@ static sg_result geo_repack(sg_scene* s, uint32_t extra_v, uint32_t extra_i)
     uint64_t live_v = 0, live_i = 0;
     for (uint32_t i = 0; i < s->mesh_count; i++) {
         scene_mesh* m = scene_mesh_render_source(&s->meshes[i]);
-        if (m->alive && m->uploaded && !m->virtual_asset) { live_v += m->vertex_count; live_i += m->index_count; }
+        if (m->alive && m->uploaded && !m->virtual_asset) { live_v += m->vertex_count; live_i += scene_mesh_gpu_indices(m); }
     }
     uint64_t need_v = live_v + extra_v, need_i = live_i + extra_i;
     uint64_t vcap = s->geo_vcap ? s->geo_vcap : 65536, icap = s->geo_icap ? s->geo_icap : 196608;
@@ -590,11 +592,11 @@ static sg_result geo_repack(sg_scene* s, uint32_t extra_v, uint32_t extra_i)
         scene_mesh* m = scene_mesh_render_source(&s->meshes[i]);
         if (!m->alive || !m->uploaded || m->virtual_asset) { if (!m->alive) continue; m->vtx_alloc = m->idx_alloc = 0; continue; }
         m->vtx_offset = vo; m->vtx_alloc = m->vertex_count;
-        m->idx_offset = io; m->idx_alloc = m->index_count;
+        m->idx_offset = io; m->idx_alloc = scene_mesh_gpu_indices(m);
         data[k] = m->vertices; regs[k++] = (upload_region){ &nv, (VkDeviceSize)vo * 32, 0, (VkDeviceSize)m->vertex_count * 32 };
-        data[k] = m->indices;  regs[k++] = (upload_region){ &ni, (VkDeviceSize)io * 4, 0, (VkDeviceSize)m->index_count * 4 };
+        data[k] = m->indices;  regs[k++] = (upload_region){ &ni, (VkDeviceSize)io * 4, 0, (VkDeviceSize)scene_mesh_gpu_indices(m) * 4 };
         vo += m->vertex_count;
-        io += m->index_count;
+        io += scene_mesh_gpu_indices(m);
     }
     r = upload_batch(s, data, regs, k);
     free(data);
@@ -619,22 +621,24 @@ sg_result scene_mesh_upload(sg_scene* s, uint32_t id)
         s->tables_dirty = s->draw_cap_dirty = true;
         return SG_OK;
     }
-    if (m->vertex_count > m->vtx_alloc || m->index_count > m->idx_alloc) {
+    scene_mesh_build_lod(s, m);   /* coarser index sets after the mesh's own (scene_lod.c), once */
+    uint32_t gi = scene_mesh_gpu_indices(m);
+    if (m->vertex_count > m->vtx_alloc || gi > m->idx_alloc) {
         s->geo_waste += m->vtx_alloc + m->idx_alloc;
         m->vtx_alloc = m->idx_alloc = 0;
-        if (s->geo_vused + m->vertex_count > s->geo_vcap || s->geo_iused + m->index_count > s->geo_icap ||
+        if (s->geo_vused + m->vertex_count > s->geo_vcap || s->geo_iused + gi > s->geo_icap ||
             s->geo_waste > (s->geo_vcap + s->geo_icap) / 2) {
             m->uploaded = false;
-            sg_result r = geo_repack(s, m->vertex_count, m->index_count);
+            sg_result r = geo_repack(s, m->vertex_count, gi);
             if (r) return r;
         }
         m->vtx_offset = s->geo_vused; m->vtx_alloc = m->vertex_count; s->geo_vused += m->vertex_count;
-        m->idx_offset = s->geo_iused; m->idx_alloc = m->index_count; s->geo_iused += m->index_count;
+        m->idx_offset = s->geo_iused; m->idx_alloc = gi; s->geo_iused += gi;
     }
     const void* data[2] = { m->vertices, m->indices };
     upload_region regs[2] = {
         { &s->vertices, (VkDeviceSize)m->vtx_offset * 32, 0, (VkDeviceSize)m->vertex_count * 32 },
-        { &s->indices, (VkDeviceSize)m->idx_offset * 4, 0, (VkDeviceSize)m->index_count * 4 },
+        { &s->indices, (VkDeviceSize)m->idx_offset * 4, 0, (VkDeviceSize)gi * 4 },
     };
     sg_result r = upload_batch(s, data, regs, 2);
     if (r) return r;
@@ -1068,7 +1072,7 @@ static sg_result flush_tables(sg_scene* s, VkCommandBuffer cmd)
     uint32_t nm = s->mesh_count ? s->mesh_count : 1, ns = 0;
     for (uint32_t i = 0; i < s->mesh_count; i++) {
         scene_mesh* m = scene_mesh_render_source(&s->meshes[i]);
-        if (m->alive && m->uploaded) ns += m->submesh_count;
+        if (m->alive && m->uploaded) ns += m->submesh_count + (m->virtual_asset ? 0 : m->lod_levels * m->submesh_count);
     }
     sg_result r = ensure_buffer(s, &s->meshes_gpu, &s->meshes_gpu_cap, nm, sizeof(gpu_mesh), 0);
     if (!r) r = ensure_buffer(s, &s->submeshes_gpu, &s->submeshes_gpu_cap, ns ? ns : 1, sizeof(gpu_submesh), 0);
@@ -1108,7 +1112,22 @@ static sg_result flush_tables(sg_scene* s, VkCommandBuffer cmd)
             gs[k].material = m->submeshes[j].material;
         }
     }
-    s->submesh_total = ns;
+    /* the meshes' coarser levels after every mesh's own records (others index the table by submesh_first + j, as
+       before): gpu_mesh.pad0 = the first of them, pad1 = how many levels (cull.comp) */
+    for (uint32_t i = 0; i < s->mesh_count; i++) {
+        scene_mesh* m = scene_mesh_render_source(&s->meshes[i]);
+        if (!m->alive || !m->uploaded || m->virtual_asset || !m->lod_levels || !m->lod_submeshes) continue;
+        gm[i].pad0 = k;
+        gm[i].pad1 = m->lod_levels;
+        for (uint32_t l = 0; l < m->lod_levels; l++)
+            for (uint32_t j = 0; j < m->submesh_count; j++, k++) {
+                const scene_submesh* sm = &m->lod_submeshes[(size_t)l * m->submesh_count + j];
+                gs[k].first_index = m->idx_offset + sm->first_index;
+                gs[k].index_count = sm->index_count;
+                gs[k].material = m->submeshes[j].material;   /* resolved on the mesh's own records */
+            }
+    }
+    s->submesh_total = k;
     update_buffer(cmd, &s->meshes_gpu, 0, gm, (VkDeviceSize)nm * sizeof *gm);
     update_buffer(cmd, &s->submeshes_gpu, 0, gs, (VkDeviceSize)(ns ? ns : 1) * sizeof *gs);
     free(gm);
@@ -1317,6 +1336,7 @@ sg_result sg_scene_create(sg_context* ctx, const sg_scene_desc* desc, sg_scene**
     if (!s) return sg_fail(SG_ERROR, "out of memory");
     s->ctx = ctx;
     if (desc) s->desc = *desc;
+    scene_lod_defaults(s);
     if (!s->desc.shadow_size) s->desc.shadow_size = 2048;
     s->overlays = SG_SCENE_OVERLAY_LINES;
     if (s->desc.flags & SG_SCENE_EDITOR_OVERLAYS) s->overlays |= SG_SCENE_OVERLAY_GRID | SG_SCENE_OVERLAY_OUTLINE;
@@ -1697,6 +1717,19 @@ static sg_result load_materials(sg_scene* s, const cJSON* doc)
             g->texture = scene_texture_from_file(s, SCENE_TEX_BASE, tex);
             if (g->texture < 0) scene_diag(s, "material '%s': can't load texture '%s'", key, tex);
         }
+        /* the maps an imported material keeps (*.material.json): tangent-space normals, occlusion / roughness /
+           metallic (glTF's ORM: R occlusion, G roughness, B metallic), emissive colour (engine2) */
+        static const struct { const char* key; int kind; } maps[3] = { { "normalTexture", SCENE_TEX_NORMAL }, { "ormTexture", SCENE_TEX_ORM }, { "emissiveTexture", SCENE_TEX_BASE } };
+        int32_t* slots[3] = { &g->normal_texture, &g->orm_texture, &g->emissive_texture };
+        for (int k = 0; k < 3; k++) {
+            const char* path = jstr(e, maps[k].key);
+            if (!path || !*path) continue;
+            *slots[k] = scene_texture_from_file(s, maps[k].kind, path);
+            if (*slots[k] < 0) scene_diag(s, "material '%s': can't load %s '%s'", key, maps[k].key, path);
+        }
+        /* an emissive map without an emissive colour glows as authored */
+        if (g->emissive_texture >= 0 && g->emissive[0] == 0 && g->emissive[1] == 0 && g->emissive[2] == 0)
+            for (int k = 0; k < 3; k++) g->emissive[k] = es;
     }
     return SG_OK;
 }
@@ -1909,6 +1942,78 @@ static uint32_t resolve_ref(sg_scene* s, const cJSON* v, bool mesh)
     return UINT32_MAX;
 }
 
+/* one document entity (an item of "entities", kept: the record points into it) */
+/* gpu_rows: the instance buffer as the GPU has it (a reload of the document while the game runs), else NULL */
+static sg_result load_entity(sg_scene* s, cJSON* e, const gpu_instance* gpu_rows)
+{
+    uint32_t id = (uint32_t)jnum(e, "id", 0);
+    bool created = false;
+    scene_entity_rec* rec = scene_entity_upsert(s, id, &created);
+    if (!rec) return sg_fail(SG_ERROR, "out of memory");
+    sg_scene_entity* p = &rec->pub;
+    float was[10];
+    memcpy(was, p->position, 12); memcpy(was + 3, p->rotation, 16); memcpy(was + 6 + 1, p->scale, 12);
+    const char* name = jstr(e, "name");
+    copy_name(rec->name, name ? name : "");
+    p->name = rec->name;
+    memset(p->position, 0, 12);
+    p->rotation[0] = p->rotation[1] = p->rotation[2] = 0; p->rotation[3] = 1.0f;
+    p->scale[0] = p->scale[1] = p->scale[2] = 1.0f;
+    jvec(e, "position", p->position, 3);
+    float q[4] = { 0, 0, 0, 1 };
+    if (jvec(e, "rotation", q, 4) == 4) {
+        float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        if (l > 1e-8f) for (int k = 0; k < 4; k++) p->rotation[k] = q[k] / l;
+    }
+    jvec(e, "scale", p->scale, 3);
+    /* A structural edit while playing (the editor sends its whole document): an entity whose transform the document did
+       not change keeps the one the game gave it (physics, components) on the GPU instead of snapping back to the
+       document's. The CPU record keeps the document's: physics rebuilds bodies from it on a reset, and sg_game_reset
+       after sg_game_set_scene_json must put everything back (the web playground's Reset). */
+    const gpu_instance* keep = NULL;
+    if (!created && gpu_rows && p->slot < s->capacity && !(p->slot >= s->inst_dirty.lo && p->slot < s->inst_dirty.hi)) {
+        float now[10];
+        memcpy(now, p->position, 12); memcpy(now + 3, p->rotation, 16); memcpy(now + 7, p->scale, 12);
+        if (memcmp(now, was, sizeof now) == 0 && gpu_rows[p->slot].entity_id == id) keep = &gpu_rows[p->slot];
+    }
+    float tint[4] = { 1, 1, 1, 1 };
+    rec->tint = 0;
+    if (jcolor(e, "tint", tint, &tint[3])) { rec->tint = pack_unorm4(tint); if (!rec->tint) rec->tint = 0x01000000u; }
+    const cJSON* mv = cJSON_GetObjectItemCaseSensitive(e, "mesh");
+    p->mesh = resolve_ref(s, mv, true);
+    if (mv && p->mesh == UINT32_MAX) scene_diag(s, "entity %u '%s': unknown mesh", id, rec->name);
+    const cJSON* matv = cJSON_GetObjectItemCaseSensitive(e, "material");
+    p->material = resolve_ref(s, matv, false);
+    if (matv && p->material == UINT32_MAX) scene_diag(s, "entity %u '%s': unknown material", id, rec->name);
+    p->json = e;
+    p->body = jobj(e, "body");
+    uint32_t flags = SG_INSTANCE_ALIVE;
+    bool enabled = jbool(e, "enabled", true);   /* a disabled GameObject: not drawn, its components don't run */
+    if (enabled && jbool(e, "visible", true) && p->mesh != UINT32_MAX) flags |= SG_INSTANCE_VISIBLE;
+    if (enabled && jbool(e, "castShadows", true)) flags |= SG_INSTANCE_SHADOW;
+    const char* bt = p->body ? jstr(p->body, "type") : NULL;
+    if (bt && (strcmp(bt, "dynamic") == 0 || strcmp(bt, "kinematic") == 0)) flags |= SG_INSTANCE_DYNAMIC;
+    p->flags = flags;
+    scene_entity_write(s, rec);
+    if (keep) {   /* the GPU's transform goes back up with the record (position.w and scale.w are not transform) */
+        gpu_instance* g = &s->inst[p->slot];
+        memcpy(g->position, keep->position, 12);
+        memcpy(g->rotation, keep->rotation, 16);
+        memcpy(g->scale, keep->scale, 12);
+    }
+    /* "animation": { "clip": name, "speed": 1, "loop": true, "time": 0 } starts GPU playback on a skinned entity */
+    const cJSON* an = jobj(e, "animation");
+    if (an && rec->palette_count) {
+        const cJSON* cv = cJSON_GetObjectItemCaseSensitive(an, "clip");
+        int32_t clip = cJSON_IsString(cv) ? scene_clip_find(s, rec->skin_skeleton, cv->valuestring)
+                     : cJSON_IsNumber(cv) ? (int32_t)cv->valuedouble : -1;
+        if (clip < 0) scene_diag(s, "entity %u '%s': unknown animation clip", id, rec->name);
+        else scene_anim_play(s, p->slot, (uint32_t)clip, (float)jnum(an, "time", 0.0), (float)jnum(an, "speed", 1.0),
+                             jbool(an, "loop", true) ? 1u : 0u, 0.0f, (float)jnum(an, "weight", 1.0));
+    }
+    return SG_OK;
+}
+
 static sg_result load_entities(sg_scene* s, cJSON* doc)
 {
     cJSON* arr = cJSON_GetObjectItemCaseSensitive(doc, "entities");
@@ -1959,56 +2064,78 @@ static sg_result load_entities(sg_scene* s, cJSON* doc)
     free(keep);
     sg_result res = scene_ensure_capacity(s, s->entity_count + (uint32_t)cJSON_GetArraySize(arr));
     if (res) return res;
+    /* entities that stay: their transforms as the GPU has them now (one blocking read; only while a game has run) */
+    gpu_instance* gpu_rows = NULL;
+    if (s->entity_count && s->instances.buffer && s->capacity && s->frame_index > 0) {
+        gpu_rows = malloc((size_t)s->capacity * sizeof *gpu_rows);
+        if (gpu_rows && sg_immediate_download(s->ctx, &s->instances, 0, gpu_rows, (VkDeviceSize)s->capacity * sizeof *gpu_rows) != SG_OK) { free(gpu_rows); gpu_rows = NULL; }
+    }
     cJSON_ArrayForEach(e, arr) {
         if (!cJSON_IsObject(e)) continue;
-        uint32_t id = (uint32_t)jnum(e, "id", 0);
-        scene_entity_rec* rec = scene_entity_upsert(s, id, NULL);
-        if (!rec) return sg_fail(SG_ERROR, "out of memory");
-        sg_scene_entity* p = &rec->pub;
-        const char* name = jstr(e, "name");
-        copy_name(rec->name, name ? name : "");
-        p->name = rec->name;
-        memset(p->position, 0, 12);
-        p->rotation[0] = p->rotation[1] = p->rotation[2] = 0; p->rotation[3] = 1.0f;
-        p->scale[0] = p->scale[1] = p->scale[2] = 1.0f;
-        jvec(e, "position", p->position, 3);
-        float q[4] = { 0, 0, 0, 1 };
-        if (jvec(e, "rotation", q, 4) == 4) {
-            float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-            if (l > 1e-8f) for (int k = 0; k < 4; k++) p->rotation[k] = q[k] / l;
-        }
-        jvec(e, "scale", p->scale, 3);
-        float tint[4] = { 1, 1, 1, 1 };
-        rec->tint = 0;
-        if (jcolor(e, "tint", tint, &tint[3])) { rec->tint = pack_unorm4(tint); if (!rec->tint) rec->tint = 0x01000000u; }
-        const cJSON* mv = cJSON_GetObjectItemCaseSensitive(e, "mesh");
-        p->mesh = resolve_ref(s, mv, true);
-        if (mv && p->mesh == UINT32_MAX) scene_diag(s, "entity %u '%s': unknown mesh", id, rec->name);
-        const cJSON* matv = cJSON_GetObjectItemCaseSensitive(e, "material");
-        p->material = resolve_ref(s, matv, false);
-        if (matv && p->material == UINT32_MAX) scene_diag(s, "entity %u '%s': unknown material", id, rec->name);
-        p->json = e;
-        p->body = jobj(e, "body");
-        uint32_t flags = SG_INSTANCE_ALIVE;
-        if (jbool(e, "visible", true) && p->mesh != UINT32_MAX) flags |= SG_INSTANCE_VISIBLE;
-        if (jbool(e, "castShadows", true)) flags |= SG_INSTANCE_SHADOW;
-        const char* bt = p->body ? jstr(p->body, "type") : NULL;
-        if (bt && (strcmp(bt, "dynamic") == 0 || strcmp(bt, "kinematic") == 0)) flags |= SG_INSTANCE_DYNAMIC;
-        p->flags = flags;
-        scene_entity_write(s, rec);
-        /* "animation": { "clip": name, "speed": 1, "loop": true, "time": 0 } starts GPU playback on a skinned entity */
-        const cJSON* an = jobj(e, "animation");
-        if (an && rec->palette_count) {
-            const cJSON* cv = cJSON_GetObjectItemCaseSensitive(an, "clip");
-            int32_t clip = cJSON_IsString(cv) ? scene_clip_find(s, rec->skin_skeleton, cv->valuestring)
-                         : cJSON_IsNumber(cv) ? (int32_t)cv->valuedouble : -1;
-            if (clip < 0) scene_diag(s, "entity %u '%s': unknown animation clip", id, rec->name);
-            else scene_anim_play(s, p->slot, (uint32_t)clip, (float)jnum(an, "time", 0.0), (float)jnum(an, "speed", 1.0),
-                                 jbool(an, "loop", true) ? 1u : 0u, 0.0f, (float)jnum(an, "weight", 1.0));
-        }
+        sg_result er = load_entity(s, e, gpu_rows);
+        if (er) { free(gpu_rows); return er; }
     }
+    free(gpu_rows);
     s->draw_cap_dirty = true;
     return SG_OK;
+}
+
+static cJSON* float_array(const float* v, int n);
+
+sg_result scene_clone_entity(sg_scene* s, uint32_t source, uint32_t count, uint32_t tag, const float* position, uint32_t* ids)
+{
+    if (!s || !count || !ids) return sg_fail(SG_ERROR_INVALID_ARG, "clone: invalid arguments");
+    scene_entity_rec* src = NULL;
+    for (uint32_t i = 0; i < s->entity_count && !src; i++) if (s->entities[i].pub.id == source) src = &s->entities[i];
+    if (!src) return sg_fail(SG_ERROR_INVALID_ARG, "clone: no entity %u", source);
+    if (!src->pub.json || !s->doc) return sg_fail(SG_ERROR_INVALID_ARG, "clone: entity %u is not from the scene document", source);
+    cJSON* arr = cJSON_GetObjectItemCaseSensitive(s->doc, "entities");
+    if (!cJSON_IsArray(arr)) return sg_fail(SG_ERROR, "clone: the scene document has no entities");
+    if (count > (1u << 20) || s->entity_count + count > (1u << 22)) return sg_fail(SG_ERROR_INVALID_ARG, "clone: %u clones is too many", count);
+    sg_result r = scene_ensure_capacity(s, s->entity_count + count);
+    if (r) return r;
+    /* the source's entry as it is now: its transform is the CPU's (the document's, or the editor's last set) */
+    cJSON* proto = cJSON_Duplicate((const cJSON*)src->pub.json, 1);
+    if (!proto) return sg_fail(SG_ERROR, "out of memory");
+    const float* pos = position ? position : src->pub.position;
+    cJSON_DeleteItemFromObjectCaseSensitive(proto, "position");
+    cJSON_DeleteItemFromObjectCaseSensitive(proto, "rotation");
+    cJSON_DeleteItemFromObjectCaseSensitive(proto, "scale");
+    cJSON_DeleteItemFromObjectCaseSensitive(proto, "clone");
+    cJSON_AddItemToObject(proto, "position", float_array(pos, 3));
+    cJSON_AddItemToObject(proto, "rotation", float_array(src->pub.rotation, 4));
+    cJSON_AddItemToObject(proto, "scale", float_array(src->pub.scale, 3));
+    uint32_t max_id = 0;
+    for (uint32_t i = 0; i < s->entity_count; i++) if (s->entities[i].pub.id > max_id) max_id = s->entities[i].pub.id;
+    const cJSON* e;
+    cJSON_ArrayForEach(e, arr) { double v = jnum(e, "id", 0); if (v >= 1 && v <= 4294967295.0 && (uint32_t)v > max_id) max_id = (uint32_t)v; }
+    if (max_id > 4294967295u - count) { cJSON_Delete(proto); return sg_fail(SG_ERROR, "clone: no free entity ids"); }
+    char name[160], base[96];
+    snprintf(base, sizeof base, "%s", src->name[0] ? src->name : "clone");
+    for (uint32_t k = 0; k < count; k++) {
+        cJSON* c = k + 1 < count ? cJSON_Duplicate(proto, 1) : proto;
+        if (!c) { r = sg_fail(SG_ERROR, "out of memory"); break; }
+        if (c == proto) proto = NULL;   /* the last clone takes the prototype itself */
+        uint32_t id = ++max_id;
+        cJSON_DeleteItemFromObjectCaseSensitive(c, "id");
+        cJSON_AddNumberToObject(c, "id", id);
+        snprintf(name, sizeof name, "%s #%u", base, k + 1);
+        cJSON_DeleteItemFromObjectCaseSensitive(c, "name");
+        cJSON_AddStringToObject(c, "name", name);
+        cJSON* info = cJSON_CreateObject();
+        cJSON_AddNumberToObject(info, "source", source);
+        cJSON_AddNumberToObject(info, "index", k);
+        cJSON_AddNumberToObject(info, "tag", tag);
+        cJSON_AddItemToObject(c, "clone", info);
+        cJSON_AddItemToArray(arr, c);
+        r = load_entity(s, c, NULL);
+        if (r) break;
+        ids[k] = id;   /* (src is not used past here: the record array may have moved) */
+    }
+    cJSON_Delete(proto);   /* NULL unless the loop stopped early */
+    s->clone_gen++;
+    s->draw_cap_dirty = true;
+    return r;
 }
 
 sg_result sg_scene_load_json(sg_scene* s, const char* json, const char* base_dir)
@@ -2064,6 +2191,29 @@ sg_result sg_scene_load_json(sg_scene* s, const char* json, const char* base_dir
     return r;
 }
 
+/* Removes the run-time clones (scene_clone_entity) from the scene and its document; their ids go to ids (up to max).
+   Returns how many were removed. A reset starts the game over without them. */
+uint32_t scene_remove_clones(sg_scene* s, uint32_t* ids, uint32_t max)
+{
+    if (!s || !s->doc) return 0;
+    cJSON* arr = cJSON_GetObjectItemCaseSensitive(s->doc, "entities");
+    uint32_t n = 0;
+    cJSON* e = arr ? arr->child : NULL;
+    while (e) {
+        cJSON* next = e->next;
+        if (cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(e, "clone"))) {
+            uint32_t id = (uint32_t)jnum(e, "id", 0);
+            scene_entity_remove(s, id);
+            cJSON_Delete(cJSON_DetachItemViaPointer(arr, e));
+            if (ids && n < max) ids[n] = id;
+            n++;
+        }
+        e = next;
+    }
+    if (n) { s->clone_gen++; s->draw_cap_dirty = true; }
+    return n;
+}
+
 sg_result sg_scene_reset_gpu(sg_scene* s)
 {
     if (!s || !s->doc) return sg_fail(SG_ERROR_INVALID_ARG, "null scene");
@@ -2071,6 +2221,25 @@ sg_result sg_scene_reset_gpu(sg_scene* s)
     s->camera_signature = NULL;   /* force re-init */
     sg_result r = init_gpu_camera(s, s->doc);
     if (r) return r;
+    /* every document entity back where the document puts it: the CPU mirror may hold what the game gave it (a
+       structural edit while playing keeps game-moved transforms, load_entity), and a reset starts from the document */
+    for (uint32_t i = 0; i < s->entity_count; i++) {
+        scene_entity_rec* rec = &s->entities[i];
+        const cJSON* e = (const cJSON*)rec->pub.json;
+        if (!e) continue;
+        sg_scene_entity* p = &rec->pub;
+        memset(p->position, 0, 12);
+        p->rotation[0] = p->rotation[1] = p->rotation[2] = 0; p->rotation[3] = 1.0f;
+        p->scale[0] = p->scale[1] = p->scale[2] = 1.0f;
+        jvec(e, "position", p->position, 3);
+        float q[4] = { 0, 0, 0, 1 };
+        if (jvec(e, "rotation", q, 4) == 4) {
+            float l = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (l > 1e-8f) for (int k = 0; k < 4; k++) p->rotation[k] = q[k] / l;
+        }
+        jvec(e, "scale", p->scale, 3);
+        scene_entity_write(s, rec);
+    }
     s->inst_dirty = (scene_dirty){ 0, s->capacity };
     s->pool_dirty = s->pool_size != 0;
     return scene_flush_now(s);

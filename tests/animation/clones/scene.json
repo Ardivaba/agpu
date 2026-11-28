@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 6, 12], "target": [-4, 0, 0], "fov": 60 },
+  "environment": { "sun": { "direction": [-0.4, -0.8, -0.45], "intensity": 3 }, "ambient": [0.25, 0.28, 0.33] },
+  "materials": [ { "name": "ground", "color": [0.35, 0.37, 0.34, 1], "roughness": 0.9 } ],
+  "meshes": [ { "name": "ground", "primitive": "plane", "size": [40, 40] }, { "name": "fox", "gltf": "../../../examples/skinning/Fox.glb" } ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 10, "name": "Fox", "mesh": "fox", "position": [2, 0, 0], "scale": [0.012, 0.012, 0.012], "components": [ { "type": "Walker" } ] },
+    { "id": 3, "name": "Spawner", "components": [ { "type": "Spawner", "Prototype": 10, "Count": 99 } ] }
+  ]
+}

@@ -465,13 +465,16 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &n, NULL);
     VkExtensionProperties* exts = calloc(n ? n : 1, sizeof *exts);
     vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &n, exts);
-    const char* enabled[12];
+    const char* enabled[16];
     uint32_t enabled_count = 0;
     enabled[enabled_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
     core->has_swapchain = !(ctx->flags & SG_CONTEXT_HEADLESS) && has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (core->has_swapchain) enabled[enabled_count++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     /* must be enabled where it exists (MoltenVK): the device is a subset of Vulkan */
     if (has_extension(exts, n, "VK_KHR_portability_subset")) enabled[enabled_count++] = "VK_KHR_portability_subset";
+#ifdef __APPLE__
+    if (has_extension(exts, n, "VK_EXT_metal_objects")) { enabled[enabled_count++] = "VK_EXT_metal_objects"; core->has_metal_objects = true; }
+#endif
     /* float atomics are handy for GPU physics/gameplay; enable when present */
     VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic_float = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT };
     if (has_extension(exts, n, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME)) {

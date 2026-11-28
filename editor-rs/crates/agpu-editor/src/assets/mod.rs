@@ -77,10 +77,17 @@ pub enum InputKind {
     NewScene,
 }
 
+/// A text box of the browser that is open: the search box, or the line a name is typed into. The typing itself is
+/// done by a [`crate::text_input::TextInput`] (`Browser::search_box` / `prompt_box`); `text` follows it.
 pub struct Input {
     pub kind: InputKind,
     pub text: String,
+    /// Where the cursor starts (for a rename: before the extension, the name before it selected).
     pub cursor: usize,
+    /// Just opened: the box takes the text and the keyboard on the next frame.
+    pub begun: bool,
+    /// The box had the keyboard: losing it closes the input (a rename is done, the search box is left).
+    pub had_focus: bool,
 }
 
 pub struct Menu {
@@ -112,6 +119,8 @@ enum Undo {
 
 #[derive(Default)]
 pub struct Counters {
+    /// Source items built in the last frame (the grid is virtualised).
+    pub source_built: usize,
     pub first_index_ms: f64,
     pub index_updates: u32,
     pub changes_seen: u32,
@@ -193,6 +202,15 @@ pub struct Browser {
     pub rows: Vec<u32>,
     rows_key: String,
     pub input: Option<Input>,
+    /// The search box and the name line (text_input.rs), made on first draw.
+    pub search_box: Option<gpui::Entity<crate::text_input::TextInput>>,
+    pub prompt_box: Option<gpui::Entity<crate::text_input::TextInput>>,
+    /// Keys from a test's script for the open box: (key name as the box knows it, typed text).
+    pub field_keys: Vec<(String, Option<String>)>,
+    /// The file dialog of `asset.import` without files: asked for (`Some(None)`), then open (`Some(Some(task))`).
+    pub import_dialog: Option<Option<gpui::Task<()>>>,
+    /// What the dialog chose, taken on the next frame.
+    import_chosen: Rc<std::cell::RefCell<Option<Vec<PathBuf>>>>,
     pub menu: Option<Menu>,
     pub confirm: Option<Confirm>,
     pub drag: Option<Drag>,
@@ -321,6 +339,11 @@ impl Browser {
             rows: Vec::new(),
             rows_key: String::new(),
             input: None,
+            search_box: None,
+            prompt_box: None,
+            field_keys: Vec::new(),
+            import_dialog: None,
+            import_chosen: Rc::default(),
             menu: None,
             confirm: None,
             drag: None,
@@ -791,7 +814,7 @@ impl Shell {
             c("asset.new-folder", "Asset: New folder <path>"),
             c("asset.new-component", "Asset: New component <Name> [gpu|cpu|mixed] (a .gs file in Code/)"),
             c("asset.new-scene", "Asset: New scene <path.json> [name: adds it to project.json]"),
-            c("asset.import", "Asset: Import <files...> (copies them into the folder shown)"),
+            c("asset.import", "Asset: Import <files...> (copies them into the folder shown; no files: a file dialog)"),
             c("asset.cancel", "Asset: Cancel the import that is copying"),
             c("asset.place", "Asset: Place <model or mesh> in the scene [x y z]"),
             c("asset.assign", "Asset: Assign <material | mesh | model | component> to <entity id> (default: the selection)"),
@@ -983,10 +1006,14 @@ impl Shell {
                     Some(job) => job.cancel.store(true, std::sync::atomic::Ordering::SeqCst),
                     None => return Err("asset.cancel: no import is running".into()),
                 },
-                "asset.import" => {
-                    need(&args, 1, "asset.import <files...>")?;
-                    self.asset_import(&args.iter().map(PathBuf::from).collect::<Vec<_>>(), None)?;
+                "asset.import" if args.is_empty() => {
+                    // no files named: the system's file dialog (never in a test run: those name the files)
+                    if crate::project::scripted() {
+                        return Err("asset.import: the file dialog is not opened in a test run; name the files: asset.import <files...>".into());
+                    }
+                    self.assets.import_dialog = Some(None);
                 }
+                "asset.import" => self.asset_import(&args.iter().map(PathBuf::from).collect::<Vec<_>>(), None)?,
                 "asset.place" => {
                     need(&args, 1, "asset.place <model or mesh> [x y z]")?;
                     let rel = self.asset_rel(&args[0]).ok_or(format!("no asset `{}`", args[0]))?;
@@ -1422,10 +1449,48 @@ impl Shell {
             // a material or a mesh: a name in the scene's table, and in every entity that uses it
             let (table, old_name) = rest.split_once('/').ok_or("not a sub-asset")?;
             let new_name = to.rsplit_once('/').map(|(_, n)| n).unwrap_or(to);
-            if open.as_deref() != Some(scene) {
-                return Err(format!("{scene} is not the open scene: open it to rename its {table}s"));
-            }
             let (table_key, entity_key) = if table == "material" { ("materials", "material") } else { ("meshes", "mesh") };
+            if open.as_deref() != Some(scene) {
+                // a scene that is not open: its file is patched on disk (its own text kept: json_keep)
+                if self.state.read_only() {
+                    return Err("the editor is read-only (--read-only): nothing was renamed".into());
+                }
+                let path = self.assets.abs(scene);
+                let clash = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|d| d[table_key].as_array().is_some_and(|e| e.iter().any(|e| e.get("name").and_then(Value::as_str) == Some(new_name))));
+                if clash {
+                    return Err(format!("{scene} already has a {table} named {new_name}"));
+                }
+                let (old, new) = (old_name.to_string(), new_name.to_string());
+                let changed = crate::json_keep::patch_file(&path, &|document: &mut Value| {
+                    let mut n = 0;
+                    for entry in document.get_mut(table_key).and_then(Value::as_array_mut).into_iter().flatten() {
+                        if entry.get("name").and_then(Value::as_str) == Some(old.as_str()) {
+                            entry["name"] = json!(new);
+                            n += 1;
+                        }
+                    }
+                    if n == 0 {
+                        return 0;
+                    }
+                    for entity in document.get_mut("entities").and_then(Value::as_array_mut).into_iter().flatten() {
+                        if entity.get(entity_key).and_then(Value::as_str) == Some(old.as_str()) {
+                            entity[entity_key] = json!(new);
+                            n += 1;
+                        }
+                    }
+                    n
+                })
+                .map_err(|e| format!("{scene}: {e}"))?;
+                if changed == 0 {
+                    return Err(format!("{scene} has no {table} named {old_name}"));
+                }
+                let new_rel = format!("{scene}#{table}/{new_name}");
+                self.assets.selected = vec![new_rel.clone()];
+                if undoable {
+                    self.assets.undo.push(Undo::Rename { from: new_rel, to: from.to_string() });
+                }
+                return Ok(format!("renamed {table} {old_name} to {new_name} in {scene} (not open: the file was changed, {} entit{} updated)", changed - 1, if changed == 2 { "y" } else { "ies" }));
+            }
             let mut document = self.state.document();
             let entries = document.get_mut(table_key).and_then(Value::as_array_mut).ok_or("the scene has no such table")?;
             if entries.iter().any(|e| e.get("name").and_then(Value::as_str) == Some(new_name)) {
@@ -1790,6 +1855,8 @@ impl Shell {
                 (!asset.sub).then(|| (format!("Move into {}", folder.rel), bounds))
             }
             (EDITOR, "scene") | (EDITOR, "hierarchy") if placeable => Some(("Create an entity with it".to_string(), bounds)),
+            // onto the Scene view: the entity under the pointer (the selection when the pointer is over nothing)
+            (EDITOR, "scene") if matches!(asset.kind, Kind::Component | Kind::Material) => Some((format!("{} the entity under the pointer", if asset.kind == Kind::Component { "Add to" } else { "Set the material of" }), bounds)),
             (EDITOR, "scene") | (EDITOR, "hierarchy") | (EDITOR, "inspector") if assignable => match asset.kind {
                 Kind::Component => onto_selection("Add to"),
                 Kind::Material => onto_selection("Set the material of"),
@@ -1842,6 +1909,19 @@ impl Shell {
                 let position = self.viewport_spawn_point();
                 self.asset_place(&drag.rel, position)
             }
+            ("scene", Some(Kind::Component | Kind::Material)) => {
+                // the entity under the pointer gets it (and becomes the selection); over nothing: the selection
+                let under = self.scene_entity_at(at);
+                let targets = match under {
+                    Some(id) => {
+                        self.state.select(vec![id]);
+                        vec![id]
+                    }
+                    None => self.state.selection(),
+                };
+                eprintln!("agpu-editor: assets: {} dropped on the Scene view: entity under the pointer {:?}", drag.rel, under);
+                if targets.is_empty() { Err(format!("{} was dropped on nothing: drop it on an entity, or select one first", drag.rel)) } else { self.asset_assign(&drag.rel, &targets) }
+            }
             _ => {
                 let selection = self.state.selection();
                 self.asset_assign(&drag.rel, &selection)
@@ -1862,7 +1942,127 @@ impl Shell {
             (InputKind::Rename(rel), Some((stem, _))) if !stem.is_empty() && !rel.contains('#') => stem.chars().count(),
             _ => text.chars().count(),
         };
-        self.assets.input = Some(Input { kind, cursor, text: text.to_string() });
+        self.assets.input = Some(Input { kind, cursor, text: text.to_string(), begun: true, had_focus: false });
+        self.assets.field_keys.clear();
+    }
+
+    /// Once a frame, before the panel is drawn: the open box (search or name line) takes a new input's text and the
+    /// keyboard, a script's keys, and its edits come back into `assets.input` (live into the search).
+    pub(crate) fn assets_field_sync(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        use crate::text_input::{InputEvent, TextInput};
+        use gpui::AppContext;
+        let make = |placeholder: &str, cx: &mut gpui::Context<Self>| {
+            let placeholder = placeholder.to_string();
+            cx.new(move |cx| {
+                let mut input = TextInput::new(&placeholder, cx);
+                input.height = 22.0;
+                input
+            })
+        };
+        if self.assets.search_box.is_none() {
+            self.assets.search_box = Some(make("Search the project   type:model  ext:png  unused", cx));
+        }
+        if self.assets.prompt_box.is_none() {
+            self.assets.prompt_box = Some(make("", cx));
+        }
+        // the import dialog: opened here (it needs the app), its answer imported on a later frame
+        if matches!(self.assets.import_dialog, Some(None)) {
+            let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: true, multiple: true, prompt: Some("Import".into()) });
+            let chosen = self.assets.import_chosen.clone();
+            self.assets.import_dialog = Some(Some(cx.spawn(async move |_, _| {
+                if let Ok(Ok(Some(paths))) = paths.await {
+                    *chosen.borrow_mut() = Some(paths);
+                }
+            })));
+        }
+        let chosen = self.assets.import_chosen.borrow_mut().take();
+        if let Some(paths) = chosen {
+            self.assets.import_dialog = None;
+            if let Err(why) = self.asset_import(&paths, None) {
+                self.asset_error(why);
+            }
+        }
+        let search = self.assets.search_box.clone().unwrap();
+        let Some(input) = self.assets.input.as_mut() else {
+            // no box open: the search box shows the query
+            let query = self.assets.query.clone();
+            search.update(cx, |b, _| {
+                if b.text() != query {
+                    b.set_text(&query);
+                }
+                b.take_events();
+            });
+            return;
+        };
+        let target = if input.kind == InputKind::Search { search } else { self.assets.prompt_box.clone().unwrap() };
+        if input.begun {
+            input.begun = false;
+            let (text, cursor, rename) = (input.text.clone(), input.cursor, matches!(input.kind, InputKind::Rename(_)));
+            let fresh = !matches!(input.kind, InputKind::Search);
+            target.update(cx, |b, _| {
+                if b.text() != text || fresh {
+                    b.set_text(&text);
+                }
+                // a rename selects the name before the extension, a new name all of it (typing replaces it)
+                let byte = text.char_indices().nth(cursor).map(|(i, _)| i).unwrap_or(text.len());
+                if rename {
+                    b.set_selection(0..byte);
+                } else if fresh {
+                    b.set_selection(0..text.len());
+                }
+                b.take_events();
+            });
+            let handle = target.read(cx).focus();
+            window.focus(&handle, cx);
+        }
+        let keys = std::mem::take(&mut self.assets.field_keys);
+        let focused = target.read(cx).focus().is_focused(window);
+        let events = target.update(cx, |b, _| {
+            for (key, typed) in &keys {
+                match typed {
+                    Some(text) => b.insert(text),
+                    None => {
+                        b.press(key);
+                    }
+                }
+            }
+            b.take_events()
+        });
+        let Some(input) = self.assets.input.as_mut() else { return };
+        let left = input.had_focus && !focused;
+        input.had_focus |= focused;
+        let mut end = None;
+        for event in events {
+            match event {
+                InputEvent::Change(text) => {
+                    if input.kind == InputKind::Search && self.assets.query != text {
+                        self.assets.query = text.clone();
+                        self.assets.scroll = 0.0;
+                    }
+                    input.text = text;
+                }
+                InputEvent::Submit(text) => {
+                    input.text = text;
+                    end = Some(true);
+                }
+                InputEvent::Cancel => end = Some(false),
+            }
+        }
+        match end {
+            Some(true) => self.asset_input_commit(),
+            Some(false) => {
+                if matches!(self.assets.input.take(), Some(Input { kind: InputKind::Search, .. })) {
+                    self.assets.query.clear();
+                }
+            }
+            // the box lost the keyboard (a click elsewhere): a name is taken as typed, the search stays
+            None if left => self.asset_input_commit(),
+            None => {}
+        }
+        if end.is_some() || left {
+            // the keyboard goes back to the window (the browser keeps its shortcuts)
+            window.focus(&self.focus, cx);
+        }
     }
 
     fn asset_input_commit(&mut self) {
@@ -1893,60 +2093,16 @@ impl Shell {
             return true;
         }
         if self.assets.input.is_some() {
-            let mut commit = false;
-            let mut cancel = false;
-            if let Some(input) = &mut self.assets.input {
-                let mut chars: Vec<char> = input.text.chars().collect();
-                input.cursor = input.cursor.min(chars.len());
-                match key.key {
-                    "enter" => commit = true,
-                    "escape" => cancel = true,
-                    "backspace" if key.cmd => {
-                        chars.drain(..input.cursor);
-                        input.cursor = 0;
-                    }
-                    "backspace" => {
-                        if input.cursor > 0 {
-                            chars.remove(input.cursor - 1);
-                            input.cursor -= 1;
-                        }
-                    }
-                    "delete" => {
-                        if input.cursor < chars.len() {
-                            chars.remove(input.cursor);
-                        }
-                    }
-                    "left" => input.cursor = input.cursor.saturating_sub(1),
-                    "right" => input.cursor = (input.cursor + 1).min(chars.len()),
-                    "home" | "up" => input.cursor = 0,
-                    "end" | "down" => input.cursor = chars.len(),
-                    _ if key.cmd => return false,
-                    _ => {
-                        if let Some(typed) = key.typed.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
-                            for c in typed.chars() {
-                                chars.insert(input.cursor, c);
-                                input.cursor += 1;
-                            }
-                        }
-                    }
-                }
-                input.text = chars.into_iter().collect();
-                if input.kind == InputKind::Search {
-                    // as you type
-                    if self.assets.query != input.text {
-                        self.assets.query = input.text.clone();
-                        self.assets.scroll = 0.0;
-                    }
-                }
-            }
-            if commit {
-                self.asset_input_commit();
-            } else if cancel {
-                let was = self.assets.input.take();
-                if matches!(was, Some(Input { kind: InputKind::Search, .. })) {
-                    self.assets.query.clear();
-                }
-            }
+            // the open box does the editing (text_input.rs); a real key went to it already, a script's goes there
+            // on the next frame (`assets_field_sync`)
+            let name = match (key.cmd, key.shift) {
+                (true, true) => format!("cmd-shift-{}", key.key),
+                (true, false) => format!("cmd-{}", key.key),
+                (false, true) if key.typed.is_none() => format!("shift-{}", key.key),
+                _ => key.key.to_string(),
+            };
+            let typed = key.typed.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)).map(str::to_string);
+            self.assets.field_keys.push(if typed.is_some() && !key.cmd { (String::new(), typed) } else { (name, None) });
             return true;
         }
         if self.assets.zoom.is_some() && matches!(key.key, "escape" | "space" | "enter") {
@@ -2054,6 +2210,20 @@ impl Shell {
     pub(crate) fn asset_menu_items(&self, rel: Option<&str>) -> Vec<(String, String)> {
         let item = |label: &str, action: &str| (label.to_string(), action.to_string());
         let mut out = Vec::new();
+        #[cfg(feature = "bus")]
+        if let Some(rel) = rel.filter(|r| r.starts_with("source:")) {
+            // an item of a mounted source
+            let imported = sources::source_item(rel).and_then(|(_, item)| self.assets.sources.as_ref()?.shown.items.iter().find(|i| i.id == item)?.imported.clone());
+            match &imported {
+                Some(main) => {
+                    out.push(item("Show the imported file", &format!("!source-show {main}")));
+                    out.push(item("Import again", &format!("!source-import {rel}")));
+                }
+                None => out.push(item("Import into the project", &format!("!source-import {rel}"))),
+            }
+            out.push(item("Import and place in the scene", &format!("!source-place {rel}")));
+            return out;
+        }
         if let Some(asset) = rel.and_then(|r| self.assets.index.get(r)) {
             let q = format!("\"{}\"", asset.rel);
             out.push(item(
@@ -2127,7 +2297,20 @@ impl Shell {
             "!new-cpu" => self.asset_input_begin(InputKind::NewComponent(Runs::Cpu), "NewComponent"),
             "!new-mixed" => self.asset_input_begin(InputKind::NewComponent(Runs::Mixed), "NewComponent"),
             "!new-scene" => self.asset_input_begin(InputKind::NewScene, "new-scene.json"),
-            "!import" => self.open_palette_with("asset.import "),
+            "!import" => self.run_command("asset.import"),
+            #[cfg(feature = "bus")]
+            other if other.starts_with("!source-") => {
+                let (what, arg) = other.split_once(' ').unwrap_or((other, ""));
+                match what {
+                    "!source-import" => self.source_import(arg, None),
+                    "!source-place" => {
+                        let at = self.viewport_spawn_point();
+                        self.source_import(arg, Some(at));
+                    }
+                    "!source-show" => self.asset_select_in_place(arg),
+                    _ => {}
+                }
+            }
             "" => {}
             command => self.run_command(command),
         }
@@ -2215,7 +2398,8 @@ impl Shell {
             }
             "menu" => {
                 self.assets.refresh_rows();
-                let rel = self.asset_rel(arg);
+                // a source item (`source:<id>#<item>`) is not in the project's index
+                let rel = if arg.starts_with("source:") { Some(arg.to_string()) } else { self.asset_rel(arg) };
                 let at = rel.as_deref().and_then(|r| self.assets.point_of(r)).unwrap_or_else(|| {
                     let b = self.assets.content.get();
                     point(b.origin.x + b.size.width * 0.6, b.origin.y + b.size.height * 0.3)

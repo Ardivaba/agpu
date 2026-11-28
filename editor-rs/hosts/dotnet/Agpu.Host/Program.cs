@@ -35,6 +35,7 @@ static class Program
 			try { Handle( message ); }
 			catch ( Exception e ) { Log( $"reader: {e}" ); }
 		}
+		Builder.StopServers( TimeSpan.FromSeconds( 1.5 ) );
 		return 0; // the editor closed our stdin
 	}
 
@@ -60,6 +61,7 @@ static class Program
 			case "host.shutdown":
 				foreach ( var s in Slots.Values ) s.Loop.Stop();
 				Reply( id, new JsonObject() );
+				Builder.StopServers( TimeSpan.FromSeconds( 1.5 ) );
 				Environment.Exit( 0 );
 				return;
 			case "host.init":

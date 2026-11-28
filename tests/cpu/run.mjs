@@ -9,6 +9,7 @@
 // same      the CPU and the GPU runs agree: Spinner.Spun and the Bouncer's phase to the bit, the frames but for edges
 // mixed     Comet (a MixedComponent): its CPU side moved it and wrote Speed, which is in the record the GPU shades from
 // both      a CPU and a GPU component on one entity both move it (per-part transform write-back)
+// tables    static readonly uint / float / Vector3 arrays in a CpuComponent and a MixedComponent
 // echo      tests/cpu/echo: a GPU-owned field reaches the CPU side (a few frames late), a [Cpu] field the GPU side (fresh)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -88,6 +89,14 @@ try {
   const echo = run(path.join(HERE, "echo"), "echo", "Echo").Echo;
   check("echo", echo.GpuTicks === TICKS && echo.Seen >= TICKS - 12 && echo.Seen < TICKS && echo.GpuSaw === echo.Seen,
     `GpuTicks ${echo.GpuTicks}, Seen ${echo.Seen}, GpuSaw ${echo.GpuSaw}`);
+  // static readonly tables (uint / float / Vector3 arrays) in a CpuComponent and in both halves of a MixedComponent: gsc
+  // writes them as GLSL array constructors, which the C++ back end takes as brace lists (comp_cpu.c cpu_prepare)
+  const tables = run(path.join(HERE, "tables"), "tables", "Tables");
+  const t = tables.Tables, m = tables.MixedTables;
+  const v59 = v => v && v[0] === 5 && v[1] === 7 && v[2] === 9;
+  check("tables", t && t.PrimeSum === 26 && Math.abs(t.StepSum - 3.75) < 1e-6 && v59(t.PointSum) && [3, 5, 7, 11].includes(t.Picked) &&
+    m && m.GpuPrimeSum === 26 && m.CpuPrimeSum === 26 && Math.abs(m.CpuStepSum - 3.75) < 1e-6 && v59(m.CpuPointSum),
+    JSON.stringify({ t, m }));
   // sgCpuMoved is a mask of the parts the CPU wrote (1 position, 2 rotation, 4 scale): the Spinner's rotation is applied,
   // the position stays the Bouncer's
   const b2 = run(both, "both", "Probe");

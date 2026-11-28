@@ -66,23 +66,68 @@ for (const src of [gameDir, assetsRoot].filter(Boolean)) {
   const rel = path.relative(path.resolve(src), out);
   if (!rel || (!rel.startsWith("..") && !path.isAbsolute(rel))) { console.error(`export: --out (${out}) must not be inside ${src}`); process.exit(2); }
 }
-// the runtime kernels (GPU physics) only ship when the game uses physics
+// the runtime kernels (GPU physics) only ship when the game uses physics. The runtime makes its physics world on first
+// need (src/physics/physics_module.c: scene bodies, ragdolls, a body or query from code), so a game that names none
+// never reads them: 0.7 MB of kernels and their WGSL stay out. Found by: a key "physics" / "body" / "bodies" /
+// "ragdoll" ... in a JSON file of the game, a physics API name in its code, or a skinned glTF model (ragdolls). --physics ships them anyway,
+// --no-physics never.
+const PHYS_JSON = /"(physics|bodies|body|rigidbody|collider|colliders|ragdoll|ragdolls|joints)"\s*:/i;
+const PHYS_CODE = /\b(Physics|Rigidbody|RigidBody|Ragdoll|Collider|sgpu_physics|SgPhys\w*|sgp_\w+)\b/;
+// a skinned model: the runtime gives every skinned entity a ragdoll, which lives in the physics world
+// (src/physics/physics_ragdoll.c sgp_ragdolls_scene_wants)
+function gltfSkinned(file) {
+  try {
+    const fd = fs.openSync(file, "r");
+    try {
+      const head = Buffer.alloc(20);
+      fs.readSync(fd, head, 0, 20, 0);
+      if (head.readUInt32LE(0) !== 0x46546c67) return /"skins"\s*:\s*\[\s*\{/.test(fs.readFileSync(file, "utf8"));
+      const json = Buffer.alloc(head.readUInt32LE(12));
+      fs.readSync(fd, json, 0, json.length, 20);
+      return /"skins"\s*:\s*\[\s*\{/.test(json.toString("utf8"));
+    } finally { fs.closeSync(fd); }
+  } catch { return false; }
+}
 const usesPhysics = (() => {
-  const files = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (!/^\./.test(e.name)) walk(p); } else if (/\.(json|scene)$/i.test(p)) files.push(p); } };
+  if (projectFile) return PHYS_JSON.test(fs.readFileSync(projectFile, "utf8"));
+  const hit = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (hit.length || e.name.startsWith(".") || e.name === "node_modules") continue; const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (/\.(json|scene)$/i.test(p) && fs.statSync(p).size < 64 << 20 && PHYS_JSON.test(fs.readFileSync(p, "utf8"))) hit.push(p);
+    else if (/\.(gsx?|glsl|hlsl|cpp|hpp|h|cs)$/i.test(p) && PHYS_CODE.test(fs.readFileSync(p, "utf8"))) hit.push(p);
+    else if (/\.(glb|gltf)$/i.test(p) && gltfSkinned(p)) hit.push(p); } };
   walk(gameDir);
-  return files.some(f => /"(physics|bodies|body|rigidbody|collider)"/i.test(fs.readFileSync(f, "utf8")));
+  return hit.length > 0;
 })();
-// the physics module starts with every game (it reads its kernels at startup), so they ship unless --no-physics
-if (!kernels && (usesPhysics || !flag("--no-physics"))) {
+const log = (...a) => console.log(...a);
+// The page's runtime, the native player that compiles the game and the physics kernels must all be built from the
+// engine sources as they are now: the generated GLSL and the SPIR-V cache are keyed by what the engine embeds, so a web
+// runtime of older sources asks for SPIR-V the native compile never made ("no precompiled SPIR-V ... no glslang") and
+// the game's components are missing in the page. tools/engine-runtime.mjs finds the set of the current sources (the
+// repository's builds when they are current, else build/export-runtime/<hash>/, built here when missing: ~30 s; lines
+// "engine: ..."). --runtime / --player / --kernels name builds explicitly; --allow-stale-runtime uses the repository's
+// builds as they are.
+let enginePlayer = opt("--player") ? path.resolve(opt("--player")) : null;
+let runtimeDir = opt("--runtime") ? path.resolve(opt("--runtime")) : path.join(NATIVE, "web", "build");
+const wantKernels = !flag("--no-physics") && (usesPhysics || flag("--physics") || !!from);
+if (!opt("--runtime") && !flag("--allow-stale-runtime") && fs.existsSync(path.join(NATIVE, "src"))) {
+  try {
+    const { engineRuntime } = await import("../engine-runtime.mjs");
+    const rt = await engineRuntime({ web: true, kernels: wantKernels && !kernels, log: (m) => log("engine: " + m), progress: (f, m) => log(`engine: [${Math.round(f * 100)}%] ${m}`) });
+    runtimeDir = rt.runtime;
+    if (!enginePlayer) enginePlayer = rt.player;
+    if (wantKernels && !kernels) kernels = rt.kernels;
+    log(`engine: ${rt.source === "repo" ? "the repository's builds are current" : `build/export-runtime/${rt.hash}${rt.built ? " (built now)" : ""}`}`);
+  } catch (e) { console.error(`export: ${String(e.message || e)}`); process.exit(1); }
+}
+// (--kernels DIR names the folder; whether it ships is still the game's use of physics)
+if (!wantKernels) kernels = null;
+else if (!kernels) {
   // (web/build/sgpu-shaders: node tools/web/kernels.mjs, where the native build has no kernels folder)
   for (const k of [path.join(REPO, "build", "sgpu-shaders"), path.join(NATIVE, "build", "sgpu-shaders"), path.join(NATIVE, "web", "build", "sgpu-shaders")])
     if (fs.existsSync(k)) { kernels = k; break; }
 }
-
-const log = (...a) => console.log(...a);
 // --runtime DIR: a web runtime built elsewhere (node tools/web/build.mjs --out DIR)
-const runtimeDir = opt("--runtime") ? path.resolve(opt("--runtime")) : path.join(NATIVE, "web", "build");
 for (const f of ["sgpu.js", "sgpu.wasm"]) if (!fs.existsSync(path.join(runtimeDir, f))) { console.error(`export: ${f} missing: run node tools/web/build.mjs`); process.exit(1); }
 
 // ---- 1. compile (optional): the native player fills the SPIR-V cache
@@ -94,7 +139,7 @@ if (flag("--fresh")) {
   fs.rmSync(path.join(gameDir, ".sgpu", "cache"), { recursive: true, force: true });
 }
 if (flag("--compile")) {
-  const player = [opt("--player"), path.join(REPO, "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player.exe"),
+  const player = [enginePlayer, path.join(REPO, "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player.exe"),
     ...(process.platform === "win32" ? [] : [path.join(NATIVE, "build", "sgpu-player")])].filter(Boolean).find(fs.existsSync);
   if (!player) { console.error("export: sgpu-player.exe not found (build the native runtime)"); process.exit(1); }
   const r = spawnSync(player, [projectFile || gameDir, ...(projectFile ? ["--assets-root", assetsRoot] : []), "--headless", "--frames", "3", "--width", "320", "--height", "180", "--tools", path.join(NATIVE, ".toolchain")], { encoding: "utf8",
@@ -103,6 +148,16 @@ if (flag("--compile")) {
   const errors = `${r.stdout}\n${r.stderr}`.split("\n").filter(l => /^\[error\]/.test(l));
   if (r.status !== 0 || errors.length) { console.error(`export: compiling with ${player} failed:\n${r.status !== 0 ? `${r.stdout}\n${r.stderr}` : errors.join("\n")}`); process.exit(1); }
   log(`compiled ${path.basename(gameDir)} with the native player`);
+}
+
+// ---- 1a. CPU components: the page has no C++ compiler, so the CPU side the native player compiled (game.cpp in the
+// cache) is translated to JavaScript here (web/playground/cpu/export.mjs: <game>/.sgpu/cache/cpu/<hash>/game.js, where
+// the web runtime looks); the page runs it with js/cpu/runtime.js. (--tools ships the translator instead.)
+let cpuExport = null;
+if (!projectFile && !flag("--tools") && fs.existsSync(path.join(gameDir, ".sgpu", "cache", "cpu"))) {
+  try { cpuExport = (await import("../../web/playground/cpu/export.mjs")).exportCpu(gameDir); }
+  catch (e) { console.error(`export: the CPU components did not translate to JavaScript: ${String(e.message || e).split("\n").slice(0, 8).join("\n")}`); process.exit(1); }
+  if (cpuExport) log(`CPU components for the page: ${cpuExport.types.join(", ")} (${Math.round(cpuExport.bytes / 1024)} KB of JavaScript)`);
 }
 
 // ---- 1b. the export set (after the compile: a first run may write Code/component-ids.json)
@@ -133,8 +188,26 @@ const DOTFILE = /(^|[\\/])\.[^\\/]*$/;
 // run (so it must not be in the bundle, whose hash is the build id): the GPU# compiler's stamp (its files' times), the
 // native CPU component library with its header, compile scratch.
 // (.sgpu/libraries.json and .sgpu/assets hold this machine's paths: the resolver's library roots, the importers' hash cache)
-const NATIVE_ONLY = /^\.sgpu[\\/](libraries\.json$|assets[\\/])|(^|[\\/])compiler\.stamp$|\.dylib$|\.so$|(^|[\\/])cpu[\\/][0-9a-f]+[\\/]sgpu_cpu\.hpp$|\.(miss|failed)\.glsl$/i;
+const NATIVE_ONLY = /^\.sgpu[\\/](libraries\.json$|assets[\\/]|editor-[^\\/]*$|thumbs[\\/])|(^|[\\/])compiler\.stamp$|\.dylib$|\.so$|(^|[\\/])cpu[\\/][0-9a-f]+[\\/]sgpu_cpu\.hpp$|\.(miss|failed)\.glsl$/i;
 const SKIP =/(^|[\\/])physics[\\/](QueryRun|Narrowphase|CcdClamp)\.spv$|(^|[\\/])(\.git|\.sbox|\.vs|\.vscode|node_modules|obj|tmp)([\\/]|$)|\.tmp$|pipelines\.bin$|\.sgpu-play\.json$|\.(pdb|exe|dll)$/i;
+// SPIR-V in the game's cache that came from HLSL: the physics kernels the native player compiled for this machine
+// (macOS compiles them on first use into the game's cache). The page takes its kernels from sgpu-shaders/ only, so
+// these never ship (4 MB in a physics game) and are not translated twice.
+function isHlslSpv(file) {
+  try {
+    const b = fs.readFileSync(file);
+    if (b.length < 20 || b.readUInt32LE(0) !== 0x07230203) return false;
+    for (let i = 5; i < b.length / 4;) {
+      const w = b.readUInt32LE(i * 4), op = w & 0xffff, n = w >>> 16;
+      if (!n) return false;
+      if (op === 3) return b.readUInt32LE((i + 1) * 4) === 5;   // OpSource, SourceLanguage HLSL
+      if (op === 54) return false;                                // OpFunction: past the debug section
+      i += n;
+    }
+  } catch { }
+  return false;
+}
+let hlslLeftOut = 0;
 const manifest = { project: "/game", assetsRoot: "", files: [] };
 let totalBytes = 0, storedBytes = 0;
 // sgpu.web overrides (see the top): the project.json the web build gets
@@ -164,13 +237,16 @@ function webProject(data) {
 // the overrides rewrite no longer names what the native player generated, and the page has no compiler
 const hasGpuSharp = (dir) => fs.readdirSync(dir, { withFileTypes: true }).some((e) => !e.name.startsWith(".") && (e.isDirectory() ? hasGpuSharp(path.join(dir, e.name)) : /\.gsx?$/.test(e.name)));
 const readGameFile = (p) => path.resolve(p) === projectPath ? webProject(fs.readFileSync(p)) : fs.readFileSync(p);
+// the URL of a file under a dot folder (.sgpu/cache) names it "dot-sgpu": GitHub Pages (Jekyll) and some hosts' upload
+// tools skip dot folders. Only the URL changes: the manifest maps it to the file's real path in the game.
+const webRel = (rel) => rel.split("/").map((seg) => (seg.startsWith(".") ? "dot-" + seg.slice(1) : seg)).join("/");
 function addFile(p, root, vfsRoot, urlRoot) {
   if (DOTFILE.test(p)) return;
   const rel = path.relative(root, p).split(path.sep).join("/");
   const data = readGameFile(p);
   const gz = data.length > 1024 && !NO_GZ.test(p);
   const body = gz ? zlib.gzipSync(data, { level: 9 }) : data;
-  const url = `${urlRoot}/${rel}${gz ? ".gz" : ""}`;
+  const url = `${urlRoot}/${webRel(rel)}${gz ? ".gz" : ""}`;
   const dest = path.join(out, url);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, body);
@@ -188,10 +264,11 @@ function addTree(src, vfsRoot, urlRoot, only = null) {
       if (e.isDirectory()) { walk(p); continue; }
       if (DOTFILE.test(rel)) continue;
       if (only && !rel.startsWith(".") && !only.has(rel)) { leftOut++; continue; }
+      if (/^\.sgpu[\\/]cache[\\/].*\.spv$/i.test(rel) && isHlslSpv(p)) { hlslLeftOut++; continue; }
       const data = readGameFile(p);
       const gz = data.length > 1024 && !NO_GZ.test(p);
       const body = gz ? zlib.gzipSync(data, { level: 9 }) : data;
-      const url = `${urlRoot}/${rel}${gz ? ".gz" : ""}`;
+      const url = `${urlRoot}/${webRel(rel)}${gz ? ".gz" : ""}`;
       const dest = path.join(out, url);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, body);
@@ -230,6 +307,7 @@ if (projectFile) {
   manifest.assetsRoot = "/game";
 } else addTree(gameDir, "/game", "game", only);
 if (only) log(`${onlyFile ? "--only" : "export set"}: ${only.size} listed, ${leftOut} files of the folder left out`);
+if (hlslLeftOut) log(`physics kernels the native player compiled into the game's cache: ${hlslLeftOut} left out (the page uses sgpu-shaders/)`);
 // the credits go with the game
 if (setReport && setReport.attribution.length) {
   const text = "This game includes assets from:\n\n" + setReport.attribution.map((a) => { const l = a.license || {}; return `${a.source}: ${l.name || l.id || "licence not stated"}${l.url ? ` <${l.url}>` : ""}\n${l.attribution ? `  ${l.attribution}\n` : ""}  ${a.items.join(", ")}\n`; }).join("\n");
@@ -260,12 +338,13 @@ const spvFiles = [];
 // (SKIP is tested on the path inside the game / kernels folder, as addTree does: a parent folder named tmp or obj is fine)
 const collect = (dir, root = dir) => { if (!fs.existsSync(dir)) return; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) collect(p, root); else if (p.endsWith(".spv") && !SKIP.test(path.relative(path.dirname(root), p))) spvFiles.push(p); } };
 collect(path.join(gameDir, ".sgpu", "cache"));
+for (let i = spvFiles.length - 1; i >= 0; i--) if (isHlslSpv(spvFiles[i])) spvFiles.splice(i, 1);
 if (kernels) collect(path.join(kernels, "physics"));
 for (const f of spvFiles) {
   const b = fs.readFileSync(f);
   const words = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   try { wgsl[spirvHash(words)] = translate(words, naga, { fakeAtomics: flag("--fake-atomics"), subgroups: !flag("--no-subgroups") }).wgsl; }
-  catch (e) { failures.push(`${path.relative(gameDir, f)}: ${String(e.message || e).split("\n")[0]}`); }
+  catch (e) { const r = path.relative(gameDir, f); failures.push(`${r.startsWith("..") ? path.relative(NATIVE, f) : r}: ${String(e.message || e).split("\n")[0]}`); }
 }
 fs.mkdirSync(path.join(out, "shaders"), { recursive: true });
 fs.writeFileSync(path.join(out, "shaders", "wgsl.json.gz"), zlib.gzipSync(JSON.stringify(wgsl), { level: 9 }));
@@ -279,6 +358,7 @@ copy(path.join(runtimeDir, "sgpu.wasm"), path.join(out, "sgpu.wasm"));
 for (const f of ["sgpu-asyncify.js", "sgpu-asyncify.wasm"]) if (fs.existsSync(path.join(runtimeDir, f))) copy(path.join(runtimeDir, f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(NATIVE, "web", "js"))) if (f.endsWith(".js")) copy(path.join(NATIVE, "web", "js", f), path.join(out, "js", f));
 fs.writeFileSync(path.join(out, "js", "player.js"), fs.readFileSync(path.join(out, "js", "player.js"), "utf8").replace('"{{NO_SUBGROUPS}}" ===', `"${flag("--no-subgroups") ? 1 : 0}" ===`));
+if (cpuExport) for (const f of ["runtime.js", "lib.js"]) copy(path.join(NATIVE, "web", "playground", "cpu", f), path.join(out, "js", "cpu", f));
 for (const f of fs.readdirSync(path.join(NATIVE, "web", "spvweb"))) if (f.endsWith(".js")) copy(path.join(NATIVE, "web", "spvweb", f), path.join(out, "js", "spvweb", f));
 // --tools [dir]: the compilers for development mode in the page (the web playground; index.html?dev): glslang as
 // WebAssembly (node tools/web/build-glslang.mjs; default web/build/glslang)
@@ -302,6 +382,24 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const web = (projectJson.sgpu && projectJson.sgpu.web) || {};
 const controls = opt("--controls") ? opt("--controls").split("|").map(s => s.split("=")) : Array.isArray(web.controls) ? web.controls
   : pointerLock ? [["Mouse", "look"], ["Esc", "free the mouse"]] : [];
+// fingers: project.json sgpu.web.touch (web/js/touch.js), or false for none. Without it a phone still gets a finger as
+// the mouse (taps click, drags move), plus a stick and buttons for what the controls legend names: "W / A / S / D" or
+// the arrows become the stick, Space and single letters buttons (Space the big one), Esc the corner menu button.
+function defaultTouch(list) {
+  const t = { pointer: true }, buttons = [];
+  for (const [keys, what] of list.map((c) => [String(c[0] || ""), String(c[1] || "")])) {
+    const label = (what.split(/[\s/,]+/)[0] || keys).slice(0, 6).toUpperCase();
+    if (/\bW\s*\/?\s*A\s*\/?\s*S\s*\/?\s*D\b|WASD/i.test(keys)) t.stick = [87, 65, 83, 68];
+    else if (/arrow|[\u2190-\u2193]/i.test(keys) && !t.stick) t.stick = [38, 37, 40, 39];
+    else if (/^\s*space\s*$/i.test(keys)) buttons.unshift({ label, key: 32, main: true });
+    else if (/^\s*esc(ape)?\s*$/i.test(keys)) t.menu = 27;
+    else if (/^\s*(enter|return)\s*$/i.test(keys)) buttons.push({ label, key: 13 });
+    else if (/^\s*[A-Z]\s*$/i.test(keys)) buttons.push({ label, key: keys.trim().toUpperCase().charCodeAt(0) });
+  }
+  if (buttons.length) t.buttons = buttons.slice(0, 3);
+  return t;
+}
+const touch = web.touch === false ? null : web.touch && typeof web.touch === "object" ? web.touch : defaultTouch(controls);
 let page = fs.readFileSync(path.join(NATIVE, "web", "index.html"), "utf8");
 // --loading <file>: the game's own loading screen, an HTML fragment (its <style> and elements; #bar, #status and #note are
 // the ones the page drives) in place of the default card
@@ -310,7 +408,40 @@ if (opt("--loading")) {
   const from = page.indexOf("<div class=\"card\">", page.indexOf("<div id=\"loading\"")), to = page.indexOf("<div id=\"hint\"");
   page = page.slice(0, from) + own + "\n</div>\n" + page.slice(to);
 }
-page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock, ...(web.touch ? { touch: web.touch } : {}), ...(web.minAspect ? { minAspect: +web.minAspect } : {}), ...(web.notice ? { notice: String(web.notice) } : {}) }).replace(/</g, "\\u003c"));
+page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock, ...(touch ? { touch } : {}), ...(cpuExport ? { cpu: true } : {}), ...(web.minAspect ? { minAspect: +web.minAspect } : {}), ...(web.notice ? { notice: String(web.notice) } : {}) }).replace(/</g, "\\u003c"));
+
+// ---- 4b. how to host it (a README in the folder; a static host serves it as it is)
+fs.writeFileSync(path.join(out, "README.md"), `# ${title}: web build
+
+A game made with A&GPU, running in the browser on WebGPU. This folder is a complete static website: upload it as it is
+to any static host. It needs no server code, no special headers and no keys.
+
+- Open \`index.html\` through a web server, not from the disk (\`file://\` cannot load the game's files).
+- WebGPU only runs on a secure page: **https://**, or http://localhost while testing.
+- Browsers: Chrome / Edge 113+ (desktop and Android), Safari 26+, Firefox 141+ on Windows. Others see a message that
+  the game needs WebGPU.
+- The host should send \`.wasm\` as \`application/wasm\` (all the hosts below do) and may compress .js / .wasm / .json
+  (gzip or brotli): the game's own files are already compressed (\`*.gz\`, unpacked by the page).
+- Every URL the page loads carries the build id (\`?v=<build>\`), so long cache times are safe; keep \`index.html\`
+  and \`version.json\` revalidated (no-cache) so players get a new upload at once.
+
+Try it here: \`node tools/export.mjs <project> --target web --out <this folder> --serve\` (or any static server, e.g.
+\`npx serve .\` or \`python3 -m http.server\` in this folder), then open the printed http://localhost address.
+
+## Hosting one-liners (run in this folder; each asks you to sign in to your own account once)
+
+- **Firebase Hosting**: \`node tools/web/deploy.mjs <this folder> --project <firebase-project-id> [--site <site>]\` from the
+  A&GPU repository, or \`npx firebase-tools deploy --only hosting\` with a firebase.json of \`{"hosting": {"public": "."}}\`.
+- **Netlify**: \`npx netlify-cli deploy --dir . --prod\`
+- **Cloudflare Pages**: \`npx wrangler pages deploy .\`
+- **GitHub Pages**: push this folder's files to a branch (e.g. \`gh-pages\`) and turn Pages on for it. This export has the empty
+  \`.nojekyll\` file that turns Jekyll off.
+- **itch.io**: zip this folder's contents (index.html at the top) and upload it as an HTML game.
+
+Files: \`index.html\` the page, \`sgpu.js\` / \`sgpu.wasm\` the runtime (\`sgpu-asyncify.*\` for browsers without
+JSPI; only one is downloaded), \`js/\` the page's modules and the shader translator, \`game/\` the game's files and
+\`manifest.json\`, \`shaders/\` the shaders translated ahead of time${kernels ? ", \`sgpu-shaders/\` the physics kernels" : ""}.
+${fs.existsSync(path.join(out, "CREDITS.txt")) ? "\`CREDITS.txt\` lists where the game's assets come from and their licences: keep it with the game.\n" : ""}`);
 
 // ---- 5. build id: a hash of every file of the bundle (and the page), the same for the same contents
 const files = (dir, rel = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(dir, e.name), rel + e.name + "/") : [rel + e.name]);
@@ -327,6 +458,9 @@ for (const f of files(path.join(out, "js"))) if (f.endsWith(".js")) {
 }
 fs.writeFileSync(path.join(out, "index.html"), page.replaceAll("{{BUILD}}", build));
 fs.writeFileSync(path.join(out, "version.json"), JSON.stringify({ build, title, exported: new Date().toISOString() }));
+fs.writeFileSync(path.join(out, "README.md"), fs.readFileSync(path.join(out, "README.md"), "utf8").replace("?v=<build>", `?v=${build}`));
+// GitHub Pages: no Jekyll (it would hide files whose names start with "_" or ".")
+fs.writeFileSync(path.join(out, ".nojekyll"), "");
 log(`build ${build}`);
 
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);

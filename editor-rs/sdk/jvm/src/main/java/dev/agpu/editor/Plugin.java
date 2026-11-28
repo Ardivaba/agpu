@@ -35,9 +35,52 @@ public abstract class Plugin {
     final Map<String, Ui.Action> commands = new LinkedHashMap<>();
     final Map<String, Function<Object, Object>> services = new LinkedHashMap<>();
     final Map<String, Ui.Handler> events = new LinkedHashMap<>();
+    final Assets.Registry assets = new Assets.Registry();
 
-    /** The plugin's id from plugin.json. */
+    /** The plugin's id on the bus: the one in plugin.json, or {@code <library>/<plugin.json id>} for a library's plugin. */
     public final String id() { return id; }
+
+    /** The library this plugin came with, or null for a plugin of the project itself. */
+    public final String library() { int cut = id.lastIndexOf('/'); return cut < 0 ? null : id.substring(0, cut); }
+
+    /** The id as plugin.json says it, without the library. */
+    public final String localId() { return id.substring(id.lastIndexOf('/') + 1); }
+
+    /** The open project's folder (absolute): host.init's project, else AGPU_PROJECT; null outside an editor. */
+    public final String project() {
+        String p = editor == null ? null : editor.project();
+        if (p == null || p.isEmpty() || p.equals("null")) p = System.getenv("AGPU_PROJECT");
+        return p == null || p.isEmpty() ? null : p;
+    }
+
+    /** A project-relative path made absolute (an absolute one is returned as it is). */
+    public final java.nio.file.Path projectPath(String first, String... more) {
+        java.nio.file.Path path = java.nio.file.Path.of(first, more);
+        return path.isAbsolute() || project() == null ? path : java.nio.file.Path.of(project()).resolve(path);
+    }
+
+    /** A folder of this plugin's own inside the project, {@code <project>/.sgpu/plugins/<plugin id>/} (made on first use,
+     * ignored by version control, safe to delete): for files too big for a message, downloads, indexes. */
+    public final java.nio.file.Path cacheDir() throws java.io.IOException {
+        java.nio.file.Path path = (project() != null ? java.nio.file.Path.of(project())
+            : java.nio.file.Path.of(System.getProperty("user.home"), ".cache", "agpu", "detached")).resolve(".sgpu").resolve("plugins");
+        for (String part : id.split("/", -1)) {
+            String safe = part.replaceAll("[^A-Za-z0-9._-]", "_");
+            path = path.resolve(safe.isEmpty() ? "_" : safe);
+        }
+        java.nio.file.Files.createDirectories(path);
+        return path;
+    }
+
+    /** Offers an asset source kind (CONTRACT.md, "Asset sources and importers"): the SDK serves
+     * {@code open list describe thumbnail fetch close poll cancel} from it. List it in plugin.json. */
+    protected final void source(Assets.Source source) { Assets.register(this, source); }
+
+    /** Offers an importer: the SDK serves {@code probe import poll cancel} from it. List it in plugin.json. */
+    protected final void importer(Assets.Importer importer) { Assets.register(this, importer); }
+
+    /** How long a source's or importer's call may take before it answers {@code {pending, job}} (default 1.5 s). */
+    protected final void quick(long millis) { assets.jobs.quickMillis = millis; }
 
     /** The plugin's folder. */
     public final String directory() { return directory; }
@@ -53,8 +96,9 @@ public abstract class Plugin {
     /** Called before the plugin's classes are dropped (hot reload), after {@link #saveState}. */
     public void stop() {}
 
-    /** The view's UI tree, built from the plugin's current state. May call the editor. */
-    public abstract Ui.Node render(String view) throws Exception;
+    /** The view's UI tree, built from the plugin's current state. May call the editor. A plugin without views (an
+     * asset source, an importer) need not override it. */
+    public Ui.Node render(String view) throws Exception { return Ui.text(id + ": view '" + view + "' has no render"); }
 
     /** An event no handler took ({@code .onClick} and friends on the node, then {@link #on}, are tried first). */
     public void onEvent(String view, String id, String kind, Object value) throws Exception {}

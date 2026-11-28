@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    compileOnly("dev.agpu:agpu-editor-sdk:0.1.0")
+    compileOnly("dev.agpu:agpu-editor-sdk:0.2.0")
 }
 
 tasks.withType<JavaCompile>().configureEach {

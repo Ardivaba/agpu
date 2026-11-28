@@ -14,6 +14,7 @@ use objc2::{class, msg_send, sel};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -92,6 +93,9 @@ pub struct ViewEvent {
     /// In the view, points, origin top left.
     pub x: f32,
     pub y: f32,
+    /// How far the pointer moved for this event (points, y down): what a look uses while the pointer is captured
+    /// (the cursor then stays put, so positions do not change).
+    pub delta: [f32; 2],
     pub mods: Mods,
 }
 
@@ -176,7 +180,14 @@ fn push(view: &AnyObject, event: *mut AnyObject, kind: Kind, with_location: bool
     let Some(panel) = panel_of(view) else { return };
     let flags: usize = unsafe { msg_send![event, modifierFlags] };
     let (x, y) = if with_location { location(view, event) } else { (0.0, 0.0) };
-    QUEUE.with(|q| q.borrow_mut().push(ViewEvent { panel, kind, x, y, mods: Mods::from_flags(flags) }));
+    let delta = if matches!(kind, Kind::Move) {
+        // SAFETY: a live mouse NSEvent on the main thread
+        let (dx, dy): (f64, f64) = unsafe { (msg_send![event, deltaX], msg_send![event, deltaY]) };
+        [dx as f32, dy as f32]
+    } else {
+        [0.0; 2]
+    };
+    QUEUE.with(|q| q.borrow_mut().push(ViewEvent { panel, kind, x, y, delta, mods: Mods::from_flags(flags) }));
 }
 
 extern "C" fn mouse(this: &AnyObject, selector: Sel, event: *mut AnyObject) {
@@ -301,6 +312,253 @@ pub fn new_view(panel: Panel) -> Retained<AnyObject> {
 pub fn forget_view(view: &AnyObject) {
     let address = view as *const AnyObject as usize;
     VIEWS.with(|v| v.borrow_mut().retain(|(a, _, _)| *a != address));
+}
+
+// ---- the pointer held for a right-drag look, and everything that gives it back
+//
+// Holding the pointer (CGAssociateMouseAndMouseCursorPosition(false) + a hidden cursor) is session-wide: if it were
+// ever left behind, the developer's whole Mac would have a stuck, invisible pointer (and Cmd+Tab felt dead). So it is
+// given back on: the right button going up (the view's Up, the frame loop, and a watchdog thread that reads the
+// hardware state, so it works with no frames at all), Cmd or Ctrl held (any shortcut, Cmd+Tab), the app or the
+// window losing the keyboard (notifications), a project switch / close and quit (Shell's Drop, the Root), a panic
+// (the panic hook), and after LOOK_LIMIT whatever the button says. It is only taken while the editor is the active
+// app, its window is key and the pointer is over the view. Only CoreGraphics calls are used (callable from any
+// thread), so the watchdog can give it back itself.
+
+static CAPTURED: AtomicBool = AtomicBool::new(false);
+/// Bumped on every capture: a watchdog of an older capture stops.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Tests: the capture is pretended (no CoreGraphics call, the developer's pointer is never touched) and the
+/// hardware state is read from here instead: bit 0 = right button down, bit 1 = Cmd held, bit 2 = pretend capture.
+static FAKE: AtomicU64 = AtomicU64::new(0);
+const FAKE_ON: u64 = 4;
+/// The longest a look may hold the pointer.
+pub const LOOK_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
+static LIMIT_MS: AtomicU64 = AtomicU64::new(20_000);
+/// Why the last capture ended (for the test's report).
+static LAST_REASON: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGAssociateMouseAndMouseCursorPosition(connected: i32) -> i32;
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayHideCursor(display: u32) -> i32;
+    fn CGDisplayShowCursor(display: u32) -> i32;
+    fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    fn CGEventSourceFlagsState(state: i32) -> u64;
+}
+
+const COMBINED_SESSION: i32 = 0;
+const FLAG_COMMAND: u64 = 0x0010_0000;
+const FLAG_CONTROL: u64 = 0x0004_0000;
+
+fn hardware_right_down() -> bool {
+    let fake = FAKE.load(Ordering::Relaxed);
+    if fake & FAKE_ON != 0 {
+        return fake & 1 != 0;
+    }
+    // SAFETY: a CoreGraphics query, any thread
+    unsafe { CGEventSourceButtonState(COMBINED_SESSION, 1) }
+}
+
+fn hardware_shortcut_held() -> bool {
+    let fake = FAKE.load(Ordering::Relaxed);
+    if fake & FAKE_ON != 0 {
+        return fake & 2 != 0;
+    }
+    // SAFETY: as above
+    unsafe { CGEventSourceFlagsState(COMBINED_SESSION) & (FLAG_COMMAND | FLAG_CONTROL) != 0 }
+}
+
+/// Holds the pointer for a right-drag look: the cursor is hidden and stays where the drag began, and the view's moves
+/// carry deltas only, so the look never stops at the screen's edge. Only while the editor is the active app, the
+/// view's window is the key window and the pointer is over the view (a test window in the background never is: it
+/// must never take the pointer). Everything that gives it back: see above.
+pub fn capture(view: &AnyObject) -> bool {
+    if CAPTURED.load(Ordering::SeqCst) {
+        return true;
+    }
+    let fake = FAKE.load(Ordering::Relaxed) & FAKE_ON != 0;
+    if !fake {
+        // SAFETY: AppKit on the main thread; `view` is a live NSView
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let active: Bool = msg_send![app, isActive];
+            let window: *mut AnyObject = msg_send![view, window];
+            if !active.as_bool() || window.is_null() {
+                return false;
+            }
+            let key: Bool = msg_send![window, isKeyWindow];
+            if !key.as_bool() {
+                return false;
+            }
+            // the pointer over the view
+            let at: NSPoint = msg_send![window, mouseLocationOutsideOfEventStream];
+            let local: NSPoint = msg_send![view, convertPoint: at, fromView: std::ptr::null_mut::<AnyObject>()];
+            let bounds: NSRect = msg_send![view, bounds];
+            let inside = local.x >= bounds.origin.x && local.y >= bounds.origin.y && local.x <= bounds.origin.x + bounds.size.width && local.y <= bounds.origin.y + bounds.size.height;
+            if !inside || !hardware_right_down() {
+                return false;
+            }
+        }
+        install_guards();
+    }
+    if CAPTURED.swap(true, Ordering::SeqCst) {
+        return true;
+    }
+    if !fake {
+        // SAFETY: CoreGraphics, any thread
+        unsafe {
+            CGAssociateMouseAndMouseCursorPosition(0);
+            CGDisplayHideCursor(CGMainDisplayID());
+        }
+    }
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let limit = std::time::Duration::from_millis(LIMIT_MS.load(Ordering::Relaxed));
+    // the watchdog: no frames needed (an occluded window gets none), CoreGraphics only
+    let _ = std::thread::Builder::new().name("pointer watchdog".into()).spawn(move || {
+        let started = std::time::Instant::now();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            if GENERATION.load(Ordering::SeqCst) != generation || !CAPTURED.load(Ordering::SeqCst) {
+                return;
+            }
+            let reason = if !hardware_right_down() {
+                "right button up (watchdog)"
+            } else if hardware_shortcut_held() {
+                "Cmd / Ctrl held (watchdog)"
+            } else if started.elapsed() > limit {
+                "time limit (watchdog)"
+            } else {
+                continue;
+            };
+            release_because(reason);
+            return;
+        }
+    });
+    true
+}
+
+/// Gives the pointer back (nothing when it is not held). Any thread.
+pub fn release() {
+    release_because("released");
+}
+
+pub fn release_because(reason: &'static str) {
+    if CAPTURED.swap(false, Ordering::SeqCst) {
+        if FAKE.load(Ordering::Relaxed) & FAKE_ON == 0 {
+            // SAFETY: CoreGraphics, any thread; balanced with the hide in `capture` (CAPTURED is swapped once)
+            unsafe {
+                CGAssociateMouseAndMouseCursorPosition(1);
+                CGDisplayShowCursor(CGMainDisplayID());
+            }
+        }
+        if let Ok(mut last) = LAST_REASON.lock() {
+            *last = reason;
+        }
+    }
+}
+
+pub fn captured() -> bool {
+    CAPTURED.load(Ordering::SeqCst)
+}
+
+extern "C" fn guard_release(_: &AnyObject, _: Sel, _: *mut AnyObject) {
+    release_because("the app or the window lost the keyboard");
+}
+
+/// Once: the notifications that give the pointer back (the app resigns active, any window resigns key, the app
+/// terminates) and a panic hook that does the same before the old hook runs.
+fn install_guards() {
+    static ONCE: OnceLock<()> = OnceLock::new();
+    ONCE.get_or_init(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            release_because("panic");
+            previous(info);
+        }));
+        // SAFETY: a new NSObject subclass with one method taking an NSNotification; registered on the main thread
+        unsafe {
+            let Some(mut builder) = ClassBuilder::new(c"AGPUPointerGuard", class!(NSObject)) else { return };
+            builder.add_method(sel!(releasePointer:), guard_release as extern "C" fn(_, _, _));
+            let class = builder.register();
+            let guard: *mut AnyObject = msg_send![class, new];
+            let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            for name in ["NSApplicationDidResignActiveNotification", "NSWindowDidResignKeyNotification", "NSApplicationWillTerminateNotification", "NSWindowWillCloseNotification"] {
+                let name = std::ffi::CString::new(name).unwrap();
+                let string: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+                let _: () = msg_send![center, addObserver: guard, selector: sel!(releasePointer:), name: string, object: std::ptr::null_mut::<AnyObject>()];
+            }
+            // the guard lives as long as the process (never released)
+        }
+    });
+}
+
+/// `pointer-check:PATH` (a test's script): a pretended capture (the real pointer is never touched) is given back by
+/// PATH: button-up, shortcut, resign-active, timeout, panic, release (project close / quit call this). Prints
+/// `AGPU_POINTER {"path", "released", "reason", "ms"}`.
+pub fn pointer_check(path: &str) {
+    if path == "status" {
+        // after `hold` and something that should give the pointer back (project.close, a scene switch)
+        let reason = LAST_REASON.lock().map(|r| *r).unwrap_or("");
+        println!("AGPU_POINTER {{\"path\":\"status\",\"released\":{},\"reason\":\"{reason}\"}}", !captured());
+        eprintln!("agpu-editor: pointer-check status: released {} ({reason})", !captured());
+        release_because("check over");
+        FAKE.store(0, Ordering::SeqCst);
+        return;
+    }
+    FAKE.store(FAKE_ON | 1, Ordering::SeqCst);
+    if path == "timeout" {
+        LIMIT_MS.store(300, Ordering::Relaxed);
+    }
+    let dummy: *mut AnyObject = unsafe { msg_send![class!(NSObject), new] };
+    // SAFETY: a live object; in fake mode capture only reads the flags
+    let took = capture(unsafe { &*dummy });
+    install_guards();
+    let started = std::time::Instant::now();
+    if path == "hold" {
+        // held until something else gives it back (see `status`)
+        eprintln!("agpu-editor: pointer-check hold: captured {took}");
+        return;
+    }
+    match path {
+        "button-up" => FAKE.store(FAKE_ON, Ordering::SeqCst),
+        "shortcut" => FAKE.store(FAKE_ON | 1 | 2, Ordering::SeqCst),
+        "resign-active" => unsafe {
+            // the notification itself, through the default center: the observer gives the pointer back
+            let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"NSApplicationDidResignActiveNotification".as_ptr()];
+            let _: () = msg_send![center, postNotificationName: name, object: std::ptr::null_mut::<AnyObject>()];
+        },
+        "panic" => {
+            let _ = std::panic::catch_unwind(|| panic!("pointer-check: a pretended panic during a look"));
+        }
+        "release" => release_because("project close / quit"),
+        _ => {}
+    }
+    while captured() && started.elapsed() < std::time::Duration::from_secs(2) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let reason = LAST_REASON.lock().map(|r| *r).unwrap_or("");
+    println!("AGPU_POINTER {{\"path\":\"{path}\",\"took\":{took},\"released\":{},\"reason\":\"{reason}\",\"ms\":{}}}", !captured(), started.elapsed().as_millis());
+    eprintln!("agpu-editor: pointer-check {path}: released {} ({reason}) after {} ms", !captured(), started.elapsed().as_millis());
+    release_because("check over");
+    LIMIT_MS.store(20_000, Ordering::Relaxed);
+    FAKE.store(0, Ordering::SeqCst);
+    // SAFETY: the object made above
+    unsafe {
+        let _: () = msg_send![dummy, release];
+    }
+}
+
+/// Whether the right mouse button is physically down now.
+pub fn right_button_down() -> bool {
+    if FAKE.load(Ordering::Relaxed) & FAKE_ON != 0 {
+        return hardware_right_down();
+    }
+    // SAFETY: a class method of NSEvent
+    let buttons: usize = unsafe { msg_send![class!(NSEvent), pressedMouseButtons] };
+    buttons & 2 != 0
 }
 
 /// The view's size in points.

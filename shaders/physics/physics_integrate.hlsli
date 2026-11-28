@@ -95,9 +95,12 @@ void IntegratePositions( uint b )
         v = ratio * v;
     }
 
+    if ( ( BodyU( b, BO_GROUP ) & SGP_GROUP_RAGDOLL ) != 0u )
+        maxAngularSpeedSquared = min( maxAngularSpeedSquared, RG_MAX_ANGULAR * RG_MAX_ANGULAR );
+
     if ( dot( w, w ) > maxAngularSpeedSquared )
     {
-        float ratio = MaxAngularSpeed / sqrt( dot( w, w ) );
+        float ratio = sqrt( maxAngularSpeedSquared / dot( w, w ) );
         w = ratio * w;
     }
 
@@ -156,6 +159,14 @@ void FinalizeBody( uint b )
 
     if ( IsDynamic( b ) )
     {
+        /* the ragdoll spin cap again after the relax iterations (they run after IntegratePositions) */
+        if ( ( BodyU( b, BO_GROUP ) & SGP_GROUP_RAGDOLL ) != 0u )
+        {
+            float3 w = LoadV3( b, BO_ANGVEL );
+            float ww = dot( w, w );
+            if ( ww > RG_MAX_ANGULAR * RG_MAX_ANGULAR )
+                StoreV3( b, BO_ANGVEL, w * ( RG_MAX_ANGULAR / sqrt( ww ) ) );
+        }
         M3 rotationMatrix = B3MakeMatrixFromQuat( q );
         StoreInvIW( b, B3MulMM( B3MulMM( rotationMatrix, LoadInvILocal( b ) ), B3Transpose( rotationMatrix ) ) );
     }

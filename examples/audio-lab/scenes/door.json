@@ -1,0 +1,500 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Door and window",
+  "what": "Room A (listener) and room B (source) share a wall with a door and a window that open and close on a schedule."
+ },
+ "camera": {
+  "position": [
+   -3.2,
+   1.6,
+   -0.2
+  ],
+  "target": [
+   0,
+   1.5,
+   -0.2
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 0,
+   "shadows": false
+  },
+  "ambient": [
+   0.06,
+   0.06,
+   0.065
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "wood",
+   "color": [
+    0.55,
+    0.36,
+    0.2,
+    1
+   ],
+   "roughness": 0.6,
+   "acoustic": "wood"
+  },
+  {
+   "name": "plaster",
+   "color": [
+    0.86,
+    0.84,
+    0.8,
+    1
+   ],
+   "roughness": 0.9,
+   "acoustic": "plaster"
+  },
+  {
+   "name": "glass",
+   "color": [
+    0.7,
+    0.85,
+    0.95,
+    0.3
+   ],
+   "roughness": 0.05,
+   "acoustic": "glass"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "A Floor",
+   "position": [
+    -2.5,
+    -0.15,
+    0
+   ],
+   "scale": [
+    5.6,
+    0.3,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "wood"
+  },
+  {
+   "id": 2,
+   "name": "A Ceiling",
+   "position": [
+    -2.5,
+    3.15,
+    0
+   ],
+   "scale": [
+    5.6,
+    0.2999999999999998,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 3,
+   "name": "A Wall Left",
+   "position": [
+    -5.15,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.2999999999999998,
+    3,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 5,
+   "name": "A Wall Front",
+   "position": [
+    -2.5,
+    1.5,
+    -3.15
+   ],
+   "scale": [
+    5,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 6,
+   "name": "A Wall Back",
+   "position": [
+    -2.5,
+    1.5,
+    3.15
+   ],
+   "scale": [
+    5,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 7,
+   "name": "B Floor",
+   "position": [
+    2.5,
+    -0.15,
+    0
+   ],
+   "scale": [
+    5.6,
+    0.3,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "wood"
+  },
+  {
+   "id": 8,
+   "name": "B Ceiling",
+   "position": [
+    2.5,
+    3.15,
+    0
+   ],
+   "scale": [
+    5.6,
+    0.2999999999999998,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 10,
+   "name": "B Wall Right",
+   "position": [
+    5.15,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.2999999999999998,
+    3,
+    6.6
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 11,
+   "name": "B Wall Front",
+   "position": [
+    2.5,
+    1.5,
+    -3.15
+   ],
+   "scale": [
+    5,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 12,
+   "name": "B Wall Back",
+   "position": [
+    2.5,
+    1.5,
+    3.15
+   ],
+   "scale": [
+    5,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 13,
+   "name": "Wall",
+   "position": [
+    0,
+    1.5,
+    -2.5
+   ],
+   "scale": [
+    0.2,
+    3,
+    1
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 14,
+   "name": "Wall",
+   "position": [
+    0,
+    1.5,
+    0.35
+   ],
+   "scale": [
+    0.2,
+    3,
+    2.3
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 15,
+   "name": "Wall",
+   "position": [
+    0,
+    1.5,
+    2.7
+   ],
+   "scale": [
+    0.2,
+    3,
+    0.6000000000000001
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 16,
+   "name": "Wall under window",
+   "position": [
+    0,
+    0.5,
+    -1.4
+   ],
+   "scale": [
+    0.2,
+    1,
+    1.2
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 17,
+   "name": "Wall over window",
+   "position": [
+    0,
+    2.5,
+    -1.4
+   ],
+   "scale": [
+    0.2,
+    1,
+    1.2
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 18,
+   "name": "Wall over door",
+   "position": [
+    0,
+    2.55,
+    1.95
+   ],
+   "scale": [
+    0.2,
+    0.8999999999999999,
+    0.8999999999999999
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 19,
+   "name": "Door",
+   "position": [
+    0,
+    1.05,
+    1.95
+   ],
+   "scale": [
+    0.05,
+    2.1,
+    0.9
+   ],
+   "mesh": "box",
+   "material": "wood",
+   "components": [
+    {
+     "type": "LabDoor",
+     "Hinge": [
+      17.7,
+      0,
+      0
+     ],
+     "OpenAngle": 90,
+     "OpenAt": 4,
+     "CloseAt": 8,
+     "Swing": 0.6
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "Window",
+   "position": [
+    0,
+    1.5,
+    -1.4
+   ],
+   "scale": [
+    0.02,
+    1,
+    1.2
+   ],
+   "mesh": "box",
+   "material": "glass",
+   "components": [
+    {
+     "type": "LabDoor",
+     "Hinge": [
+      0,
+      0,
+      0
+     ],
+     "OpenAngle": 0,
+     "Slide": 40,
+     "SlideAxis": [
+      0,
+      0,
+      1
+     ],
+     "OpenAt": 11,
+     "CloseAt": 15,
+     "Swing": 0.8
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Source",
+   "position": [
+    3,
+    1.5,
+    -0.2
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 4,
+     "Looping": true
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    -2.5,
+    2.7,
+    0
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.6000000000000001,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    2.5,
+    2.7,
+    0
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.6000000000000001,
+   "range": 7
+  }
+ ]
+}

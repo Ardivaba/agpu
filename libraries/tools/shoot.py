@@ -4,11 +4,13 @@ files in a row on a floor into a project, runs `build/sgpu-player <project> --he
 the engine said about each mesh. For checking imports by eye. Standard library only.
 
     lockf -k editor-rs/.build.lock python3 libraries/tools/shoot.py <project dir> --out shot.png
-        <model.glb>[#clip[@seconds]] ...   [--size 1600x900] [--gap 0.5] [--yaw degrees] [--frames 8]
+        <model.glb>[#clip[@seconds]] | sphere[:<x.material.json>] ...   [--size 1600x900] [--gap 0.5] [--yaw degrees] [--frames 8]
 
 Model paths are relative to the project (they must be inside it: the scene loader resolves them against the scene
 file). `#Walk@0.4` freezes the model in clip Walk at 0.4 s; `#Walk` plays it. The scene is written as
 `<project>/.shoot/scene.json` beside a project file, and removed afterwards (--keep leaves it).
+`sphere:Assets/x/bricks.material.json` places the engine's own sphere (r 0.5 m) with that scene material (an importer's
+`.material.json`: its texture paths are project-relative); `sphere` alone a plain grey one.
 """
 import json
 import math
@@ -63,8 +65,26 @@ def main(argv):
     work = os.path.join(project, ".shoot")
     os.makedirs(work, exist_ok=True)
     meshes, entities, x, tallest, deepest = [], [], 0.0, 0.5, 0.5
+    materials = []
     quarter = math.radians(yaw) / 2
     for number, spec in enumerate(argv[1:]):
+        if spec == "sphere" or spec.startswith("sphere:"):
+            meshes.append({"name": "m%d" % number, "primitive": "sphere", "radius": 0.5, "segments": 96})
+            entity = {"id": 10 + number, "name": spec, "mesh": "m%d" % number, "position": [x + 0.5, 0.5, 0], "rotation": [0, math.sin(quarter), 0, math.cos(quarter)]}
+            if spec.startswith("sphere:"):
+                with open(os.path.join(project, spec[7:])) as f:
+                    material = json.load(f)
+                for key in ("texture", "normalTexture", "ormTexture", "emissiveTexture"):
+                    if material.get(key):
+                        material[key] = os.path.relpath(os.path.join(project, material[key]), work)
+                material["name"] = "mat%d" % number
+                materials.append(material)
+                entity["material"] = material["name"]
+                print("%s: %s" % (spec, ", ".join(k for k in ("texture", "normalTexture", "ormTexture", "emissiveTexture") if material.get(k)) or "no maps"))
+            entities.append(entity)
+            x += 1.0 + gap
+            tallest, deepest = max(tallest, 1.0), max(deepest, 1.0)
+            continue
         path, _, clip = spec.partition("#")
         lo, hi, counts = bounds(os.path.join(project, path))
         print("%s: %d triangles, %d materials, %d textures%s" % (os.path.basename(path), counts["triangles"], counts["materials"], counts["images"],
@@ -89,7 +109,7 @@ def main(argv):
     scene = {"schema": 1,
              "camera": {"position": [0, tallest * 0.62, distance], "target": [0, tallest * 0.45, 0], "fov": 45},
              "environment": {"sun": {"direction": [-0.35, -0.8, -0.5], "intensity": 3}, "ambient": [0.3, 0.32, 0.36]},
-             "materials": [{"name": "floor", "color": [0.5, 0.52, 0.55, 1], "roughness": 0.9}],
+             "materials": [{"name": "floor", "color": [0.5, 0.52, 0.55, 1], "roughness": 0.9}] + materials,
              "meshes": [{"name": "floor", "primitive": "plane", "size": [200, 200]}] + meshes,
              "entities": [{"id": 1, "name": "Floor", "mesh": "floor", "material": "floor"}] + entities}
     with open(os.path.join(work, "scene.json"), "w") as f:

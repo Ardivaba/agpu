@@ -1,5 +1,84 @@
 # Handover: importers (official libraries in `libraries/`)
 
+## importers2 (28 Nov night; replaces importers, who stopped at a usage limit)
+
+**State of the tree:** everything under `libraries/` builds and passes; agpu-unreal is a working source; agpu-assets
+(taken over from sources, who retired) has two cache fixes. Nothing is mid-edit.
+
+Done and verified (all through the build lock; numbers on the developer's `POLYGON_Apocalypse_Unreal_5_3_v1_21_1.zip`):
+- **agpu-unreal** (README rewritten: what works, layouts, Unity vs Unreal table, licence, what is not done and why).
+  Listing 4774 packages, 0 unreadable; thumbnails PNG (textures) and JPEG (meshes, materials: the header record's
+  height < 0 means JPEG); licence per item. Skeletal mesh -> skinned .glb via `import-common.rig` (soldier 2932
+  triangles, 50 joints, 1.793 m, textured). Static mesh -> .glb from the editor MeshDescription (`MeshDescription.cs`,
+  own reader; 3568 of 3568 parse) written as .gltf + .bin and packed by `import-common.import`. Textures: the package
+  trailer payload (`Payloads.cs`), Oodle blocks decoded by OodleSharp (MIT, managed, comes with CUE4Parse): 207 of 207.
+  Animations: sequencer data model control rig keys -> `.clips.glb`; rotation = Unreal rotator, established from the
+  data; mesh and clip both carry the Skeleton asset's reference pose as "zero" so the retargeter copies local
+  rotations (as Unreal does), Skeleton-mode bones keep the mesh's translation. Rendered: soldier running correctly,
+  dish, barrel stack, wrecked car, all textured. Cooked .pak / IoStore: listing via CUE4Parse's provider, untested.
+- Commands: `sh libraries/agpu-unreal/tests/conformance.sh` (40 passed, 3 skipped: mesh / animation importers need
+  import-common running), `python3 libraries/agpu-unreal/tests/pipeline.py [--shot x.png]` (14 checks, 10 s);
+  both print "skipped" without the pack. Plugin build: `cd libraries/agpu-unreal/Editor/dotnet/unreal && ~/.dotnet/dotnet build`.
+- **agpu-assets**: `Registry::plugin_stamp(kind)` (plugin id + version); the thumbnail cache key includes it, the
+  mount's `revision` stamp includes it (clears thumbs/ and listings/ on a plugin update), raw files record it in
+  `raw/<item>/plugin` and count as not cached when it differs (deps already imported stay readable). New test lines in
+  `tests/pipeline.rs` (thumbnail asked again, restore fetches again). `ogg` added to `NATIVE_FORMATS`. 16 tests green;
+  conformance of every library unchanged.
+- **agpu-importers-common**: OGG Vorbis kept as `.ogg` (engine2 compiled stb_vorbis into the runtime and checked
+  chirp.ogg); option `oggToWav`; Opus still -> WAV. 33 tests.
+- Docs: CONTRACT copy-importer note (ogg), Status entry; docs/libraries-and-asset-sources.md sound row; libraries/README.
+
+Decisions: skeletal meshes hand a rig dump to the common importers (one glTF writer: clips, retargeting,
+attachments shared with FBX and Unity); static meshes hand a .gltf for the same reason. Oodle: open decoder first,
+the user's own library only by option, never downloaded.
+
+Traps: heavy commands now go through `editor-rs/tools/slot perl -e 'alarm 300; exec @ARGV' <cmd>` (three slots; one job per teammate; engine builds `--exclusive`). The scratchpad is shared by the whole team (my `exp/` got overwritten): keep scratch under
+`scratchpad/importers2/`. The registry caches answers per plugin version now: bump `version` in plugin.json when a
+plugin's answers change. The soldier's helmet / glasses are separate static meshes put on by a Blueprint (not converted).
+
+### importers2, round 2 (the lead's gaps 1-5, in order)
+
+1. **Unreal character Blueprints** (importer `blueprint`, format `unreal.blueprint`): the SkeletalMeshComponent's mesh
+   plus every StaticMeshComponent on it (socket or bone) as rigid parts in the rig dump (bone x socket x component at
+   bind pose; sockets from the mesh and its Skeleton asset; negative scale turns triangles over). BP_Chr_Soldier_Male_01:
+   body + glasses + helmet on SOC_head, 3166 triangles, runs with the helmet on (rendered). The Unreal Blueprint only
+   has those two attachments; the Unity prefab has five (mags, armour too).
+2. **Materials from parameters**: instance overrides on top of the parent Material's parameter-expression defaults
+   (the Material is fetched as a sidecar of the instance, type `unreal.material-graph`); base / normal / ORM /
+   emissive (+ tint) textures, roughness / metallic only when no texture feeds that channel; `.material.json` uses
+   the scene keys (`normalTexture`, `ormTexture`, `emissiveTexture`, `emissive`). An instance's dependsOn is now
+   exactly the textures it uses. Finding: the Apocalypse base material has NO normal map, so the Unreal route cannot
+   show Unity's normal map on those props; the Unreal atlas is blue-grey (Unreal's own previews agree).
+   Also: Synty's Generic 4096 atlases are PNGs stored without compression (67 MB): re-deflated on import (250 KB).
+3. **Unity `.anim` generic clips** (agpu-unitypackage importer `anim`, `unity_anim.py`): Hermite-sampled at 30 Hz,
+   mirrored, rig dump -> `import-common.rig` -> `<name>.clips.glb`; humanoid clips refused with the reason. 4 unit
+   tests on `fixture/raw/Sway.anim` (incl. binding onto the worm through the common importers). Neither real Unity
+   package on this machine contains an `.anim` (counted: 0 and 0).
+4. **Per-item revisions**: already given by every source (folder size+mtime, Unity stamp, Poly Haven files_hash,
+   Unreal size+CRC / mtime, ambientCG release date + zip size) and used by the registry (lock `item_revision`,
+   `asset status --check-sources` asks the item when the source revision moved). Nothing was missing.
+5. **ambientCG** (agpu-web-sources kind `ambientcg`, `ambientcg.ts` + `zip.ts` on Node's zlib): materials (Color
+   main, maps by option) and HDRIs (.hdr). 7 offline tests (synthetic API pages and zips); live: mount 7.9 s,
+   search, thumbnail, import of materials/Bricks001 in 1.7 s; conformance of both web kinds live 37/37 (each kind
+   has its own `conformance.location` now).
+
+6. **Texture sets -> one scene material** (`agpu-importers-common/.../texture_sets.py`, called by the texture importer
+   when sibling maps came along; option `material`, default on): maps told by name words (color/albedo/diff,
+   normal/nor_gl/nor_dx/NormalDX, rough, metal, ao, arm), DirectX normals green-flipped, ORM packed in the engine's
+   order (R AO, G roughness, B metal; Poly Haven's ARM taken as it is), `<name>.material.json` with texture /
+   normalTexture / ormTexture, roughness 1.0 (the engine multiplies by G), metallic 1.0 only when the set has metal
+   (mean of B), else 0.0. The folder source now fetches a colour map's set maps as sidecars. `tools/shoot.py` takes
+   `sphere:<x.material.json>`. Verified by eye: Bricks001 (ambientCG) and brick_4 (Poly Haven) on spheres next to
+   their base-only versions (scratch `importers2/sets.png`). Finding (now fixed by engine2): the scene path sampled no normal
+   or ORM map at first (a metallic 1.0 without metal turned the first render dark); it samples both now.
+
+Leftovers: skeletal mesh morph targets / LODs; CUE4Parse-Conversion for cooked meshes once a cooked sample exists.
+Scratch pictures (licensed content, never commit): `scratchpad/importers2/{ue-shot1,ue-run2,pipeline}.png`.
+
+---
+
+## importers (the first pass)
+
 **State of the tree (update this line first when you stop):** everything under `libraries/` builds and passes its tests; the Unreal plugin (`libraries/agpu-unreal/Editor/dotnet/unreal/`) COMPILES; its run against the real zip is in progress (see "Half-done").
 `libraries/agpu-unreal/Editor/dotnet/unreal/` (new C# plugin, written, FIRST COMPILE NOT YET SEEN: see "Half-done").
 Nothing else is mid-edit.
@@ -32,7 +111,7 @@ The rigged fixture needs Blender: `/Applications/Blender.app/Contents/MacOS/Blen
 Tools: `libraries/tools/drive.py` (script of calls against one plugin's host), `libraries/tools/shoot.py <project>
 --out x.png a.glb "b.glb#Clip@0.4"` (headless engine picture; this is how every render proof was made).
 
-## Half-done: `agpu-unreal` plugin (the lead's last round, steps 1-7)
+## (was half-done, now done by importers2: see the top) `agpu-unreal` plugin, the lead's steps 1-7
 
 Files: `libraries/agpu-unreal/Editor/dotnet/unreal/{plugin.json, Unreal.csproj, Project.cs, Unreal.cs, Convert.cs}`.
 - `Project.cs`: reads a folder / .uproject / .zip of an UNCOOKED project in place (zip entries read at random), builds

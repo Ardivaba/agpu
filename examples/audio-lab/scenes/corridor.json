@@ -1,0 +1,268 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Concrete corridor",
+  "what": "2.4 m x 3 m x 30 m of bare concrete; the source 8 m ahead."
+ },
+ "camera": {
+  "position": [
+   0,
+   1.6,
+   10
+  ],
+  "target": [
+   0.3,
+   1.5,
+   2
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 0,
+   "shadows": false
+  },
+  "ambient": [
+   0.06,
+   0.06,
+   0.065
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "concrete",
+   "color": [
+    0.52,
+    0.52,
+    0.5,
+    1
+   ],
+   "roughness": 0.85,
+   "acoustic": "concrete"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "position": [
+    0,
+    -0.15,
+    -3
+   ],
+   "scale": [
+    3,
+    0.3,
+    30.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 2,
+   "name": "Ceiling",
+   "position": [
+    0,
+    3.15,
+    -3
+   ],
+   "scale": [
+    3,
+    0.2999999999999998,
+    30.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 3,
+   "name": "Wall Left",
+   "position": [
+    -1.35,
+    1.5,
+    -3
+   ],
+   "scale": [
+    0.30000000000000004,
+    3,
+    30.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 4,
+   "name": "Wall Right",
+   "position": [
+    1.35,
+    1.5,
+    -3
+   ],
+   "scale": [
+    0.30000000000000004,
+    3,
+    30.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 5,
+   "name": "Wall Front",
+   "position": [
+    0,
+    1.5,
+    -18.15
+   ],
+   "scale": [
+    2.4,
+    3,
+    0.3000000000000007
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 6,
+   "name": "Wall Back",
+   "position": [
+    0,
+    1.5,
+    12.15
+   ],
+   "scale": [
+    2.4,
+    3,
+    0.3000000000000007
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 7,
+   "name": "Source",
+   "position": [
+    0.3,
+    1.5,
+    2
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 0,
+     "Interval": 3,
+     "Slot": 0
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.7,
+    -12
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.5,
+   "range": 9
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.7,
+    -2
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.5,
+   "range": 9
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.7,
+    8
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.5,
+   "range": 9
+  }
+ ]
+}

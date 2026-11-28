@@ -154,6 +154,29 @@ pub struct sg_render_camera {
     pub field_of_view: f32,
 }
 
+/// What is under a pixel of a view's last render (`sg_game_pick_view_poll_hit`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_pick_hit {
+    pub size: u32,
+    pub id: u32,
+    pub hit: u32,
+    pub depth: f32,
+    pub position: [f32; 3],
+    pub world: [f32; 3],
+}
+
+/// The local box of an entity's mesh (native metres / Y-up, the mesh's own space; a skinned mesh's bind pose).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_entity_bounds {
+    pub size: u32,
+    pub id: u32,
+    pub valid: u32,
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct sg_entity_pose {
@@ -221,6 +244,8 @@ unsafe extern "C" {
     pub fn sg_game_set_editor_camera(game: *mut sg_game, view16: *const f32, proj16: *const f32);
     pub fn sg_game_get_render_camera(game: *mut sg_game, camera: *mut sg_render_camera) -> sg_result;
     pub fn sg_game_get_entity_poses(game: *mut sg_game, ids: *const u32, count: u32, poses: *mut sg_entity_pose) -> sg_result;
+    /// CPU only, never waits. valid = 0: unknown id, no mesh, or a mesh without geometry (yet).
+    pub fn sg_game_get_entity_bounds(game: *mut sg_game, ids: *const u32, count: u32, bounds: *mut sg_entity_bounds) -> sg_result;
     pub fn sg_game_set_authoring_overlay(game: *mut sg_game, enabled: i32);
     /// Poses without waiting for the GPU: SG_OK, or 1 while an earlier request is still out (it is kept).
     pub fn sg_game_request_entity_poses(game: *mut sg_game, ids: *const u32, count: u32) -> sg_result;
@@ -234,6 +259,14 @@ unsafe extern "C" {
     pub fn sg_game_pick_view_async(game: *mut sg_game, view: *mut sg_view, x: u32, y: u32) -> sg_result;
     /// SG_OK with the id once it is there, 1 before.
     pub fn sg_game_pick_view_poll(game: *mut sg_game, view: *mut sg_view, entity_id: *mut u32) -> sg_result;
+    /// sg_game_pick_view_poll with the surface point under the pixel (same request, same timing; use one or the other).
+    pub fn sg_game_pick_view_poll_hit(game: *mut sg_game, view: *mut sg_view, hit: *mut sg_pick_hit) -> sg_result;
+    /// sg_game_render without drawing the scene: ticks, frame passes and module frame work, for a hidden Game panel.
+    pub fn sg_game_simulate(game: *mut sg_game, view: *mut sg_view) -> sg_result;
+    /// One entity's component values without waiting: SG_OK, or 1 while an earlier request is out (one per game).
+    pub fn sg_game_component_values_request(game: *mut sg_game, entity_id: u32) -> sg_result;
+    /// 1 until it landed (or nothing was asked for this entity), then SG_OK once with JSON (free with sg_free).
+    pub fn sg_game_component_values_poll(game: *mut sg_game, entity_id: u32, out_json: *mut *mut std::ffi::c_char) -> sg_result;
     pub fn sg_game_pick_rect(game: *mut sg_game, view: *mut sg_view, x0: u32, y0: u32, x1: u32, y1: u32, ids: *mut u32, max_ids: u32, count: *mut u32) -> sg_result;
 
     pub fn sg_game_set_lines(game: *mut sg_game, lines: *const sg_line, count: u32) -> sg_result;

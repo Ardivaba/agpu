@@ -18,6 +18,7 @@ import jobs             # noqa: E402
 import materials        # noqa: E402
 import models           # noqa: E402
 import sounds           # noqa: E402
+import texture_sets     # noqa: E402
 import textures         # noqa: E402
 import numpy            # noqa: E402
 import soundfile        # noqa: E402
@@ -464,6 +465,56 @@ class Textures(Base):
             textures.convert(fx("beep.wav"), self.into, "x")
 
 
+class TextureSets(Base):
+    """A material as one picture per map (Poly Haven, ambientCG, a folder of name-suffixed maps) -> one scene material."""
+
+    def maps(self, names_values):
+        made = []
+        for name, value in names_values:
+            path = self.out(name)
+            Image.new("RGB" if isinstance(value, tuple) else "L", (8, 4), value).save(path)
+            made.append(path)
+        return made
+
+    def test_classify_by_name(self):
+        for name, kind in (("brick_wall_001_diff_1k.jpg", "color"), ("brick_wall_001_nor_gl_1k.jpg", "normal"), ("brick_wall_001_nor_dx_1k.png", "normaldx"),
+                           ("brick_wall_001_arm_1k.jpg", "arm"), ("Bricks001_1K-JPG_Color.jpg", "color"), ("Bricks001_1K-JPG_NormalDX.jpg", "normaldx"),
+                           ("Bricks001_1K-JPG_AmbientOcclusion.jpg", "ao"), ("Bricks001_1K-JPG_Metalness.png", "metal"), ("wood_albedo.png", "color"),
+                           ("wood_roughness.png", "roughness"), ("Bricks001_1K-JPG_Displacement.jpg", "other"), ("readme.txt", None), ("photo.jpg", None)):
+            self.assertEqual(texture_sets.classify(name)[0], kind, name)
+        self.assertEqual(texture_sets.classify("brick_wall_001_diff_1k.jpg")[1], texture_sets.classify("brick_wall_001_nor_gl_1k.jpg")[1])
+
+    def test_separate_maps_pack_into_orm_in_the_engines_order(self):
+        color, normal, rough, ao, metal, other = self.maps([("wood_Color.png", (200, 100, 50)), ("wood_NormalDX.png", (128, 60, 255)),
+                                                          ("wood_Roughness.png", 170), ("wood_AmbientOcclusion.png", 90), ("wood_Metalness.png", 20),
+                                                          ("stone_Roughness.png", 1)])
+        warnings = []
+        assets = texture_sets.build(color, [normal, rough, ao, metal, other], self.into, "wood", "Assets/pack/wood", "wood.png", warnings)
+        self.assertEqual([a["path"] for a in assets], ["wood.material.json", "wood.normal.png", "wood.orm.png"])
+        self.assertTrue(assets[0]["main"])
+        with open(self.out("wood.material.json")) as f:
+            material = json.load(f)
+        self.assertEqual(material, {"name": "wood", "color": [1.0, 1.0, 1.0, 1.0], "texture": "Assets/pack/wood/wood.png",
+                                    "roughness": 1.0, "metallic": 0.0, "normalTexture": "Assets/pack/wood/wood.normal.png",
+                                    "ormTexture": "Assets/pack/wood/wood.orm.png"})
+        self.assertEqual(Image.open(self.out("wood.orm.png")).getpixel((0, 0)), (90, 170, 20))        # R occlusion, G roughness, B metal
+        self.assertEqual(Image.open(self.out("wood.normal.png")).getpixel((0, 0)), (128, 195, 255))   # DirectX: green flipped
+        self.assertTrue(any("DirectX" in w for w in warnings))
+
+    def test_arm_is_taken_as_it_is_and_a_lone_roughness_gets_white_ao_and_no_metal(self):
+        color, arm, normal = self.maps([("brick_diff_1k.jpg", (90, 40, 30)), ("brick_arm_1k.png", (250, 140, 5)), ("brick_nor_gl_1k.png", (128, 128, 255))])
+        texture_sets.build(color, [arm, normal], self.into, "brick", "", "brick.jpg", [])
+        self.assertEqual(Image.open(self.out("brick.orm.png")).getpixel((0, 0)), (250, 140, 5))
+        self.assertEqual(Image.open(self.out("brick.normal.png")).getpixel((0, 0)), (128, 128, 255))   # OpenGL: as it is
+        color, rough = self.maps([("tile_albedo.png", (10, 10, 10)), ("tile_rough.png", 77)])
+        texture_sets.build(color, [rough], self.into, "tile", "", "tile.png", [])
+        self.assertEqual(Image.open(self.out("tile.orm.png")).getpixel((0, 0)), (255, 77, 0))
+
+    def test_no_maps_no_material_and_the_importer_keeps_the_texture_main(self):
+        color, = self.maps([("plain_color.png", (1, 2, 3))])
+        self.assertEqual(texture_sets.build(color, [], self.into, "plain", "", "plain.png", []), [])
+
+
 class Sounds(Base):
     def test_native_formats_are_kept(self):
         for name in ("beep.wav", "sweep.flac", "tick.mp3"):
@@ -475,9 +526,15 @@ class Sounds(Base):
             with open(self.out(result["assets"][0]["path"]), "rb") as a, open(fx(name), "rb") as b:
                 self.assertEqual(a.read(), b.read())
 
-    def test_ogg_and_aiff_become_wav(self):
+    def test_ogg_vorbis_is_kept(self):
+        result = sounds.convert(fx("chirp.ogg"), self.into, "c")
+        self.assertEqual(result["assets"][0]["path"], "c.ogg")
+        with open(self.out("c.ogg"), "rb") as a, open(fx("chirp.ogg"), "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_ogg_with_oggToWav_and_aiff_become_wav(self):
         for name, channels in (("chirp.ogg", 2), ("tone.aiff", 1)):
-            result = sounds.convert(fx(name), self.into, name.split(".")[0])
+            result = sounds.convert(fx(name), self.into, name.split(".")[0], {"oggToWav": True})
             self.assertEqual(result["assets"][0]["path"], name.split(".")[0] + ".wav")
             self.assertTrue(any("decoded to 16-bit WAV" in w for w in result["warnings"]))
             info, source = soundfile.info(self.out(result["assets"][0]["path"])), soundfile.info(fx(name))

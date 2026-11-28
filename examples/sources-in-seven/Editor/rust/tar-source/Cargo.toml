@@ -1,0 +1,19 @@
+[package]
+name = "tar-source"          # the binary's name: must be the id in plugin.json
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agpu-editor-sdk = "0.2"
+tar = "0.4"                  # a crate from crates.io: reads the archives (pinned in Cargo.lock)
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+# A plugin is its own workspace.
+[workspace]

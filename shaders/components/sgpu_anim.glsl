@@ -23,18 +23,31 @@
 #ifndef SGPU_ANIM_GLSL
 #define SGPU_ANIM_GLSL
 
+#if !defined(SGPU_CPU) || defined(SGPU_CPU_JS)
 #ifndef SGPU_CPU
 #include "sgpu_gsharp.glsl"   /* SgBoneXf, and the bone readers every component program has */
+#else
+/* the web's CPU back end (below): the page translates this file to JavaScript with the component (translate.js) */
+struct SgBoneXf { vec3 position; vec4 rotation; };
+struct SgClip { uint frameFirst; uint frameCount; uint jointCount; uint flags; float fps; float duration; uint skeleton; uint nameHash; };
+#endif
 struct SaXf { vec3 t; vec4 r; vec3 s; };                 /* a transform: translation, rotation (quaternion xyzw), scale */
 struct SgPoseRef { int slot; };                          /* a scratch pose of this instance (-1: none) */
 struct SgBoneMask { uint lo; uint hi; float inside; float outside; };   /* a bone's subtree: weight inside / outside */
 struct SgRootMotion { vec3 position; vec4 rotation; };   /* movement of the root joint over a time span (entity-local, s&box units) */
+/* a motion-matching query and its best match so far (saMotionQuery / saMotionSearch) */
+struct SgMotionMatch { vec3 footL; vec3 footR; vec3 at1; vec3 at2; vec3 at3; uint boneL; uint boneR; uint clip; float time; float cost; };
 #else
 /* the same in C++ (constructors: GLSL builds structs with T(...)) */
 struct SaXf { vec3 t; vec4 r; vec3 s; SaXf() : r(0.0, 0.0, 0.0, 1.0), s(1.0) {} SaXf(vec3 a, vec4 b, vec3 c) : t(a), r(b), s(c) {} };
 struct SgPoseRef { int slot; SgPoseRef() : slot(-1) {} explicit SgPoseRef(int a) : slot(a) {} };
 struct SgBoneMask { uint lo; uint hi; float inside; float outside; SgBoneMask() : lo(0u), hi(0u), inside(0.0), outside(0.0) {} SgBoneMask(uint a, uint b, float c, float d) : lo(a), hi(b), inside(c), outside(d) {} };
 struct SgRootMotion { vec3 position; vec4 rotation; SgRootMotion() : rotation(0.0, 0.0, 0.0, 1.0) {} SgRootMotion(vec3 a, vec4 b) : position(a), rotation(b) {} };
+struct SgMotionMatch {
+    vec3 footL; vec3 footR; vec3 at1; vec3 at2; vec3 at3; uint boneL; uint boneR; uint clip; float time; float cost;
+    SgMotionMatch() : boneL(0u), boneR(0u), clip(0xFFFFFFFFu), time(0.0), cost(0.0) {}
+    SgMotionMatch(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, uint f, uint g, uint h, float i, float j) : footL(a), footR(b), at1(c), at2(d), at3(e), boneL(f), boneR(g), clip(h), time(i), cost(j) {}
+};
 struct SgBoneXf { vec3 position; vec4 rotation; SgBoneXf() : rotation(0.0, 0.0, 0.0, 1.0) {} SgBoneXf(vec3 a, vec4 b) : position(a), rotation(b) {} };
 struct SgClip {
     uint frameFirst; uint frameCount; uint jointCount; uint flags; float fps; float duration; uint skeleton; uint nameHash;
@@ -62,13 +75,14 @@ struct SgClip {
 #define SA_OP_CURRENT  17u
 #define SA_OP_ADDITIVE 18u
 #define SA_OP_BONE     19u
+#define SA_OP_OVERFLOW 20u   /* more scratch poses asked for than [Animation( Poses = n )] gives (not a node: a flag) */
 
 #define SA_KEEP_HEAD 4u    /* vec4s before the per-joint records of the kept state */
 #define SA_KEEP_JOINT 10u  /* vec4s per joint: inertial offsets (4), last output (2), its velocity (2), spring (2) */
 #define SA_OP_POLE     127u  /* a second point of the call before it (a pole) */
-#define SA_DBG_WORDS 512u  /* the debug record of the last Animate: word 0 = count, then 8 words per call:
-                              op | pose << 8 | other << 16, an id (clip, joint, key, mask), weight, a value,
-                              a world point (metres, the scene's units; the call's target), spare */
+/* the debug record of the last Animate: word 0 = count, then 8 words per call: op | pose << 8 | other << 16, an id
+   (clip, joint, key, mask), weight, a value, a world point (metres, the scene's units; the call's target), spare */
+#define SA_DBG_WORDS 512u
 
 /* ================================================================== math both back ends share */
 
@@ -350,7 +364,7 @@ void _saCommit(int p)
 #endif /* !SGPU_CPU */
 
 /* ================================================================== the back end: CPU (C++; sgpu_cpu.hpp) */
-#ifdef SGPU_CPU
+#if defined(SGPU_CPU) && !defined(SGPU_CPU_JS)
 #define SG_ANIM_JOINTS 256
 #define SG_ANIM_POSES 16
 /* the host's records (src/scene/scene.h sg_scene_anim_inst / sg_scene_anim_clip, scene_internal.h gpu_joint_info) */
@@ -469,6 +483,21 @@ inline void _saCommit(int p)
     _saKeepSet(0u, vec4(1.0, 0.0, 0.0, 0.0));
     sg_anim_host->commit(sg_anim_host->ctx, _saEntity, local, _saN, trs, _saDt);
 }
+/* a clip of any skinned entity by name (outside Animate too): its looping length (s), or the duration with
+   duration = true; 0 for an unknown clip or an entity without a skin */
+inline float saClipLengthOf(uint entity, uint nameHash, bool duration)
+{
+    SgAnimInstC inst;
+    if (!sg_anim_host || !sg_anim_host->begin(sg_anim_host->ctx, entity, &inst)) return 0.0;
+    for (uint c = 0u; c < inst.clipCount; c++) {
+        SgAnimClipC k;
+        if (!sg_anim_host->clip(sg_anim_host->ctx, c, &k) || k.nameHash != nameHash || k.frameCount == 0u) continue;
+        if (k.skeleton != inst.skeleton && sg_anim_host->rig(sg_anim_host->ctx, k.skeleton) != inst.rig) continue;
+        if (!duration && (k.flags & 4u) != 0u && k.fps > 0.0) return float(k.frameCount) / k.fps;
+        return k.duration;
+    }
+    return 0.0;
+}
 /* a bone of another entity: what a CPU component animated this frame (its Animate ran before, in execution order) or
    last frame; an entity animated on the GPU is not visible here (docs/animation.md, "Reading bones") */
 inline SgBoneXf saBoneWorld(uint entity, uint nameHash)
@@ -491,7 +520,104 @@ inline vec4 sgEntityRotation(uint entity) { float x[10]; if (!_saEntityXf(entity
 inline vec3 sgEntityScale(uint entity) { float x[10]; if (!_saEntityXf(entity, x)) return vec3(1.0); return vec3(x[9], x[7], x[8]); }
 inline bool sgEntityExists(uint entity) { float x[10]; return _saEntityXf(entity, x); }
 inline bool saBoneExists(uint entity, uint nameHash) { return sg_anim_host && sg_anim_host->bone(sg_anim_host->ctx, entity, nameHash, nullptr, nullptr, nullptr); }
-#endif /* SGPU_CPU */
+#endif /* SGPU_CPU && !SGPU_CPU_JS */
+
+/* ================================================================== the back end: CPU on the web (JavaScript)
+   The page translates a CPU component to JavaScript (web/playground/cpu/translate.js), this library with it. The
+   same host as natively (scene_anim.c through comp_cpu.c's anim host) is reached through the sga* built-ins of
+   web/playground/cpu/lib.js, which read and write the wasm heap; the scratch poses live in the page. */
+#ifdef SGPU_CPU_JS
+#define SG_ANIM_JOINTS 256
+#define SG_ANIM_POSES 16
+uint _saEntity = 0u;
+uint _saN = 0u;
+uint _saSkel = 0u;
+uint _saRig = 0u;
+vec3 _saET = vec3(0.0); vec4 _saER = vec4(0.0, 0.0, 0.0, 1.0); vec3 _saES = vec3(1.0);
+vec3 _saRT = vec3(0.0); vec4 _saRR = vec4(0.0, 0.0, 0.0, 1.0); vec3 _saRS = vec3(1.0);
+int  _saTop = 0;
+uint _saDbgN = 0u;
+float _saDt = 0.0;
+
+int  saParent(uint j) { return sgaParent(j); }
+uint _saHash(uint j) { return sgaHash(j); }
+uint _saSpan(uint j) { return sgaSpan(j); }
+uint _saMirror(uint j) { return sgaMirror(j); }
+SaXf _saRest(uint j) { return SaXf(sgaRestT(j), sgaRestR(j), sgaRestS(j)); }
+uint _saClipCount() { return sgaClipCount(); }
+SgClip _saClipAt(uint c)
+{
+    uvec4 u = sgaClipU(c);   /* frames, joints, flags, skeleton */
+    vec2 f = sgaClipF(c);    /* fps, duration */
+    return SgClip(0u, u.x, u.y, u.z, f.x, f.y, u.w, sgaClipHash(c));
+}
+uint _saRigOf(uint skeleton) { return sgaRig(skeleton); }
+SaXf _saFrame(uint clip, SgClip c, uint frame, uint j) { return SaXf(sgaFrameT(clip, frame, j), sgaFrameR(clip, frame, j), sgaFrameS(clip, frame, j)); }
+SaXf _saGet(int p, uint j) { uint i = uint(p) * uint(SG_ANIM_JOINTS) + j; return SaXf(sgaScratchT(i), sgaScratchR(i), sgaScratchS(i)); }
+void _saSet(int p, uint j, SaXf x) { sgaScratchSet(uint(p) * uint(SG_ANIM_JOINTS) + j, x.t, x.r, x.s); }
+vec4 _saKeep(uint i) { return sgaKeep(i); }
+void _saKeepSet(uint i, vec4 v) { sgaKeepSet(i, v); }
+SaXf _saCurrentLocal(uint j) { return SaXf(sgaCurrentT(j), sgaCurrentR(j), sgaCurrentS(j)); }
+/* (no physics bodies on the CPU side: a ragdoll blend passes the pose through) */
+bool _saRagdolled() { return false; }
+bool _saRagdollUsed() { return true; }
+bool _saRagdollBone(uint j, out SaXf m) { m = _saIdentity(); return false; }
+void _saRagdollWeight(uint j, float w, float drive) {}
+void _saRagdollCapture(int p) {}
+void _saDbg(uint op, int dst, int src, uint a, float w, float t)
+{
+    if (_saDbgN * 8u + 9u > SA_DBG_WORDS) return;
+    uint o = 1u + _saDbgN * 8u;
+    sgaDbg(o, op | (uint(dst) & 0xFFu) << 8 | (uint(src) & 0xFFu) << 16);
+    sgaDbg(o + 1u, a);
+    sgaDbg(o + 2u, floatBitsToUint(w));
+    sgaDbg(o + 3u, floatBitsToUint(t));
+    sgaDbg(o + 4u, 0u); sgaDbg(o + 5u, 0u); sgaDbg(o + 6u, 0u); sgaDbg(o + 7u, 0u);
+    _saDbgN++;
+}
+void _saDbgWorld(vec3 w)
+{
+    if (_saDbgN == 0u) return;
+    uint o = 1u + (_saDbgN - 1u) * 8u;
+    sgaDbg(o + 4u, floatBitsToUint(w.x)); sgaDbg(o + 5u, floatBitsToUint(w.y)); sgaDbg(o + 6u, floatBitsToUint(w.z)); sgaDbg(o + 7u, 1u);
+}
+bool saBegin(uint entity, float dt)
+{
+    _saN = 0u; _saTop = 0; _saDbgN = 0u; _saDt = dt; _saEntity = entity;
+    if (!sgaBegin(entity)) return false;
+    _saN = min(sgaJointCount(), uint(SG_ANIM_JOINTS));
+    _saSkel = sgaSkeleton(); _saRig = sgaSelfRig();
+    _saRT = sgaRootT(); _saRR = sgaRootR(); _saRS = sgaRootS();
+    /* the component's transform (s&box units) is the entity's */
+    vec3 ps = Position; vec4 rs = Rotation; vec3 ss = Scale;
+    _saET = _saFromSbox(ps); _saER = _saQNorm(_saQFromSbox(rs)); _saES = vec3(ss.y, ss.z, ss.x);
+    return _saN > 0u;
+}
+void _saCommit(int p)
+{
+    if (_saN == 0u) return;
+    for (uint j = 0u; j < _saN; j++) { SaXf x = _saGet(p, j); sgaCommitJoint(j, x.t, x.r, x.s); }
+    sgaDbg(0u, _saDbgN);
+    _saKeepSet(0u, vec4(1.0, 0.0, 0.0, 0.0));
+    sgaCommit(_saEntity, _saN, _saET, _saER, _saES, _saDt);
+}
+float saClipLengthOf(uint entity, uint nameHash, bool duration) { return sgaClipLengthOf(entity, nameHash, duration); }
+SgBoneXf saBoneWorld(uint entity, uint nameHash)
+{
+    if (!sgaBone(entity, nameHash)) return SgBoneXf(vec3(0.0), vec4(0.0, 0.0, 0.0, 1.0));
+    return SgBoneXf(_saToSbox(sgaBoneP()), _saQToSbox(sgaBoneR()));
+}
+vec3 saBoneVelocity(uint entity, uint nameHash)
+{
+    if (!sgaBone(entity, nameHash)) return vec3(0.0);
+    return _saDirToSbox(sgaBoneV()) / SA_INCH;
+}
+bool saBoneExists(uint entity, uint nameHash) { return sgaBone(entity, nameHash); }
+vec3 sgEntityPosition(uint entity) { if (!sgaEntity(entity)) return vec3(0.0); return _saToSbox(sgaEntityT()); }
+vec4 sgEntityRotation(uint entity) { if (!sgaEntity(entity)) return vec4(0.0, 0.0, 0.0, 1.0); return _saQToSbox(sgaEntityR()); }
+vec3 sgEntityScale(uint entity) { if (!sgaEntity(entity)) return vec3(1.0); vec3 s = sgaEntityS(); return vec3(s.z, s.x, s.y); }
+bool sgEntityExists(uint entity) { return sgaEntity(entity); }
+#endif /* SGPU_CPU_JS */
 
 /* ================================================================== the library (GLSL that is also C++) */
 
@@ -509,11 +635,28 @@ bool saValid(SgPoseRef p) { return p.slot >= 0 && _saN > 0u; }
 uint saJointCount() { return _saN; }
 float saDelta() { return _saDt; }
 
+/* What the type's [Animation] says, set by the generated OnAnimate after saBegin: clips play in place unless it asked
+   for root motion (RootMotion = true, `//@ anim rootmotion=1`), and it has `poses` scratch poses and animates up to
+   `joints` joints (the GPU sizes its buffers by them; the CPU back end has room for SG_ANIM_POSES x SG_ANIM_JOINTS and
+   keeps to the type's numbers, so both back ends behave alike). */
+bool _saInPlace = true;
+int _saPoseCap = int(SG_ANIM_POSES);
+void saSetup(bool rootMotion, int poses, uint joints)
+{
+    _saInPlace = !rootMotion;
+    _saPoseCap = clamp(poses, 2, int(SG_ANIM_POSES));
+    _saN = min(_saN, joints);
+}
 SgPoseRef _saAlloc()
 {
     if (_saN == 0u) return SgPoseRef(-1);
     int s = _saTop;
-    if (s >= int(SG_ANIM_POSES)) s = int(SG_ANIM_POSES) - 1;   /* out of scratch poses: the last one is reused (raise Poses) */
+    if (s >= _saPoseCap) {
+        /* out of scratch poses: the last one is reused (raise Poses). Recorded once per Animate for the debugger
+           ("poseOverflow"); _saTop past the end marks it recorded */
+        if (s == _saPoseCap) { _saTop = s + 1; _saDbg(SA_OP_OVERFLOW, _saPoseCap - 1, 0, uint(_saPoseCap), 0.0, 0.0); }
+        s = _saPoseCap - 1;
+    }
     else _saTop = s + 1;
     return SgPoseRef(s);
 }
@@ -632,6 +775,16 @@ SaXf _saClipJoint(uint clip, SgClip c, uint f0, uint f1, float w, uint j)
     return _saMix(a, _saFrame(clip, c, f1, j), w);
 }
 
+/* the root joint keeps the clip's height and rotation, its horizontal travel stays at rest (saSetup) */
+void _saPlaceRoot(int p)
+{
+    if (p < 0 || _saN == 0u) return;
+    SaXf x = _saGet(p, 0u);
+    vec3 r = _saRot(_saRR, _saRS * _saRest(0u).t);
+    vec3 m = _saRot(_saRR, _saRS * x.t);
+    vec3 s = vec3(abs(_saRS.x) > 1e-12 ? _saRS.x : 1.0, abs(_saRS.y) > 1e-12 ? _saRS.y : 1.0, abs(_saRS.z) > 1e-12 ? _saRS.z : 1.0);
+    _saSet(p, 0u, SaXf(_saRot(_saQConj(_saRR), vec3(r.x, m.y, r.z)) / s, x.r, x.s));
+}
 /* A new pose: the clip at time t (seconds), looping or held at its ends. An unknown clip gives the rest pose. */
 SgPoseRef saSample(uint clip, float t, bool loop)
 {
@@ -647,6 +800,7 @@ SgPoseRef saSample(uint clip, float t, bool loop)
         for (uint j = 0u; j < nc; j++) _saSet(p.slot, j, _saClipJoint(clip, c, f0, f1, w, j));
     }
     for (uint j = nc; j < _saN; j++) _saSet(p.slot, j, _saRest(j));
+    if (_saInPlace && nc > 0u) _saPlaceRoot(p.slot);
     _saDbg(SA_OP_SAMPLE, p.slot, loop ? 1 : 0, clip, 1.0, t);
     return p;
 }
@@ -1053,8 +1207,9 @@ SgPoseRef saChain(SgPoseRef p, uint tip, int length_, vec3 target, int iteration
 }
 
 /* Foot planting: puts the foot on the ground found under it. point / normal: where a ray cast down from above the
-   foot hit (world, s&box units; Physics.Raycast). The foot keeps the height above the ground the animation gave it
-   (so steps still lift), the leg is solved with two-bone IK and the foot tilts to the ground's normal, all by w. */
+   foot hit (world, s&box units; Physics.Raycast). The ankle stands at its rest-pose height above the ground plus the
+   lift the animation gives it over that height (so steps still lift; a pelvis dropped with saOffsetBone does not
+   sink the sole), the leg is solved with two-bone IK and the foot tilts to the ground's normal, all by w. */
 SgPoseRef saFootPlant(SgPoseRef p, uint foot, vec3 point, vec3 normal, float w)
 {
     if (p.slot < 0 || foot >= _saN || w <= 0.0) return p;
@@ -1062,7 +1217,10 @@ SgPoseRef saFootPlant(SgPoseRef p, uint foot, vec3 point, vec3 normal, float w)
     vec3 up = vec3(0.0, 1.0, 0.0);
     vec3 nm = _saSafeNorm(_saDirWorldToModel(normal), up);
     vec3 g = _saWorldToModel(point);
-    float lift = max(F.t.y, 0.0);                    /* the animation's height of the foot over the entity's ground plane */
+    /* the ankle's height over the sole is its rest-pose height over the model's ground plane; the lift is what the
+       animation adds to that (0 when the ankle is at or below it, e.g. after the hips were dropped) */
+    float ankle = max(_saRestModel(foot).t.y, 0.0);
+    float lift = ankle + max(F.t.y - ankle, 0.0);
     vec3 want = vec3(F.t.x, g.y + lift, F.t.z);
     /* on a slope the ground under the foot's own x/z is the hit plane there */
     if (abs(nm.y) > 0.2) want.y = g.y - (nm.x * (F.t.x - g.x) + nm.z * (F.t.z - g.z)) / nm.y + lift;
@@ -1240,6 +1398,64 @@ SgPoseRef saRagdoll(SgPoseRef a, SgBoneMask mask, float w, float drive)
     }
     _saDbg(SA_OP_RAGDOLL, a.slot, on ? 1 : 0, mask.lo | mask.hi << 16, k, 0.0);
     return a;
+}
+
+/* ------------------------------------------------------------------ motion matching
+
+   Brute-force nearest neighbour over clip frames: a query is what the character should do (where its feet are now,
+   where gameplay wants its root in 1/3, 2/3 and 1 s); saMotionSearch compares it with every `step`-th frame of a clip
+   and keeps the cheapest. Calls chain, so a search over a clip table is a loop:
+       SgMotionMatch m = saMotionQuery(pose, footL, footR, a1, a2, a3);
+       for (...) m = saMotionSearch(m, saClip(table[i]), 2);
+       pose = saSample(m.clip, m.time, true);      (usually under saInertial, keyed by the match)
+   Features, all in inches: each foot relative to the root joint (in the root joint's frame), and the root's travel at
+   the three future times (saRootDelta: the GameObject's own frame). Every feature weighs the same. */
+/* the model-space transform of joint j in a clip at (f0, f1, w): its chain of parents from the clip's frames */
+SaXf _saClipModel(uint clip, SgClip c, uint f0, uint f1, float w, uint j)
+{
+    SaXf x = _saClipJoint(clip, c, f0, f1, w, j);
+    int a = saParent(j);
+    for (int i = 0; i < 64 && a >= 0; i++) {
+        x = _saMul(_saClipJoint(clip, c, f0, f1, w, uint(a)), x);
+        a = saParent(uint(a));
+    }
+    return _saMul(_saRootXf(), x);
+}
+/* a model-space point relative to the root joint's model transform r, in inches */
+vec3 _saRootRelative(SaXf r, vec3 p) { return _saRot(_saQConj(r.r), p - r.t) / r.s / SA_INCH; }
+/* A query from a pose: its feet (joints footL, footR) relative to its root joint, and the wanted root travel at 1/3,
+   2/3 and 1 s ahead (the GameObject's own frame, inches, like saRootDelta). */
+SgMotionMatch saMotionQuery(SgPoseRef p, uint footL, uint footR, vec3 at1, vec3 at2, vec3 at3)
+{
+    SgMotionMatch m = SgMotionMatch(vec3(0.0), vec3(0.0), at1, at2, at3, footL, footR, SG_NONE, 0.0, 1e30);
+    if (p.slot < 0 || footL >= _saN || footR >= _saN) return m;
+    SaXf r = _saModel(p.slot, 0u);
+    m.footL = _saRootRelative(r, _saModel(p.slot, footL).t);
+    m.footR = _saRootRelative(r, _saModel(p.slot, footR).t);
+    return m;
+}
+/* m, or a better match from the clip's frames (every step-th; 1 = all) */
+SgMotionMatch saMotionSearch(SgMotionMatch m, uint clip, int step)
+{
+    if (clip >= _saClipCount() || m.boneL >= _saN || m.boneR >= _saN) return m;
+    SgClip c = _saClipAt(clip);
+    if (c.frameCount < 2u || c.fps <= 0.0) return m;
+    uint st = uint(max(step, 1));
+    float third = 1.0 / 3.0;
+    for (uint f = 0u; f < c.frameCount; f += st) {
+        float t = float(f) / c.fps;
+        SaXf r = _saClipModel(clip, c, f, f, 0.0, 0u);
+        vec3 dl = _saRootRelative(r, _saClipModel(clip, c, f, f, 0.0, m.boneL).t) - m.footL;
+        vec3 dr = _saRootRelative(r, _saClipModel(clip, c, f, f, 0.0, m.boneR).t) - m.footR;
+        float cost = dot(dl, dl) + dot(dr, dr);
+        if (cost >= m.cost) continue;
+        vec3 d1 = saRootDelta(clip, t, t + third, true).position - m.at1;
+        vec3 d2 = saRootDelta(clip, t, t + 2.0 * third, true).position - m.at2;
+        vec3 d3 = saRootDelta(clip, t, t + 1.0, true).position - m.at3;
+        cost += dot(d1, d1) + dot(d2, d2) + dot(d3, d3);
+        if (cost < m.cost) { m.cost = cost; m.clip = clip; m.time = t; }
+    }
+    return m;
 }
 
 /* ------------------------------------------------------------------ the end of Animate */

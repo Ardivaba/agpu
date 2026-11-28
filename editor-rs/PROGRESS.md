@@ -18,6 +18,33 @@ of the window only, and prints `AGPU_RESULT`. `--script` actions are listed at t
 
 Needs `build/libsgpu.dylib` (`node build.mjs` at the repository root). cargo/rustc: Homebrew 1.99.
 
+## The smoke tour: run it against every editor change (tools/smoke/tour.py, teammate **polish2**)
+
+```bash
+tools/smoke/tour.py                 # both parts, ~1.5 min of editor time plus the lock wait; exit 0 = all PASS
+tools/smoke/tour.py --only a        # just the editor (examples/scenes copy)
+tools/smoke/tour.py --slow          # ~1 s per action and a caption per step, for people watching
+tools/smoke/tour.py --record-all    # --slow, and the whole of part A recorded to ~/Desktop/AGPU_editor_<date>_<time>.mp4
+```
+
+Part A (a scratch copy of examples/scenes, opened from the project page): dock drag, divider resize, tabs / tiles,
+Hierarchy create / duplicate / delete, Inspector name / scrub / add component through the popup + filter / remove /
+colour picker, gizmo drag + undo, asset browser folders / search / context-menu rename / material rename in a scene
+that is not open / component + material dropped onto the Scene view, Libraries, record + screenshot, palette
+(`asset.import` with no files), save / revert / scene switch / toolbar scene picker / project close / close button
+with their prompts; then checks of the scene files, the log and the frame rate. Part B (a copy of
+examples/sources-in-seven, with the bus): `source.kinds` / `source.add` / `source.list` from the palette, browsing a
+mounted source, its item's context menu Import. Everything goes through the real handlers via `--script` (verbs at
+the top of src/main.rs; `divider:PATH:SHARE` and `caption:TEXT` are new), in the background window, in one of the
+team's heavy-job slots (tools/slot); logs, scene copies and screenshots go to `$TMPDIR/agpu-smoke` (`--out`). Nothing of the developer's data or of
+the shipped examples is touched. `AGPU_CONSOLE_STDERR=1` echoes the Console panel to stderr (the checks read it).
+Part C: the Scene view's right-drag look holds the pointer (session-wide: a hold left behind froze the developer's
+pointer and Cmd+Tab once). native_input.rs gives it back on right button up (also a watchdog thread reading the
+hardware state, so it works without frames), Cmd / Ctrl held, app resign-active / window resign-key / window close /
+terminate (notification observers), project close (Shell's Drop), quit, a panic (panic hook) and after 20 s; it is
+only taken when the editor is active, its window key and the pointer over the view. `pointer-check:PATH` pretends a
+hold (the real pointer is never touched) and reports `AGPU_POINTER`.
+
 ## What exists
 
 - `crates/agpu-sys`: hand-written bindings for the part of `include/sgpu.h` in use. `crates/agpu`: the safe wrapper
@@ -439,13 +466,12 @@ palette. 113-117 fps with gizmos up (paused), 110-113 with a selection followed 
 - Real pointer and key events: nothing was driven by a real device (the test window may not take the pointer).
   Everything from the NSView's event methods on is what a real event runs; AppKit's own delivery (hit testing, first
   responder after a click, the tracking area's mouseMoved, key equivalents) needs a hand check.
-- The pointer is not captured during a right-drag look: it stops at the screen's edge.
-- Reading the GPU poses (`sg_game_get_entity_poses`) waits for the GPU, about 3 ms: done every other frame for a
-  selection in a running game, 4 times a second otherwise, and for three frames after an edit.
+- (scene2) The pointer is captured during a right-drag look in a key window (hidden, held; deltas): not hand-checked yet.
+- (scene2) Poses are read without waiting (`sg_game_request_entity_poses` / `_poll`), the selection's only.
 - In a running game a component that writes its entity's transform every tick wins over the gizmo (the document still
   gets the edit; the box and gizmo are drawn where the game has the entity).
-- Bounds of meshes that are not primitives; no pick-depth (ground point is the y = 0 plane); scale is along the
-  entity's own axes; no Game-panel pointer lock.
+- (scene2) Bounds from `sg_game_get_entity_bounds`; pick depth from `sg_game_pick_view_poll_hit` (drops land on the
+  surface under the pointer). Still: scale is along the entity's own axes; no Game-panel pointer lock.
 - A project without a scene (shader passes only): the Scene panel says so and draws nothing.
 - `--mode texture`: no Scene view (it needs a native surface).
 

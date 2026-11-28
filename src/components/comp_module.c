@@ -343,6 +343,25 @@ typedef struct comp_state {
     uint8_t*      share;             /* [type][type]: the two types have an instance on one GameObject */
     uint32_t      share_n;
     uint32_t      canon[64];         /* this batch: binding -> the first binding of the same buffer (+1, 0 = unbound) */
+    /* sg_game_anim_debug_request / _poll: one copy in flight on its own command buffer, never waited for. The buffer
+       holds the debug record (ANIM_DBG_WORDS words), the instance row (64 B), then the model-space joints (64 B each) */
+    sg_buffer       adbg_buf;
+    VkCommandBuffer adbg_cmd;
+    uint64_t        adbg_value;
+    uint32_t        adbg_entity, adbg_joints, adbg_type;
+    bool            adbg_pending, adbg_cpu, adbg_words;
+    /* sg_game_component_values_request / _poll (engine2): one entity's instance records (and [Local] records) copied on
+       their own command buffer; vals_rec[i] says which type / instance each copied record is */
+    sg_buffer       vals_buf;
+    VkCommandBuffer vals_cmd;
+    uint64_t        vals_value;
+    uint32_t        vals_entity, vals_count;
+    bool            vals_pending;
+    struct { uint32_t type, inst, offset, loffset; uint64_t layout; } vals_rec[64];
+    /* run-time clones (engine2): a rebuild that only adds clones keeps the other instances' [Property] values (the
+       document did not change: their values may be the game's own) */
+    uint32_t        doc_gen;
+    bool            keep_props;
 } comp_state;
 
 #define COMP_GATE_BYTES        4096u
@@ -2907,6 +2926,9 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
             }
             const cJSON* en = jget(c, "enabled");
             bool enabled = en ? cJSON_IsTrue(en) || (cJSON_IsNumber(en) && en->valuedouble != 0) : true;
+            /* a disabled GameObject (the document entry's "enabled": false, sg_game_set_entity_enabled) runs none of its components */
+            const cJSON* ent_en = ent->json ? jget((const cJSON*)ent->json, "enabled") : NULL;
+            if (cJSON_IsFalse(ent_en)) enabled = false;
             uint32_t hdr[4] = { ent->id, ent->slot, COMP_FLAG_ALIVE | (enabled ? COMP_FLAG_ENABLED : 0), 0 };
             for (uint32_t k = 0; k < f->field_count; k++) {
                 const comp_field* fl = &f->fields[k];
@@ -2920,6 +2942,17 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
                 }
                 comp_write_value(fl, fl->property ? jget(c, fl->name) : NULL, fl->local ? ld : d, diag, where);
             }
+            /* a run-time clone (sg_game_clone_entity / GameObject.Clone): CloneIndex / CloneTag / CloneSource fields */
+            const cJSON* clone = ent->json ? jget((const cJSON*)ent->json, "clone") : NULL;
+            if (cJSON_IsObject(clone))
+                for (uint32_t k = 0; k < f->field_count; k++) {
+                    const comp_field* fl = &f->fields[k];
+                    const char* key = strcmp(fl->name, "CloneIndex") == 0 ? "index" : strcmp(fl->name, "CloneTag") == 0 ? "tag"
+                                    : strcmp(fl->name, "CloneSource") == 0 ? "source" : NULL;
+                    if (!key || fl->buffer || fl->shared || fl->array_len || fl->type->texture) continue;
+                    const cJSON* v = jget(clone, key);
+                    if (cJSON_IsNumber(v)) comp_write_value(fl, v, fl->local ? ld : d, diag, where);
+                }
             /* carry over from the previous instance */
             old_inst* o = NULL;
             for (uint32_t k = 0; k < nold && !o; k++) if (!olds[k].matched && olds[k].entity == ent->id && olds[k].ordinal == ord) o = &olds[k];
@@ -2935,7 +2968,7 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
                 if (keep_all) hdr[2] = (hdr[2] & ~COMP_FLAG_ENABLED) | (oflags & COMP_FLAG_ENABLED);
                 for (uint32_t k = 0; k < f->field_count; k++) {
                     const comp_field* fl = &f->fields[k];
-                    if (!keep_all && fl->property) continue;
+                    if (!keep_all && !st->keep_props && fl->property) continue;
                     if (fl->buffer || fl->shared) continue;
                     for (uint32_t q = 0; q < old_f->field_count; q++) {
                         const comp_field* of = &old_f->fields[q];
@@ -3173,6 +3206,7 @@ static sg_result rebuild(comp_state* st, comp_rt* olds, uint32_t old_count, bool
             }
         }
         st->scene_gen = sg_scene_generation(scene);
+        st->doc_gen = sg_scene_document_generation(scene);
         /* the textures kernels write take the lowest slots: a web shader binds only its device's few storage textures
            (the first slots), so a written texture behind a row of plain ones would never be written there */
         for (uint32_t e = 0; e < sg_scene_entity_count(scene); e++) {
@@ -4033,7 +4067,9 @@ static void render_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_
     sg_scene* scene = sg_scene_module_get(st->game);
     if (scene && sg_scene_generation(scene) != st->scene_gen) {
         sg_str diag = { 0 };
+        st->keep_props = sg_scene_document_generation(scene) == st->doc_gen;   /* only clones were added */
         sg_result r = rebuild(st, NULL, 0, false, &diag);
+        st->keep_props = false;
         if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
         if (r) sg_log(st->ctx, SG_LOG_ERROR, "components: rebuild failed: %s", sg_last_error());
         sg_str_free(&diag);
@@ -5500,6 +5536,8 @@ static void free_types(comp_state* st, comp_rt* types, uint32_t count, bool defe
 }
 
 static void comp_destroy(sg_game* game, void* state);
+static bool values_release(comp_state* st, bool wait);
+static bool anim_debug_release(comp_state* st);
 static sg_result comp_start(comp_state* st, const st_project* proj, void** state);
 
 static sg_result comp_create(sg_game* game, const cJSON* project, void** state)
@@ -5611,6 +5649,10 @@ static void comp_destroy(sg_game* game, void* state)
     }
     pending_abort(st);   /* a progressive load still compiling: wait for its workers, drop what they made */
     vkDeviceWaitIdle(st->ctx->device);
+    anim_debug_release(st);
+    sg_buffer_destroy(st->ctx, &st->adbg_buf);
+    values_release(st, true);
+    sg_buffer_destroy(st->ctx, &st->vals_buf);
     /* modules are destroyed in reverse order: the scene is still alive here */
     if (st->hooked) { sg_scene_remove_hook(sg_scene_module_get(game), st); sg_scene_set_direct_views(sg_scene_module_get(game), 0); }
     if (st->draws.count && sg_scene_module_get(game)) sg_scene_set_draw_variants(sg_scene_module_get(game), 0);
@@ -6079,7 +6121,9 @@ static void comp_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     sg_scene* scene = sg_scene_module_get(game);
     if (scene && sg_scene_generation(scene) != st->scene_gen) {
         sg_str diag = { 0 };
+        st->keep_props = sg_scene_document_generation(scene) == st->doc_gen;   /* only clones were added */
         sg_result r = rebuild(st, NULL, 0, false, &diag);
+        st->keep_props = false;
         if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
         if (r) sg_log(st->ctx, SG_LOG_ERROR, "components: rebuild failed: %s", sg_last_error());
         sg_str_free(&diag);
@@ -6652,6 +6696,9 @@ static char* dump_json(sg_game* game, const char* only, bool buffers)
                 if (fl->buffer) {
                     /* [Buffer] fields: up to the first 65536 elements, read from the GPU block */
                     if (!buffers || !rt->bbuf.buffer || i >= rt->bcap) continue;
+                    /* the animation library's own scratch, kept state and debug record (comp_parse.c appends them to a
+                       type with Animate): ~110 KB an instance, internal; sg_game_anim_debug_* reads the record */
+                    if (rt->f.has_anim && strncmp(fl->name, "sgAnim", 6) == 0) continue;
                     comp_field part = *fl;
                     if (part.array_len > 65536) { part.array_len = 65536; cJSON_AddTrueToObject(o, "#truncated"); }
                     part.offset = 0;
@@ -6977,28 +7024,19 @@ SG_API sg_result sg_game_anim_debug_watch(sg_game* game, uint32_t entity_id, int
     return game ? SG_OK : sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_watch: no game");
 }
 
-SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char** out_json)
+/* the JSON of sgpu.h's sg_game_anim_debug_json from a record (words: ANIM_DBG_WORDS of it); malloc'd, NULL: out of memory */
+static char* anim_debug_text(sg_scene* scene, uint32_t entity_id, bool ok, const uint32_t* words, const char* type_name, bool cpu, const sg_scene_skeleton_info* skp)
 {
-    if (!game || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_json: null argument");
-    *out_json = NULL;
-    comp_state* st = sg_game_module_state(game, "components");
-    sg_scene* scene = sg_scene_module_get(game);
+    const sg_scene_skeleton_info sk = *skp;
     cJSON* root = cJSON_CreateObject();
-    if (!root) return sg_fail(SG_ERROR, "out of memory");
-    static uint32_t words[ANIM_DBG_WORDS];
-    comp_rt* rt = NULL;
-    bool cpu = false;
-    sg_scene_skeleton_info sk = { 0 };
-    uint32_t skeleton = scene ? sg_scene_entity_skeleton(scene, entity_id) : UINT32_MAX;
-    bool ok = st && skeleton != UINT32_MAX && sg_scene_get_skeleton_info(scene, skeleton, &sk) == SG_OK &&
-              anim_debug_words(st, scene, entity_id, words, &rt, &cpu);
+    if (!root) return NULL;
     cJSON_AddBoolToObject(root, "animated", ok);
     if (ok) {
         uint32_t count = words[0];
         bool truncated = count >= ANIM_DBG_MAX;
         if (count > ANIM_DBG_MAX) count = ANIM_DBG_MAX;
         cJSON_AddNumberToObject(root, "entity", entity_id);
-        cJSON_AddStringToObject(root, "component", rt->f.name);
+        cJSON_AddStringToObject(root, "component", type_name);
         cJSON_AddStringToObject(root, "backend", cpu ? "cpu" : "gpu");
         cJSON_AddNumberToObject(root, "joints", sk.joint_count);
         cJSON_AddBoolToObject(root, "truncated", truncated);
@@ -7012,10 +7050,12 @@ SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char
         int id = 0;
         cJSON* last_ik = NULL;
         float dt = 0;
+        uint32_t overflow = 0;
         for (uint32_t k = 0; k < count; k++) {
             const uint32_t* w = words + 1 + k * 8;
             uint32_t op = w[0] & 0xFFu, dst = (w[0] >> 8) & 0xFFu, src = (w[0] >> 16) & 0xFFu, a = w[1];
             float weight = word_float(w[2]), t = word_float(w[3]);
+            if (op == 20u) { overflow = a; continue; }   /* out of scratch poses (a = the type's Poses): a flag, not a call */
             if (op == 127u) {   /* the pole of the IK call before it */
                 if (last_ik && w[7]) { float p[3] = { word_float(w[4]), word_float(w[5]), word_float(w[6]) }; cJSON_ReplaceItemInObject(last_ik, "pole", cJSON_CreateFloatArray(p, 3)); }
                 continue;
@@ -7102,12 +7142,30 @@ SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char
             id++;
         }
         cJSON_AddNumberToObject(root, "dt", dt);
+        /* the Animate asked for more scratch poses than the type has: the number it has (raise [Animation( Poses = n )]) */
+        if (overflow) cJSON_AddNumberToObject(root, "poseOverflow", overflow); else cJSON_AddBoolToObject(root, "poseOverflow", false);
     }
     char* text = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (!text) return sg_fail(SG_ERROR, "out of memory");
-    *out_json = text;
-    return SG_OK;
+    return text;
+}
+
+
+SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char** out_json)
+{
+    if (!game || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_json: null argument");
+    *out_json = NULL;
+    comp_state* st = sg_game_module_state(game, "components");
+    sg_scene* scene = sg_scene_module_get(game);
+    static uint32_t words[ANIM_DBG_WORDS];
+    comp_rt* rt = NULL;
+    bool cpu = false;
+    sg_scene_skeleton_info sk = { 0 };
+    uint32_t skeleton = scene ? sg_scene_entity_skeleton(scene, entity_id) : UINT32_MAX;
+    bool ok = st && skeleton != UINT32_MAX && sg_scene_get_skeleton_info(scene, skeleton, &sk) == SG_OK &&
+              anim_debug_words(st, scene, entity_id, words, &rt, &cpu);
+    *out_json = anim_debug_text(scene, entity_id, ok, words, ok ? rt->f.name : "", cpu, &sk);
+    return *out_json ? SG_OK : sg_fail(SG_ERROR, "out of memory");
 }
 
 SG_API sg_result sg_game_anim_debug_skeleton_json(sg_game* game, uint32_t entity_id, char** out_json)
@@ -7129,6 +7187,39 @@ SG_API sg_result sg_game_anim_debug_skeleton_json(sg_game* game, uint32_t entity
     sg_str_append(&s, "]}");
     *out_json = sg_str_take(&s);
     return *out_json ? SG_OK : sg_fail(SG_ERROR, "out of memory");
+}
+
+/* model-space joint matrices (n x 16) under an entity's transform -> 8 floats per joint, world space (sgpu.h) */
+static void anim_bones_world(const float (*model)[16], uint32_t n, const float* position, const float* q, const float* scale, float* out_world)
+{
+    for (uint32_t j = 0; j < n; j++) {
+        const float* m = model[j];
+        float* o = out_world + (size_t)j * 8;
+        float sc = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+        /* world position = entity * joint origin */
+        float v[3] = { m[12] * scale[0], m[13] * scale[1], m[14] * scale[2] }, tx[3], rr[3];
+        tx[0] = 2 * (q[1] * v[2] - q[2] * v[1]); tx[1] = 2 * (q[2] * v[0] - q[0] * v[2]); tx[2] = 2 * (q[0] * v[1] - q[1] * v[0]);
+        rr[0] = v[0] + q[3] * tx[0] + (q[1] * tx[2] - q[2] * tx[1]);
+        rr[1] = v[1] + q[3] * tx[1] + (q[2] * tx[0] - q[0] * tx[2]);
+        rr[2] = v[2] + q[3] * tx[2] + (q[0] * tx[1] - q[1] * tx[0]);
+        o[0] = position[0] + rr[0]; o[1] = position[1] + rr[1]; o[2] = position[2] + rr[2];
+        /* rotation = entity rotation * the joint's (from its normalized axes) */
+        float c[9];
+        for (int a = 0; a < 3; a++) {
+            float l = sqrtf(m[a * 4] * m[a * 4] + m[a * 4 + 1] * m[a * 4 + 1] + m[a * 4 + 2] * m[a * 4 + 2]);
+            for (int b = 0; b < 3; b++) c[a * 3 + b] = l > 1e-12f ? m[a * 4 + b] / l : (a == b ? 1.0f : 0.0f);
+        }
+        float jq[4], tr = c[0] + c[4] + c[8];
+        if (tr > 0) { float w = sqrtf(tr + 1) * 2; jq[0] = (c[5] - c[7]) / w; jq[1] = (c[6] - c[2]) / w; jq[2] = (c[1] - c[3]) / w; jq[3] = 0.25f * w; }
+        else if (c[0] > c[4] && c[0] > c[8]) { float w = sqrtf(1 + c[0] - c[4] - c[8]) * 2; jq[0] = 0.25f * w; jq[1] = (c[3] + c[1]) / w; jq[2] = (c[6] + c[2]) / w; jq[3] = (c[5] - c[7]) / w; }
+        else if (c[4] > c[8]) { float w = sqrtf(1 + c[4] - c[0] - c[8]) * 2; jq[0] = (c[3] + c[1]) / w; jq[1] = 0.25f * w; jq[2] = (c[7] + c[5]) / w; jq[3] = (c[6] - c[2]) / w; }
+        else { float w = sqrtf(1 + c[8] - c[0] - c[4]) * 2; jq[0] = (c[6] + c[2]) / w; jq[1] = (c[7] + c[5]) / w; jq[2] = 0.25f * w; jq[3] = (c[1] - c[3]) / w; }
+        o[3] = q[3] * jq[0] + q[0] * jq[3] + q[1] * jq[2] - q[2] * jq[1];
+        o[4] = q[3] * jq[1] - q[0] * jq[2] + q[1] * jq[3] + q[2] * jq[0];
+        o[5] = q[3] * jq[2] + q[0] * jq[1] - q[1] * jq[0] + q[2] * jq[3];
+        o[6] = q[3] * jq[3] - q[0] * jq[0] - q[1] * jq[1] - q[2] * jq[2];
+        o[7] = sc * (scale[0] + scale[1] + scale[2]) / 3.0f;
+    }
 }
 
 SG_API sg_result sg_game_anim_debug_bones(sg_game* game, uint32_t entity_id, float* out_world, uint32_t max, uint32_t* out_count)
@@ -7157,36 +7248,261 @@ SG_API sg_result sg_game_anim_debug_bones(sg_game* game, uint32_t entity_id, flo
     if (!r && (!(skin[3] & 1u) || skin[2] < n)) r = sg_fail(SG_ERROR, "entity %u is not skinned on the GPU yet", entity_id);
     if (!r) r = sg_immediate_download(st->ctx, k.joints, (VkDeviceSize)skin[1] * 64, model, (VkDeviceSize)n * 64);
     if (r) { free(model); return r; }
-    const float* q = inst.rotation;
-    for (uint32_t j = 0; j < n; j++) {
-        const float* m = model[j];
-        float* o = out_world + (size_t)j * 8;
-        float sc = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
-        /* world position = entity * joint origin */
-        float v[3] = { m[12] * inst.scale[0], m[13] * inst.scale[1], m[14] * inst.scale[2] }, tx[3], rr[3];
-        tx[0] = 2 * (q[1] * v[2] - q[2] * v[1]); tx[1] = 2 * (q[2] * v[0] - q[0] * v[2]); tx[2] = 2 * (q[0] * v[1] - q[1] * v[0]);
-        rr[0] = v[0] + q[3] * tx[0] + (q[1] * tx[2] - q[2] * tx[1]);
-        rr[1] = v[1] + q[3] * tx[1] + (q[2] * tx[0] - q[0] * tx[2]);
-        rr[2] = v[2] + q[3] * tx[2] + (q[0] * tx[1] - q[1] * tx[0]);
-        o[0] = inst.position[0] + rr[0]; o[1] = inst.position[1] + rr[1]; o[2] = inst.position[2] + rr[2];
-        /* rotation = entity rotation * the joint's (from its normalized axes) */
-        float c[9];
-        for (int a = 0; a < 3; a++) {
-            float l = sqrtf(m[a * 4] * m[a * 4] + m[a * 4 + 1] * m[a * 4 + 1] + m[a * 4 + 2] * m[a * 4 + 2]);
-            for (int b = 0; b < 3; b++) c[a * 3 + b] = l > 1e-12f ? m[a * 4 + b] / l : (a == b ? 1.0f : 0.0f);
-        }
-        float jq[4], tr = c[0] + c[4] + c[8];
-        if (tr > 0) { float w = sqrtf(tr + 1) * 2; jq[0] = (c[5] - c[7]) / w; jq[1] = (c[6] - c[2]) / w; jq[2] = (c[1] - c[3]) / w; jq[3] = 0.25f * w; }
-        else if (c[0] > c[4] && c[0] > c[8]) { float w = sqrtf(1 + c[0] - c[4] - c[8]) * 2; jq[0] = 0.25f * w; jq[1] = (c[3] + c[1]) / w; jq[2] = (c[6] + c[2]) / w; jq[3] = (c[5] - c[7]) / w; }
-        else if (c[4] > c[8]) { float w = sqrtf(1 + c[4] - c[0] - c[8]) * 2; jq[0] = (c[3] + c[1]) / w; jq[1] = 0.25f * w; jq[2] = (c[7] + c[5]) / w; jq[3] = (c[6] - c[2]) / w; }
-        else { float w = sqrtf(1 + c[8] - c[0] - c[4]) * 2; jq[0] = (c[6] + c[2]) / w; jq[1] = (c[7] + c[5]) / w; jq[2] = 0.25f * w; jq[3] = (c[1] - c[3]) / w; }
-        o[3] = q[3] * jq[0] + q[0] * jq[3] + q[1] * jq[2] - q[2] * jq[1];
-        o[4] = q[3] * jq[1] - q[0] * jq[2] + q[1] * jq[3] + q[2] * jq[0];
-        o[5] = q[3] * jq[2] + q[0] * jq[1] - q[1] * jq[0] + q[2] * jq[3];
-        o[6] = q[3] * jq[3] - q[0] * jq[0] - q[1] * jq[1] - q[2] * jq[2];
-        o[7] = sc * (inst.scale[0] + inst.scale[1] + inst.scale[2]) / 3.0f;
-    }
+    anim_bones_world((const float (*)[16])model, n, inst.position, inst.rotation, inst.scale, out_world);
     free(model);
     if (out_count) *out_count = n;
     return SG_OK;
+}
+
+/* ---- the same without waiting (sgpu.h sg_game_anim_debug_request / _poll) */
+
+static bool anim_debug_release(comp_state* st)
+{
+    if (!st->adbg_cmd) return true;
+    if (!sg_timeline_reached(st->ctx, st->adbg_value)) return false;
+    sg_cmd_sets_free(st->ctx, st->adbg_cmd);
+    vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &st->adbg_cmd);
+    st->adbg_cmd = VK_NULL_HANDLE;
+    return true;
+}
+
+SG_API sg_result sg_game_anim_debug_request(sg_game* game, uint32_t entity_id)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_request: no game");
+    comp_state* st = sg_game_module_state(game, "components");
+    sg_scene* scene = sg_scene_module_get(game);
+    if (!st || !scene) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_request: no components or scene");
+    if (!anim_debug_release(st)) return 1;   /* the earlier request is still on the GPU */
+    const sg_scene_entity* e = sg_scene_find_entity(scene, entity_id);
+    uint32_t first = 0, joints = 0;
+    if (!e || !sg_scene_anim_palette(scene, entity_id, &first, &joints)) return sg_fail(SG_ERROR_INVALID_ARG, "entity %u has no skinned mesh", entity_id);
+    sg_scene_gpu g;
+    sg_scene_skin_gpu k;
+    sg_scene_get_gpu(scene, &g);
+    sg_scene_get_skin_gpu(scene, &k);
+    if (!g.instances || !g.instances->buffer || !k.joints || !k.joints->buffer || e->slot >= g.instance_capacity || first + joints > k.palette_size)
+        return sg_fail(SG_ERROR, "anim_debug_request: the scene is not on the GPU yet");
+    VkDeviceSize bytes = ANIM_DBG_WORDS * 4 + 64 + (VkDeviceSize)joints * 64;
+    if (st->adbg_buf.size < bytes) {
+        sg_buffer_destroy(st->ctx, &st->adbg_buf);
+        sg_result r = sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, &st->adbg_buf);
+        if (r != SG_OK) return r;
+    }
+    comp_rt* rt = NULL;
+    uint32_t inst = 0;
+    bool cpu = false, found = anim_find(st, entity_id, &rt, &inst, &cpu);
+    const comp_field* fl = found && !cpu ? anim_field(&rt->f, "sgAnimDbg") : NULL;
+    VkBufferCopy rec = { 0 };
+    bool gpu_words = fl && rt->bbuf.buffer && inst < rt->bcap;
+    if (gpu_words) rec = (VkBufferCopy){ (VkDeviceSize)inst * rt->f.buffer_size + fl->offset, 0, ANIM_DBG_WORDS * 4 };
+    memset(st->adbg_buf.mapped, 0, ANIM_DBG_WORDS * 4);
+    st->adbg_entity = entity_id;
+    st->adbg_joints = joints;
+    st->adbg_cpu = found && cpu;
+    st->adbg_words = gpu_words || (found && cpu);
+    st->adbg_type = found ? (uint32_t)(rt - st->types) : UINT32_MAX;
+    st->adbg_pending = false;
+    VkCommandBufferAllocateInfo ai = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = st->ctx->immediate_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1,
+    };
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    if (vkAllocateCommandBuffers(st->ctx->device, &ai, &cmd) != VK_SUCCESS || vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+        if (cmd) vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd);
+        return sg_fail(SG_ERROR, "anim_debug_request: no command buffer");
+    }
+    sg_cmd_sets_begin(st->ctx, cmd);
+    sg_cmd_barrier(cmd);
+    if (gpu_words) vkCmdCopyBuffer(cmd, rt->bbuf.buffer, st->adbg_buf.buffer, 1, &rec);
+    VkBufferCopy row = { (VkDeviceSize)e->slot * 64, ANIM_DBG_WORDS * 4, 64 };
+    vkCmdCopyBuffer(cmd, g.instances->buffer, st->adbg_buf.buffer, 1, &row);
+    VkBufferCopy pal = { (VkDeviceSize)first * 64, ANIM_DBG_WORDS * 4 + 64, (VkDeviceSize)joints * 64 };
+    vkCmdCopyBuffer(cmd, k.joints->buffer, st->adbg_buf.buffer, 1, &pal);
+    sg_result r = vkEndCommandBuffer(cmd) == VK_SUCCESS ? SG_OK : sg_fail(SG_ERROR, "anim_debug_request: vkEndCommandBuffer failed");
+    if (r == SG_OK) r = sg_submit(st->ctx, cmd, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, &st->adbg_value);
+    if (r != SG_OK) {
+        sg_cmd_sets_free(st->ctx, cmd);
+        vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd);
+        return r;
+    }
+    st->adbg_cmd = cmd;
+    st->adbg_pending = true;
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_anim_debug_poll(sg_game* game, uint32_t entity_id, char** out_json, float* out_world, uint32_t max, uint32_t* out_count)
+{
+    if (out_json) *out_json = NULL;
+    if (out_count) *out_count = 0;
+    if (!game || (max && !out_world)) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_poll: invalid arguments");
+    comp_state* st = sg_game_module_state(game, "components");
+    sg_scene* scene = sg_scene_module_get(game);
+    if (!st || !scene || !st->adbg_pending || st->adbg_entity != entity_id) return 1;   /* nothing asked for this entity (or taken) */
+    if (!anim_debug_release(st)) return 1;
+    st->adbg_pending = false;
+    const uint8_t* b = st->adbg_buf.mapped;
+    struct { float position[4], rotation[4], scale[4]; uint32_t mesh, material, entity, flags; } inst;
+    memcpy(&inst, b + ANIM_DBG_WORDS * 4, 64);
+    if (out_world && max) {
+        uint32_t n = st->adbg_joints < max ? st->adbg_joints : max;
+        anim_bones_world((const float (*)[16])(b + ANIM_DBG_WORDS * 4 + 64), n, inst.position, inst.rotation, inst.scale, out_world);
+        if (out_count) *out_count = n;
+    }
+    if (out_json) {
+        static uint32_t words[ANIM_DBG_WORDS];
+        sg_scene_skeleton_info sk = { 0 };
+        uint32_t skeleton = sg_scene_entity_skeleton(scene, entity_id);
+        /* the type may have been rebuilt since the request: the record is only trusted while it is the same type */
+        bool ok = st->adbg_words && st->adbg_type < st->type_count && st->types[st->adbg_type].f.has_anim && skeleton != UINT32_MAX &&
+                  sg_scene_get_skeleton_info(scene, skeleton, &sk) == SG_OK;
+        if (ok && st->adbg_cpu) {
+            const uint32_t* w = sg_scene_anim_cpu_debug(scene, entity_id, NULL, NULL);
+            ok = w != NULL;
+            if (ok) memcpy(words, w, sizeof words);
+        } else if (ok) memcpy(words, b, sizeof words);
+        *out_json = anim_debug_text(scene, entity_id, ok, words, ok ? st->types[st->adbg_type].f.name : "", st->adbg_cpu, &sk);
+        if (!*out_json) return sg_fail(SG_ERROR, "out of memory");
+    }
+    return SG_OK;
+}
+
+/* ------------------------------------------------------------------ sgpu.h: one entity's component values, not waiting
+ *
+ * (engine2) The inspector's live values without sg_game_dump_components (every instance of every type through a file,
+ * blocking): request copies the records of the entity's instances (every type) into a host-visible buffer on a
+ * command buffer of its own and returns at once; poll turns them into the dump's JSON once that copy has finished.
+ * [Buffer] fields are left out. One request in flight per game. */
+
+static bool values_release(comp_state* st, bool wait)
+{
+    if (!st->vals_cmd) return true;
+    if (wait) sg_timeline_wait(st->ctx, st->vals_value);
+    else if (!sg_timeline_reached(st->ctx, st->vals_value)) return false;
+    sg_cmd_sets_free(st->ctx, st->vals_cmd);
+    vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &st->vals_cmd);
+    st->vals_cmd = VK_NULL_HANDLE;
+    return true;
+}
+
+SG_API sg_result sg_game_component_values_request(sg_game* game, uint32_t entity_id)
+{
+    if (!game || !entity_id) return sg_fail(SG_ERROR_INVALID_ARG, "component_values_request: invalid arguments");
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st) return sg_fail(SG_ERROR_INVALID_ARG, "component_values_request: the game has no components");
+    if (!values_release(st, false)) return 1;   /* the earlier request is still on the GPU */
+    /* the entity's instances and where their records go */
+    VkBufferCopy copies[64], lcopies[64];
+    uint32_t n = 0, nl = 0;
+    VkDeviceSize bytes = 0;
+    for (uint32_t t = 0; t < st->type_count && n < 64; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->count || !rt->ents || !rt->buf.buffer) continue;
+        for (uint32_t i = 0; i < rt->count && n < 64; i++) {
+            if (rt->ents[i] != entity_id) continue;
+            st->vals_rec[n].type = t;
+            st->vals_rec[n].inst = i;
+            st->vals_rec[n].layout = rt->f.layout_hash;
+            st->vals_rec[n].offset = (uint32_t)bytes;
+            copies[n] = (VkBufferCopy){ (VkDeviceSize)i * rt->f.struct_size, bytes, rt->f.struct_size };
+            bytes += (rt->f.struct_size + 15u) & ~15u;
+            st->vals_rec[n].loffset = UINT32_MAX;
+            if (rt->f.local_size && rt->lbuf.buffer) {
+                st->vals_rec[n].loffset = (uint32_t)bytes;
+                lcopies[nl++] = (VkBufferCopy){ (VkDeviceSize)i * rt->f.local_size, bytes, rt->f.local_size };
+                bytes += (rt->f.local_size + 15u) & ~15u;
+            }
+            n++;
+        }
+    }
+    st->vals_entity = entity_id;
+    st->vals_count = n;
+    st->vals_pending = true;
+    st->vals_value = 0;
+    if (!n) return SG_OK;   /* no instances: the poll answers [] */
+    if (st->vals_buf.size < bytes) {
+        sg_buffer_destroy(st->ctx, &st->vals_buf);
+        sg_result r = sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, &st->vals_buf);
+        if (r != SG_OK) { st->vals_pending = false; return r; }
+    }
+    VkCommandBufferAllocateInfo ai = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = st->ctx->immediate_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1,
+    };
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    if (vkAllocateCommandBuffers(st->ctx->device, &ai, &cmd) != VK_SUCCESS || vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+        if (cmd) vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd);
+        st->vals_pending = false;
+        return sg_fail(SG_ERROR, "component_values_request: no command buffer");
+    }
+    sg_cmd_sets_begin(st->ctx, cmd);
+    sg_cmd_barrier(cmd);
+    /* one copy per record (records of different types live in different buffers) */
+    uint32_t li = 0;
+    for (uint32_t k = 0; k < n; k++) {
+        comp_rt* rt = &st->types[st->vals_rec[k].type];
+        vkCmdCopyBuffer(cmd, rt->buf.buffer, st->vals_buf.buffer, 1, &copies[k]);
+        if (st->vals_rec[k].loffset != UINT32_MAX) vkCmdCopyBuffer(cmd, rt->lbuf.buffer, st->vals_buf.buffer, 1, &lcopies[li++]);
+    }
+    sg_result r = vkEndCommandBuffer(cmd) == VK_SUCCESS ? SG_OK : sg_fail(SG_ERROR, "component_values_request: vkEndCommandBuffer failed");
+    if (r == SG_OK) r = sg_submit(st->ctx, cmd, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, &st->vals_value);
+    if (r != SG_OK) {
+        sg_cmd_sets_free(st->ctx, cmd);
+        vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd);
+        st->vals_pending = false;
+        return r;
+    }
+    st->vals_cmd = cmd;
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_component_values_poll(sg_game* game, uint32_t entity_id, char** out_json)
+{
+    if (!game || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "component_values_poll: invalid arguments");
+    *out_json = NULL;
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st || !st->vals_pending || st->vals_entity != entity_id) return 1;   /* nothing asked for this entity (or taken) */
+    if (!values_release(st, false)) return 1;
+    st->vals_pending = false;
+    if (st->vals_count && st->vals_buf.memory) {
+        VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = st->vals_buf.memory, .offset = 0, .size = VK_WHOLE_SIZE };
+        vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+    }
+    cJSON* arr = cJSON_CreateArray();
+    const uint8_t* base = st->vals_buf.mapped;
+    for (uint32_t k = 0; k < st->vals_count && base; k++) {
+        /* a type rebuilt since the request (hot reload): its record is only read while the layout is the same */
+        if (st->vals_rec[k].type >= st->type_count) continue;
+        comp_rt* rt = &st->types[st->vals_rec[k].type];
+        if (rt->f.layout_hash != st->vals_rec[k].layout) continue;
+        const uint8_t* d = base + st->vals_rec[k].offset;
+        const uint8_t* ld = st->vals_rec[k].loffset != UINT32_MAX ? base + st->vals_rec[k].loffset : NULL;
+        uint32_t hdr[4];
+        memcpy(hdr, d, 16);
+        if (hdr[0] != entity_id) continue;   /* the slot was reused before the copy ran */
+        cJSON* o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "type", rt->f.name);
+        cJSON_AddNumberToObject(o, "entity", hdr[0]);
+        cJSON_AddNumberToObject(o, "index", st->vals_rec[k].inst);
+        cJSON_AddStringToObject(o, "runs", rt->f.mixed ? "mixed" : rt->f.cpu ? "cpu" : "gpu");
+        cJSON_AddBoolToObject(o, "alive", (hdr[2] & COMP_FLAG_ALIVE) != 0);
+        cJSON_AddBoolToObject(o, "enabled", (hdr[2] & COMP_FLAG_ENABLED) != 0);
+        cJSON_AddBoolToObject(o, "started", (hdr[2] & COMP_FLAG_STARTED) != 0);
+        for (uint32_t f = 0; f < rt->f.field_count; f++) {
+            const comp_field* fl = &rt->f.fields[f];
+            if (fl->shared || fl->buffer) continue;
+            if (fl->type->texture) {
+                uint32_t slot;
+                memcpy(&slot, d + fl->offset, 4);
+                cJSON_AddStringToObject(o, fl->name, texture_slot_path(st, slot));
+            } else if (fl->local) {
+                if (ld) cJSON_AddItemToObject(o, fl->name, comp_read_value(fl, ld));
+            } else cJSON_AddItemToObject(o, fl->name, comp_read_value(fl, d));
+        }
+        cJSON_AddItemToArray(arr, o);
+    }
+    *out_json = cJSON_PrintUnformatted(arr);
+    cJSON_Delete(arr);
+    return *out_json ? SG_OK : sg_fail(SG_ERROR, "out of memory");
 }

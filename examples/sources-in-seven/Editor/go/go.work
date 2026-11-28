@@ -1,0 +1,6 @@
+// Where Go editor plugins in this folder find the SDK until it is published.
+go 1.22
+
+use ./zip-source
+
+replace agpu.dev/editor => ../../../../editor-rs/sdk/go

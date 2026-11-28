@@ -29,6 +29,8 @@ uint CmdPhase( uint op, uint body )
         return body == SGP_NONE ? CMD_PHASE_SPAWN : CMD_PHASE_SPAWN_AT;
     if ( op == SGP_CMD_APPLY_IMPULSE || op == SGP_CMD_APPLY_FORCE || op == SGP_CMD_APPLY_TORQUE || op == SGP_CMD_APPLY_ANG_IMPULSE )
         return CMD_PHASE_ADD;
+    if ( op == SGP_CMD_JOINT_PARAMS )
+        return CMD_PHASE_ADD;   /* after the set phase, where the joints of this step are created */
     if ( op == SGP_CMD_NOP || op >= SGP_CMD_RAGDOLL )
         return 0;   /* ragdoll requests are consumed by the ragdoll kernels */
     return CMD_PHASE_SET;
@@ -310,6 +312,8 @@ void InitJoint( uint j, uint k )
     Joints[jo + JO_GENA] = asfloat( BodyU( A, BO_GEN ) );
     Joints[jo + JO_GENB] = asfloat( BodyU( B, BO_GEN ) );
     Joints[jo + JO_USER] = e.w;
+    Joints[jo + JO_DRIVE_SCALE] = 1.0;
+    Joints[jo + JO_TARGET + 3] = 1.0;
     Joints[jo + JO_ACTIVE] = 1.0;
     WakeBody( A );
     WakeBody( B );
@@ -416,6 +420,40 @@ void ApplyCommand( uint k, uint phase )
             BpCounters[SGC_JOINT_DIRTY] = 1u;
         }
         CmdResults[k] = uint4( b, 0u, op, h.w );
+        return;
+    }
+
+    if ( op == SGP_CMD_JOINT_PARAMS )
+    {
+        if ( b < MaxJoints && Joints[b * JOINT_FLOATS + JO_ACTIVE] > 0.5 )
+        {
+            uint jo = b * JOINT_FLOATS;
+            float4 c2 = CmdVec( k, 2 );
+            float4 c3 = CmdVec( k, 3 );
+            if ( ( h.z & SGP_JOINT_SET_LIMITS ) != 0u )
+            {
+                Joints[jo + JO_FLAGS] = a.x;
+                Joints[jo + JO_SWINGZ] = a.y;
+                Joints[jo + JO_FRICTION] = a.z;
+                Joints[jo + JO_BIAS_CAP] = max( c3.y, 0.0 );   /* > 0: limits ease in from this rate (ragdoll start) */
+            }
+            if ( ( h.z & SGP_JOINT_SET_DRIVE ) != 0u )
+            {
+                Joints[jo + JO_DRIVE_HZ] = v1.x;
+                Joints[jo + JO_DRIVE_ZETA] = v1.y;
+                Joints[jo + JO_DRIVE_MAX] = v1.z;
+            }
+            if ( ( h.z & SGP_JOINT_SET_TARGET ) != 0u && dot( c2, c2 ) > 1e-12 )
+            {
+                float4 q = B3NormalizeQuat( c2 );
+                Joints[jo + JO_TARGET] = q.x;
+                Joints[jo + JO_TARGET + 1] = q.y;
+                Joints[jo + JO_TARGET + 2] = q.z;
+                Joints[jo + JO_TARGET + 3] = q.w;
+            }
+            if ( ( h.z & SGP_JOINT_SET_SCALE ) != 0u )
+                Joints[jo + JO_DRIVE_SCALE] = saturate( c3.x );
+        }
         return;
     }
 
@@ -529,6 +567,19 @@ void ApplyCommand( uint k, uint phase )
     {
         SetBodyU( b, BO_GROUP, h.z );
         SetBodyU( b, BO_FILTER, asuint( a.x ) );
+        if ( a.w > 0.5 && ( h.z & SGP_GROUP_RAGDOLL ) != 0u )
+        {
+            /* a ragdoll part's no-collide mask (a.y, a.z) */
+            SetBodyU( b, BO_RAGMASK, asuint( a.y ) );
+            SetBodyU( b, BO_RAGMASK + 1, asuint( a.z ) );
+            if ( a.w > 1.0 )
+            {
+                /* a.w = inertia scale: light end parts (hands, feet, forearms) get the rotational inertia of a heavier
+                   part (Strunk; Jolt's Ragdoll::Stabilize), which keeps their joints within limits through an impact */
+                StoreV3( b, BO_INVI, LoadV3( b, BO_INVI ) / min( a.w, 8.0 ) );
+                RefreshWorldInertia( b );
+            }
+        }
         return;
     }
 

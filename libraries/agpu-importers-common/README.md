@@ -10,7 +10,7 @@ Importers from the formats assets usually arrive in to the files the A&GPU runti
 | | `obj` (+ `.mtl` + textures) `ply` `stl` `off` | same | **trimesh** (PyPI) |
 | | `fbx` (binary and ASCII): static meshes, and characters with skeleton, skin and animation takes | same; an animation-only FBX becomes `<name>.clips.glb` | **ufbx** (C, MIT) through `native/fbx_extract`, the reader the repository's Synty converters already use, at the same pinned commit |
 | `texture` | `png` `jpg` `jpeg` `tga` `bmp` `gif` `psd` `tif` `tiff` `webp` `dds` | `<name>.png` (or `.jpg`) | **Pillow** (PyPI) |
-| `sound` | `wav` `mp3` `flac` `ogg` `oga` `opus` `aiff` `aif` `caf` `au` `w64` | `<name>.wav` / `.mp3` / `.flac` | **soundfile** = libsndfile (PyPI) |
+| `sound` | `wav` `mp3` `flac` `ogg` `oga` `opus` `aiff` `aif` `caf` `au` `w64` | `<name>.wav` / `.mp3` / `.flac` / `.ogg` | **soundfile** = libsndfile (PyPI) |
 | `material` | `mtl` | `<name>.material.json` (one per material: `<name>.<material>.material.json`) | own code |
 
 What "engine-native" means is written down in `docs/libraries-and-asset-sources.md`, "What the engine loads". In
@@ -70,9 +70,9 @@ animation or layered file). Options: `maxSize` (scale down; the runtime resample
 anyway and the importer says so for larger ones), `minSize` (enlarge by a whole factor without smoothing: palette
 textures of a few swatches), `format` (`auto` | `png` | `jpg`), `flipY`.
 
-**Sounds.** WAV, MP3 and FLAC are kept byte for byte. Everything else is decoded and written as 16-bit PCM WAV,
-**including OGG**: the runtime is built without `stb_vorbis`, so an `.ogg` in a project would not play. Options:
-`mono` (mix down), `normalize` (peak to -1 dB).
+**Sounds.** WAV, MP3, FLAC and OGG Vorbis are kept byte for byte (the runtime decodes OGG Vorbis with `stb_vorbis`
+since 28 Nov). Everything else (Opus in an Ogg file, AIFF, CAF, AU, W64) is decoded and written as 16-bit PCM WAV.
+Options: `mono` (mix down), `normalize` (peak to -1 dB), `oggToWav` (decode OGG Vorbis to WAV anyway, as before).
 
 **Materials.** `.mtl` to one scene material entry per `newmtl`: `Kd` (to linear) and `d` to `color`, `Ns` to
 `roughness` (`sqrt(2 / (Ns + 2))`), `Pr` / `Pm`, `Ke` to `emissive`, `map_Kd` to `texture` (the project path of the

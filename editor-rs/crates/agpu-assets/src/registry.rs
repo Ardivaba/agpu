@@ -528,6 +528,22 @@ impl Registry {
 
     // ------------------------------------------------------------------------------------ talking to plugins
 
+    /// `<plugin id> <plugin version>` of the plugin that offers a source kind: part of every per-item cache key.
+    fn plugin_stamp(&self, kind: &str) -> String {
+        let plugins = self.backend.plugins();
+        let offers = Offers::read(&plugins);
+        let Some(plugin) = offers.kind(kind).map(|k| k.plugin.clone()) else { return String::new() };
+        let version = plugins.iter().find(|p| p.id == plugin).and_then(|p| p.manifest.get("version").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        format!("{plugin} {version}")
+    }
+
+    /// Where an item's fetched raw files are kept. The folder also records the plugin that fetched them
+    /// (`plugin`): files fetched by another version count as not cached (a newer plugin may fetch more, such as a
+    /// sidecar it now needs), but stay readable as the raw files of an already imported dependency.
+    fn raw_dir(&self, mount: &Mount, item: &str) -> PathBuf {
+        self.mount_cache(mount).join("raw").join(hash::key(item))
+    }
+
     fn mount_cache(&self, mount: &Mount) -> PathBuf {
         self.config.cache.join("sources").join(hash::key(&format!("{}\n{}", mount.kind, mount.resolved(&self.config.project))))
     }
@@ -582,9 +598,10 @@ impl Registry {
         let id = mount.id.clone();
         let answer = self.call_long(&decl.service, "open", params, &|done, total, message| self.announce(progress("browse", &id, None, "open", done, total, message)))?;
         let opened: Opened = parse(&format!("{}.open", decl.service), answer)?;
-        // A new revision makes remembered listings and thumbnails stale.
+        // A new revision, or another version of the plugin that offers the kind, makes remembered listings and
+        // thumbnails stale (a fixed plugin may now give a picture where it gave none).
         let stamp = cache.join("revision");
-        let revision = opened.revision.clone().unwrap_or_default();
+        let revision = format!("{}\n{}", opened.revision.clone().unwrap_or_default(), self.plugin_stamp(&mount.kind));
         if std::fs::read_to_string(&stamp).unwrap_or_default() != revision {
             let _ = std::fs::remove_dir_all(cache.join("thumbs"));
             let _ = std::fs::remove_dir_all(cache.join("listings"));
@@ -699,7 +716,7 @@ impl Registry {
     pub fn thumbnail(&self, id: &str, item: &str, size: u32) -> Result<Option<PathBuf>> {
         let mount = self.mount(id)?;
         let thumbs = self.mount_cache(&mount).join("thumbs");
-        let stem = format!("{}-{size}", hash::key(item));
+        let stem = format!("{}-{size}", hash::key(&format!("{item}\n{}", self.plugin_stamp(&mount.kind))));
         for ext in ["png", "jpg", "jpeg"] {
             let path = thumbs.join(format!("{stem}.{ext}"));
             if path.is_file() {
@@ -848,8 +865,9 @@ impl Registry {
     }
 
     /// True when the cache still holds exactly the raw files a lock entry names.
-    fn raw_cached(dir: &Path, pinned: &Entry) -> bool {
-        pinned.raw.iter().all(|r| hash::file(&dir.join("files").join(&r.path)).is_ok_and(|sha| sha == r.sha256))
+    fn raw_cached(&self, mount: &Mount, dir: &Path, pinned: &Entry) -> bool {
+        std::fs::read_to_string(dir.join("plugin")).unwrap_or_default() == self.plugin_stamp(&mount.kind)
+            && pinned.raw.iter().all(|r| hash::file(&dir.join("files").join(&r.path)).is_ok_and(|sha| sha == r.sha256))
     }
 
     /// Fetches, imports and writes the given items in order. In `Restore` the lock is the truth: the same raw files,
@@ -862,13 +880,14 @@ impl Registry {
         let project = &self.config.project;
         let source = mount.id.clone();
         let cache = self.mount_cache(mount);
-        let raw_dir = |item: &str| cache.join("raw").join(hash::key(item));
+        let raw_dir = |item: &str| self.raw_dir(mount, item);
+        let stamp = self.plugin_stamp(&mount.kind);
         let fail = |failed: &mut Vec<Problem>, item: &str, e: BusError| failed.push(Problem { source: source.clone(), item: item.to_string(), code: e.code, message: e.message });
         let total = works.len() as u64;
         let mut broken: HashSet<String> = HashSet::new();
 
         // ---- 1. the raw files, in one fetch
-        let wanted: Vec<String> = works.iter().filter(|w| !w.pinned.as_ref().is_some_and(|p| Self::raw_cached(&raw_dir(&w.item.id), p))).map(|w| w.item.id.clone()).collect();
+        let wanted: Vec<String> = works.iter().filter(|w| !w.pinned.as_ref().is_some_and(|p| self.raw_cached(mount, &raw_dir(&w.item.id), p))).map(|w| w.item.id.clone()).collect();
         if !wanted.is_empty() {
             let into = cache.join("tmp").join(unique("fetch"));
             let fetched = (|| -> Result<Vec<Fetched>> {
@@ -908,6 +927,7 @@ impl Registry {
                             if !manifest.iter().any(|r| r.role == "main") {
                                 manifest[0].role = "main".into();
                             }
+                            let _ = std::fs::write(dir.join("plugin"), &stamp);
                             std::fs::write(dir.join("manifest.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default()).map_err(|e| io(dir.display(), e))
                         })();
                         if let Err(e) = stored {
@@ -988,10 +1008,10 @@ impl Registry {
             .map(|dep| {
                 let files = produced.get(dep).cloned().unwrap_or_default();
                 let entry = lock.find(&mount.id, dep);
-                let dep_raw: Vec<Value> = Self::read_raw_manifest(&self.mount_cache(mount).join("raw").join(hash::key(dep)))
+                let dep_raw: Vec<Value> = Self::read_raw_manifest(&self.raw_dir(mount, dep))
                     .unwrap_or_default()
                     .iter()
-                    .map(|r| json!({ "path": self.mount_cache(mount).join("raw").join(hash::key(dep)).join("files").join(&r.path), "format": r.format, "role": r.role }))
+                    .map(|r| json!({ "path": self.raw_dir(mount, dep).join("files").join(&r.path), "format": r.format, "role": r.role }))
                     .collect();
                 json!({ "id": dep, "name": entry.map(|e| e.item.name.clone()).unwrap_or_default(), "type": entry.map(|e| e.item.kind.clone()).unwrap_or_default(),
                         "assets": files.iter().map(|f| json!({ "path": f.path, "type": f.kind })).collect::<Vec<_>>(), "raw": dep_raw })
@@ -1255,8 +1275,7 @@ impl Registry {
                 continue;
             }
             // Raw files still in the cache need no source at all; otherwise it must open.
-            let cache = self.mount_cache(mount);
-            let need_source = entries.iter().any(|e| !Self::raw_cached(&cache.join("raw").join(hash::key(&e.item.id)), e));
+            let need_source = entries.iter().any(|e| !self.raw_cached(mount, &self.raw_dir(mount, &e.item.id), e));
             if need_source {
                 if let Err(e) = self.open_session(mount) {
                     all_failed(&mut report, if e.code == "unavailable" { "source-missing" } else { &e.code }, e.message.clone());

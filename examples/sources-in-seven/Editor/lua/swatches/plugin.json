@@ -1,0 +1,8 @@
+{ "id": "swatches", "name": "Palette swatches (Lua)", "version": "0.1.0",
+  "entry": "main.lua",
+  "capabilities": [],
+  "provides":     [{ "service": "source-swatches", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
+  "assetSources": [{ "kind": "swatches", "title": "Palette swatches (GIMP .gpl)", "service": "source-swatches",
+                     "locations": ["file:.gpl"],
+                     "options": [{ "name": "size", "type": "number", "default": 16, "title": "Swatch size in pixels" }],
+                     "conformance": { "location": "fixture/frontier.gpl" } }] }

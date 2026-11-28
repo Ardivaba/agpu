@@ -1,0 +1,20 @@
+{
+	"about": "The playground's sound effects (not committed: sounds/ is git-ignored, ElevenLabs' terms forbid distributing the audio as loose files), generated with ElevenLabs by tools/make-sounds.mjs (tools/sfx.mjs; cached, so regenerating costs nothing). name: the file in sounds/ (variants: name-1 .. name-N). make-sounds also writes project.json's sound list and Code/Sfx.gs (the index of each sound for Sound.PlayAt).",
+	"sounds": [
+		{ "name": "step_concrete", "variants": 4, "duration": 0.5, "prompt": "single military boot footstep on concrete, close, dry, short, no reverb" },
+		{ "name": "step_wood", "variants": 3, "duration": 0.5, "prompt": "single heavy boot footstep on a hollow wooden deck, close, short, no reverb" },
+		{ "name": "step_metal", "variants": 3, "duration": 0.5, "prompt": "single heavy boot footstep on a metal grating stair, clank, close, short, no reverb" },
+		{ "name": "whoosh", "variants": 2, "duration": 0.6, "prompt": "a heavy wooden crate thrown through the air, quick whoosh past, no impact" },
+		{ "name": "crate_body", "variants": 3, "duration": 0.7, "prompt": "a wooden crate hitting an armoured soldier in the chest, dull thump with a grunt, short" },
+		{ "name": "crate_ground", "variants": 3, "duration": 0.8, "prompt": "a wooden crate landing hard on concrete and tumbling once, wooden clatter, short" },
+		{ "name": "body_thud", "variants": 3, "duration": 0.9, "prompt": "a person in body armour falling flat onto concrete, heavy body thud with gear rattle, short" },
+		{ "name": "crowd_cheer", "variants": 1, "duration": 3.0, "prompt": "a crowd of soldiers cheering and whooping outdoors on a parade ground, enthusiastic" },
+		{ "name": "crowd_wave", "variants": 1, "duration": 3.0, "prompt": "stadium wave crowd rising 'woooo' sweeping past, outdoors" },
+		{ "name": "crowd_taunt", "variants": 1, "duration": 3.0, "prompt": "a crowd of soldiers jeering, booing and laughing mockingly outdoors" },
+		{ "name": "crowd_dance", "variants": 1, "duration": 3.0, "prompt": "a crowd clapping along to a beat and whistling, outdoors, festive" },
+		{ "name": "crowd_salute", "variants": 1, "duration": 2.0, "prompt": "a squad of soldiers snapping to attention together, boots stamping in unison, one shout 'sir!'" },
+		{ "name": "crowd_faint", "variants": 1, "duration": 2.5, "prompt": "a crowd gasping 'ohhh' in sympathy and dismay, outdoors" },
+		{ "name": "sparks", "variants": 2, "duration": 0.5, "prompt": "small electric sparks crackling burst, bright and short" },
+		{ "name": "ambience", "ext": "ogg", "variants": 1, "duration": 20, "loop": true, "prompt": "quiet outdoor military parade ground ambience, distant wind, faint far-off chatter, distant machinery hum, seamless loop" }
+	]
+}

@@ -807,6 +807,25 @@ SG_API sg_result sg_game_set_entity_components(sg_game* g, uint32_t id, const ch
         if (!cJSON_IsArray(arr)) { cJSON_Delete(arr); return sg_fail(SG_ERROR_INVALID_ARG, "set_entity_components: not a JSON array"); }
         if (!cJSON_GetArraySize(arr)) { cJSON_Delete(arr); arr = NULL; }
     }
+    /* an entity of the scene document (a project's game): its components are the document entry's "components", which
+       the component module reads first: the list goes there (engine2; it used to be ignored for these entities) */
+    if (e->pub.json) {
+        cJSON* doc_e = (cJSON*)e->pub.json;
+        cJSON* old = cJSON_GetObjectItemCaseSensitive(doc_e, "components");
+        if (old && arr) {
+            char* a = cJSON_PrintUnformatted(old);
+            char* b = cJSON_PrintUnformatted(arr);
+            bool same = a && b && strcmp(a, b) == 0;
+            cJSON_free(a);
+            cJSON_free(b);
+            if (same) { cJSON_Delete(arr); return SG_OK; }
+        }
+        if (!old && !arr) return SG_OK;
+        cJSON_DeleteItemFromObjectCaseSensitive(doc_e, "components");
+        if (arr) cJSON_AddItemToObject(doc_e, "components", arr);
+        s->comp_gen++;
+        return SG_OK;
+    }
     if (!arr && !e->pub.components) return SG_OK;
     if (arr && e->pub.components) {
         char* old = cJSON_PrintUnformatted((const cJSON*)e->pub.components);
@@ -825,6 +844,70 @@ SG_API sg_result sg_game_set_entity_components(sg_game* g, uint32_t id, const ch
     }
     s->comp_gen++;
     return SG_OK;
+}
+
+/* Clones a scene-document entity at run time (engine2; GPU#: GameObject.Clone, an SG_EVENT_CLONE event): the scene
+   entity (mesh, skin with its own palette, animation), its body and, through the next frame's rebuild, its components. */
+sg_result scene_live_clone(sg_game* g, uint32_t source, uint32_t count, uint32_t tag, const float* native_pos, uint32_t* ids)
+{
+    SCENE_OR_FAIL(g);
+    const sg_scene_entity* src = sg_scene_find_entity(s, source);
+    bool body = src && src->body;
+    sg_result r = scene_clone_entity(s, source, count, tag, native_pos, ids);
+    if (r) return r;
+    /* on the GPU now: the frame's ticks run the clones' OnStart (which may move them) before the render's flush, and
+       that flush would otherwise put every clone back on its document place */
+    r = scene_flush_now(s);
+    if (r) return r;
+    if (body) {
+        sg_result pr = sg_game_patch_scene_physics(g, ids, count);
+        if (pr) sg_log(sg_game_context(g), SG_LOG_WARN, "clone: the clones' bodies: %s", sg_last_error());
+    }
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_set_lod_force(sg_game* g, int32_t level)
+{
+    SCENE_OR_FAIL(g);
+    s->lod.force = level < 0 ? -1 : level;
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_set_entity_enabled(sg_game* g, uint32_t id, int32_t enabled)
+{
+    SCENE_OR_FAIL(g);
+    scene_entity_rec* e = scene_entity_get(s, id);
+    if (!e) return sg_fail(SG_ERROR_INVALID_ARG, "set_entity_enabled: no entity %u", id);
+    bool on = enabled != 0;
+    cJSON* doc_e = (cJSON*)e->pub.json;
+    uint32_t visible_bits = SG_INSTANCE_VISIBLE | SG_INSTANCE_SHADOW;
+    if (doc_e) {
+        const cJSON* was = cJSON_GetObjectItemCaseSensitive(doc_e, "enabled");
+        bool was_on = !cJSON_IsFalse(was);
+        if (was_on == on) return SG_OK;
+        cJSON_DeleteItemFromObjectCaseSensitive(doc_e, "enabled");
+        if (!on) cJSON_AddFalseToObject(doc_e, "enabled");
+        const cJSON* vis = cJSON_GetObjectItemCaseSensitive(doc_e, "visible");
+        const cJSON* cast = cJSON_GetObjectItemCaseSensitive(doc_e, "castShadows");
+        e->pub.flags &= ~visible_bits;
+        if (on && !cJSON_IsFalse(vis) && e->pub.mesh != UINT32_MAX) e->pub.flags |= SG_INSTANCE_VISIBLE;
+        if (on && !cJSON_IsFalse(cast)) e->pub.flags |= SG_INSTANCE_SHADOW;
+        s->comp_gen++;   /* the component module rebuilds: the entity's instances keep their state, enabled follows */
+    } else {
+        /* a live entity (sg_scene_set_entities): drawing only; its components follow its own list */
+        if (on) e->pub.flags |= SG_INSTANCE_VISIBLE; else e->pub.flags &= ~visible_bits;
+    }
+    scene_entity_write(s, e);
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_clone_entity(sg_game* g, uint32_t source, uint32_t count, uint32_t tag, const float* position, uint32_t* out_ids)
+{
+    SCENE_OR_FAIL(g);
+    if (!count || !out_ids) return sg_fail(SG_ERROR_INVALID_ARG, "clone_entity: invalid arguments");
+    float p[3];
+    if (position) conv_point(s, position, p);
+    return scene_live_clone(g, source, count, tag, position ? p : NULL, out_ids);
 }
 
 SG_API sg_result sg_game_set_entity_transform(sg_game* g, uint32_t id, const float* p, const float* r, const float* sc)
@@ -899,6 +982,26 @@ SG_API sg_result sg_game_pick_view_async(sg_game* g, sg_view* view, uint32_t x, 
 { SCENE_OR_FAIL(g); sg_scene_pick_view_async(s, view, x, y); return SG_OK; }
 SG_API sg_result sg_game_pick_view_poll(sg_game* g, sg_view* view, uint32_t* id)
 { SCENE_OR_FAIL(g); return sg_scene_pick_view_poll(s, view, id); }
+SG_API sg_result sg_game_pick_view_poll_hit(sg_game* g, sg_view* view, sg_pick_hit* out)
+{
+    SCENE_OR_FAIL(g);
+    if (!out || out->size < sizeof(uint32_t)) return sg_fail(SG_ERROR_INVALID_ARG, "pick_view_poll_hit: invalid output");
+    uint32_t stride = out->size;
+    sg_pick_hit h = { .size = stride };
+    bool hit = false;
+    sg_result r = sg_scene_pick_view_poll_hit(s, view, &h.id, &h.depth, h.position, &hit);
+    if (r) return r;
+    h.hit = hit ? 1u : 0u;
+    if (hit) {
+        if (s->space == SG_SCENE_SPACE_SGPU) memcpy(h.world, h.position, 12);
+        else {
+            const float* m = s->w_inverse;   /* native -> the caller's world space (sg_game_set_world_space) */
+            for (int i = 0; i < 3; i++) h.world[i] = m[i] * h.position[0] + m[4 + i] * h.position[1] + m[8 + i] * h.position[2] + m[12 + i];
+        }
+    }
+    memcpy(out, &h, stride < sizeof h ? stride : sizeof h);
+    return SG_OK;
+}
 SG_API sg_result sg_game_pick_rect(sg_game* g, sg_view* view, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
                                    uint32_t* ids, uint32_t max_ids, uint32_t* count)
 { SCENE_OR_FAIL(g); return sg_scene_pick_rect(s, view, x0, y0, x1, y1, ids, max_ids, count); }

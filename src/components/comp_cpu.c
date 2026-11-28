@@ -56,6 +56,10 @@ static void cpu_prepare(sg_str* out, const char* code)
     const char* p = code;
     char last = ';';        /* last significant character written: tells a parameter list from an expression */
     bool line_start = true;
+    /* GLSL array constructors in an initializer, `T name[N] = T[N](a, b)` (gsc writes static readonly tables so), are
+       not C++: they become `= {a, b}` (which the web's translator takes as well). depth: open parentheses; braces[]
+       the depths whose closing parenthesis closes such a list. */
+    int depth = 0, braces[32], nbraces = 0;
     while (*p) {
         char c = *p;
         if (line_start) {
@@ -144,10 +148,35 @@ static void cpu_prepare(sg_str* out, const char* code)
                 while (*t == ' ' || *t == '\t') t++;
                 if (ident_start(*t)) { p = t; continue; }   /* `in T x` -> `T x` */
             }
+            if (last == '=' && nbraces < 32) {
+                /* `= T[N](` ? */
+                const char* t = e;
+                while (*t == ' ' || *t == '\t') t++;
+                if (*t == '[') {
+                    const char* r = strchr(t, ']');
+                    const char* nl = strchr(t, '\n');
+                    if (r && (!nl || r < nl)) {
+                        const char* q = r + 1;
+                        while (*q == ' ' || *q == '\t') q++;
+                        if (*q == '(') {
+                            sg_str_append(out, "{");
+                            braces[nbraces++] = ++depth;
+                            p = q + 1;
+                            last = '{';
+                            continue;
+                        }
+                    }
+                }
+            }
             sg_str_appendn(out, p, n);
             p = e;
             last = 'a';
             continue;
+        }
+        if (c == '(') depth++;
+        if (c == ')') {
+            if (nbraces && braces[nbraces - 1] == depth) { nbraces--; depth--; sg_str_append(out, "}"); p++; last = '}'; continue; }
+            depth--;
         }
         sg_str_appendn(out, p++, 1);
         if (c != ' ' && c != '\t' && c != '\r') last = c;
@@ -217,18 +246,11 @@ static char* cpu_source(comp_file* const* types, uint32_t count, sg_str* diag, i
     for (uint32_t t = 0; t < count && !anim; t++) {
         const comp_file* f = types[t];
         if (!f->cpu || !f->cpu_code) continue;
-        anim = (f->has_anim && !f->mixed) || strstr(f->cpu_code, "saBoneWorld") || strstr(f->cpu_code, "saBoneVelocity") || strstr(f->cpu_code, "saBoneExists") ||
+        anim = (f->has_anim && !f->mixed) || strstr(f->cpu_code, "saBoneWorld") || strstr(f->cpu_code, "saBoneVelocity") || strstr(f->cpu_code, "saBoneExists") || strstr(f->cpu_code, "saClipLengthOf") ||
                strstr(f->cpu_code, "sgEntityPosition") || strstr(f->cpu_code, "sgEntityRotation") || strstr(f->cpu_code, "sgEntityScale") || strstr(f->cpu_code, "sgEntityExists");
     }
-#ifdef __EMSCRIPTEN__
-    /* the library's CPU back end is C++ (sgpu_anim.glsl, under SGPU_CPU); the page builds CPU components by translating
-       to JavaScript and has no back end for it yet: say so instead of failing inside the translator */
-    if (anim) {
-        if (diag) sg_str_append(diag, "error: animation (Animate, Bones) in a CPU component is not available on the web yet: derive from GpuComponent there\n");
-        (*errors)++;
-        anim = false;
-    }
-#endif
+    /* (on the web the page translates the library with the component, with its JavaScript back end: SGPU_CPU_JS;
+       web/playground/cpu/translate.js takes it from between the #line below and the extern "C" line after it) */
     if (anim) {
         const char* lib = st_embedded_include("components/sgpu_anim.glsl");
         if (!lib) { if (diag) sg_str_append(diag, "error: sgpu_anim.glsl is not embedded in this build\n"); (*errors)++; }
@@ -411,6 +433,35 @@ static sg_result cpu_web_load(comp_file* const* types, uint32_t count, char* sou
     *out = lib;
     return SG_OK;
 }
+
+/* Animation as code on the web: the translated library (sgpu_anim.glsl, SGPU_CPU_JS) reaches the same host as natively
+   (comp_module.c's comp_cpu_anim_host over scene_anim.c) through these exports; web/playground/cpu/lib.js calls them
+   with records in the wasm heap (sg_scene_anim_inst, sg_scene_anim_clip: scene.h) */
+static comp_cpu_anim_host* cpu_web_anim;
+EMSCRIPTEN_KEEPALIVE int sgweb_anim_begin(uint32_t entity, void* inst)
+{
+    return cpu_web_anim && cpu_web_anim->begin(cpu_web_anim->ctx, entity, inst);
+}
+EMSCRIPTEN_KEEPALIVE int sgweb_anim_clip(uint32_t clip, void* info)
+{
+    return cpu_web_anim && cpu_web_anim->clip(cpu_web_anim->ctx, clip, info);
+}
+EMSCRIPTEN_KEEPALIVE uint32_t sgweb_anim_rig(uint32_t skeleton)
+{
+    return cpu_web_anim ? cpu_web_anim->rig(cpu_web_anim->ctx, skeleton) : UINT32_MAX;
+}
+EMSCRIPTEN_KEEPALIVE void sgweb_anim_commit(uint32_t entity, const float* local12, uint32_t joints, const float* trs10, float dt)
+{
+    if (cpu_web_anim) cpu_web_anim->commit(cpu_web_anim->ctx, entity, local12, joints, trs10, dt);
+}
+EMSCRIPTEN_KEEPALIVE int sgweb_anim_bone(uint32_t entity, uint32_t hash, float* position3, float* rotation4, float* velocity3)
+{
+    return cpu_web_anim && cpu_web_anim->bone(cpu_web_anim->ctx, entity, hash, position3, rotation4, velocity3);
+}
+EMSCRIPTEN_KEEPALIVE int sgweb_anim_entity(uint32_t entity, float* trs10)
+{
+    return cpu_web_anim && cpu_web_anim->entity(cpu_web_anim->ctx, entity, trs10);
+}
 #endif
 
 /* ------------------------------------------------------------------ the library */
@@ -443,6 +494,9 @@ void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host)
     if (!lib || !lib->handle) return;
     void (*set)(void*) = (void (*)(void*))dlsym(lib->handle, "sgcpu_set_anim_host");
     if (set) set(host);
+#elif defined(__EMSCRIPTEN__)
+    (void)lib;
+    cpu_web_anim = host;
 #else
     (void)lib; (void)host;
 #endif

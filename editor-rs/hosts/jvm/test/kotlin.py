@@ -36,6 +36,12 @@ try:
     print("        texts:", drive.texts(tree))
     c.ok("render: title, count, list of entity names", "Hello from Kotlin" in drive.texts(tree) and "count: 0" in drive.texts(tree)
          and drive.find(tree, lambda n: n.get("t") == "list")["items"] == [e["name"] for e in drive.ENTITIES])
+    section = drive.find(tree, lambda n: n.get("t") == "section")
+    c.ok("v0.1 nodes from Kotlin: a section with a badge in its header, a vector, a value row",
+         section and [n.get("t") for n in section.get("header") or []] == ["badge"] and section["header"][0].get("color") == "purple"
+         and [n.get("t") for n in section.get("children") or []] == ["vector", "value"] and section["children"][0].get("value") == [0, 1, 0]
+         and section["children"][1].get("text") == "saved", json.dumps(section))
+    c.ok("a v0.1 scene call from Kotlin: scene.isDirty", any(r["method"] == "scene.isDirty" for r in host.requests))
     for _ in range(3): host.call("plugin.event", dict(view, id="inc", kind="click"))
     host.call("plugin.event", dict(view, id="say", kind="change", value="from kotlin"))
     c.ok("lambdas as handlers: 'count: 3'", "count: 3" in drive.texts(render()))

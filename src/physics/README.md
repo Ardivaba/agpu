@@ -434,14 +434,43 @@ gets:
 - per joint, the anchors and frames local to both bodies;
 - a skeleton-joint → part map.
 
-**Generator.** From the bind pose: a capsule per significant bone (joint → mean of its kept children; ≥ 4.5 % of the
-skeleton height), a sphere for branching joints (pelvis, chest) and for the head. It skips fingers, toes, face, twist
-and helper bones, and a single-child carrier root. Joints sit at the child joint with the twist axis along the child
-bone; limits come from the bone names (knee/elbow, neck/spine, head, limbs). Masses use 985 kg/m³, and no part is
-lighter than 1/8 of the heaviest. `SGPU_RAGDOLL_DEBUG=1` prints the result.
+**Generator.** A skeleton that is a humanoid by structure (whatever its bone names) gets a 16-part ragdoll
+(`rg_detect_humanoid` / `rg_generate_humanoid`; 15 without a lower spine bone): the pelvis is the joint nearest the root
+with three long branches, the chest the first joint up the spine with two (the arms), the neck the chest's other child
+that goes up; legs must point away from the spine. Up = pelvis to chest, forward = heel to toe, left = up x forward.
+Parts: pelvis, lower spine, chest (capsules lying across the body), neck + head (sphere + neck capsule), upper arm,
+forearm, hand, thigh, shank (capsules), foot (a box with its bottom on the sole). Shapes are fitted to the entity's mesh
+when it is in the skeleton's bind space (bind-pose vertices nearest to each part's bone segment; limb radius = the
+median distance to the line through the flesh; thighs never overlap each other), else proportioned from the leg length.
+Masses: Dempster's fractions of 80 kg x (height / 1.8 m)^3, none under 1.25 %. Joints from docs/ragdolls.md section 3:
+hinge knees and ankles about the body's left axis, hinge elbows (axis squared to the upper arm, mirrored), elliptical
+cones for spine, chest, neck, shoulders, wrists and hips, centred on the middle of each anatomical range, and joint
+friction torques (scaled with size^5). Clavicles, twist bones, fingers, toes and face bones get no part. Any other
+skeleton (a fox) uses the generic generator: a capsule per significant bone (joint -> mean of its kept children;
+>= 4.5 % of the skeleton height), a sphere for branching joints and the head, ball joints with name-based limits.
+`SGPU_RAGDOLL_GENERATOR=generic` forces the generic one; `SGPU_RAGDOLL_DEBUG=1` prints the result.
 
-**Collision.** Parts carry `BO_GROUP = SGP_GROUP_RAGDOLL | id | part | parent part`. Parts of one ragdoll never collide,
-or, with `selfCollision`, only when they are not parent/child or siblings. Parts collide with everything else.
+**Joints** (`SolveJointBiased`, physics_solver.hlsli): a ball-socket point, then in the joint frames an elliptical swing
+cone (`swingY` / `swingZ`) or a hinge (the swing locked by two rows), twist limits, friction (a torque-clamped velocity
+motor) and an optional angular drive. Every row keeps an accumulated impulse (joint record words 38..50). Per substep:
+the joints' warm start is a pass of its own over all joints, before any joint is solved (warm-starting each joint at
+its first solve, colour by colour, counted the load of side-by-side welds twice and snapped them); then per biased
+iteration the contacts and two joint passes (`JOINT_PASSES`); then the relax iterations (contacts, joints). Limits are
+speculative (the row acts before the limit is reached) and soft once violated. The twist rows act about the axis
+halfway between the two frames' X, and the swing row's axis has its twist part removed: about B's X alone a limb coning
+round at a large swing read twist rate that was not there (rate x (1 - cos swing)) and the two limits fought, which let
+wrists overshoot their cones by 30 degrees in free flight. Breaking tests the anchors' separation
+speed after the warm start. Ragdoll parts lighter than 5 % of the body get up to 4x their rotational inertia (part
+record word 22, applied with SET_FILTER) and never spin faster than 40 rad/s (`RG_MAX_ANGULAR`).
+
+**Collision.** Parts carry `BO_GROUP = SGP_GROUP_RAGDOLL | id | part | parent part` and a no-collide mask (`BO_RAGMASK`,
+two words: bit q = never collides with part q). Without `selfCollision` the parts of one ragdoll never collide; with it
+(generated ragdolls have it) every pair collides except jointed pairs, pairs whose shapes overlap in the bind pose and
+the description's `"noCollide"` pairs. Parts collide with everything else.
+
+**Hits.** `sgRagdollStart(slot, impulse, point)` (G# `Model.Ragdoll(impulse, point)`): the part nearest the point takes
+the impulse at the point (with its torque), up to 12 m/s of velocity change of its own (`RG_LOCAL_KICK`); the rest of
+the impulse, or all of it without a point, moves the whole body by mass.
 
 **Per tick** (`RagdollTrack`, `RagdollCommands`, `RagdollTick`; play mode only):
 - **Track:** instances that are not ragdolled get the world position of every part (the current GPU instance

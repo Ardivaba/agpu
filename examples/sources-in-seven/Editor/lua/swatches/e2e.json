@@ -1,0 +1,6 @@
+{ "kind": "swatches",
+  "location": "fixture/frontier.gpl",
+  "mount": "frontier-swatches",
+  "import": "foliage/moss.png",
+  "expect": ["foliage/moss.png"],
+  "setup": [] }

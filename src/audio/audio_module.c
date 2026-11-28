@@ -13,6 +13,12 @@
  *                                                           (on by default where the project traces: audio.h)
  *   "sgpu": { "audio": { "limiter": false } }               no master limiter on the final mix (on by default: -1 dBFS
  *                                                           look-ahead peak limiter, audio.h SG_AUDIO_LIMITER_*)
+ *   "sgpu": { "audio": { "acoustics": true | {...} } }       the spatial renderer (spatial.h; on by default with a sound
+ *                                                           list and a scene, false turns it off): HRTF, delay, Doppler,
+ *                                                           simulated reflections and late reverb; "hrtf": false (stereo),
+ *                                                           "doppler": false, "irSeconds"; SGPU_AUDIO_ACOUSTICS=0/1 and
+ *                                                           SGPU_AUDIO_HRTF=0/1 override
+ *   "sgpu": { "audio": { "speakers": "5.1" } }             6-channel output (FL FR FC LFE SL SR); SGPU_AUDIO_SPEAKERS
  * Without a device (headless context) the module still runs, silently. SGPU_AUDIO_CAPTURE=<file.wav> (sgpu-player
  * --audio-capture) renders the mix into a WAV paced by the game clock instead of playing it.
  * GPU components with OnAudio reach the player through sg_audio_module_get (stream SG_AUDIO_STREAM_COMPONENTS).
@@ -92,6 +98,19 @@ static sg_result audio_open(sg_game* game, audio_state* st)
         .preload = cJSON_IsTrue(obj(modern, "preload")),
         .no_limiter = cJSON_IsFalse(obj(obj(obj(project, "sgpu"), "audio"), "limiter")),
     };
+    /* "sgpu.audio.acoustics": true | { "hrtf": bool, "doppler": bool, "irSeconds": n, ... } turns the spatial renderer on
+       (the rest of the object is the simulation's, src/audio/acoustics*); false or absent keeps the legacy path */
+    const cJSON* ac = obj(obj(obj(project, "sgpu"), "audio"), "acoustics");
+    /* on by default for a game with a sound list and a scene (what the simulation needs), as the acoustics module
+       decides it; "acoustics": false (or SGPU_AUDIO_ACOUSTICS=0) turns both off */
+    const cJSON* sg = obj(project, "sgpu");
+    const int has_scene = obj(sg, "scene") != NULL || obj(sg, "scenes") != NULL;
+    d.acoustics = cJSON_IsFalse(ac) ? 0 : (cJSON_IsTrue(ac) || cJSON_IsObject(ac) || (cJSON_IsArray(modern_sounds) && has_scene));
+    d.hrtf = !cJSON_IsFalse(obj(ac, "hrtf"));
+    d.no_doppler = cJSON_IsFalse(obj(ac, "doppler"));
+    d.ir_seconds = cJSON_IsNumber(obj(ac, "irSeconds")) ? (float)obj(ac, "irSeconds")->valuedouble : 0.0f;
+    const cJSON* spk = obj(obj(obj(project, "sgpu"), "audio"), "speakers");
+    d.speakers = cJSON_IsString(spk) && !strcmp(spk->valuestring, "5.1") ? 6 : 0;
     sg_result r = sg_audio_create(&d, &st->audio);
     free(sounds);
     if (r != SG_OK) st->failed = 1;

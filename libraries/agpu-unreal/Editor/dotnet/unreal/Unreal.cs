@@ -22,6 +22,7 @@ public class Unreal : Plugin
 		"MaterialInstanceConstant" => ("material", "unreal.material"),
 		"AnimSequence" => ("other", "unreal.animation"),
 		"World" => ("scene", "unreal.umap"),
+		"Blueprint" => ("model", "unreal.blueprint"),
 		"SoundWave" or "SoundCue" => ("sound", "unreal.uasset"),
 		"Material" or "MaterialFunction" => ("shader", "unreal.uasset"),
 		_ => ("other", "unreal.uasset"),
@@ -108,6 +109,38 @@ public class Unreal : Plugin
 		return item;
 	}
 
+	/// <summary>The source paths of the textures a material instance's scene material uses (falls back to all it names).</summary>
+	static List<string> TexturesOf( Project project, PackageInfo instance )
+	{
+		var named = project.References( instance ).Concat( ParentMaterials( project, instance ).SelectMany( m => project.References( project.Find( m )! ) ) )
+			.Where( p => project.Find( p )?.Class == "Texture2D" ).Distinct().ToList();
+		try
+		{
+			var package = project.Load( instance.Path, project.Read( instance.Path ) );
+			var parents = ParentMaterials( project, instance ).Select( m => project.Load( m, project.Read( m ) ) ).ToList();
+			var used = Convert.TexturesUsed( package, System.IO.Path.GetFileNameWithoutExtension( instance.Path ), parents );
+			return named.Where( p => used.Contains( System.IO.Path.GetFileNameWithoutExtension( p ), StringComparer.OrdinalIgnoreCase ) ).ToList();
+		}
+		catch { return named; }
+	}
+
+	/// <summary>The Material at the top of an instance's parent chain (through parent instances), as source paths.</summary>
+	static List<string> ParentMaterials( Project project, PackageInfo package )
+	{
+		var found = new List<string>();
+		var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { package.Path };
+		var queue = new Queue<PackageInfo>( [package] );
+		while ( queue.Count > 0 )
+			foreach ( var path in project.References( queue.Dequeue() ) )
+			{
+				var other = project.Find( path );
+				if ( other == null || !seen.Add( path ) ) continue;
+				if ( other.Class == "Material" ) found.Add( path );
+				else if ( other.Class == "MaterialInstanceConstant" ) queue.Enqueue( other );
+			}
+		return found;
+	}
+
 	/// <summary>What an import of this item needs: a mesh's material instances and their textures, each once.</summary>
 	static List<string> Needs( Project project, PackageInfo package )
 	{
@@ -121,9 +154,16 @@ public class Unreal : Plugin
 			foreach ( var path in project.References( current ) )
 			{
 				var other = project.Find( path )!;
-				var wanted = (from is "SkeletalMesh" or "StaticMesh" && other.Class == "MaterialInstanceConstant")
-					|| (from == "MaterialInstanceConstant" && other.Class is "Texture2D" or "MaterialInstanceConstant");
+				var wanted = (from == "Blueprint" && other.Class is "SkeletalMesh" or "StaticMesh")
+					|| (from is "SkeletalMesh" or "StaticMesh" && other.Class == "MaterialInstanceConstant")
+					|| (from == "MaterialInstanceConstant" && other.Class == "MaterialInstanceConstant");
 				if ( wanted && seen.Add( path ) ) { result.Add( path ); queue.Enqueue( other ); }
+			}
+			// an instance needs exactly the textures its scene material uses: its own overrides or the parent's defaults
+			if ( from == "MaterialInstanceConstant" )
+			{
+				foreach ( var path in TexturesOf( project, current ) )
+					if ( seen.Add( path ) ) result.Add( path );
 			}
 		}
 		return result;
@@ -138,11 +178,15 @@ public class Unreal : Plugin
 		if ( location.Length == 0 ) throw new BusException( "bad-params", "location: a project folder, a content folder, a .uproject or a .zip of a project is needed" );
 		if ( cache.Length == 0 ) throw new BusException( "bad-params", "cache: a folder to keep the index in is needed" );
 		Project project;
-		try { project = new Project( location, Text( p?["options"], "engine" ) ); }
+		try
+		{
+			project = new Project( location, Text( p?["options"], "engine" ) );
+			project.MountCooked( Text( p?["options"], "aes" ), Text( p?["options"], "oodle" ) );       // cooked containers: untested
+		}
 		catch ( FileNotFoundException error ) { throw new BusException( "unavailable", error.Message ); }
 		catch ( InvalidDataException error ) { throw new BusException( "unavailable", $"not a readable zip: {error.Message}" ); }
 		project.BuildIndex( cache, ( done, total ) => job.Progress( done, total, "reading package headers" ), job.Token );
-		if ( project.Index.Packages.Count == 0 ) { project.Dispose(); throw new BusException( "unavailable", "no .uasset files there (cooked .pak / .utoc packs are not read by this source yet)" ); }
+		if ( project.Index.Packages.Count == 0 ) { project.Dispose(); throw new BusException( "unavailable", "no .uasset files there, and no cooked .pak / .utoc container that could be mounted (a wrong AES key? set the option `aes`)" ); }
 		var handle = Guid.NewGuid().ToString( "N" );
 		_handles[handle] = (project, cache);
 		var byType = new SortedDictionary<string, int>();
@@ -228,18 +272,17 @@ public class Unreal : Plugin
 		var package = Item( project, p );
 		var into = Text( p, "into" );
 		if ( into.Length == 0 || !package.Thumbnail ) return new JsonObject { ["path"] = null };
-		var name = Convert.Hash( package.Path + package.Stamp ) + ".png";
-		var target = System.IO.Path.Combine( into, name );
-		if ( !File.Exists( target ) )
-		{
-			var data = project.Read( package.Path );
-			int header;
-			try { header = project.Load( package.Path, data ).Summary.TotalHeaderSize; } catch { header = data.Length; }
-			var png = Project.ThumbnailOf( data, header );
-			if ( png == null ) return new JsonObject { ["path"] = null };
-			System.IO.Directory.CreateDirectory( into );
-			File.WriteAllBytes( target, png );
-		}
+		var stem = System.IO.Path.Combine( into, Convert.Hash( package.Path + package.Stamp ) );
+		foreach ( var extension in new[] { ".png", ".jpg" } )
+			if ( File.Exists( stem + extension ) ) return new JsonObject { ["path"] = stem + extension };
+		var data = project.Read( package.Path );
+		int header;
+		try { header = project.Load( package.Path, data ).Summary.TotalHeaderSize; } catch { header = data.Length; }
+		if ( global::Project.ThumbnailOf( data, header ) is not { } picture ) return new JsonObject { ["path"] = null };
+		System.IO.Directory.CreateDirectory( into );
+		var target = stem + "." + picture.extension;
+		File.WriteAllBytes( target + ".tmp", picture.data );
+		File.Move( target + ".tmp", target, true );
 		return new JsonObject { ["path"] = target };
 	}
 
@@ -262,6 +305,24 @@ public class Unreal : Plugin
 			File.WriteAllText( job.Wrote( target + ".agpu.json" ), new JsonObject { ["game"] = project.Game.ToString(), ["class"] = package.Class, ["package"] = package.Path }.ToJsonString() );
 			files.Add( new JsonObject { ["id"] = package.Path, ["path"] = package.Path, ["format"] = Kind( package.Class ).format, ["role"] = "main" } );
 			files.Add( new JsonObject { ["id"] = package.Path, ["path"] = package.Path + ".agpu.json", ["format"] = "unreal.info", ["role"] = "sidecar" } );
+			// an animation needs its skeleton's bones, a skeletal mesh its skeleton's reference pose; a Skeleton has no engine form of its own
+			// a material instance's parent material: its parameter defaults (a material graph is no item to import)
+			if ( package.Class == "MaterialInstanceConstant" )
+				foreach ( var path in ParentMaterials( project, package ) )
+				{
+					var parent = System.IO.Path.Combine( into, path );
+					System.IO.Directory.CreateDirectory( System.IO.Path.GetDirectoryName( parent )! );
+					File.WriteAllBytes( job.Wrote( parent ), project.Read( path ) );
+					files.Add( new JsonObject { ["id"] = package.Path, ["path"] = path, ["format"] = "unreal.material-graph", ["role"] = "sidecar" } );
+				}
+			if ( package.Class is "AnimSequence" or "SkeletalMesh" )
+				foreach ( var path in project.References( package ).Where( x => project.Find( x )?.Class == "Skeleton" ).Take( 1 ) )
+				{
+					var skeleton = System.IO.Path.Combine( into, path );
+					System.IO.Directory.CreateDirectory( System.IO.Path.GetDirectoryName( skeleton )! );
+					File.WriteAllBytes( job.Wrote( skeleton ), project.Read( path ) );
+					files.Add( new JsonObject { ["id"] = package.Path, ["path"] = path, ["format"] = "unreal.skeleton", ["role"] = "sidecar" } );
+				}
 		}
 		return new JsonObject { ["files"] = files };
 	}

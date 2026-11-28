@@ -196,13 +196,20 @@ Measured by `tests/ragdoll/` (section 8) over the scenario set, on the rendered 
 ## 8. Measuring
 
 ```
-lockf -k editor-rs/.build.lock node tests/ragdoll/score.mjs [--generated | --authored <ragdoll.json>] [scenario ...]
+editor-rs/tools/slot perl -e 'alarm 420; exec @ARGV' node tests/ragdoll/score.mjs [--generated | --authored <ragdoll.json>] [scenario ...]
 ```
 
 runs the scenarios headless (drop in T-pose, mid-run and upside down; pushes from the front, back and side at 40, 120
 and 300 N s; a 20 kg crate at head, chest and leg; stairs; hanging by one hand; a pile), writes per-tick CSV files
 and contact sheets under `tests/ragdoll/out/<scenario>/`, and prints one score table. The licensed characters are
-used when present; otherwise the run uses the generated fixture humanoid (`tests/ragdoll/fixture/`).
+used when present; otherwise the run uses the self-made fixture humanoid (`tests/ragdoll/fixture/humanoid.glb`, written
+by `tests/ragdoll/make-fixture.mjs`: a T-pose rig with the Sidekick bone names, clavicles, fingers, twist bones and an IK
+helper, boxes for flesh). `RAGDOLL_ENGINE=build/ragdoll-before` runs the same scenarios on the frozen engine from before
+the rework (before / after tables).
+
+The regression test is `tests/ragdoll/run.mjs` (drop, push, a 2-substep hit; on the fixture always, on the soldier when
+present): it checks the solver's own numbers (parts, limit violation in motion and at rest, anchor gap, speeds, energy,
+time to rest).
 
 ## Sources
 

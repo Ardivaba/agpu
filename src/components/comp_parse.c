@@ -318,7 +318,7 @@ static bool parse_attrs(scan* sc, comp_field* fld, const char* rel, sg_str* diag
         else if (strcmp(a.name, "Sync") == 0 || strcmp(a.name, "Net") == 0) { /* accepted (replicated by default) */ }
         else {
             static const char* known[] = { "Range", "Step", "Color", "Title", "Group", "Description", "Hide", "ReadOnly", "Order", "Owner", "Predicted", "Cpu",
-                                           "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel" };
+                                           "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel", "Options" };
             bool ok = false;
             for (size_t k = 0; k < sizeof known / sizeof known[0]; k++) if (strcmp(known[k], a.name) == 0) ok = true;
             if (!ok) diagf(diag, rel, sc->line, "warning", "unknown attribute '%s' (kept in the schema)", a.name);
@@ -743,10 +743,10 @@ static bool text_has_animate(const char* text)
     return false;
 }
 
-/* "//@ anim joints=96 poses=8" */
-static void anim_sizes(const char* text, uint32_t* joints, uint32_t* poses)
+/* "//@ anim joints=96 poses=8 rootmotion=1" (rootmotion: clips keep their root travel; default 0 = in place) */
+static void anim_sizes(const char* text, uint32_t* joints, uint32_t* poses, bool* root_motion)
 {
-    *joints = COMP_ANIM_JOINTS; *poses = COMP_ANIM_POSES;
+    *joints = COMP_ANIM_JOINTS; *poses = COMP_ANIM_POSES; *root_motion = false;
     for (const char* p = strstr(text, "//@"); p; p = strstr(p + 3, "//@")) {
         const char* q = p + 3;
         while (*q == ' ' || *q == '\t') q++;
@@ -760,6 +760,8 @@ static void anim_sizes(const char* text, uint32_t* joints, uint32_t* poses)
         const char* k = strstr(line, "poses=");
         if (j) *joints = (uint32_t)strtoul(j + 7, NULL, 10);
         if (k) *poses = (uint32_t)strtoul(k + 6, NULL, 10);
+        const char* m = strstr(line, "rootmotion=");
+        if (m) *root_motion = strtoul(m + 11, NULL, 10) != 0;
     }
     if (*joints < 1) *joints = 1;
     if (*joints > 1024) *joints = 1024;
@@ -773,21 +775,23 @@ sg_result comp_parse_text(const char* text, const char* name, const char* rel, c
     bool anim = text_has_animate(text);
     if (!cpu && !mixed && !anim) return parse_text(text, name, rel, f, diag);
     uint32_t joints = 0, poses = 0;
+    bool root_motion = false;
     sg_str with = { 0 };
     if (anim) {
-        anim_sizes(text, &joints, &poses);
+        anim_sizes(text, &joints, &poses, &root_motion);
         /* (one line, then the file's own numbering again) */
         if (!cpu) sg_str_appendf(&with, "#define SG_ANIM_JOINTS %u\n#define SG_ANIM_POSES %u\n#include \"sgpu_anim.glsl\"\n#line 1\n", joints, poses);
     }
     sg_str_append(&with, text);
     if (cpu || mixed) sg_str_append(&with, COMP_CPU_FIELDS);
     if (anim && cpu)
-        sg_str_append(&with, "\nvoid OnAnimate() { if (!saBegin(EntityId, iTimeDelta)) return; saEnd(Animate(EntityId, saDelta())); }\n");
+        sg_str_appendf(&with, "\nvoid OnAnimate() { if (!saBegin(EntityId, iTimeDelta)) return; saSetup(%s, %u, %uu); saEnd(Animate(EntityId, saDelta())); }\n",
+                       root_motion ? "true" : "false", poses, joints);
     else if (anim)
         sg_str_appendf(&with,
             "\n%s[Buffer] vec4 sgAnimScratch[%u];\n[Buffer] vec4 sgAnimKeep[%u];\n[Buffer] uint sgAnimDbg[512];\n"
-            "void OnAnimate() { if (!saBegin(_sgSlot, iTimeDelta)) return; saEnd(Animate(_sgSlot, saDelta())); }\n%s",
-            mixed ? "#ifndef SGPU_CPU\n" : "", poses * joints * 3u, 4u + joints * 10u, mixed ? "#endif\n" : "");
+            "void OnAnimate() { if (!saBegin(_sgSlot, iTimeDelta)) return; saSetup(%s, %u, %uu); saEnd(Animate(_sgSlot, saDelta())); }\n%s",
+            mixed ? "#ifndef SGPU_CPU\n" : "", poses * joints * 3u, 4u + joints * 10u, root_motion ? "true" : "false", poses, joints, mixed ? "#endif\n" : "");
     if (!with.data) { memset(f, 0, sizeof *f); return sg_fail(SG_ERROR, "out of memory"); }
     sg_result r = parse_text(with.data, name, rel, f, diag);
     sg_str_free(&with);
@@ -1288,6 +1292,7 @@ cJSON* comp_schema(const comp_file* f)
     cJSON_AddStringToObject(o, "icon", f->icon);
     cJSON_AddStringToObject(o, "description", f->description);
     cJSON_AddNumberToObject(o, "order", f->order);
+    cJSON_AddStringToObject(o, "runs", f->mixed ? "mixed" : f->cpu ? "cpu" : "gpu");   /* where its code runs (engine2) */
     cJSON* ev = cJSON_AddArrayToObject(o, "events");
     for (int e = 0; e < COMP_EV_COUNT; e++) if (f->has_event[e]) cJSON_AddItemToArray(ev, cJSON_CreateString(comp_event_names[e]));
     if (f->has_render) cJSON_AddItemToArray(ev, cJSON_CreateString("OnRenderPixel"));
@@ -1372,9 +1377,32 @@ cJSON* comp_schema(const comp_file* f)
         if (fl->def_text[0]) cJSON_AddStringToObject(j, "defaultText", fl->def_text);
         cJSON_AddNumberToObject(j, "offset", fl->offset);
         cJSON_AddNumberToObject(j, "line", fl->line);
+        /* an enum field (GPU#): Options("Walk=0;Run=1", ...) -> "options": [{"name": "Walk", "value": 0}, ...] */
+        cJSON* options = NULL;
+        for (int a = 0; a < fl->attr_count; a++) {
+            const comp_attr* at = &fl->attrs[a];
+            if (strcmp(at->name, "Options") != 0) continue;
+            if (!options) options = cJSON_AddArrayToObject(j, "options");
+            for (int k = 0; k < at->argc; k++) {
+                char buf[160];
+                snprintf(buf, sizeof buf, "%s", at->args[k]);
+                for (char* item = buf; item && *item;) {
+                    char* next = strchr(item, ';');
+                    if (next) *next++ = 0;
+                    char* eq = strchr(item, '=');
+                    cJSON* opt = cJSON_CreateObject();
+                    if (eq) *eq = 0;
+                    cJSON_AddStringToObject(opt, "name", item);
+                    cJSON_AddNumberToObject(opt, "value", eq ? atof(eq + 1) : (double)cJSON_GetArraySize(options));
+                    cJSON_AddItemToArray(options, opt);
+                    item = next;
+                }
+            }
+        }
         cJSON* attrs = cJSON_AddObjectToObject(j, "attributes");
         for (int a = 0; a < fl->attr_count; a++) {
             const comp_attr* at = &fl->attrs[a];
+            if (strcmp(at->name, "Options") == 0) continue;
             if (at->argc == 0) { cJSON_AddTrueToObject(attrs, at->name); continue; }
             if (at->argc == 1) {
                 if (at->is_string[0]) cJSON_AddStringToObject(attrs, at->name, at->args[0]);

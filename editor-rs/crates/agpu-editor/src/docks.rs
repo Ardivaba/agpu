@@ -196,6 +196,20 @@ impl Shell {
         }
     }
 
+    /// A test's divider drag: press on the divider of the split at `path`, move to `share` of the split, release
+    /// (the same `drag_move` / `drag_end` the pointer layer calls). Prints the new ratio.
+    pub fn divider_script(&mut self, path: &str, share: f32) {
+        let Some(bounds) = self.docks.split_bounds.get(path).map(|r| r.get()) else {
+            eprintln!("agpu-editor: divider: no split {path:?} on screen");
+            return;
+        };
+        let stacked = matches!(self.split_at(path), Some(true));
+        let at = if stacked { point(bounds.origin.x + bounds.size.width / 2.0, bounds.origin.y + bounds.size.height * share) } else { point(bounds.origin.x + bounds.size.width * share, bounds.origin.y + bounds.size.height / 2.0) };
+        self.docks.pointer = Some(Pointer::Split(path.to_string()));
+        self.drag_end(at);
+        eprintln!("agpu-editor: divider {path:?}: ratio {:?}", self.docks.layout.root.split_ratio_mut(path).map(|r| (*r * 1000.0).round() / 1000.0));
+    }
+
     pub fn drag_end(&mut self, at: Point<Pixels>) {
         self.drag_move(at);
         if let Some(Pointer::Panel(drag)) = self.docks.pointer.take() {
@@ -518,7 +532,7 @@ impl Shell {
             return self.render_assets(window, cx);
         }
         // the editor's own trees are shared, not copied, each frame (the Hierarchy's has a row per entity)
-        let tree: Option<std::rc::Rc<serde_json::Value>> = if key.plugin == EDITOR { Some(self.builtin_tree_shared(&key.view)) } else { self.trees.get(key).cloned().map(std::rc::Rc::new) };
+        let tree: Option<std::rc::Rc<serde_json::Value>> = if key.plugin == EDITOR { Some(self.builtin_tree_shared(&key.view)) } else { self.trees.get(key).cloned() };
         let content = match tree {
             Some(tree) => self.render_tree(key, &tree, window, cx),
             None => div().text_color(rgb(DIM)).child("waiting for the plugin...").into_any_element(),

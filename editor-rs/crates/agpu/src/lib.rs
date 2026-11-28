@@ -4,7 +4,9 @@
 //! The runtime is single-threaded: every handle belongs to the thread that made the context. The types here are
 //! `!Send` and `!Sync` (they hold raw pointers and an `Rc`), which is that rule in the type system. A game and a view
 //! keep their context alive, so drop order cannot go wrong.
+mod acoustics;
 mod animation;
+pub use acoustics::{AcousticPath, AcousticsDebug};
 mod components;
 mod scenes;
 pub use components::{components_schema_json, particles_schema_json};
@@ -277,6 +279,38 @@ impl Game {
         check(unsafe { sys::sg_game_render(self.raw, view.raw) })
     }
 
+    /// One frame of the simulation without drawing the scene (ticks, frame passes, the modules' frame work) through an
+    /// offscreen view of any size: for a hidden Game panel while the Scene view draws the game.
+    pub fn simulate(&mut self, view: &mut View) -> Result<()> {
+        check(unsafe { sys::sg_game_simulate(self.raw, view.raw) })
+    }
+
+    /// The answer to [`Game::pick_view_async`] with the surface under the pixel: `Some((entity, position))` once
+    /// (entity 0 = none; position in native metres, `None` where nothing was drawn), `None` while it is not there yet.
+    pub fn pick_view_poll_hit(&mut self, view: &View) -> Option<(u32, Option<[f32; 3]>)> {
+        let mut hit = sys::sg_pick_hit { size: size_of::<sys::sg_pick_hit>() as u32, ..Default::default() };
+        (unsafe { sys::sg_game_pick_view_poll_hit(self.raw, view.raw, &mut hit) } == sys::SG_OK).then_some((hit.id, (hit.hit != 0).then_some(hit.position)))
+    }
+
+    /// Asks for one entity's component values without waiting for the GPU. False: a request is still out.
+    pub fn request_component_values(&mut self, entity: u32) -> bool {
+        unsafe { sys::sg_game_component_values_request(self.raw, entity) == sys::SG_OK }
+    }
+
+    /// The answer to [`Game::request_component_values`] for that entity, once: a JSON array of its component instances
+    /// (`{"type","entity","index","runs","alive","enabled","started", fields...}`, no [Buffer] fields).
+    pub fn poll_component_values(&mut self, entity: u32) -> Option<String> {
+        let mut out: *mut std::ffi::c_char = std::ptr::null_mut();
+        if unsafe { sys::sg_game_component_values_poll(self.raw, entity, &mut out) } != sys::SG_OK {
+            return None;
+        }
+        let json = text(out);
+        if !out.is_null() {
+            unsafe { sys::sg_free(out.cast()) };
+        }
+        Some(json)
+    }
+
     pub fn set_paused(&mut self, paused: bool) {
         unsafe { sys::sg_game_set_paused(self.raw, paused as i32) }
     }
@@ -382,6 +416,14 @@ impl Game {
         let mut out = vec![sys::sg_entity_pose { size: size_of::<sys::sg_entity_pose>() as u32, ..Default::default() }; ids.len()];
         check(unsafe { sys::sg_game_get_entity_poses(self.raw, ids.as_ptr(), ids.len() as u32, out.as_mut_ptr()) })?;
         Ok(out.iter().map(|p| (p.valid != 0).then_some(Pose { position: p.position, rotation: p.rotation, scale: p.scale })).collect())
+    }
+
+    /// The local box (min, max) of each entity's mesh in the mesh's own space; `None` for an unknown id, an entity
+    /// without a mesh or a mesh not loaded yet. CPU only: never waits for the GPU.
+    pub fn entity_bounds(&mut self, ids: &[u32]) -> Result<Vec<Option<([f32; 3], [f32; 3])>>> {
+        let mut out = vec![sys::sg_entity_bounds { size: size_of::<sys::sg_entity_bounds>() as u32, ..Default::default() }; ids.len()];
+        check(unsafe { sys::sg_game_get_entity_bounds(self.raw, ids.as_ptr(), ids.len() as u32, out.as_mut_ptr()) })?;
+        Ok(out.iter().map(|b| (b.valid != 0).then_some((b.min, b.max))).collect())
     }
 
     /// Asks where entities are without waiting for the GPU; [`Game::poll_entity_poses`] has the answer a frame or two

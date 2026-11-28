@@ -7,6 +7,11 @@
 It works on copies of the demo plugin and a probe plugin under hosts/<eco>/test/work/, so the sources it edits for
 the reload checks are not the checked-in ones. It triggers real builds (dotnet build / gradle), so it runs under
 the build lock as one command. Python 3.9, standard library only. Exit code 0 = every check passed.
+
+Protocol v0.1 (SDK 0.2): the hello plugin's `components` view (v0.1 nodes, a `toggle` event, scene.setComponent /
+addComponent / removeComponent / save through the SDK's wrappers), the probe loaded a second time under a library id
+(`some-library/probe-<lang>`), and, where the ecosystem has one (`source` below), the example asset source of
+examples/sources-in-seven (written with the SDK's helper) called as the registry calls it.
 """
 import argparse, json, os, queue, shutil, statistics, subprocess, sys, threading, time
 
@@ -32,6 +37,9 @@ ECOS = {
         "dep_add": '\n    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />',
         "dep_use": ("Separator(),", 'Separator(), Text( "second package: " + Newtonsoft.Json.JsonConvert.SerializeObject( new[] { State.Count } ) ),'),
         "lock_file": "packages.lock.json", "dep_lock": "Newtonsoft.Json",
+        # (plugin folder, service, kind, location inside it): the example source written with the SDK's helper
+        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "dotnet", "nupkg-source"),
+                          "source-nupkg", "nupkg", "fixture/Tiny.Pack.1.0.0.nupkg"),
     },
     "jvm": {
         "command": [os.path.join(HOSTS, "jvm", "run.sh")],
@@ -49,8 +57,10 @@ ECOS = {
         "build_file": "build.gradle.kts",
         "dep_anchor": 'implementation("org.apache.commons:commons-text:1.12.0")',
         "dep_add": '\n    implementation("com.google.code.gson:gson:2.11.0")',
-        "dep_use": ("separator(),", 'separator(), text("second package: " + new com.google.gson.Gson().toJson(java.util.List.of(state.count))),'),
+        "dep_use": ("separator(),", 'separator(), text("second package: " + new com.google.gson.Gson().toJson(java.util.List.of(state.counter.count()))),'),
         "lock_file": "gradle.lockfile", "dep_lock": "com.google.code.gson:gson:2.11.0",
+        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "jvm", "jar-source"),
+                          "source-jar", "jar", "fixture/tiny-assets-1.0.0.jar"),
     },
 }
 
@@ -117,6 +127,8 @@ class Host:
 
     garbage = False
 
+    selection, edits = (), 0       # the stub scene's selection and unsaved edits (v0.1)
+
     def _serve(self, message):
         """The editor's services, as stubs."""
         method, p = message["method"], message.get("params") or {}
@@ -129,7 +141,20 @@ class Host:
                 if not e: raise BusError("not-found", "no such entity")
                 result = {"id": e["id"], "name": e["name"], "position": [0, 1, 2], "components": {c: {} for c in e["components"]}}
             elif method in ("scene.set", "selection.set", "bus.subscribe", "commands.run"): result = {}
-            elif method == "selection.get": result = {"entities": []}
+            elif method == "selection.get": result = {"entities": list(self.selection)}
+            elif method == "scene.isDirty": result = {"dirty": self.edits > 0, "unsavedEdits": self.edits, "readOnly": False}
+            elif method == "scene.components":
+                result = {"entity": p.get("entity"), "components": [
+                    {"index": 0, "type": "Spinner", "ordinal": 0, "enabled": True, "title": "Spinner", "runs": "GPU",
+                     "values": {"Speed": 120, "Axis": [0, 1, 0]}}]}
+            elif method == "scene.componentTypes":
+                result = {"types": [{"type": "Spinner", "title": "Spinner", "category": "Motion", "runs": "GPU", "description": "",
+                                     "file": "Code/Spinner.gs", "events": [], "fields": []},
+                                    {"type": "Bouncer", "title": "Bouncer", "category": "Motion", "runs": "CPU", "description": "",
+                                     "file": "Code/Bouncer.gs", "events": [], "fields": []}]}
+            elif method == "scene.addComponent": self.edits += 1; result = {"index": 1}
+            elif method in ("scene.setComponent", "scene.removeComponent", "scene.moveComponent"): self.edits += 1; result = {}
+            elif method == "scene.save": result = {"saved": self.edits > 0, "path": "/project/scene.json"}; self.edits = 0
             elif method == "bus.call":
                 if self.bus_call_delay: time.sleep(self.bus_call_delay)
                 service = p.get("service")
@@ -184,6 +209,14 @@ def find(tree, pred):
         if hit: return hit
     return None
 
+def find_all(tree, pred):
+    """Every node of a tree that matches (a section's `header` holds nodes too)."""
+    out = []
+    if isinstance(tree, dict):
+        if pred(tree): out.append(tree)
+        for child in (tree.get("header") or []) + (tree.get("children") or []): out += find_all(child, pred)
+    return out
+
 def texts(tree):
     out = [tree["text"]] if tree.get("t") == "text" else []
     for child in tree.get("children", []): out += texts(child)
@@ -232,6 +265,21 @@ def main():
         manifest = json.load(open(os.path.join(dst, "plugin.json")))
         plugins.append({"id": manifest["id"], "dir": dst, "manifest": manifest})
     hello, probe = plugins[0]["id"], plugins[1]["id"]
+    # protocol v0.1: a library's plugin has the id <library>/<plugin.json id>; its folder name is the same as the probe's
+    library_dir = os.path.join(cfg["work"], "some-library", os.path.basename(cfg["probe"]))
+    for name in os.listdir(cfg["probe"]):
+        if name in cfg["ignore"]: continue
+        os.makedirs(library_dir, exist_ok=True)
+        s_, d_ = os.path.join(cfg["probe"], name), os.path.join(library_dir, name)
+        shutil.copytree(s_, d_, dirs_exist_ok=True) if os.path.isdir(s_) else shutil.copy2(s_, d_)
+    library_probe = "some-library/" + probe
+    plugins.append({"id": library_probe, "dir": library_dir, "manifest": dict(plugins[1]["manifest"])})
+    source_plugin = cfg.get("source_plugin")
+    if source_plugin and os.path.isfile(os.path.join(source_plugin[0], "plugin.json")):
+        plugins.append({"id": os.path.basename(source_plugin[0]), "dir": os.path.abspath(source_plugin[0]),
+                        "manifest": json.load(open(os.path.join(source_plugin[0], "plugin.json")))})
+    else:
+        source_plugin = None
     source = os.path.join(plugins[0]["dir"], cfg["source"])
     original = open(source).read()
     # The copies are new files: make sure the first init sees them as newer than any kept build output.
@@ -253,7 +301,8 @@ def main():
         init = host.init()
         c.number("first init, with builds" + (" from nothing (restore + compile)" if args.cold else ""), host.init_ms)
         c.ok("host.init answers runtime, sdk and both plugins ok",
-             isinstance(init.get("runtime"), str) and init.get("sdk") and [p.get("ok") for p in init.get("plugins", [])] == [True, True], json.dumps(init))
+             isinstance(init.get("runtime"), str) and init.get("sdk") and [p.get("ok") for p in init.get("plugins", [])] == [True] * len(plugins), json.dumps(init))
+        c.ok("host.init reports sdk 0.2.x", str(init.get("sdk", "")).startswith("0.2."), str(init.get("sdk")))
         print(f"        runtime: {init.get('runtime')}, sdk {init.get('sdk')}")
         code, ms = host.shutdown()
         c.ok("host.shutdown answers and the process exits 0 within 2 s", code == 0 and ms < 2000, f"code {code}, {ms:.0f} ms")
@@ -316,6 +365,92 @@ def main():
         try: host.call("host.nonsense", {}); c.ok("an unknown method is an error", False)
         except BusError as e: c.ok("an unknown method answers unknown-method", e.code == "unknown-method", e.code)
 
+        print(f"== {args.eco}: protocol v0.1 (SDK 0.2)")
+        # a library's plugin: the id with a `/` is its own plugin, its requests carry the full id
+        lib_tree = host.call("plugin.render", {"plugin": library_probe, "view": "main"})["tree"]
+        c.ok(f"{library_probe} (a library's plugin, id with a /) renders", "probe" in texts(lib_tree), str(texts(lib_tree)))
+        mark = len(host.requests)
+        r = host.call("plugin.call", {"plugin": library_probe, "service": probe, "method": "relay", "params": {"text": "lib"}}, timeout=10)
+        c.ok("its service call goes out with the full id", r == {"text": f"relayed: LIB ({lang})"} and any(
+            m["method"] == "bus.call" and m["params"].get("plugin") == library_probe for m in host.requests[mark:]), str(r))
+
+        # the hello plugin's `components` view: v0.1 nodes and scene methods
+        if any(v.get("id") == "components" for v in plugins[0]["manifest"].get("views") or []):
+            cview = {"plugin": hello, "view": "components"}
+            def components(): return host.call("plugin.render", cview)["tree"]
+            def cevent(id, kind, value=None):
+                p = dict(cview, id=id, kind=kind)
+                if value is not None: p["value"] = value
+                return host.call("plugin.event", p)
+            def asked(method, since): return [{k: v for k, v in m["params"].items()} for m in host.requests[since:] if m["method"] == method]
+            host.selection, host.edits = (2,), 0
+            tree = components()
+            sections = find_all(tree, lambda n: n.get("t") == "section" and n.get("id") == "c0")
+            c.ok("components: a section per component, a runs badge and an enabled toggle in its header",
+                 len(sections) == 1 and sections[0].get("title") == "Spinner"
+                 and [n.get("t") for n in sections[0].get("header") or []] == ["badge", "toggle"]
+                 and sections[0]["header"][0].get("text") == "GPU" and sections[0]["header"][0].get("color") == "green"
+                 and sections[0]["header"][1].get("id") == "c0.enabled", json.dumps(sections)[:400])
+            speed, axis = find(tree, lambda n: n.get("id") == "c0.Speed"), find(tree, lambda n: n.get("id") == "c0.Axis")
+            c.ok("components: a number and a vector for the values", speed and speed.get("t") == "number" and speed.get("value") == 120
+                 and axis and axis.get("t") == "vector" and axis.get("value") == [0, 1, 0], f"{speed} {axis}")
+            picker = find(tree, lambda n: n.get("t") == "picker" and n.get("id") == "add")
+            c.ok("components: the Add component picker lists the types as options",
+                 picker and [o.get("value") if isinstance(o, dict) else o for o in picker.get("options") or []] == ["Spinner", "Bouncer"], str(picker))
+            c.ok("components: value row, spacer, saved badge, Save button",
+                 find(tree, lambda n: n.get("t") == "value" and n.get("label") == "Entity") and find(tree, lambda n: n.get("t") == "spacer")
+                 and find(tree, lambda n: n.get("t") == "badge" and n.get("text") == "saved") and find(tree, lambda n: n.get("t") == "button" and n.get("id") == "save"))
+            mark = len(host.requests)
+            c.ok("a section's toggle event answers {}", cevent("c0", "toggle", False) == {})
+            cevent("c0.Speed", "change", 480)
+            c.ok("number change -> scene.setComponent", asked("scene.setComponent", mark) == [{"plugin": hello, "entity": 2, "index": 0, "field": "Speed", "value": 480}], str(asked("scene.setComponent", mark)))
+            mark = len(host.requests)
+            cevent("c0.Axis", "change", [1, 0, 0])
+            cevent("c0.enabled", "change", False)
+            c.ok("vector change and the header's toggle -> scene.setComponent", asked("scene.setComponent", mark) == [
+                {"plugin": hello, "entity": 2, "index": 0, "field": "Axis", "value": [1, 0, 0]},
+                {"plugin": hello, "entity": 2, "index": 0, "field": "enabled", "value": False}], str(asked("scene.setComponent", mark)))
+            mark = len(host.requests)
+            cevent("add", "change", "Bouncer")
+            c.ok("picker change -> scene.addComponent", asked("scene.addComponent", mark) == [{"plugin": hello, "entity": 2, "type": "Bouncer"}], str(asked("scene.addComponent", mark)))
+            cevent("c0.remove", "click")
+            c.ok("Remove -> scene.removeComponent by index", asked("scene.removeComponent", mark) == [{"plugin": hello, "entity": 2, "index": 0}], str(asked("scene.removeComponent", mark)))
+            c.ok("the badge counts the unsaved edits", find(components(), lambda n: n.get("t") == "badge" and n.get("text") == "5 unsaved" and n.get("color") == "yellow"))
+            cevent("save", "click")
+            c.ok("Save -> scene.save, the badge says saved", asked("scene.save", mark) == [{"plugin": hello}]
+                 and find(components(), lambda n: n.get("t") == "badge" and n.get("text") == "saved"))
+            host.selection = ()
+            c.ok("the main view still counts", "count: 3" in texts(render()), str(texts(render())))
+        else:
+            print(f"        ({hello} has no `components` view yet: v0.1 view checks skipped)")
+
+        # an asset source written with the SDK's helper, called as the registry calls it
+        if source_plugin:
+            sid, service, kind, location = os.path.basename(source_plugin[0]), source_plugin[1], source_plugin[2], os.path.join(os.path.abspath(source_plugin[0]), source_plugin[3])
+            scratch = os.path.join(cfg["work"], "source-check")
+            shutil.rmtree(scratch, ignore_errors=True)
+            cache, into = os.path.join(scratch, "cache"), os.path.join(scratch, "into")
+            os.makedirs(cache); os.makedirs(into)
+            def ask(method, **params): return host.call("plugin.call", {"plugin": sid, "service": service, "method": method, "params": params}, timeout=30)
+            opened = ask("open", kind=kind, location=location, options={}, cache=cache)
+            c.ok("source: open answers a handle and a title", isinstance(opened.get("handle"), str) and bool(opened.get("title")), str(opened))
+            root = ask("list", handle=opened["handle"], path="")
+            here = "" if root.get("items") else (root.get("folders") or [{"path": ""}])[0]["path"]   # a root of folders only: the first one
+            whole = ask("list", handle=opened["handle"], path=here) if here else root
+            listing = ask("list", handle=opened["handle"], path=here, limit=1)
+            c.ok("source: list pages (limit 1 -> one item, `next` when there are more) and has folders",
+                 len(listing.get("items") or []) == 1 and ("next" in listing) == (len(whole.get("items") or []) > 1) and len(root.get("folders") or []) >= 1, str(listing))
+            first = (listing.get("items") or [{}])[0]
+            fetched = ask("fetch", handle=opened["handle"], ids=[first.get("id")], into=into)
+            files = fetched.get("files") or []
+            c.ok("source: fetch writes the item's main file under `into`", len(files) == 1 and files[0].get("role") == "main"
+                 and os.path.isfile(os.path.join(into, files[0].get("path") or "?")), str(fetched))
+            for what, method, params in (("an unknown handle", "list", {"handle": "nope", "path": ""}), ("poll of an unknown job", "poll", {"job": "nope"})):
+                try: ask(method, **params); c.ok(f"source: {what} -> not-found", False)
+                except BusError as e: c.ok(f"source: {what} -> not-found", e.code == "not-found", e.code)
+            c.ok("source: close", ask("close", handle=opened["handle"]) == {})
+            shutil.rmtree(scratch, ignore_errors=True)
+
         print(f"== {args.eco}: ping, slow code, isolation, calls inside one host")
         slow = host.start_call("plugin.call", {"plugin": probe, "service": probe, "method": "sleep", "params": {"ms": 1500}})
         time.sleep(0.2)
@@ -363,7 +498,7 @@ def main():
 
         edited = original.replace(old_title, new_title)
         state, result, _, tree, ms = reload_cycle(edited)
-        c.ok("saveState returns the count and the field's text", isinstance(state, dict) and 3 in state.values() and "wait for it" in state.values(), json.dumps(state))
+        c.ok("saveState returns the count and the field's text", isinstance(state, dict) and (3 in state.values() or (state.get("counter") or {}).get("count") == 3) and "wait for it" in state.values(), json.dumps(state))
         c.ok("plugin.reload answers ok: true", result.get("ok") is True, json.dumps(result))
         c.ok("the new code renders (new title)", new_title in texts(tree), str(texts(tree)))
         c.ok("the state survived: 'count: 3' and the field's text", "count: 3" in texts(tree) and find(tree, lambda n: n.get("id") == "say").get("value") == "wait for it", str(texts(tree)))

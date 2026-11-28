@@ -47,10 +47,12 @@
 //! "AGPU_WINDOW <CGWindowID>" once the window exists (for `screencapture -l`) and "AGPU_RESULT {json}" on quit.
 #[cfg(feature = "bus")]
 mod bus;
+mod acoustics;
 mod anim_panel;
 mod assets;
 mod camera;
 mod docks;
+mod export_panel;
 mod ext;
 mod hierarchy;
 mod inspector;
@@ -193,6 +195,7 @@ fn options() -> (Options, Option<PathBuf>) {
             other => start = Some(PathBuf::from(other)),
         }
     }
+    project::SCRIPTED.store(o.background || !o.script.is_empty(), std::sync::atomic::Ordering::Relaxed);
     project::UNATTENDED.store((o.background || !o.script.is_empty()) && !ask, std::sync::atomic::Ordering::Relaxed);
     // a path that is no project is not fatal: the window opens on a page that says why
     (o, start.map(|path| std::path::absolute(&path).unwrap_or(path)))

@@ -1066,7 +1066,7 @@ sg_result game_render(sg_game* g, sg_view* view)
                 g->modules[i].m->frame(g, g->modules[i].state, cmd); sg_cmd_barrier(cmd);
                 if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
             }
-        if (p->image >= 0) record_pass(g, &f, (uint32_t)p->image);
+        if (p->image >= 0 && !g->no_draw) record_pass(g, &f, (uint32_t)p->image);
         record_sound(g, &f);
         record_readbacks(g, &f);
         g->frame++;
@@ -1081,7 +1081,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         g->recording = NULL;
     }
 
-    if (!slot->upload_error) present(g, view, cmd);
+    if (!slot->upload_error && !g->no_draw) present(g, view, cmd);   /* sg_game_simulate: the view is only cleared */
     else clear_image(cmd, sg_view_color(view));
     if (slot->timestamps) {
         /* close scopes a caller never ended: every query of the readback range must be written (profile_collect skips them) */

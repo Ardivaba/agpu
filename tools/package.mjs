@@ -68,7 +68,19 @@ if (LAYOUT !== "app" && LAYOUT !== "folder") fail("--layout is app or folder", 2
 const FRAMES = String(Math.max(2, +opt("--frames", "30") || 30));
 const exe = PLATFORM === "windows" ? ".exe" : "";
 const BUILD = path.join(REPO, "build");
-const PLAYER = path.resolve(opt("--player", path.join(BUILD, "sgpu-player" + exe)));
+// the engine of the current sources (tools/engine-runtime.mjs: the repository's build when it is current, else a cached
+// build of these sources, made now when missing); --player names one explicitly
+let engineKernels = null;
+let PLAYER = opt("--player") ? path.resolve(opt("--player")) : null;
+if (!PLAYER) {
+  try {
+    const { engineRuntime } = await import("./engine-runtime.mjs");
+    const rt = await engineRuntime({ web: false, kernels: !flag("--no-physics") && process.platform === "darwin",
+      log: (m) => log("engine: " + m), progress: (f, m) => step("engine", 0.01 + 0.01 * f, m) });
+    PLAYER = rt.player;
+    if (rt.source === "cache") engineKernels = rt.kernels;
+  } catch (e) { fail(String(e.message || e)); }
+}
 const RUNTIME = path.join(path.dirname(PLAYER), PLATFORM === "windows" ? "sgpu.dll" : "libsgpu.dylib");
 const TOOLCHAIN = path.resolve(opt("--toolchain", process.env.SGPU_TOOLCHAIN || path.join(REPO, ".toolchain")));
 for (const f of [PLAYER, RUNTIME]) if (!fs.existsSync(f)) fail(`${f} is missing: build the native runtime (node build.mjs)`);
@@ -178,7 +190,8 @@ const usesPhysics = !flag("--no-physics");
 if (usesPhysics) {
   step("kernels", 0.25, "the physics kernels");
   const built = path.join(BUILD, "sgpu-shaders");
-  if (fs.existsSync(path.join(built, "physics"))) fs.cpSync(built, KERNELS, { recursive: true });
+  if (engineKernels && fs.existsSync(path.join(engineKernels, "physics"))) fs.cpSync(engineKernels, KERNELS, { recursive: true });
+  else if (fs.existsSync(path.join(built, "physics"))) fs.cpSync(built, KERNELS, { recursive: true });
   else {
     const dxc = process.env.SGPU_DXC || path.join(TOOLCHAIN, "dxc", "bin", "x64", "dxc" + exe);
     const r = run(process.execPath, [path.join(here, "web", "kernels.mjs")], { env: { ...process.env, SGPU_DXC: dxc, SGPU_JOBS: process.env.SGPU_JOBS || "4" } });

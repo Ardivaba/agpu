@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // score.mjs — runs the scenario set on one ragdoll and prints the score table of docs/ragdolls.md ("Acceptance").
 //
-//   lockf -k editor-rs/.build.lock node tests/ragdoll/score.mjs [--generated | --authored <ragdoll.json>] [--fixture]
+//   editor-rs/tools/slot perl -e 'alarm 420; exec @ARGV' node tests/ragdoll/score.mjs [--generated | --authored <ragdoll.json>] [--fixture]
 //        [--label name] [--substeps n] [--no-run] [scenario ...]
 //
 //   --generated   the engine's generated ragdoll (default)        --authored f   the description in f (entity "ragdoll")

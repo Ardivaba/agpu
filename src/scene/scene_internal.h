@@ -216,7 +216,15 @@ typedef struct scene_mesh {
     struct scene_mesh* legacy_fallback; /* retained ordinary render mesh while first virtual roots upload */
     uint32_t  virtual_grid_tile, virtual_grid_levels, virtual_grid_roots; /* "virtualGrid": procedural, no file */
     bool      pending;       /* its file was there but empty at load: on its way (sg_scene_file_changed), empty until then */
+    /* level of detail (engine2, scene_lod.c): coarser index sets of the same vertices (skinning, palette unchanged), stored
+       after the mesh's own indices in `indices` (index_count stays the mesh's own: collision, picking, export); the
+       GPU holds gpu_index_count. lod_submeshes[(level - 1) * submesh_count + j], first_index local like submeshes. */
+    uint32_t  gpu_index_count;       /* 0 = index_count */
+    uint32_t  lod_levels;            /* coarser levels built (0 = none) */
+    bool      lod_built;             /* tried (a mesh too small for levels stays at 0) */
+    scene_submesh* lod_submeshes;
 } scene_mesh;
+static inline uint32_t scene_mesh_gpu_indices(const scene_mesh* m) { return m->gpu_index_count ? m->gpu_index_count : m->index_count; }
 
 void scene_mesh_gltf_path(sg_scene* s, const cJSON* d, char* out, size_t cap);
 bool scene_mesh_file_pending(sg_scene* s, const cJSON* d);
@@ -307,7 +315,9 @@ typedef struct scene_rt {
     bool        pick_pending, pick_recorded;
     uint32_t    pick_x, pick_y;
     uint64_t    pick_frame;
-    uint32_t    readback_slot;       /* 16-byte slot in s->readback */
+    float       pick_inv_vp[16];     /* clip -> internal space of the render that recorded the pick (engine2: pick depth) */
+    uint32_t    pick_w, pick_h;
+    uint32_t    readback_slot;       /* 16-byte slot in s->readback: id, ids.y, depth, 0 */
     /* frame history (always: the previous camera) and, in G-buffer mode, the thin G-buffer, the previous render's colour,
        depth, drawn instances and skin matrices, and the view's descriptor set (scene.h sg_scene_view_set_layout) */
     sg_buffer   cam_hist;            /* SCENE_CAM_HIST_BYTES */
@@ -324,6 +334,8 @@ typedef struct scene_rt {
     bool        prev_inst_ok;
     sg_buffer   prev_skin;           /* skin matrices of the last render */
     bool        prev_skin_ok;
+    sg_buffer   lod_state;           /* per instance slot: the level of detail this view drew last (cull.comp hysteresis) */
+    uint32_t    lod_state_cap;
     VkDescriptorSet view_set;
     VkImageView view_set_views[8];   /* what view_set was written with */
     /* auto-exposure: histogram + adapted scale (shaders/scene/exposure_*.comp), zeroed before its first use */
@@ -381,6 +393,14 @@ struct sg_scene {
     uint32_t        skins_gpu_cap, palette_gpu_cap, skeletons_gpu_cap, jointinfo_gpu_cap, clips_gpu_cap, frames_gpu_cap;
     double          epoch;
     float           anim_now;
+    /* the animation + pose passes of a render, done once per game frame (engine2): a view render (rp->key) skips them
+       when the last run had the same clock, no animation input was uploaded since and no game frame began since
+       (anim_epoch: bumped by the scene module's begin_frame) */
+    /* level of detail ("sgpu": { "lod": { ... } }, scene_lod.c) */
+    struct { bool on; uint32_t levels, min_vertices; float grid[3], screen[3], hysteresis; int32_t force; } lod;
+    uint64_t        anim_epoch, anim_done_epoch;
+    float           anim_done_time;
+    bool            anim_done;
 
     /* entities: dense records + id hash (CPU) + slots */
     scene_entity_rec* entities; uint32_t entity_count, entity_cap;
@@ -489,6 +509,7 @@ struct sg_scene {
     uint64_t frame_index;
     uint32_t load_gen;
     uint32_t comp_gen;         /* live entities' components changed (sg_game_set_entity_components) */
+    uint32_t clone_gen;        /* entities cloned at run time (scene_clone_entity): part of sg_scene_generation */
     float    time;
 };
 
@@ -523,6 +544,15 @@ void      scene_entity_remove(sg_scene* s, uint32_t id);
 void      scene_entities_clear(sg_scene* s, bool json_only);
 void      scene_entity_write(sg_scene* s, scene_entity_rec* e);   /* CPU mirror + dirty */
 sg_result scene_ensure_capacity(sg_scene* s, uint32_t needed);
+void      scene_lod_defaults(sg_scene* s);                        /* scene_lod.c */
+void      scene_lod_configure(sg_scene* s, const cJSON* lod);    /* "sgpu": { "lod": {...} } */
+void      scene_mesh_build_lod(sg_scene* s, scene_mesh* m);
+/* Clones a document entity `count` times at run time (engine2): each clone is a copy of the source's document entry
+   (mesh, material, skin, animation, body, components) with a new id, appended to the document with
+   "clone": {"source", "index", "tag"}. position (native metres, may be NULL) places every clone there instead of the
+   source's place. ids receives the new ids (count of them). */
+sg_result scene_clone_entity(sg_scene* s, uint32_t source, uint32_t count, uint32_t tag, const float* position, uint32_t* ids);
+uint32_t  scene_remove_clones(sg_scene* s, uint32_t* ids, uint32_t max);   /* (a reset) the clones' ids, how many */
 sg_result scene_set_gpu_pool(sg_scene* s, uint32_t size);
 void      scene_mark(scene_dirty* d, uint32_t lo, uint32_t hi);
 /* uploads every dirty CPU mirror into cmd (vkCmdUpdateBuffer); sg_scene_render calls it first */

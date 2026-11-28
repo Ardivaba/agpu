@@ -137,6 +137,8 @@ public sealed class NumberNode : Node
 	public NumberNode Integer( bool integer = true ) { Props["integer"] = integer; return this; }
 	/// <summary>The value differs across a multi-selection (v0.1).</summary>
 	public NumberNode Mixed( bool mixed = true ) { Props["mixed"] = mixed; return this; }
+	/// <summary>A <c>slider</c>'s width in points (v0.2): without it a slider inside a <c>row</c> gets no room.</summary>
+	public NumberNode Width( double width ) { Props["width"] = width; return this; }
 	public NumberNode OnChange( Action<double> handler ) { On( "change", v => handler( Wire.Num( v ) ) ); return this; }
 	public NumberNode OnChange( Func<double, Task> handler ) { On( "change", v => handler( Wire.Num( v ) ) ); return this; }
 }
@@ -388,10 +390,13 @@ internal static class Wire
 {
 	public static bool Bool( JsonNode? v ) => v is JsonValue j && j.TryGetValue<bool>( out var b ) && b;
 	public static string Str( JsonNode? v ) => v is JsonValue j && j.TryGetValue<string>( out var s ) ? s : v?.ToJsonString() ?? "";
-	public static double Num( JsonNode? v ) => v is JsonValue j && j.TryGetValue<double>( out var d ) ? d : 0;
+	public static double Num( JsonNode? v ) => NumOrNull( v ) ?? 0;
 	public static long Long( JsonNode? v ) => (long)Num( v );
 	public static string? StrOrNull( JsonNode? v ) => v is JsonValue j && j.TryGetValue<string>( out var s ) ? s : null;
-	public static double? NumOrNull( JsonNode? v ) => v is JsonValue j && j.TryGetValue<double>( out var d ) ? d : null;
+	/// <summary>A number, whatever it holds: a parsed JSON number, or an int / long / float / decimal a plugin put in a node.</summary>
+	public static double? NumOrNull( JsonNode? v ) =>
+		v is JsonValue j && j.GetValueKind() == System.Text.Json.JsonValueKind.Number
+		&& double.TryParse( j.ToJsonString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d ) ? d : null;
 	public static JsonArray Strings( IEnumerable<string> items )
 	{
 		var a = new JsonArray();

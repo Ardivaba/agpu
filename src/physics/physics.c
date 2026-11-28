@@ -86,6 +86,7 @@ struct sg_physics {
     volatile LONG  k_cancel, k_thread_slot;
     void* volatile k_child[4];
     char          k_error[600];
+    char          k_rag_error[600];   /* a ragdoll kernel failed to load: ragdolls off, the rest steps (logged once) */
     char          k_spv_dir[1100], k_hlsl[1100];
     bool          k_have_hlsl, k_prefer_source;
     double        k_t0;
@@ -118,6 +119,7 @@ struct sg_physics {
     uint32_t rag_body_base, rag_joint_base, rag_blocks, rag_bs, rag_slot_cap, reset_count;
     uint64_t rag_slots, rag_asset;
     bool     rag_reset_pending;
+    bool     rag_off;            /* a ragdoll kernel is missing: no ragdoll work is recorded */
 
     /* stats ring */
     VkQueryPool ts_pool;
@@ -336,6 +338,10 @@ static void kernels_loaded_log(sg_physics* p)
     sg_log(p->ctx, SG_LOG_DEBUG, "physics: kernels %s", p->shader_source);
 }
 
+/* the ragdoll kernels are optional: without one (a driver or a SPIR-V to WGSL translation that rejects it) the world
+   steps with ragdolls off instead of not at all */
+static bool kernel_optional(uint32_t k) { return k == K_RagdollCommands || k == K_RagdollTick || k == K_RagdollTrack || k == K_RagdollExport; }
+
 static sg_result load_kernels(sg_physics* p)
 {
     kernels_prepare(p);
@@ -343,6 +349,11 @@ static sg_result load_kernels(sg_physics* p)
         if (!kernel_wanted(k)) continue;
         char err[600];
         sg_result r = kernel_load_one(p, k, &p->k[k], err, sizeof err);
+        if (r != SG_OK && kernel_optional(k)) {
+            if (!p->rag_off) sg_log(p->ctx, SG_LOG_ERROR, "%s (ragdolls are off, the rest of physics runs)", err);
+            p->rag_off = true;
+            continue;
+        }
         if (r != SG_OK) { sg_log(p->ctx, SG_LOG_ERROR, "%s", err); return sg_fail(r, "%s", err); }
     }
     kernels_loaded_log(p);
@@ -366,7 +377,8 @@ static DWORD WINAPI kernels_thread(void* arg)
         if (!kernel_wanted((uint32_t)k)) continue;
         char err[600];
         if (kernel_load_one(p, (uint32_t)k, &p->k_staged[k], err, sizeof err) != SG_OK) {
-            if (InterlockedCompareExchange(&p->k_fail, 1, 0) == 0) snprintf(p->k_error, sizeof p->k_error, "%s", err);
+            if (kernel_optional((uint32_t)k)) { if (!p->rag_off) snprintf(p->k_rag_error, sizeof p->k_rag_error, "%s", err); p->rag_off = true; }
+            else if (InterlockedCompareExchange(&p->k_fail, 1, 0) == 0) snprintf(p->k_error, sizeof p->k_error, "%s", err);
         }
     }
     sg_compile_thread_child(NULL);
@@ -427,6 +439,7 @@ bool sg_physics_ready(sg_physics* p)
     if (s == 2) {
         for (uint32_t k = 0; k < K_COUNT; k++) { p->k[k] = p->k_staged[k]; memset(&p->k_staged[k], 0, sizeof p->k_staged[k]); }
         kernels_loaded_log(p);
+        if (p->rag_off) sg_log(p->ctx, SG_LOG_ERROR, "%s (ragdolls are off, the rest of physics runs)", p->k_rag_error);
         sg_log(p->ctx, SG_LOG_INFO, "physics: kernels ready in %.1f s (%ld precompiled, %ld compiled); the world steps from here",
                sg_time_seconds() - p->k_t0, (long)p->k_precompiled, (long)p->k_compiled);
         InterlockedExchange(&p->k_state, 0);
@@ -952,6 +965,8 @@ sg_result sg_physics_set_joints(sg_physics* p, const sg_physics_joint_desc* desc
             j[JO_TWISTMAX] = s->twist_max;
             j[JO_TWISTON] = s->twist_enable ? 1.0f : 0.0f;
             j[JO_ACTIVE] = 1.0f;
+            j[JO_DRIVE_SCALE] = 1.0f;
+            j[JO_TARGET + 3] = 1.0f;
             j[JO_BREAK] = s->break_speed;
             memcpy(&j[JO_USER], &s->user_id, 4);
             uint32_t none = SGP_NONE;
@@ -1567,7 +1582,7 @@ void sg_physics_set_gravity(sg_physics* p, const float g[3])
 
 void sg_physics_record_ragdoll_reset(sg_physics* p, VkCommandBuffer cmd)
 {
-    if (!p || !cmd || !p->rag_reset_pending || !p->rag_slots || !p->rag_asset || !p->rag_slot_cap || !kernels_ready(p)) return;
+    if (!p || !cmd || p->rag_off || !p->rag_reset_pending || !p->rag_slots || !p->rag_asset || !p->rag_slot_cap || !kernels_ready(p)) return;
     sgp_push rp;
     push_u(&rp, (uint32_t)p->rag_slots, (uint32_t)(p->rag_slots >> 32), (uint32_t)p->rag_asset, (uint32_t)(p->rag_asset >> 32));
     rp.v[0] = 2;
@@ -1577,7 +1592,7 @@ void sg_physics_record_ragdoll_reset(sg_physics* p, VkCommandBuffer cmd)
 
 void sg_physics_record_ragdoll_frame(sg_physics* p, VkCommandBuffer cmd)
 {
-    if (!p || !cmd || !p->rag_slots || !p->rag_asset || !p->rag_slot_cap || !kernels_ready(p)) return;
+    if (!p || !cmd || p->rag_off || !p->rag_slots || !p->rag_asset || !p->rag_slot_cap || !kernels_ready(p)) return;
     sgp_push rp;
     push_u(&rp, (uint32_t)p->rag_slots, (uint32_t)(p->rag_slots >> 32), (uint32_t)p->rag_asset, (uint32_t)(p->rag_asset >> 32));
     uint32_t groups = (p->rag_slot_cap + 63) / 64;
@@ -1604,17 +1619,22 @@ static void gs_colors(sg_physics* p, VkCommandBuffer cmd, int k, uint32_t use_bi
     dispatch_ind(p, cmd, K_GsOverflowApply, &ps, SGA_OVF_BODIES);
 }
 
-/* use_bias 1: soft joints with position correction (before IntegratePositions); 0: relax, a rigid velocity
-   projection after it, so the correction velocity does not stay in the bodies */
-static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias)
+/* One pass over the joints, before the contacts of the same iteration. use_bias 1: soft joints with position
+   correction (before IntegratePositions); 0: relax, a rigid velocity projection after it, so the correction velocity
+   does not stay in the bodies. warm 1: the substep's warm-start pass (applies the rows' accumulated impulses, solves
+   nothing), before the first solving pass. */
+/* joint passes per biased iteration: joints are few next to contacts, and chains of light parts (a ragdoll's forearm
+   and hand) need more than one pass to hold their limits through an impact */
+#define JOINT_PASSES 2u
+static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias, uint32_t warm)
 {
     if (!p->desc.max_joints) return;
     sgp_push ps;
     for (uint32_t c = 0; c < JOINT_COLORS; c++) {
-        push_u(&ps, use_bias, c, 0, 0);
+        push_u(&ps, use_bias, c, warm, 0);
         dispatch_ind(p, cmd, K_JointSolveColor, &ps, SGA_JOINT_COLOR + c);
     }
-    push_u(&ps, use_bias, 0, 0, 0);
+    push_u(&ps, use_bias, 0, warm, 0);
     dispatch_ind(p, cmd, K_JointSolveOverflow, &ps, SGA_JOINT_OVF);
 }
 
@@ -1653,7 +1673,7 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
     uint32_t hc = record_host_queue(p, cmd, p->host_cmds, &p->host_cmd_count, SGP_CMD_WORDS4, &p->cmd_stage, K_CmdAppendHost);
     push_u(&ps, 0, 0, hc, 0);
     dispatch(p, cmd, K_CmdPrep, &ps, 1);
-    if (p->rag_slots && p->rag_asset && p->rag_slot_cap) {
+    if (!p->rag_off && p->rag_slots && p->rag_asset && p->rag_slot_cap) {
         /* ragdoll requests → per-slot state; stops/fades, then starts append their commands; re-prep the queue */
         sgp_push rp;
         push_u(&rp, (uint32_t)p->rag_slots, (uint32_t)(p->rag_slots >> 32), (uint32_t)p->rag_asset, (uint32_t)(p->rag_asset >> 32));
@@ -1722,18 +1742,19 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
             dispatch_ind(p, cmd, K_JacobiWarm, NULL, SGA_PAIRS);
             dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
-            push_u(&ps, 1, 0, 0, 0);
+            record_joints(p, cmd, 1, 1);
             for (uint32_t it = 0; it < d->iterations; it++) {
+                push_u(&ps, 1, 0, 0, 0);
                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+                for (uint32_t jp = 0; jp < JOINT_PASSES; jp++) record_joints(p, cmd, 1, 0);
             }
-            record_joints(p, cmd, 1);
             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
-            record_joints(p, cmd, 0);
-            push_u(&ps, 0, 0, 0, 0);
             for (uint32_t it = 0; it < d->relax_iterations; it++) {
+                push_u(&ps, 0, 0, 0, 0);
                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+                record_joints(p, cmd, 0, 0);
             }
         }
         dispatch_ind(p, cmd, K_JacobiRestitution, NULL, SGA_PAIRS);
@@ -1787,7 +1808,7 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
             for (uint32_t sub = 0; sub < d->substeps; sub++) {
                 if (p->substep_fn) { p->substep_fn(p->substep_user, cmd, sub, dt / (float)d->substeps); sg_cmd_barrier(cmd); }
                 dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
-                push_u(&ps, d->iterations, d->max_joints ? 1 : 0, L, 0);
+                push_u(&ps, d->iterations, d->max_joints ? JOINT_PASSES : 0, L, 0);
                 dispatch(p, cmd, K_GsFusedBias, &ps, 1);
                 dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
                 push_u(&ps, d->relax_iterations, d->max_joints ? 1 : 0, L, 0);
@@ -1800,11 +1821,10 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
             if (p->substep_fn) { p->substep_fn(p->substep_user, cmd, sub, dt / (float)d->substeps); sg_cmd_barrier(cmd); }
             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
             gs_colors(p, cmd, K_GsWarm, 0, L, J);
-            for (uint32_t it = 0; it < d->iterations; it++) gs_colors(p, cmd, K_GsSolve, 1, L, J);
-            record_joints(p, cmd, 1);
+            record_joints(p, cmd, 1, 1);
+            for (uint32_t it = 0; it < d->iterations; it++) { gs_colors(p, cmd, K_GsSolve, 1, L, J); for (uint32_t jp = 0; jp < JOINT_PASSES; jp++) record_joints(p, cmd, 1, 0); }
             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
-            record_joints(p, cmd, 0);
-            for (uint32_t it = 0; it < d->relax_iterations; it++) gs_colors(p, cmd, K_GsSolve, 0, L, J);
+            for (uint32_t it = 0; it < d->relax_iterations; it++) { gs_colors(p, cmd, K_GsSolve, 0, L, J); record_joints(p, cmd, 0, 0); }
         }
         gs_colors(p, cmd, K_GsRestitution, 0, L, J);
         }

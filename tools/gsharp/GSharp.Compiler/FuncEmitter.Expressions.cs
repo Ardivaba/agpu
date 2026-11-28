@@ -485,6 +485,10 @@ sealed partial class FuncEmitter
 				var si = T.Project.Scenes.FindIndex( s => string.Equals( s, str, StringComparison.OrdinalIgnoreCase ) );
 				if ( si < 0 ) { Error( arg, $"scene \"{str}\" isn't in project.json sgpu.scenes" ); return "0"; }
 				return si.ToString( CultureInfo.InvariantCulture );
+			case "acoustic":
+				var ai = T.Project.AcousticMaterials.FindIndex( s => string.Equals( s, str, StringComparison.OrdinalIgnoreCase ) );
+				if ( ai < 0 ) { Error( arg, $"acoustic material \"{str}\" is neither built in nor in project.json sgpu.audio.materials (known: {string.Join( ", ", T.Project.AcousticMaterials )})" ); return "0"; }
+				return ai.ToString( CultureInfo.InvariantCulture );
 			case "sound":
 				var idx = T.Project.Sounds.FindIndex( s => string.Equals( s.Replace( '\\', '/' ), str.Replace( '\\', '/' ), StringComparison.OrdinalIgnoreCase ) );
 				if ( idx < 0 ) { Error( arg, $"sound \"{str}\" isn't in project.json sgpu.events.sounds" ); return "0"; }

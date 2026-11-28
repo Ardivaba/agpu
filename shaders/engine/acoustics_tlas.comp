@@ -1,0 +1,165 @@
+#version 450
+/* acoustics_tlas.comp — the top level of the acoustic BVH, every update, from sg_instances (docs/audio-design.md
+ * "Build"). One workgroup: the instances with acoustic geometry within range of the listener, sorted by the Morton
+ * code of their centres (bitonic sort in shared memory), an implicit binary tree over that order (node k: children
+ * 2k, 2k+1; leaves N..2N-1), AABBs bottom up. Deterministic; follows whatever moves the instances. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_probes_common.glsl"
+
+layout(local_size_x = 1024) in;
+
+#define MAXN 4096u
+shared uint keys[MAXN];
+shared uint count;
+
+uint spread(uint v, uint bits)   /* bits of v, two zero bits between each (for 3 axes) */
+{
+    uint r = 0u;
+    for (uint i = 0u; i < bits; i++) r |= ((v >> i) & 1u) << (3u * i);
+    return r;
+}
+
+void bitonic(uint N, uint tid)
+{
+    for (uint k = 2u; k <= N; k <<= 1u) {
+        for (uint j = k >> 1; j > 0u; j >>= 1u) {
+            for (uint i = tid; i < N; i += 1024u) {
+                uint l = i ^ j;
+                if (l > i) {
+                    uint a = keys[i], b = keys[l];
+                    bool up = (i & k) == 0u;
+                    if ((a > b) == up) { keys[i] = b; keys[l] = a; }
+                }
+            }
+            barrier();
+        }
+    }
+}
+
+void main()
+{
+    uint tid = gl_LocalInvocationID.x;
+    if (tid == 0u) count = 0u;
+    barrier();
+    vec3 L = camPosition.xyz;
+    /* 1. gather: slots into scratch, AABBs into the leaf node area later */
+    for (uint i = tid; i < pc.instCap; i += 1024u) {
+        SgInstanceRec inst = instances[i];
+        if ((inst.flags & 3u) != 3u || inst.mesh >= pc.meshCount) continue;
+        if ((inst.flags & 32u) != 0u) continue;   /* editor-only */
+        if ((instMat[i].x & 0x10000u) != 0u) continue;   /* baked into the static world (mesh pc.meshCount) */
+        AcMesh m = meshes[inst.mesh];
+        if (m.info.x == AC_NONE) continue;
+        vec3 c = 0.5 * (m.bmin.xyz + m.bmax.xyz), h = 0.5 * (m.bmax.xyz - m.bmin.xyz) * abs(inst.scale.xyz);
+        vec4 q = inst.rotation;
+        vec3 ax = acRotate(q, vec3(1, 0, 0)), ay = acRotate(q, vec3(0, 1, 0)), az = acRotate(q, vec3(0, 0, 1));
+        vec3 wc = inst.position.xyz + acRotate(q, c * inst.scale.xyz);
+        vec3 we = abs(ax) * h.x + abs(ay) * h.y + abs(az) * h.z;
+        vec3 dd = max(abs(wc - L) - we, vec3(0.0));
+        if (dot(dd, dd) > pc.range * pc.range) continue;
+        uint k = atomicAdd(count, 1u);
+        if (k < MAXN) scratch[k] = i;
+    }
+    /* the static world: one more leaf (its slot field = AC_NONE) */
+    if (tid == 0u && meshes[pc.meshCount].info.x != AC_NONE) {
+        uint k = atomicAdd(count, 1u);
+        if (k < MAXN) scratch[k] = AC_NONE;
+    }
+    memoryBarrierBuffer();
+    barrier();
+    uint n = min(count, MAXN);
+    uint N = 2u;
+    while (N < n) N <<= 1u;
+    /* the gather's order depends on the atomics: sort the slots first, so the rest is deterministic */
+    for (uint i = tid; i < N; i += 1024u) keys[i] = i < n ? scratch[i] : 0xFFFFFFFFu;
+    barrier();
+    bitonic(N, tid);
+    for (uint i = tid; i < n; i += 1024u) scratch[i] = keys[i];
+    memoryBarrierBuffer();
+    barrier();
+    /* 2. keys: Morton code (7, 6, 7 bits) of the centre in the listener's range box | index (12 bits) */
+    for (uint i = tid; i < N; i += 1024u) {
+        if (i >= n) { keys[i] = 0xFFFFFFFFu; continue; }
+        vec3 wc;
+        if (scratch[i] == AC_NONE) { AcMesh m = meshes[pc.meshCount]; wc = 0.5 * (m.bmin.xyz + m.bmax.xyz); }
+        else {
+            SgInstanceRec inst = instances[scratch[i]];
+            AcMesh m = meshes[inst.mesh];
+            wc = inst.position.xyz + acRotate(inst.rotation, 0.5 * (m.bmin.xyz + m.bmax.xyz) * inst.scale.xyz);
+        }
+        vec3 u = clamp((wc - L) / (2.0 * pc.range) + 0.5, 0.0, 0.9999);
+        uint mx = uint(u.x * 128.0), my = uint(u.y * 64.0), mz = uint(u.z * 128.0);
+        uint morton = spread(mx, 7u) | (spread(my, 7u) << 1) | (spread(mz, 7u) << 2);   /* 21 bits, top one of y is 0 */
+        keys[i] = ((morton & 0xFFFFFu) << 12) | i;
+    }
+    barrier();
+    /* 3. sort by Morton code */
+    bitonic(N, tid);
+    /* 4. leaves */
+    for (uint i = tid; i < N; i += 1024u) {
+        AcNode node;
+        if (i < n && scratch[keys[i] & 0xFFFu] == AC_NONE) {
+            /* the static world: identity, its materials already resolved per triangle */
+            AcMesh m = meshes[pc.meshCount];
+            AcLeaf leaf;
+            leaf.r0 = vec4(1, 0, 0, 0); leaf.r1 = vec4(0, 1, 0, 0); leaf.r2 = vec4(0, 0, 1, 0);
+            leaf.info = uvec4(AC_NONE, pc.meshCount, AC_MAT_NONE, AC_MAT_NONE);
+            leaves[i] = leaf;
+            node.mn = vec4(m.bmin.xyz - vec3(1e-3), 0.0);
+            node.mx = vec4(m.bmax.xyz + vec3(1e-3), 0.0);
+        } else if (i < n) {
+            uint slot = scratch[keys[i] & 0xFFFu];
+            SgInstanceRec inst = instances[slot];
+            AcMesh m = meshes[inst.mesh];
+            vec4 q = inst.rotation;
+            vec3 s = inst.scale.xyz;
+            s = vec3(abs(s.x) > 1e-12 ? s.x : 1e-12, abs(s.y) > 1e-12 ? s.y : 1e-12, abs(s.z) > 1e-12 ? s.z : 1e-12);
+            vec3 ax = acRotate(q, vec3(1, 0, 0)), ay = acRotate(q, vec3(0, 1, 0)), az = acRotate(q, vec3(0, 0, 1));
+            AcLeaf leaf;
+            leaf.r0 = vec4(ax / s.x, -dot(ax, inst.position.xyz) / s.x);
+            leaf.r1 = vec4(ay / s.y, -dot(ay, inst.position.xyz) / s.y);
+            leaf.r2 = vec4(az / s.z, -dot(az, inst.position.xyz) / s.z);
+            uvec2 cm = instMat[slot];
+            uint g = instMatGpu[slot];
+            leaf.info = uvec4(slot, inst.mesh, g != AC_MAT_NONE ? g : (cm.x & 0xFFFFu), cm.y);
+            leaves[i] = leaf;
+            vec3 c = 0.5 * (m.bmin.xyz + m.bmax.xyz), h = 0.5 * (m.bmax.xyz - m.bmin.xyz) * abs(s);
+            vec3 wc = inst.position.xyz + acRotate(q, c * s);
+            vec3 we = abs(ax) * h.x + abs(ay) * h.y + abs(az) * h.z + vec3(1e-3);
+            node.mn = vec4(wc - we, 0.0);
+            node.mx = vec4(wc + we, 0.0);
+        } else {
+            node.mn = vec4(1e30, 1e30, 1e30, 0.0);
+            node.mx = vec4(-1e30, -1e30, -1e30, 0.0);
+        }
+        tlas[N + i] = node;
+    }
+    memoryBarrierBuffer();
+    barrier();
+    /* 5. inner nodes, level by level */
+    for (uint lev = N >> 1; lev >= 1u; lev >>= 1u) {
+        for (uint k = lev + tid; k < 2u * lev; k += 1024u) {
+            AcNode a = tlas[2u * k], b = tlas[2u * k + 1u];
+            AcNode o;
+            o.mn = vec4(min(a.mn.xyz, b.mn.xyz), 0.0);
+            o.mx = vec4(max(a.mx.xyz, b.mx.xyz), 0.0);
+            tlas[k] = o;
+        }
+        memoryBarrierBuffer();
+        barrier();
+        if (lev == 1u) break;
+    }
+    if (tid == 0u) {
+        tlas[0].mn = vec4(uintBitsToFloat(N), uintBitsToFloat(n), 0.0, 0.0);
+        /* the live sources of this update, in index order, the listener last */
+        uint c = 0u;
+        for (uint s = 0u; s < AC_MAX_SOURCES; s++) if (acSourceLive(s)) scratch[AC_LIVE + 1u + c++] = s;
+        scratch[AC_LIVE + 1u + c++] = AC_LISTENER;
+        scratch[AC_LIVE] = c;
+        /* the probe grid moved a cell: every probe is tested this update, else a slice of them (acoustics_probes.comp) */
+        ivec3 g = acGridOrigin();
+        bool moved = int(scratch[AC_PROBE_STATE]) != g.x || int(scratch[AC_PROBE_STATE + 1u]) != g.y || int(scratch[AC_PROBE_STATE + 2u]) != g.z;
+        scratch[AC_PROBE_STATE] = uint(g.x); scratch[AC_PROBE_STATE + 1u] = uint(g.y); scratch[AC_PROBE_STATE + 2u] = uint(g.z);
+        scratch[AC_PROBE_STATE + 3u] = moved || pc.frame == 0u ? 1u : 0u;
+    }
+}

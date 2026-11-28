@@ -33,8 +33,8 @@ end
 
 function encode_value(v, out, seen)
   local kind = type(v)
-  if v == nil or v == json.null then
-    out[#out + 1] = "null"
+  if v == nil or v == json.null or (kind == "table" and (getmetatable(v) or {}).__jsontype == "null") then
+    out[#out + 1] = "null"                            -- also the SDK's agpu.null: any table marked __jsontype = "null"
   elseif kind == "boolean" then
     out[#out + 1] = v and "true" or "false"
   elseif kind == "number" then

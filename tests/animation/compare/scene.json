@@ -80,7 +80,10 @@
   },
   {
    "name": "fox",
-   "gltf": "../../../examples/skinning/Fox.glb"
+   "gltf": "../../../examples/skinning/Fox.glb",
+   "clips": [
+    "travel.gltf"
+   ]
   }
  ],
  "entities": [
@@ -516,6 +519,145 @@
      "type": "PoseProbe",
      "Mode": 12,
      "Target": 112
+    }
+   ]
+  },
+  {
+   "id": 113,
+   "name": "Target 13",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    4.9,
+    0.25,
+    -2.65
+   ]
+  },
+  {
+   "id": 23,
+   "name": "Fox 13",
+   "mesh": "fox",
+   "position": [
+    4.8,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 13,
+     "Target": 113
+    }
+   ]
+  },
+  {
+   "id": 114,
+   "name": "Target 14",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -4.7,
+    0.25,
+    -6.0
+   ]
+  },
+  {
+   "id": 24,
+   "name": "Fox 14",
+   "mesh": "fox",
+   "position": [
+    -4.8,
+    0,
+    -4.4
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 14,
+     "Target": 114
+    }
+   ]
+  },
+  {
+   "id": 115,
+   "name": "Target 15",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -3.1,
+    0.25,
+    -4.85
+   ]
+  },
+  {
+   "id": 25,
+   "name": "Fox 15",
+   "mesh": "fox",
+   "position": [
+    -3.2,
+    0,
+    -4.4
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 15,
+     "Target": 115
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "Fox RootProbe",
+   "mesh": "fox",
+   "position": [
+    -1.6,
+    0,
+    -4.4
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "RootProbe"
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name": "Fox InPlaceProbe",
+   "mesh": "fox",
+   "position": [
+    0.0,
+    0,
+    -4.4
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "InPlaceProbe"
     }
    ]
   }

@@ -850,7 +850,7 @@ sealed class SourceService
 		var had = false;
 		lock ( _sessions )
 			if ( Wire.StrOrNull( p["handle"] ) is { } handle ) had = _sessions.Remove( handle, out found );
-		if ( had ) found.source.Close( found.session );
+		if ( had ) found.source!.Close( found.session! );
 		return new JsonObject();
 	}
 }

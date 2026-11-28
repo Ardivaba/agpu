@@ -8,7 +8,7 @@ export function createCpuRuntime(Module = null, options = {}) {
   let M = Module, sg = null, next = 1;
   const libs = new Map();
   const memory = () => (M.HEAPU8 || M.HEAP8).buffer;
-  const library = () => sg || (sg = createLib({ memory, log: options.log || ((t) => console.log(t)), loopLimit: Infinity }));
+  const library = () => sg || (sg = createLib({ memory, log: options.log || ((t) => console.log(t)), loopLimit: Infinity, module: () => M }));
   return {
     bind(module) { if (module && module !== M) { M = module; sg = null; } },
     runtime(js) {

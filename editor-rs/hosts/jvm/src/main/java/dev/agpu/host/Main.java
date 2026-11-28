@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * one call at a time, in arrival order (its Gate); a call that waits for the editor steps aside meanwhile.
  */
 public final class Main {
-    static final String SDK_VERSION = "0.1.0";
+    static final String SDK_VERSION = "0.2.0";
     static final Map<String, Slot> SLOTS = new ConcurrentHashMap<>();
     static final Link BUS = new Link();
 

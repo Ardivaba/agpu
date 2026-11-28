@@ -1,0 +1,169 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Courtyard echo wall",
+  "what": "Open ground and one wall 30 m to the left: a single clean echo ~175 ms after the clap."
+ },
+ "camera": {
+  "position": [
+   0,
+   1.6,
+   0
+  ],
+  "target": [
+   0,
+   1.5,
+   -3
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.25,
+   0.45,
+   0.8
+  ],
+  "sky_horizon": [
+   0.7,
+   0.78,
+   0.88
+  ],
+  "sky_ground": [
+   0.3,
+   0.3,
+   0.28
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 3,
+   "shadows": true
+  },
+  "ambient": [
+   0.25,
+   0.28,
+   0.33
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "grass",
+   "color": [
+    0.25,
+    0.45,
+    0.18,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "grass"
+  },
+  {
+   "name": "concrete",
+   "color": [
+    0.52,
+    0.52,
+    0.5,
+    1
+   ],
+   "roughness": 0.85,
+   "acoustic": "concrete"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Ground",
+   "position": [
+    0,
+    -0.25,
+    0
+   ],
+   "scale": [
+    300,
+    0.5,
+    300
+   ],
+   "mesh": "box",
+   "material": "grass"
+  },
+  {
+   "id": 2,
+   "name": "Echo wall",
+   "position": [
+    -30.25,
+    5,
+    -3
+   ],
+   "scale": [
+    0.5,
+    10,
+    30
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 3,
+   "name": "Source",
+   "position": [
+    0,
+    1.5,
+    -3
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 3,
+     "Interval": 2,
+     "Slot": 0
+    }
+   ]
+  }
+ ],
+ "lights": []
+}

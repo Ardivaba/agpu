@@ -51,10 +51,15 @@ public sealed class FoxAnimator : GpuComponent        // or CpuComponent / Mixed
   ```
 
   A type has 8 scratch poses per instance unless `[Animation( Poses = n )]` says otherwise; asking for more reuses
-  the last one. `Mirror` needs two free ones while it runs.
+  the last one, and the debug data says so (`"poseOverflow": n`, the Animation panel shows it). `Mirror` needs two
+  free ones while it runs. Both back ends keep to the type's numbers.
 - **Names are resolved at run time.** `sk.Clip( "Walk" )`, `sk.Bone( "head" )`, `sk.Mask( "spine_02" )` take string
   literals; the compiler writes their hashes and the lookup happens against the instance's skeleton. An unknown clip
-  samples as the rest pose, an unknown bone is ignored by every call (`IsValid` tells).
+  samples as the rest pose, an unknown bone is ignored by every call (`IsValid` tells). Clip tables are arrays:
+  `static readonly ClipName[] Cheers = { "EMOT_Cheer", "EMOT_Clap", ... };` then `sk.Clip( Cheers[pick % 8] )`; the
+  same tables work in GpuComponent, CpuComponent and MixedComponent.
+- **Clips outside Animate.** `Clips.Length( gameObject, "Walk" )` and `Clips.Duration( ... )` work from any event
+  (OnFixedUpdate, OnUpdate), for timing acts; 0 for an unknown clip.
 - **Units.** Everything you pass or get back (targets, bone positions, root motion) is world space in the
   component API's units: inches, X forward, Y left, Z up.
 - **Kept state.** What must survive from frame to frame is either your own `[State]` fields (phases, timers, the
@@ -78,8 +83,11 @@ clips, named as in the file, resampled to 30 frames a second. More clips come fr
 - A clip whose last frame is not its first again is an open loop: `Sample( t )` then loops over `frames / 30` seconds
   and blends the last frame into the first. `clip.Length` is the looping period, `clip.Duration` the time from first
   frame to last.
-- Root motion stays in the clip's root joint (the skeleton's first joint). `clip.RootDelta( t0, t1 )` gives its
-  movement over a time span and `pose.LockRoot()` plays the clip in place.
+- **Clips play in place by default.** `Clip.Sample` keeps the root joint's (the skeleton's first joint's) height and
+  rotation but not its horizontal travel, so a character your code moves never runs ahead of its GameObject and
+  snaps back at every loop. For root motion, put `[Animation( RootMotion = true )]` on the type: samples then keep the
+  travel, `clip.RootDelta( t0, t1 )` gives the root's movement over a time span (apply it to the GameObject) and
+  `pose.LockRoot()` puts the root joint back at rest so the mesh does not move twice.
 - Limits: 4 joint influences per vertex; joints up to `[Animation( Joints = n )]` (default 96; more are left at
   rest); a clip costs 48 bytes per joint per frame (no compression yet).
 - Left / right pairs for `Mirror` are found by name: `_l` / `_r`, `.L` / `.R`, `Left` / `Right` as a prefix, suffix
@@ -95,6 +103,7 @@ clips, named as in the file, resampled to 30 frames a second. More clips come fr
 | `sk.Bone( "name" )`, `sk.BoneAt( i )`, `sk.JointCount` | a `Bone`: `.IsValid`, `.Index`, `.Parent`, `.Child`, `.Mirror`, `.Mask` |
 | `sk.Mask( "bone" )`, `sk.All` | a `BoneMask`: 1 on the bone and everything below it; `.Inverted`, `.Scaled( w )` |
 | `sk.Rest()`, `sk.Current()` | new poses: the bind pose; what the mesh showed last frame |
+| `Clips.Length( go, "name" )`, `Clips.Duration( go, "name" )` | a clip's timing from any event, outside Animate too |
 | `Pose.Blend( a, b, w )` | a towards b by w |
 | `pose.Layer( over, mask, w = 1 )` | `over` replaces the pose where the mask says |
 | `pose.MakeAdditive( reference )`, `pose.Add( additive, w = 1 )`, `pose.Add( additive, mask, w )` | additive animation: the difference from a reference, applied on top (w may exceed 1) |
@@ -107,6 +116,8 @@ clips, named as in the file, resampled to 30 frames a second. More clips come fr
 | `IK.FootPlant( pose, foot, hitPoint, hitNormal, w = 1 )` | a foot on the ground a ray found |
 | `pose.Spring( bone, stiffness = 150, damping = 10, gravity = 0, w = 1 )` | a spring (jiggle) bone |
 | `pose.Ragdoll( mask, w = 1, drive = 0 )` | physics as a pose source (below) |
+| `MotionMatch.Query( pose, footL, footR, in13, in23, in1 )`, `m.Search( clip, step = 1 )`, `m.Clip / .Time / .Cost` | motion matching (below) |
+| `sk.ClipAt( id )`, `clip.Index` | a clip kept as a `[State] int` across frames |
 | `pose.Bone( bone )` | where a bone of THIS pose is in the world: `.Position`, `.Rotation` |
 | `pose.Offset( bone, worldOffset )`, `pose.Rotate( bone, worldRotation, w = 1 )` | direct edits |
 | `Bones.World( gameObject, "bone" )`, `Bones.Velocity( ... )`, `Bones.Exists( ... )` | any component reads any skinned GameObject's bones |
@@ -161,9 +172,39 @@ protected override void OnFixedUpdate()
 pose = IK.FootPlant( pose, sk.Bone( "foot_l" ), FootGround, FootNormal, FootWeight );
 ```
 
-`FootPlant` keeps the height the animation lifts the foot to above the ground it found, solves the leg and tilts the
-foot to the normal. Two feet need two query slots (`ComponentIndex * 2`, `+ 1`). To let both feet reach lower ground,
+`FootPlant` stands the ankle at its rest-pose height above the ground it found, plus whatever the animation lifts it
+above that height (a step still lifts; hips dropped with `pose.Offset` do not sink the sole), solves the leg and tilts
+the foot to the normal. Two feet need two query slots (`ComponentIndex * 2`, `+ 1`). To let both feet reach lower ground,
 drop the hips first: `pose.Offset( sk.Bone( "pelvis" ), Vector3.Down * drop )`.
+
+### Motion matching
+
+Instead of choosing clips by rules, ask which frame of which clip fits best. `MotionMatch.Query` describes what the
+character should do: where its feet are now (from a pose, usually `sk.Current()`) and where gameplay wants its root in
+1/3, 2/3 and 1 second (inches, the GameObject's own frame, the same frame as `clip.RootDelta`). Each `Search` compares
+the query with every `step`-th frame of one clip and keeps the best so far, so a database is a clip table and a loop:
+
+```csharp
+static readonly ClipName[] Locomotion = { "Idle", "Walk_F", "Run_F", "Walk_L", "Walk_R", "Walk_B", "Idle_To_Walk", "Walk_To_Idle" };
+[State] public int Playing = -1;
+[State] public float Time;
+
+protected override Pose Animate( Skeleton sk, float dt )
+{
+	Time += dt;
+	var v = WantedVelocity;                                            // inches per second, the GameObject's frame
+	var m = MotionMatch.Query( sk.Current(), sk.Bone( "foot_l" ), sk.Bone( "foot_r" ), v * 0.333f, v * 0.667f, v );
+	for ( int i = 0; i < 8; i++ ) m = m.Search( sk.Clip( Locomotion[i] ), 2 );
+	if ( m.Clip.Index != Playing || Math.Abs( m.Time - Time ) > 0.25f ) { Playing = m.Clip.Index; Time = m.Time; }
+	return sk.ClipAt( Playing ).Sample( Time ).Inertial( Playing, 0.15f );   // the jump eases
+}
+```
+
+The features are each foot relative to the root joint and the root's travel at the three times, all in inches and of
+equal weight; `m.Cost` is the summed squared difference. It is brute force: no index, no precomputed database, the
+candidates' features are computed from the clips during the search, so it works on any clip the moment it loads and
+runs the same on the GPU and the CPU. Cost grows with clips x frames / step; measured numbers are under "CPU, GPU,
+mixed". Search less often (every few frames, staggered by `ComponentIndex`) when the database grows.
 
 ### Springs
 
@@ -178,9 +219,15 @@ With the ragdoll running (`SkinnedModelRenderer.Ragdoll`) and a mask of one arm,
 parts outside the mask follow the animation and the arm hangs off them; fade `w` to 0 to blend it home. `drive` is
 how strongly the masked joints are pulled towards the animated pose (0 limp, 1 full): an active ragdoll for hit
 reactions. A ragdoll that `Animate` does not blend takes the whole body, so a plain death needs no animation code.
-GPU only. State as of this writing: the animation side is in the tree (`saRagdoll`, the buffers
-`sg_skin_ragdollPose` / `sg_skin_animTarget`, the per-joint weight and drive in `SgBoneMotion`); the physics side
-that writes the parts' poses and follows the mask is being built: not yet verified end to end.
+GPU only (a CpuComponent's `Ragdoll` passes the pose through; tested). How it works, for whoever touches either
+side: an Animate-driven instance has the skin flag `SG_SKIN_CODE`; the physics export writes its parts to
+`sg_skin_ragdollPose` (model space, `w = 1` = simulated this tick) instead of the palette; before the first blend
+`Ragdoll` writes the animation-only joints to `sg_skin_animTarget` (drive targets and kinematic parts) and each
+joint's weight and drive of this frame to `SgBoneMotion` (`velocity.w`, `position.w`), which the physics reads.
+Verified end to end (`node tests/animation/run.mjs ragdoll`, the humanoid fixture with its generated ragdoll, the left
+arm masked): limp, the hand falls 21 inches; with `drive = 1` it stays within 5.5 inches of the animation; the
+unmasked body stays on the animation to 0.000 inches; fading the weight to 0 brings the arm back to the pose exactly.
+A non-humanoid generated ragdoll (the fox) has no drives: weights work there, `drive` does nothing.
 
 ## Reading bones (bones for everyone)
 
@@ -203,6 +250,9 @@ Any component reads any skinned GameObject's bones: `Bones.World( go, "hand_r" )
   ```
 
 - `Bones.Velocity` is zero for a mesh no `Animate` drives (the engine's own clip player does not track it).
+- Cost (M1 Pro, `node tests/animation/run.mjs perf`): 1,000 GPU components reading 8 bones each of an 88-joint
+  soldier: 0.083 ms per frame for all 8,000 reads. On the CPU: 0.24 microseconds per read (800 reads 0.19 ms). A read
+  finds the bone by name hash in the skeleton (a scan over its joints); read once per frame and keep the value.
 - **In a CpuComponent** `Bones.*` reads the engine's CPU copy, which exists for GameObjects animated by CPU
   components: this frame's when the animating type runs earlier in execution order, else the last frame's. Bones of
   a GameObject animated on the GPU are not visible to CPU code: there is no per-frame readback (the debugger's
@@ -220,19 +270,40 @@ over 13 operations.
 | | GpuComponent | CpuComponent | MixedComponent |
 |---|---|---|---|
 | `Animate` runs | one thread per instance, one dispatch per type | one call per instance on the game thread | on the GPU |
-| scratch | `Joints x (Poses x 48 + 160) + 2048` bytes of GPU memory per instance | host memory, 256 joints and 16 poses for every type | as GPU |
+| scratch | `Joints x (Poses x 48 + 160) + 2048` bytes of GPU memory per instance | host memory; the type's Joints and Poses, at most 256 and 16 | as GPU |
 | `Physics.*`, `pose.Ragdoll` | yes | no (the ragdoll blend passes the pose through) | yes |
 | other GameObjects' transforms (`LookTarget.WorldPosition`) | live | the scene's CPU copy: where it was loaded or last put from the CPU | live |
 | `Bones.*` of others | this frame | CPU-animated GameObjects only | this frame |
 
 Use the GPU for crowds and for anything that reads physics; the CPU for a few characters driven by logic that is
 easier on the CPU. Measured on an Apple M1 Pro with 88-joint characters doing a walk / run blend, an upper-body layer,
-two-bone IK on both legs and a look-at over two bones: 1,000 characters on the GPU cost 1.43 ms per frame for
-`Animate`; 100 characters on the CPU cost 1.26 ms per frame on one thread. (Skinning and drawing the 1,000 meshes is
-the scene renderer's cost, 25 ms at 960 x 540 in that test, three passes over every mesh.)
+two-bone IK on both legs and a look-at over two bones: 1,000 characters on the GPU cost 1.4 to 1.6 ms per frame for
+`Animate`; 100 characters on the CPU cost 1.3 to 1.6 ms per frame on one thread. (Skinning and drawing the 1,000
+meshes is the scene renderer's cost, about 25 ms at 960 x 540 in that test, three passes over every mesh.) Memory per
+character on the GPU at `Joints = 96, Poses = 4`: scratch 18.4 KB, kept state 15.4 KB, debug record 2 KB, plus 272 B
+per joint of skinning buffers (88 joints: 23.9 KB), about 60 KB in all.
 
-Not on the web yet for CPU components: the library's CPU back end is C++, and the web builds CPU components by
-translating to JavaScript. GPU components that animate use only what other GPU components use.
+**The web.** GPU components that animate use only what other GPU components use (buffer references, the scene's
+skin tables). CPU components that animate run in the browser too: the page translates CPU components to JavaScript
+(web/playground/cpu/translate.js) and the animation library goes with them, built for a third back end
+(`SGPU_CPU_JS` in sgpu_anim.glsl: the same shared code, host calls are lib.js's `sga*` built-ins, which reach the
+wasm engine's scene_anim.c through comp_cpu.c's `sgweb_anim_*` exports; the scratch poses live in the page). Checked
+with `node tests/animation/web.mjs` (headless Chrome, a shipped export of the compare probes as CpuComponents): all 16
+operations, root motion and `Clips.Length` match the native CPU run of the same 60 frames to 0.00001 inches.
+
+## Testing
+
+`node tests/animation/run.mjs` (under the team's build lock; builds the runtime first, `--no-build` skips; exit 1 on
+any failure):
+
+- `compare`: 16 operations (and root motion on / off, `Clips.Length` outside Animate, the pose-budget report) run as a
+  GpuComponent and as a CpuComponent; the two must agree on the last frame and on the sum over all 60 frames within
+  0.02 inches (they agree to 0.00004), then each operation must do what it says: IK reaches its target or straightens
+  towards it, inertial switches do not pop and converge, layers and masks touch only their bones.
+- `example`: examples/animation-basics end to end, the debug data, blocking and request / poll.
+- `clones`: a fox cloned 99 times from GPU#; every clone animates on its own and reads its own bones.
+- `perf` (needs the playground's licensed soldiers): 1,000 on the GPU, 100 on the CPU, bones for everyone; fails above
+  3.0 ms / 2.6 ms.
 
 ## Debug data
 
@@ -246,7 +317,12 @@ Every `Animate` records its calls for its instance (always: 8 words per call, at
 - `sg_game_anim_debug_bones( game, entity, out, max, &count )`: 8 floats per joint (position, rotation, scale), world
   space in the scene's units (metres, +Y up); `sg_game_anim_debug_skeleton_json` gives names and parents in the same
   order. Works for any skinned entity.
-- Each is one or three small blocking readbacks (0.4 to 1.0 ms): for the selected entity, not for a crowd.
+- Each is one or three small blocking readbacks: 0.4 to 1.2 ms on a small scene, but a blocking read waits for every
+  frame in flight, 18 ms and more on a 1,000-soldier crowd. A host that follows an entity every frame uses the pair
+  `sg_game_anim_debug_request( game, entity )` / `sg_game_anim_debug_poll( game, entity, &json, bones, max, &count )`:
+  request queues the copies and returns at once (0.1 ms; 1 while an earlier request is in flight), poll returns 1
+  until they landed (a frame or two) and then the same JSON and bones once. Poll every frame, request again when an
+  answer arrives.
 - `sgpu-player <project> --headless --frames N --anim-debug ENTITY:FILE` writes all three after a run.
 
 ## Hand-written GLSL components

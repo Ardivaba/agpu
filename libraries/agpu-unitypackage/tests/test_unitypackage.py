@@ -17,6 +17,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "..", "Editor", "python", "unitypackage")
 sys.path.insert(0, PLUGIN)
+import unity_anim              # noqa: E402
 import unity_material          # noqa: E402
 import unity_package           # noqa: E402
 import unity_prefab            # noqa: E402
@@ -235,6 +236,81 @@ class Prefabs(unittest.TestCase):
 
 @unittest.skipIf(os.environ.get("AGPU_TEST_UNITYPACKAGES") == "0" or not glob.glob(os.path.expanduser("~/Downloads/*.unitypackage")),
                  "no .unitypackage in ~/Downloads")
+class Clips(unittest.TestCase):
+    """fixture/raw/Sway.anim: a generic clip on the worm's bones: a quaternion curve on Mid (0 -> 45 degrees about Z),
+    an Euler curve on Tip (0 -> 90 degrees about Y, eased by its slopes), a position curve on Base (x 0 -> 0.5)."""
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="agpu-anim-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def test_read(self):
+        clip = unity_anim.read(text("Sway.anim"))
+        self.assertEqual((clip["name"], clip["duration"], clip["loop"]), ("Sway", 1.0, True))
+        self.assertEqual(sorted(clip["tracks"]), ["Rig/Base", "Rig/Base/Mid", "Rig/Base/Mid/Tip"])
+        keys = clip["tracks"]["Rig/Base"]["t"]
+        self.assertAlmostEqual(unity_anim._sample(keys, "x", 0.5), 0.25, places=6)       # Hermite with matching slopes = linear
+
+    def test_dump_mirrors_into_the_engine_axes(self):
+        clip = unity_anim.read(text("Sway.anim"))
+        counts = unity_anim.write_dump(clip, self.work, "Sway")
+        self.assertEqual(counts, {"tracks": 3, "frames": 31, "nodes": 4})
+        with open(os.path.join(self.work, "meta.json")) as f:
+            meta = json.load(f)
+        self.assertEqual([n["name"] for n in meta["nodes"]], ["", "Rig", "Base", "Mid", "Tip"])
+        with open(os.path.join(self.work, "anim.bin"), "rb") as f:
+            data = f.read()
+        floats = list(__import__("struct").unpack("<%df" % (len(data) // 4), data))
+        take = meta["takes"][0]
+        mid = next(n for n in take["nodes"] if n["node"] == 3)
+        offset, count, _ = mid["r"]
+        last = floats[offset + (count - 1) * 5: offset + count * 5]
+        # Unity (0, 0, 0.3827, 0.9239) about Z, left-handed -> (x, -y, -z, w): the turn reverses in the engine's axes
+        self.assertEqual(count, 31)
+        self.assertTrue(all(abs(a - b) < 1e-4 for a, b in zip(last, [1.0, 0, 0, -0.38268343, 0.9238795])))
+        base = next(n for n in take["nodes"] if n["node"] == 2)
+        offset, count, _ = base["t"]
+        self.assertAlmostEqual(floats[offset + (count - 1) * 4 + 1], -0.5, places=5)    # x mirrored
+        tip = next(n for n in take["nodes"] if n["node"] == 4)
+        offset, count, _ = tip["r"]
+        middle = floats[offset + 15 * 5 + 1: offset + 15 * 5 + 5]                      # t = 0.5: 45 degrees about Y
+        self.assertTrue(all(abs(a - b) < 1e-3 for a, b in zip(middle, [0, -math.sin(math.radians(22.5)), 0, math.cos(math.radians(22.5))])), middle)
+
+    def test_humanoid_is_refused_with_the_reason(self):
+        humanoid = text("Sway.anim").replace("  m_FloatCurves: []", "  m_FloatCurves:\n  - curve:\n      m_Curve:\n      - time: 0\n        value: 0.1\n        inSlope: 0\n        outSlope: 0\n    attribute: Spine Front-Back\n    path: ")
+        humanoid = humanoid.replace("path: Rig/Base/Mid/Tip", "path: X").split("  m_RotationCurves:")[0] + "  m_RotationCurves: []\n  m_FloatCurves:" + humanoid.split("  m_FloatCurves:")[1]
+        with self.assertRaises(unity_anim.AnimError) as caught:
+            unity_anim.read(humanoid)
+        self.assertIn("Humanoid", str(caught.exception))
+
+    def test_the_common_importers_make_a_clips_file_that_binds_to_the_worm(self):
+        common = os.path.join(HERE, "..", "..", "agpu-importers-common", "Editor", "python")
+        python = os.path.join(common, ".venv", "bin", "python")
+        if not os.path.exists(python):
+            self.skipTest("agpu-importers-common's environment is not set up")
+        unity_anim.write_dump(unity_anim.read(text("Sway.anim")), self.work, "Sway")
+        script = """
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import models
+work, into = sys.argv[2], sys.argv[3]
+alone = models.convert(os.path.join(work, "meta.json"), "rigdump", into, "Sway")
+worm = models.convert(os.path.join(sys.argv[1], "fixture", "worm.fbx"), "fbx", into, "worm", {"clips": [os.path.join(into, alone["assets"][0]["path"])]})
+print(json.dumps({"alone": alone["assets"], "clips": [c["name"] for c in worm["details"]["clips"]], "warnings": worm["warnings"]}))
+"""
+        into = os.path.join(self.work, "out")
+        os.makedirs(into)
+        import subprocess
+        done = subprocess.run([python, "-c", script, os.path.join(common, "common-importers"), self.work, into], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout.decode()[-2000:])
+        answer = json.loads(done.stdout.decode().strip().splitlines()[-1])
+        self.assertEqual(answer["alone"], [{"path": "Sway.clips.glb", "type": "other", "main": True}])
+        self.assertEqual(answer["clips"], ["Bend", "Wave", "Sway"], answer["warnings"])
+        self.assertFalse([w for w in answer["warnings"] if "Sway" in w and "not in this skeleton" in w], answer["warnings"])
+
+
 class RealPackages(unittest.TestCase):
     """Whatever real packages the machine has: read in place, index kept only in a temporary folder."""
 

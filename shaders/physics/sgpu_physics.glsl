@@ -84,6 +84,7 @@ struct SgPhysResult { uvec4 head; vec4 a; vec4 b; uvec4 ids0; uvec4 ids1; };  /*
 #define SG_PHYS_CMD_APPLY_ANG_IMPULSE 15u
 #define SG_PHYS_CMD_SET_FLAGS        16u
 #define SG_PHYS_CMD_RAGDOLL          17u
+#define SG_PHYS_CMD_JOINT_PARAMS     18u
 #define SG_RAGDOLL_START             1u
 #define SG_RAGDOLL_STOP              2u
 #define SG_RAGDOLL_BLEND             3u
@@ -105,7 +106,7 @@ struct SgPhysResult { uvec4 head; vec4 a; vec4 b; uvec4 ids0; uvec4 ids1; };  /*
 #define SG_PHYS_C_RAG_HWM   55
 
 /* joint record offsets (physics_layout.h JO_*) */
-#define SG_JOINT_FLOATS 32
+#define SG_JOINT_FLOATS 64
 #define SG_JOINT_ACTIVE 20
 #define SG_JOINT_IMPULSE 26
 

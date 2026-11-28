@@ -107,7 +107,13 @@ public final class PluginBinding {
 
     public Plugin plugin() { return plugin; }
 
-    public void start() throws Exception { gated(null, () -> { plugin.start(); return null; }); }
+    /** Starts the plugin, then says on the host's log what plugin.json lacks for the sources and importers it registered. */
+    public void start() throws Exception {
+        gated(null, () -> { plugin.start(); return null; });
+        if (!plugin.manifest().isEmpty())
+            for (String line : dev.agpu.editor.Assets.missing(plugin, plugin.manifest()))
+                System.err.println("[agpu] plugin " + plugin.id() + ": plugin.json " + line);
+    }
 
     public void stop() throws Exception { gated(null, () -> { plugin.stop(); return null; }); }
 

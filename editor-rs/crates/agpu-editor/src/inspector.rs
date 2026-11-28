@@ -29,6 +29,10 @@ pub struct InspectorState {
     pub live_reads: u32,
     pub(crate) live_revision: u64,
     pub(crate) last_poll: Instant,
+    /// The entity whose component values were asked for without waiting (sg_game_component_values_request), and
+    /// which selected entity is next (one entity per request, in turn).
+    pub(crate) live_out: Option<u64>,
+    pub(crate) live_next: usize,
     pub(crate) schema_loaded: bool,
     pub(crate) schema_stamp: u64,
     pub(crate) schema_checked: Instant,
@@ -57,6 +61,8 @@ impl Default for InspectorState {
             live_reads: 0,
             live_revision: 0,
             last_poll: Instant::now(),
+            live_out: None,
+            live_next: 0,
             schema_loaded: false,
             schema_stamp: 0,
             schema_checked: Instant::now(),
@@ -419,6 +425,12 @@ impl Shell {
             block.push(json!({ "t": "toggle", "id": "castShadows", "text": "Casts shadows", "value": shadows, "mixed": shadows_mixed }));
             rows.push(json!({ "t": "section", "id": "rendering", "title": "Rendering", "header": [{ "t": "badge", "text": "GPU", "color": "green" }], "children": block }));
         }
+        // ---- what the surfaces are made of as sound hears them (acoustics.rs, teammate audio-lab)
+        if single {
+            if let Some(section) = self.acoustic_section(&entities[0]) {
+                rows.push(section);
+            }
+        }
         if single {
             if let Some(body) = entities[0].get("body").and_then(Value::as_object) {
                 let mut block = Vec::new();
@@ -480,7 +492,7 @@ impl Shell {
             }, "style": "dim" }
         ] }));
         if self.playing && single && !components_of(&entities[0]).is_empty() && self.inspector.live_reads > 0 {
-            rows.push(json!({ "t": "text", "text": format!("Live values: read from the game 4 times a second ({:.1} ms each).", self.inspector.live_ms), "style": "dim" }));
+            rows.push(json!({ "t": "text", "text": format!("Live values: read from the game 4 times a second without waiting for it ({:.2} ms of the frame each).", self.inspector.live_ms), "style": "dim" }));
         }
         json!({ "t": "column", "gap": 6, "children": rows })
     }
@@ -561,6 +573,8 @@ impl Shell {
             // true is the default: the document only says so when it is false
             "visible" | "castShadows" => self.state.set_entity_key(&selection, id, if value == Value::Bool(false) { &Value::Bool(false) } else { &Value::Null }),
             "position" | "rotation" | "scale" => return self.transform_event(id, &value),
+            // the acoustic material (acoustics.rs): "" = inherit from the material / names
+            "acoustic" => self.state.set_entity_key(&selection, "acoustic", if value.as_str().is_some_and(|s| !s.is_empty()) { &value } else { &Value::Null }),
             "mesh" | "material" => {
                 // a model file of the project that the scene does not list yet: its table entry first
                 let entry = self.picker_assets(id).into_iter().find(|o| o.get("value") == Some(&value)).and_then(|o| o.get("entry").cloned());

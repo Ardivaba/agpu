@@ -1,0 +1,41 @@
+#version 450
+/* acoustics_probes.comp — the probe grid round the listener (docs/audio-design.md "Openings"): 32 x 8 x 32 probes,
+ * 1 m apart, re-centred in whole cells. One thread per probe: valid when it is not inside geometry (of six axis rays
+ * at most two see back faces), then one any-hit ray to each of its 26 neighbours: a bit per clear edge. Every update,
+ * so a door that closes cuts its edges at once. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_probes_common.glsl"
+
+layout(local_size_x = 64) in;
+
+void main()
+{
+    uint p = gl_GlobalInvocationID.x;
+    if (p >= AC_PROBES) return;
+    /* a quarter of the probes per update (all of them when the grid moved): a door that closes cuts its edges within
+       four updates */
+    uint slices = max(pc.pad2 & 0xFFu, 1u), slice = (pc.pad2 >> 8) & 0xFFu;
+    if (scratch[AC_PROBE_STATE + 3u] == 0u && (p % slices) != slice) return;
+    vec3 P = acProbePos(p);
+    const vec3 axes[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+    int back = 0;
+    for (int k = 0; k < 6; k++) {
+        AcHit h;
+        if (acTrace(P, axes[k], 16.0, false, h) && !h.front) back++;
+    }
+    uint mask = 0u;
+    if (back <= 2) {
+        ivec3 c = acProbeCell(p);
+        for (uint k = 0u; k < 26u; k++) {
+            ivec3 nc = c + acNeighbour(k);
+            if (!acCellInside(nc)) continue;
+            vec3 Q = acProbePos(acProbeIndex(nc));
+            vec3 d = Q - P;
+            float l = length(d);
+            AcHit h;
+            if (!acTrace(P, d / l, l, true, h)) mask |= 1u << k;
+        }
+        mask |= 1u << 31;   /* valid */
+    }
+    scratch[AC_PROBE_MASK + p] = mask;
+}

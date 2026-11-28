@@ -2,7 +2,7 @@
 
 One process that loads every plugin under `<project>/Editor/dotnet/` and speaks bus protocol v0 (`../../CONTRACT.md`)
 on its stdio. The SDK plugins reference is `../../sdk/dotnet` (how to write a plugin and add a NuGet package is
-written there). Owner: **managed**. State on 28 Nov 2026: `agpu-bus conformance` 15/15, own driver 49/49.
+written there). Owner: **managed** (SDK 0.2: **sdk2**). State on 28 Nov 2026: SDK 0.2.0, `agpu-bus conformance` 15/15, own driver 66/66 with `--no-dependency` (protocol v0.1 included: the hello plugin's `components` view, a library plugin id with a `/`, the nupkg asset source of `examples/sources-in-seven` called as the registry calls it).
 
 ## Layout
 
@@ -22,7 +22,7 @@ Heavy commands go through the team's build lock, from `editor-rs/`:
 
 ```sh
 lockf -k .build.lock ~/.dotnet/dotnet build hosts/dotnet/Agpu.Host/Agpu.Host.csproj -nologo -nodeReuse:false -p:UseSharedCompilation=false   # run.sh does this itself when needed
-lockf -k .build.lock python3 hosts/dotnet/test/drive.py --eco dotnet            # 49 checks; --cold wipes the work copies' bin/obj first
+lockf -k .build.lock python3 hosts/dotnet/test/drive.py --eco dotnet            # 66+ checks; --cold wipes the work copies' bin/obj first
 lockf -k .build.lock python3 hosts/dotnet/test/drive.py --eco dotnet --no-dependency --env AGPU_DOTNET_FAST=0   # the dotnet-build-only path
 lockf -k .build.lock target/debug/agpu-bus conformance hosts/dotnet/demo/hello-dotnet
 ```
@@ -117,7 +117,7 @@ What keeps it down:
 | `AGPU_BUILD_LOCK` | a lock file: builds are wrapped in `lockf -k <file>`. Not set by default, because a host started by a command that already holds the lock (the driver, conformance) would wait for itself |
 | `AGPU_DOTNET_FAST=0` | always build with `dotnet build` |
 | `AGPU_WARM=0` | no compiler warm-up after init |
-| `AGPU_DOTNET_BUILD_SERVER=1` | let `dotnet build` use the compiler server (faster MSBuild builds; a `VBCSCompiler` process stays: stop it with `dotnet build-server shutdown`) |
+| `AGPU_DOTNET_BUILD_SERVER=1` | let `dotnet build` use the compiler server (faster MSBuild builds of project-file changes; source edits compile in the host either way). The host then runs `dotnet build-server shutdown --msbuild --vbcscompiler` on `host.shutdown` and when its stdin closes (at most 1.5 s), so no server outlives the editor. Without it every build passes `-nodeReuse:false -p:UseSharedCompilation=false` and nothing .NET is left after a session (checked with pgrep, 28 Nov) |
 | `AGPU_BUS_TRACE=1` | log every message on stderr |
 
 plugin.json keys this host reads besides the contract's: `project` (the `.csproj` when the folder has several),

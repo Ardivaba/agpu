@@ -806,6 +806,14 @@ pub fn background() -> bool {
 /// refused with a message instead of being asked. `--ask` makes a test run ask like a person's session would, so a
 /// script can press the prompt's buttons (`prompt:LABEL`, `prompt-key:KEY`).
 pub static UNATTENDED: AtomicBool = AtomicBool::new(false);
+/// A test run (`--background` or `--script`), with or without `--ask`: nothing outside the editor's window may open
+/// (Finder, a browser, System Settings, the system's permission dialog).
+pub static SCRIPTED: AtomicBool = AtomicBool::new(false);
+
+pub fn scripted() -> bool {
+    SCRIPTED.load(Ordering::Relaxed)
+}
+
 pub fn unattended() -> bool {
     UNATTENDED.load(Ordering::Relaxed)
 }

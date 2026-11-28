@@ -3,12 +3,12 @@
 // network) as jobs: an answer that is not ready after a second and a half becomes `{pending, job}`, which the
 // registry polls (`poll`) and may stop (`cancel`), as the asset source contract says.
 import { BusError, definePlugin } from "@agpu/editor";
+import { AmbientCG } from "./ambientcg.ts";
 import { PolyHaven, SourceError } from "./polyhaven.ts";
 
 type Job = { done: boolean; result?: unknown; error?: { code: string; message: string }; progress?: { done: number; total: number; message?: string }; abort: AbortController };
 
 export default definePlugin((plugin) => {
-  const source = new PolyHaven();
   const jobs = new Map<string, Job>();
   let counter = 0;
 
@@ -38,7 +38,9 @@ export default definePlugin((plugin) => {
     }
   };
 
-  plugin.service("source-polyhaven", {
+  type Site = { open(p: any): Promise<unknown>; fetch(p: any, signal?: AbortSignal, progress?: (done: number, total: number, message: string) => void): Promise<unknown>;
+                list(p: any): unknown; describe(p: any): unknown; thumbnail(p: any): unknown; close(p: any): unknown };
+  const offer = (service: string, source: Site) => plugin.service(service, {
     open: (params: any) => job(() => source.open(params ?? {})),
     fetch: (params: any) => job((entry) => source.fetch(params ?? {}, entry.abort.signal, (done, total, message) => { entry.progress = { done, total, message }; })),
     list: plain((params) => source.list(params)),
@@ -59,4 +61,6 @@ export default definePlugin((plugin) => {
       return {};
     }),
   });
+  offer("source-polyhaven", new PolyHaven());
+  offer("source-ambientcg", new AmbientCG());
 });

@@ -6,6 +6,8 @@
 
 layout(set = 0, binding = B_TEXTURES) uniform sampler2DArray materialTextures;
 layout(set = 0, binding = B_SHADOW)   uniform sampler2D shadowMap;
+layout(set = 0, binding = B_NORMALTEX) uniform sampler2DArray materialNormals;   /* BC5: tangent-space x, y */
+layout(set = 0, binding = B_ORMTEX) uniform sampler2DArray materialOrm;           /* r occlusion, g roughness, b metalness */
 
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
@@ -45,9 +47,31 @@ void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(frame.cameraPos.xyz - vWorld);
     if ((mat.flags & SG_MATERIAL_TWO_SIDED) != 0u && dot(N, V) < 0.0) N = -N;
+    /* the normal map: tangent space from the screen derivatives of position and uv (a cotangent frame: no tangent
+       attribute needed, glTF or scene-file meshes alike); +y of the map is +v of the uv, as glTF stores it */
+    if (mat.normalTexture >= 0) {
+        vec2 nxy = texture(materialNormals, vec3(vUV, float(mat.normalTexture))).xy * 2.0 - 1.0;
+        vec3 nt = vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
+        vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld);
+        vec2 duv1 = dFdx(vUV), duv2 = dFdy(vUV);
+        vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+        vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+        vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+        float invmax = inversesqrt(max(dot(T, T), dot(B, B)));
+        if (invmax < 1e18) {
+            vec3 mapped = mat3(T * invmax, -B * invmax, N) * nt;   /* uv v grows downward in the image: flip B */
+            if (dot(mapped, mapped) > 1e-12) N = normalize(mapped);
+        }
+    }
+    /* occlusion / roughness / metalness map (glTF ORM), multiplied by the material's factors */
+    float rough = mat.roughness, metal = mat.metallic, ao = 1.0;
+    if (mat.ormTexture >= 0) {
+        vec3 orm = texture(materialOrm, vec3(vUV, float(mat.ormTexture))).rgb;
+        ao = orm.r; rough *= orm.g; metal *= orm.b;
+    }
 
 #ifdef SCENE_GBUFFER
-    outNormal = vec4(sgOctEncode(N), clamp(mat.roughness, 0.0, 1.0), clamp(mat.metallic, 0.0, 1.0));
+    outNormal = vec4(sgOctEncode(N), clamp(rough, 0.0, 1.0), clamp(metal, 0.0, 1.0));
     outAlbedo = vec4(albedo, (mat.flags & SG_MATERIAL_UNLIT) != 0u ? 0.0 : 1.0);
     vec2 prevUv = vPrevClip.w > 1e-6 ? vPrevClip.xy / vPrevClip.w * 0.5 + 0.5 : gl_FragCoord.xy * frame.viewport.zw;
     outVelocity = gl_FragCoord.xy * frame.viewport.zw - prevUv;
@@ -56,9 +80,7 @@ void main() {
     if ((mat.flags & SG_MATERIAL_UNLIT) != 0u) {
         col = albedo;
     } else {
-        float rough = clamp(mat.roughness, 0.03, 1.0);
-        float metal = clamp(mat.metallic, 0.0, 1.0);
-        col = sceneShade(vWorld, N, V, albedo, rough, metal);
+        col = sceneShade(vWorld, N, V, albedo * mix(1.0, ao, 0.85), clamp(rough, 0.03, 1.0), clamp(metal, 0.0, 1.0));
     }
     /* emissive: the factor, times the self-illumination map where the material has one (a layer of the base array:
        Synty's palette emissive maps, neon and lit windows; black elsewhere) */

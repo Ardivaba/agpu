@@ -18,6 +18,10 @@ const argv = process.argv.slice(2);
 const args = new Set(argv);
 const OUT = argv.includes("--out") ? path.resolve(argv[argv.indexOf("--out") + 1]) : path.join(NATIVE, "web", "build");
 const OBJ = path.join(OUT, "obj");
+// the engine sources this build is made from (tools/engine-runtime.mjs: exports use a web runtime only of the current
+// sources; taken before compiling, so an edit during the build makes it out of date, as it is)
+const { engineSources } = await import("../engine-runtime.mjs");
+const SOURCES = engineSources().hash;
 
 const debug = args.has("--debug");
 // --profiling: keep function names in the .wasm (Chrome DevTools / CDP CPU profiles show C functions)
@@ -136,5 +140,6 @@ for (const r of results) {
   if (r.code !== 0) { console.error(`link failed\n${out}`); process.exit(1); }
   if (out) console.log(out);
 }
+fs.writeFileSync(path.join(OUT, "sources.json"), JSON.stringify({ hash: SOURCES, built: new Date().toISOString() }));
 const size = fs.statSync(path.join(OUT, "sgpu.wasm")).size;
 console.log(`-> ${path.relative(process.cwd(), path.join(OUT, "sgpu.js"))} (+ sgpu.wasm, ${(size / 1048576).toFixed(1)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

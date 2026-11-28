@@ -73,6 +73,11 @@ fn kinds_mounts_and_browsing() {
     assert!(registry.thumbnail("pack", "hello.txt", 128).unwrap().is_none());
     assert!(registry.thumbnail("pack", "hello.txt", 128).unwrap().is_none());
     assert_eq!(backend.count("source-text.thumbnail"), 2);
+    // another version of the plugin may give a picture where the old one gave none: asked again
+    *backend.plugin_version.lock().unwrap() = "0.2.0".into();
+    assert!(registry.thumbnail("pack", "hello.txt", 128).unwrap().is_none());
+    assert_eq!(backend.count("source-text.thumbnail"), 3);
+    *backend.plugin_version.lock().unwrap() = "0.1.0".into();
 
     // a source that went away answers the remembered page
     std::fs::rename(s.0.join("pack"), s.0.join("pack-away")).unwrap();
@@ -145,6 +150,12 @@ fn import_lock_states_restore() {
     assert_eq!(backend.count("source-text.fetch"), fetches, "raw files still in the cache need no fetch");
     assert_eq!(s.read("project/Assets/pack/hello.txt"), "HELLO WORLD\n");
     assert_eq!(s.read("project/Assets/pack/notes/extra.txt"), "EDITED HERE\n");
+    // raw files fetched by another version of the plugin count as not cached (a newer plugin may fetch more)
+    *backend.plugin_version.lock().unwrap() = "0.2.0".into();
+    std::fs::remove_file(s.0.join("project/Assets/pack/hello.txt")).unwrap();
+    let refetched = registry.restore(false).unwrap();
+    assert_eq!((refetched.restored.len(), refetched.failed.len()), (1, 0), "{refetched:?}");
+    assert_eq!(backend.count("source-text.fetch"), fetches + 1, "another plugin version fetches again");
     let forced = registry.restore(true).unwrap();
     assert_eq!(forced.restored.len(), 1);
     assert_eq!(s.read("project/Assets/pack/notes/extra.txt"), "EXTRA\n");

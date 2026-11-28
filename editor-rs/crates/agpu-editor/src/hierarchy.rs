@@ -50,7 +50,8 @@ impl Shell {
         let revisions = self.state.revisions();
         let key = (revisions.0, revisions.1, self.inspector.filter.clone());
         if let Some((cached, tree)) = &*self.inspector.hierarchy_cache.borrow() {
-            if *cached == key {
+            // (a gizmo drag changes only transforms, every frame: the rows stay what they were)
+            if *cached == key || (self.scene.dragging() && (cached.1, &cached.2) == (key.1, &key.2)) {
                 return tree.clone();
             }
         }

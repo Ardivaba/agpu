@@ -83,6 +83,14 @@ SG_API uint32_t    sg_context_features(sg_context* ctx);
 /* hwnd: the window (HWND). On macOS: the CAMetalLayer* the view presents into; width/height are its drawable size. */
 SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width, uint32_t height, sg_view** out);
 SG_API sg_result sg_view_create_offscreen(sg_context* ctx, uint32_t width, uint32_t height, sg_view** out);
+/* An offscreen view whose colour image the host can show without a copy (where a child surface does not compose):
+   macOS: an IOSurface (RGBA8, top row first, the size of the view), sg_view_shared_handle gives its IOSurfaceRef
+   (CALayer.contents, a Metal texture). The handle changes when the view is resized; it stays valid until then or
+   sg_view_destroy. sg_view_frame_done: 1 once the GPU has finished the view's last frame (read it then). Windows
+   (a DXGI handle) is not built: SG_ERROR there. */
+SG_API sg_result sg_view_create_shared(sg_context* ctx, uint32_t width, uint32_t height, sg_view** out);
+SG_API void*     sg_view_shared_handle(sg_view* view);
+SG_API int32_t   sg_view_frame_done(sg_view* view);
 SG_API sg_result sg_view_resize(sg_view* view, uint32_t width, uint32_t height);
 /* 1 (default) = present at the display refresh rate (FIFO). 0 = uncapped (MAILBOX, else IMMEDIATE). */
 SG_API sg_result sg_view_set_vsync(sg_view* view, int32_t vsync);
@@ -188,6 +196,12 @@ SG_API sg_result sg_game_step(sg_game* game, uint32_t ticks);       /* advance N
 SG_API sg_result sg_game_update(sg_game* game, double dt_seconds);
 /* Render frame passes + Image into the view and present (or finish, for offscreen views). */
 SG_API sg_result sg_game_render(sg_game* game, sg_view* view);
+/* sg_game_render without drawing: the due ticks, the frame passes and every module's frame work run and are submitted
+   through `view`, but the scene is not rendered, Image does not run and the view is only cleared (use an offscreen
+   view of any size). For a game whose own view is hidden while sg_game_render_view shows it (the editor's Game panel
+   behind a tab): that view render then does the frame's once-per-frame scene work (particle simulation, animation).
+   sg_game_get_render_camera keeps the last drawn frame's camera. */
+SG_API sg_result sg_game_simulate(sg_game* game, sg_view* view);
 
 typedef struct sg_game_stats {
     uint32_t size;
@@ -225,6 +239,9 @@ typedef struct sg_event {
 } sg_event;
 
 enum { SG_EVENT_NONE = 0, SG_EVENT_SOUND = 1, SG_EVENT_LOG = 2, SG_EVENT_SCENE = 32 /* a = scene index: sgLoadScene */, SG_EVENT_USER = 1024 };
+/* a = source entity, b = count, c = tag, xyz = position (native metres) when w = 1: GPU# GameObject.Clone (the game
+   handles it itself: sg_game_clone_entity) */
+enum { SG_EVENT_CLONE = 33 };
 
 /* Copies up to `max` events produced since the last call (oldest first). Returns count via *count. */
 SG_API sg_result sg_game_poll_events(sg_game* game, sg_event* out, uint32_t max, uint32_t* count);
@@ -479,6 +496,19 @@ SG_API sg_result sg_game_pick_view(sg_game* game, sg_view* view, uint32_t x, uin
 /* Async: the copy is recorded into the view's next render; poll returns SG_OK with the id two renders later, 1 before. */
 SG_API sg_result sg_game_pick_view_async(sg_game* game, sg_view* view, uint32_t x, uint32_t y);
 SG_API sg_result sg_game_pick_view_poll(sg_game* game, sg_view* view, uint32_t* entity_id);
+typedef struct sg_pick_hit {
+    uint32_t size;          /* sizeof(sg_pick_hit) */
+    uint32_t id;            /* entity under the pixel, 0 = none */
+    uint32_t hit;           /* 1: something was drawn there (an entity, terrain, a component's draw), position / world valid */
+    float    depth;         /* the depth buffer's value (reverse-Z: 1 near, 0 = nothing drawn) */
+    float    position[3];   /* the surface point in native metres / Y-up (as sg_entity_pose) */
+    float    world[3];      /* the same in the game's world space (sg_game_set_world_space: s&box inches / Z-up) */
+} sg_pick_hit;
+/* sg_game_pick_view_poll with the surface under the pixel: the same request (sg_game_pick_view_async), the same timing
+   (1 until ready, then SG_OK once; use this or sg_game_pick_view_poll for a request, not both). The position comes from
+   the camera that render used on the CPU (the editor camera of sg_game_render_view, the scene file camera), not from
+   a GPU sg_camera. */
+SG_API sg_result sg_game_pick_view_poll_hit(sg_game* game, sg_view* view, sg_pick_hit* hit);
 /* Unique entity ids inside the pixel rectangle [x0, x1) x [y0, y1) (top-left origin). Blocking. */
 SG_API sg_result sg_game_pick_rect(sg_game* game, sg_view* view, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
                                    uint32_t* ids, uint32_t max_ids, uint32_t* count);
@@ -519,6 +549,15 @@ SG_API sg_result sg_game_dump_components(sg_game* game, const char* path);
 /* One component type's instances as JSON (malloc'd, sg_free_string), without their [Buffer] fields: two small blocking
    readbacks, for a host that follows the game's state (which level it is on) a few times a second at most. */
 SG_API sg_result sg_game_component_json(sg_game* game, const char* type, char** out_json);
+/* One entity's component values without waiting for the GPU (the inspector's live values; sg_game_dump_components
+   reads every instance through a file and blocks). request copies the records of the entity's instances (every type,
+   up to 64) on a submission of its own and returns at once: SG_OK, or 1 while an earlier request is still on the GPU
+   (ask again later; one request in flight per game). poll returns 1 until the copy has landed (typically one or two
+   frames) or when nothing was asked for this entity, then SG_OK once with *out_json (sg_free) =
+   [{"type","entity","index","runs":"gpu"|"cpu"|"mixed","alive","enabled","started", <field>: value ...}] in the
+   shapes of sg_game_dump_components, [Buffer] fields left out; [] for an entity without instances. */
+SG_API sg_result sg_game_component_values_request(sg_game* game, uint32_t entity_id);
+SG_API sg_result sg_game_component_values_poll(sg_game* game, uint32_t entity_id, char** out_json);
 /* ---- Animation as code: what a debugger reads (docs/animation.md, "Debug data"). A component with an Animate function
    builds its GameObject's pose with ordinary calls (sample, blend, layer, IK, inertial ...); every Animate records those
    calls for its instance, always (8 words per call: nothing to enable, no cost worth switching off), at most 63.
@@ -534,7 +573,8 @@ SG_API sg_result sg_game_component_json(sg_game* game, const char* type, char** 
      Blend Layer Add MakeAdditive Mirror LockRoot Inertial Spring Ragdoll TwoBone LookAt Chain FootPlant Offset Rotate
      Commit; args holds the rest (amount, mask + inverted, bone + boneIndex, key / halfLife / switched / offsetDegrees,
      distance, degrees, chain, error, length, lift, stretch, from, of). Positions are world space in the scene's units
-     (metres, +Y up). {"animated":false} for an entity no Animate drives. A GPU component costs one blocking readback
+     (metres, +Y up). "poseOverflow": false, or the type's number of scratch poses when this Animate asked for more
+     (the last one was reused: raise [Animation( Poses = n )]). {"animated":false} for an entity no Animate drives. A GPU component costs one blocking readback
      of 2 KB per call: poll it for the selected entity, not for a crowd.
    - sg_game_anim_debug_skeleton_json: {"joints":[{"name":"pelvis","parent":0}, ...]} in joint order (parent -1: a root).
    - sg_game_anim_debug_bones: the entity's bones as the GPU has them now, 8 floats per joint in that order (position
@@ -544,6 +584,15 @@ SG_API sg_result sg_game_anim_debug_watch(sg_game* game, uint32_t entity_id, int
 SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char** out_json);
 SG_API sg_result sg_game_anim_debug_skeleton_json(sg_game* game, uint32_t entity_id, char** out_json);
 SG_API sg_result sg_game_anim_debug_bones(sg_game* game, uint32_t entity_id, float* out_world, uint32_t max, uint32_t* out_count);
+/* The json and bones above without waiting for the GPU (the blocking calls drain every frame in flight: 18 ms and more on
+   a crowd). request queues copies of the entity's last Animate record and its bones on their own submission and returns
+   at once: SG_OK, or 1 while an earlier request is still on the GPU (ask again later; one request in flight per game).
+   poll returns 1 until that copy has landed (typically one or two frames) or when nothing was asked for this entity,
+   then SG_OK once with the same shapes as sg_game_anim_debug_json (*out_json, freed with sg_free; may be NULL to skip)
+   and sg_game_anim_debug_bones (out_world may be NULL with max 0). The idiom: poll every frame, request again when an
+   answer arrives. A CPU component's record is read at the poll (it lives in host memory). */
+SG_API sg_result sg_game_anim_debug_request(sg_game* game, uint32_t entity_id);
+SG_API sg_result sg_game_anim_debug_poll(sg_game* game, uint32_t entity_id, char** out_json, float* out_world, uint32_t max, uint32_t* out_count);
 /* Streamed assets. A file that exists but is EMPTY when the game first wants it is "on its way": a model shows
    nothing, a sound plays nothing, a component texture is black, and none of them is reported as missing. The host
    writes the real file later and says so here, between two frames (path as the game opens it, or relative to the
@@ -749,6 +798,24 @@ SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t enti
                                                     const char* field, const char* json_value);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
+/* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,
+   "hysteresis": 0.15, "force": -1, "enabled": true } }): meshes of minVertices or more get up to three coarser index
+   sets of their own vertices (skinned meshes keep their bones); each view draws the level its on-screen height calls
+   for, shadows one level coarser. This forces one level for every instance (debugging; -1 = automatic). */
+SG_API sg_result sg_game_set_lod_force(sg_game* game, int32_t level);
+/* A GameObject on or off: off = not drawn, no shadow, none of its components run (their state is kept; OnStart does not
+   run again when it comes back). Scene-document entities keep it as "enabled": false in the document (saved with
+   it, read at load); a live entity (sg_scene_set_entities) only stops drawing. Its body, if any, stays. */
+SG_API sg_result sg_game_set_entity_enabled(sg_game* game, uint32_t entity_id, int32_t enabled);
+/* Clones a scene entity `count` times while the game runs (GPU#: GameObject.Clone): each clone is a copy of the
+   source's scene-document entry (mesh, material, skinned mesh with its own bones, animation, body, components) with a
+   new id (above every id in use), named "<source> #k" and carrying "clone": {"source", "index", "tag"}. Components
+   start fresh from the document's values (OnStart runs); a field named CloneIndex (int, 0..count-1), CloneTag (int)
+   or CloneSource (uint / GameObject) of a clone's component is set to the clone's, so per-instance overrides are the
+   component's own code. position (the game's world space, NULL = the source's place) places every clone there.
+   out_ids receives count ids. Clones belong to the running game: a structural edit (sg_game_set_scene_json) without
+   them removes them. */
+SG_API sg_result sg_game_clone_entity(sg_game* game, uint32_t source, uint32_t count, uint32_t tag, const float* position, uint32_t* out_ids);
 SG_API sg_result sg_game_set_entity_transform(sg_game* game, uint32_t entity_id, const float* position3,
                                               const float* rotation4, const float* scale3);
 
@@ -990,6 +1057,40 @@ typedef struct sg_particle_stats {
 #endif
 /* Blocking readback of the particle counters (tests, tools; waits for the device). */
 SG_API sg_result sg_game_particle_stats(sg_game* game, sg_particle_stats* out);
+
+/* ---------------------------------------------------------------- acoustics (docs/audio-design.md; append-only) */
+/* What the GPU acoustic simulation last found for acoustic source `index` (0..63: voice slot k = index k; unslotted
+   one-shots take indices from the voices count up) or, with index 64, for the listener's own room. Copied from the
+   CPU snapshot of the last processed update: never waits on the GPU; one or two updates old. Positions in metres,
+   engine world space (+Y up), bands = 62.5 .. 8k Hz octaves. SG_ERROR when acoustics are off or nothing was
+   simulated yet; valid = 0 when the index is not live. */
+#define SG_ACOUSTICS_DEBUG_PATHS 64
+typedef struct sg_acoustics_debug_path {
+    uint32_t kind;          /* 0 direct, 1 opening (round / through), 2 early specular reflection, 3 a sample listener ray
+                               (index 64 only: 48 rays spread over the sphere, their first 7 segments) */
+    uint32_t points;        /* points used in p (listener first, source last) */
+    float    p[8][3];
+    float    gain[8];       /* amplitude per band (not 1/r, not air) */
+    float    length;        /* metres */
+} sg_acoustics_debug_path;
+typedef struct sg_acoustics_debug {
+    uint32_t size;          /* sizeof(sg_acoustics_debug) */
+    uint32_t valid, index, gen;
+    float    source[3], listener[3];
+    float    visible;       /* share of the source's disc the listener sees */
+    float    transmission[8];   /* direct amplitude per band */
+    uint32_t path_count;
+    sg_acoustics_debug_path paths[SG_ACOUSTICS_DEBUG_PATHS];
+    float    energy[8];     /* reflected energy per band, relative to the source at 1 m */
+    float    edt[8], t20[8];    /* of the source's response (direct + reflections) */
+    float    drr_db;        /* direct to reverberant at 1 kHz */
+    float    arrival[3];    /* direction of the strongest arrival (unit, from the listener) */
+    float    room_t60[8], room_sabine[8], room_eyring[8];
+    float    mean_free_path, escape;
+    uint32_t updates;       /* simulation updates processed so far */
+    uint32_t triangles;     /* acoustic triangles in the scene */
+} sg_acoustics_debug;
+SG_API sg_result sg_audio_acoustics_debug(sg_game* game, uint32_t index, sg_acoustics_debug* out);
 
 #ifdef __cplusplus
 }

@@ -6,10 +6,55 @@
   "renderpass": [],
   "sgpu": {
     "tickRate": 60,
-    "scenes": { "scene.json": "scene.json", "crowd": "crowd.json" },
+    "scenes": {
+      "scene.json": "scene.json",
+      "lab": "lab.json"
+    },
     "scene": "scene.json",
     "components": "Code",
     "maxInstances": 8192,
-    "physics": { "maxBodies": 2048, "maxQueries": 512, "maxRagdolls": 96, "ragdollParts": 24, "substeps": 2 }
+    "physics": {
+      "maxBodies": 2048,
+      "maxQueries": 512,
+      "maxRagdolls": 96,
+      "ragdollParts": 24,
+      "substeps": 4
+    },
+    "events": {
+      "sounds": [
+        "sounds/step_concrete-1.wav",
+        "sounds/step_concrete-2.wav",
+        "sounds/step_concrete-3.wav",
+        "sounds/step_concrete-4.wav",
+        "sounds/step_wood-1.wav",
+        "sounds/step_wood-2.wav",
+        "sounds/step_wood-3.wav",
+        "sounds/step_metal-1.wav",
+        "sounds/step_metal-2.wav",
+        "sounds/step_metal-3.wav",
+        "sounds/whoosh-1.wav",
+        "sounds/whoosh-2.wav",
+        "sounds/crate_body-1.wav",
+        "sounds/crate_body-2.wav",
+        "sounds/crate_body-3.wav",
+        "sounds/crate_ground-1.wav",
+        "sounds/crate_ground-2.wav",
+        "sounds/crate_ground-3.wav",
+        "sounds/body_thud-1.wav",
+        "sounds/body_thud-2.wav",
+        "sounds/body_thud-3.wav",
+        "sounds/crowd_cheer.wav",
+        "sounds/crowd_wave.wav",
+        "sounds/crowd_taunt.wav",
+        "sounds/crowd_dance.wav",
+        "sounds/crowd_salute.wav",
+        "sounds/crowd_faint.wav",
+        "sounds/sparks-1.wav",
+        "sounds/sparks-2.wav",
+        "sounds/ambience.ogg"
+      ],
+      "voices": 32,
+      "preload": true
+    }
   }
 }

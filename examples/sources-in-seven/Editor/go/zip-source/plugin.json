@@ -1,0 +1,8 @@
+{ "id": "zip-source", "name": "Zip archive source (Go)", "version": "0.1.0",
+  "entry": "main.go",
+  "capabilities": [],
+  "provides":     [{ "service": "source-zip", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
+  "assetSources": [{ "kind": "zip", "title": "Zip archive", "service": "source-zip",
+                     "locations": ["file:.zip"],
+                     "options": [{ "name": "license", "type": "string", "default": "", "title": "Licence of the files (SPDX id)" }],
+                     "conformance": { "location": "fixture/pack.zip" } }] }

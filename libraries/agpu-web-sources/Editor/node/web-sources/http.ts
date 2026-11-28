@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import PQueue from "p-queue";
 
-export const USER_AGENT = "agpu-web-sources/0.1.0 (A&GPU editor asset source plugin)";
+export const USER_AGENT = "agpu-web-sources/0.2.0 (A&GPU editor asset source plugin)";
 const DAY = 24 * 3600 * 1000;
 
 export class NetworkError extends Error {

@@ -95,6 +95,25 @@ class FolderSourceTest(unittest.TestCase):
                 self.assertEqual(a.read(), b.read())
         self.assertFalse(os.path.exists(os.path.join(into, "readme.txt")))      # only what was asked for
 
+    def test_a_texture_sets_maps_travel_with_its_colour_map(self):
+        folder = os.path.join(self.tmp, "set")
+        os.makedirs(os.path.join(folder, "wall"))
+        for name in ("brick_diff_1k.jpg", "brick_nor_gl_1k.jpg", "brick_rough_1k.jpg", "brick_arm_1k.jpg", "brick_disp_1k.png", "stone_rough_1k.jpg",
+                     "readme.txt"):
+            with open(os.path.join(folder, "wall", name), "wb") as f:
+                f.write(b"x")
+        handle = self.sources.open(location=folder, kind="folder", options={}, cache=os.path.join(self.tmp, "cache2"))["handle"]
+        into = os.path.join(self.tmp, "raw2")
+        os.makedirs(into)
+        files = self.sources.fetch(handle=handle, ids=["wall/brick_diff_1k.jpg", "wall/brick_rough_1k.jpg"], into=into)["files"]
+        self.assertEqual([(f["id"], f["path"], f["role"]) for f in files], [
+            ("wall/brick_diff_1k.jpg", "wall/brick_diff_1k.jpg", "main"),
+            ("wall/brick_diff_1k.jpg", "wall/brick_arm_1k.jpg", "sidecar"),
+            ("wall/brick_diff_1k.jpg", "wall/brick_nor_gl_1k.jpg", "sidecar"),
+            ("wall/brick_diff_1k.jpg", "wall/brick_rough_1k.jpg", "sidecar"),
+            ("wall/brick_rough_1k.jpg", "wall/brick_rough_1k.jpg", "main")])          # a map by itself brings nothing
+        self.assertEqual(self.sources.describe(handle=handle, id="wall/brick_diff_1k.jpg")["dependsOn"], [])
+
     def test_nothing_leaves_the_folder(self):
         for bad in ("../../etc/passwd", "/etc/passwd", "models/../../x"):
             with self.assertRaises(SourceError):

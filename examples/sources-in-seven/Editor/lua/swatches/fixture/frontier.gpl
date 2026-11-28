@@ -1,0 +1,11 @@
+GIMP Palette
+Name: Frontier
+Columns: 4
+#
+220 180  60	Sunlight
+# foliage
+ 49  86  42	Moss
+ 96 140  56	Fern
+# stone
+128 128 132	Granite
+ 90  84  78	Slate

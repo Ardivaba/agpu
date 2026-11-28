@@ -23,6 +23,7 @@ typedef struct sg_core_state {
     uint32_t        max_push_descriptors;
     bool            has_swapchain;
     bool            has_debug_utils;
+    bool            has_metal_objects;   /* VK_EXT_metal_objects (macOS): IOSurface-backed views, sg_view_create_shared */
     bool            shader_int64;
     bool            sampler_anisotropy;
     bool            ray_query;          /* VK_KHR_acceleration_structure + VK_KHR_ray_query enabled (sg_ray_query_supported) */

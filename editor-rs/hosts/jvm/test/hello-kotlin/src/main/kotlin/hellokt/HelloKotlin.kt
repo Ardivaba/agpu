@@ -20,16 +20,23 @@ class HelloKotlin : Plugin() {
         editor.log.info("hello-kotlin started on Kotlin ${KotlinVersion.CURRENT}")
     }
 
-    override fun render(view: String): Node = column(
-        text("Hello from Kotlin").title(),
-        text("count: ${state.count}"),
-        button("inc", "+1").onClick { state.count++ },
-        field("say", state.say).label("say").onChange { state.say = it },
-        list("entities", editor.scene.entities().map { it.name }).onSelect { index ->
-            editor.selection.set(editor.scene.entities()[index].id)
-        },
-        text("Kotlin ${KotlinVersion.CURRENT}").dim(),
-    )
+    override fun render(view: String): Node {
+        val dirty = editor.scene.isDirty()                       // a v0.1 scene method, typed: Editor.DirtyState
+        return column(
+            text("Hello from Kotlin").title(),
+            text("count: ${state.count}"),
+            button("inc", "+1").onClick { state.count++ },
+            field("say", state.say).label("say").onChange { state.say = it },
+            list("entities", editor.scene.entities().map { it.name }).onSelect { index ->
+                editor.selection.set(editor.scene.entities()[index].id)
+            },
+            // v0.1 nodes from Kotlin: a section with a badge in its header, a vector, a value row
+            section("about", "Kotlin ${KotlinVersion.CURRENT}",
+                vector("axis", 0.0, 1.0, 0.0).label("Axis").onChange { editor.log.info("axis ${it.toList()}") },
+                value("Scene", if (dirty.dirty()) "${dirty.unsavedEdits()} unsaved" else "saved"),
+            ).header(badge("JVM").color("purple")),
+        )
+    }
 
     @Command("hello-kotlin.reset")
     fun reset() {

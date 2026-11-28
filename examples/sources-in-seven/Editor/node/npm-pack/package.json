@@ -9,7 +9,7 @@
     "fixture": "node fixture/make.mjs"
   },
   "dependencies": {
-    "tar": "7.4.3"
+    "tar": "7.5.24"
   },
   "devDependencies": {
     "@agpu/editor": "file:../../../../../editor-rs/sdk/node"

@@ -250,15 +250,15 @@ static bool copy_tree(const char* from, const char* to)
 {
     CreateDirectoryA(to, NULL);
     char pattern[1100];
-    snprintf(pattern, sizeof pattern, "%s\\*", from);
+    snprintf(pattern, sizeof pattern, "%s/*", from);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pattern, &fd);
     if (h == INVALID_HANDLE_VALUE) return false;
     do {
         if (fd.cFileName[0] == '.') continue;
         char a[1100], b[1100];
-        snprintf(a, sizeof a, "%s\\%s", from, fd.cFileName);
-        snprintf(b, sizeof b, "%s\\%s", to, fd.cFileName);
+        snprintf(a, sizeof a, "%s/%s", from, fd.cFileName);
+        snprintf(b, sizeof b, "%s/%s", to, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) copy_tree(a, b);
         else CopyFileA(a, b, FALSE);
     } while (FindNextFileA(h, &fd));
@@ -335,6 +335,69 @@ static void test_runtime(sg_context* ctx)
     float spun3 = rot3 ? (float)cJSON_GetNumberValue(cJSON_GetObjectItem(rot3, "Spun")) : 0;
     float expect3 = spun + 360.0f * (float)(st2.tick - t0) / 60.0f;
     CHECK(fabsf(spun3 - expect3) < 1.0f, "Spun %.1f after the edit (expected %.1f: [State] kept, new speed used)", spun3, expect3);
+    /* one entity's values without waiting: request + poll (Bob = Bobber + Rotator), an entity without instances = [] */
+    {
+        char* vj = NULL;
+        sg_result nothing = sg_game_component_values_poll(g, 3, &vj);
+        sg_result rq = sg_game_component_values_request(g, 3);
+        sg_result busy = sg_game_component_values_request(g, 3);
+        sg_result pr = 1;
+        int rounds = 0;
+        for (; rounds < 20 && pr == 1; rounds++) { pr = sg_game_component_values_poll(g, 3, &vj); if (pr == 1) run_frames(g, v, 1); }
+        cJSON* vals = vj ? cJSON_Parse(vj) : NULL;
+        cJSON* vb = find_inst(vals, "Bobber", 3);
+        cJSON* vr = find_inst(vals, "Rotator", 3);
+        cJSON* runs = vr ? cJSON_GetObjectItem(vr, "runs") : NULL;
+        CHECK(nothing == 1 && rq == SG_OK && (busy == 1 || busy == SG_OK) && pr == SG_OK && cJSON_GetArraySize(vals) == 2 && vb && vr &&
+              cJSON_IsNumber(cJSON_GetObjectItem(vr, "Spun")) && cJSON_IsString(runs) && strcmp(runs->valuestring, "gpu") == 0 &&
+              cJSON_IsTrue(cJSON_GetObjectItem(vr, "started")),
+              "component_values request + poll for entity 3: %d instance(s) after %d poll(s): %s", vals ? cJSON_GetArraySize(vals) : -1, rounds, vj ? vj : "(none)");
+        CHECK(sg_game_component_values_poll(g, 3, &vj) == 1, "a taken answer is not given twice");
+        cJSON_Delete(vals);
+        sg_free(vj);
+        vj = NULL;
+        rq = sg_game_component_values_request(g, 99999);
+        pr = 1;
+        for (int i = 0; i < 20 && pr == 1; i++) { pr = sg_game_component_values_poll(g, 99999, &vj); if (pr == 1) run_frames(g, v, 1); }
+        CHECK(rq == SG_OK && pr == SG_OK && vj && strcmp(vj, "[]") == 0, "component_values of an entity without instances = %s", vj ? vj : "(none)");
+        sg_free(vj);
+    }
+    /* sg_game_set_entity_components on an entity of the scene file (it used to do nothing there): the Pulse cube gets a
+       Rotator next to its Pulse */
+    {
+        cJSON* ent5 = scene_entity(after, 5);
+        cJSON* comps = cJSON_Duplicate(cJSON_GetObjectItem(ent5, "components"), 1);
+        cJSON* rc = cJSON_CreateObject();
+        cJSON_AddStringToObject(rc, "type", "Rotator");
+        cJSON_AddNumberToObject(rc, "Speed", 90);
+        cJSON_AddItemToArray(comps, rc);
+        char* cj = cJSON_PrintUnformatted(comps);
+        sg_result sr = sg_game_set_entity_components(g, 5, cj);
+        free(cj);
+        cJSON_Delete(comps);
+        run_frames(g, v, 5);
+        cJSON* d5 = dump(g);
+        cJSON* r5 = find_inst(d5, "Rotator", 5);
+        CHECK(sr == SG_OK && r5 && find_inst(d5, "Pulse", 5) && cJSON_GetNumberValue(cJSON_GetObjectItem(r5, "Speed")) == 90,
+              "set_entity_components on a scene-file entity adds a Rotator to entity 5 (%s)", r5 ? "there" : "missing");
+        cJSON_Delete(d5);
+    }
+    /* entity enabled: the fan off stops its Rotator (Spun holds), on again it spins on from there */
+    {
+        sg_result off = sg_game_set_entity_enabled(g, 2, 0);
+        run_frames(g, v, 3);
+        cJSON* a = dump(g);
+        float s0 = (float)cJSON_GetNumberValue(cJSON_GetObjectItem(find_inst(a, "Rotator", 2), "Spun"));
+        run_frames(g, v, 20);
+        cJSON* b = dump(g);
+        float s1 = (float)cJSON_GetNumberValue(cJSON_GetObjectItem(find_inst(b, "Rotator", 2), "Spun"));
+        sg_result on = sg_game_set_entity_enabled(g, 2, 1);
+        run_frames(g, v, 20);
+        cJSON* c = dump(g);
+        float s2 = (float)cJSON_GetNumberValue(cJSON_GetObjectItem(find_inst(c, "Rotator", 2), "Spun"));
+        CHECK(off == SG_OK && on == SG_OK && s1 == s0 && s2 > s1 + 10.0f, "entity enabled: off holds Spun (%.1f -> %.1f), on spins on (%.1f)", s0, s1, s2);
+        cJSON_Delete(a); cJSON_Delete(b); cJSON_Delete(c);
+    }
     cJSON_Delete(d3);
     char* sj = NULL;
     sg_game_get_scene_json(g, &sj);
@@ -929,13 +992,13 @@ static void test_errors_and_reload(sg_context* ctx)
     printf("compile errors + hot reload\n");
     /* a component with a GLSL error on line 6 */
     char dir[1200], code_dir[1300], path[1400];
-    snprintf(dir, sizeof dir, "%s\\broken", g_out);
+    snprintf(dir, sizeof dir, "%s/broken", g_out);
     CreateDirectoryA(dir, NULL);
-    snprintf(code_dir, sizeof code_dir, "%s\\Code", dir);
+    snprintf(code_dir, sizeof code_dir, "%s/Code", dir);
     CreateDirectoryA(code_dir, NULL);
-    snprintf(path, sizeof path, "%s\\scene.json", dir);
+    snprintf(path, sizeof path, "%s/scene.json", dir);
     write_text(path, "{\"schema\":1,\"meshes\":[{\"name\":\"c\",\"primitive\":\"box\"}],\"entities\":[{\"id\":1,\"mesh\":\"c\",\"components\":[{\"type\":\"Broken\"}]}]}");
-    snprintf(path, sizeof path, "%s\\Broken.glsl", code_dir);
+    snprintf(path, sizeof path, "%s/Broken.glsl", code_dir);
     write_text(path, "// broken on purpose\n[Property] float Speed = 1.0;\n\nvoid OnFixedUpdate()\n{\n    Position.z += Speeed;\n}\n");
     sg_game* g = NULL;
     sg_game_desc gd = { .size = sizeof gd };
@@ -948,9 +1011,9 @@ static void test_errors_and_reload(sg_context* ctx)
 
     /* hot reload: same layout -> instance values kept, new code runs */
     char rdir[1200];
-    snprintf(rdir, sizeof rdir, "%s\\reload", g_out);
+    snprintf(rdir, sizeof rdir, "%s/reload", g_out);
     char src[1200];
-    snprintf(src, sizeof src, "%s\\examples\\components-basic", g_native);
+    snprintf(src, sizeof src, "%s/examples/components-basic", g_native);
     copy_tree(src, rdir);
     g = NULL;
     r = sg_game_load(ctx, rdir, &gd, &g);
@@ -962,7 +1025,7 @@ static void test_errors_and_reload(sg_context* ctx)
     cJSON* d = dump(g);
     float spun_a = (float)cJSON_GetNumberValue(cJSON_GetObjectItem(find_inst(d, "Rotator", 2), "Spun"));
     cJSON_Delete(d);
-    snprintf(path, sizeof path, "%s\\Code\\Motion\\Rotator.glsl", rdir);
+    snprintf(path, sizeof path, "%s/Code/Motion/Rotator.glsl", rdir);
     Sleep(20);
     write_text(path,
         "//@ title \"Rotator\"\n"

@@ -11,8 +11,12 @@ One process for every Lua plugin of a project. Lua 5.4+ (developed on 5.5.1 from
 | `demo/hello-lua/` | the contract's demo plugin; uses the `inspect` rock 3.1.3-0 |
 | `tests/probe-lua/` | a plugin for the driver, with a second module: throws, computes for 1.5 s, calls its neighbour's service |
 
-The SDK is `../../sdk/lua` (`require("agpu")`); `AGPU_LUA_SDK` overrides. The driver is shared:
-`hosts/python/tests/driver.py --eco lua`.
+The SDK is `../../sdk/lua` (`require("agpu")`, SDK 0.2.0); `AGPU_LUA_SDK` overrides. The driver is shared:
+`hosts/python/tests/driver.py --eco lua` (with the v0.1 cases: hello-lua's `components` view, a library plugin id with
+a `/`, and the `swatches` source of `examples/sources-in-seven` called as the registry calls it). `host.init`'s
+`project` reaches every plugin (`plugin.project`, `plugin.cache_dir()`), and after a load the host prints what
+plugin.json lacks for the plugin's sources and importers. `json.lua` writes any table marked `__jsontype = "null"`
+(the SDK's `agpu.null`) as `null`.
 
 ## Build (once, under the build lock)
 

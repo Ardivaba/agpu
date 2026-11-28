@@ -5,6 +5,12 @@
     "OrbitCamera": 0,
     "Playground": 1,
     "Soldier": 2,
-    "Crate": 3
+    "Crate": 3,
+    "MarcherCpu": 4,
+    "MarcherGpu": 5,
+    "LabCrate": 6,
+    "LabSoldier": 7,
+    "RagdollLab": 8,
+    "BoneTrail": 9
   }
 }

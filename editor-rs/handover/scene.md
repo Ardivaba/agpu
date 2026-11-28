@@ -1,5 +1,91 @@
 # Handover: teammate **scene** (Scene view, viewport input, gizmos; then the editor's frame-time work)
 
+## scene2 (took over from scene, 28 Nov evening). Read this section first; scene's notes below are history.
+
+Tree state: builds (`cargo build -j 4 -p agpu-editor`), nothing of mine half-edited. Tools: my scratch folder
+`.../scratchpad/scene2/` (perf.sh NAME PROJECT SCRIPT [SHOTS] with optional LAYOUT_SRC=layout.json and EXTRA="--size
+WxH"; run.sh = scene's run.sh with my paths, prints AGPU_SURFACE too). Fixtures there: anim10 / anim200 / anim1000 =
+the shipped playground's Code + project.json with scene.json = the shipped scene.json (10), crowd.json cut to 201
+soldiers (200), crowd.json (1000); `models` symlinked. (make-scene.mjs was mid-change by playground2: it wanted
+Code/MarcherGpu.gs; scene's older fixtures in scene-team/ have stale Code: Soldier fails to compile there.)
+
+### 1. The "1 fps when I opened the Scene view": what it was
+Not reproduced as a steady state with the developer's exact steps (their saved layout with the Game tab in front,
+playing, M = the game's own Scene.Load of crowd.json, 1001 soldiers, then the Scene tab; also cold cache, 1720x1080,
+pointer sweeps): Game tab 12.7 ms a frame, Scene tab 23.4 ms (before the fixes below). What is there is a transient:
+the first Scene frame costs 84 ms in sg_game_set_overlay(+text) and the next 119-316 ms in sg_game_render_view (its
+per-view targets after a scene load). The developer's log (~/Library/Logs/agpu-editor.log, overwritten per launch) is
+the 20:01 session, which ended on the Game tab with no slow frame after the crowd load: the 1 fps session was before
+the 19:56 build (blocking all-entity readback every 2nd frame with a selection, inspector dump 52-101 ms 4x/s).
+Not testable here: a key / active window (the rules forbid one).
+
+### 2. What I changed (all scripted, measured on the copies)
+- No blocking readback left in the editor's frame. Inspector (ops.rs `inspector_live`): transforms from the Scene
+  view's non-blocking pose request (`SceneView::live_pose`; `scene_prepare` now asks while the Scene view OR the
+  Inspector is open and the game plays); component values through engine2's `sg_game_component_values_request/_poll`
+  (one selected entity per request, round robin over the first 16; fields `live_out`, `live_next` in InspectorState)
+  instead of `sg_game_dump_components` (every instance with its [Buffer] blocks: 69 MiB for the crowd).
+- Hidden Game panel: `sg_game_simulate` into the 128x72 view (`render_sim`) instead of a full sg_game_render.
+- Plugin UI trees: `Shell::trees` holds `Rc<Value>` (docks.rs cloned every plugin tree every frame).
+- `scene.changed` to plugins at most 10 a second with a trailing send (`Shell::scene_changed`, publish_own_changes):
+  a gizmo drag changed the scene every frame.
+- Scene overlay: the nearest-marker list is a kept scratch Vec; a marker's name only within 25 m or under the pointer.
+- shell.rs: `anim_tick` has its own perf lap ("anim_tick"; polish2's `export_tick` is inside it).
+- FFI (agpu-sys lib.rs + components.rs, agpu lib.rs + components.rs): `entity_bounds`, `simulate`,
+  `pick_view_poll_hit`, `request_component_values` / `poll_component_values`, `component_json`.
+
+Mean ms per frame, Scene tab in front, playing, BEFORE (scene's table) -> AFTER:
+| | N=10 | N=200 | N=1000 |
+|---|---|---|---|
+| frame interval, nothing selected | 13.2 -> 9.5 | 18.3 -> 13.1 | 41.4 -> 14.2 |
+| sim render for the hidden Game panel | 5.0 -> 1.1 | 5.5 -> 0.4 | 6.5 -> 0.8 |
+| sg_game_render_view (now also the frame's animation) | 4.1 -> 4.4 | 4.8 -> 9.0 | 8.8 -> 9.9 |
+| frame interval, one soldier selected | - -> 12.0 | - -> 15.0 | 41.5 (p99 132) -> 15.6 |
+| inspector live round, one selected | 11-15 -> <0.1 | 23 -> <0.1 | 52-101 -> <0.1 |
+| paused, idle | - | - -> 11.2 | 17.1 -> 9.3 |
+| editor's own work in render() at N=1000 (render_fn minus the engine calls) | | | 0.4 none, 1.3 selected, 1.0 paused |
+Frames over 50 ms from editor code in steady state: none. Engine spikes left: the first Scene frame (above), one
+render_view of 105 ms right after the first selection, sg_game_update/render 330-490 ms once in the first 10 s.
+Shots: shots/scene2-n1000b-18.png (1000 soldiers, selection, Inspector live, Animation panel), scene2-devl-*.png,
+scene2-big1-18.png.
+
+### 3. Scene view gaps closed (item 4)
+- Pointer capture for a right-drag look (native_input.rs `capture` / `release` / `captured` / `right_button_down`;
+  ViewEvent has `delta`): cursor hidden and held (CGAssociateMouseAndMouseCursorPosition), the look uses the event's
+  deltas; only when the view's window is the key window (a background test window never is); released on right-up,
+  on any frame where the right button is not physically down, on game_closing and Surface drop. NOT exercised: needs
+  a real pointer in a key window (hand check).
+- Bounds: `sg_game_get_entity_bounds` for every mesh entity after each document read (`scene_bounds`; retried once a
+  second for meshes still loading, at most 60 times). `Entity::center` + `half`: selection boxes, framing
+  (`box_center`, `radius`). Seen in scene2-n1000b-18.png (box round the soldier), scene2-pick-2.5.png.
+- Pick depth: clicks poll `sg_game_pick_view_poll_hit`; the hit is the Alt-orbit pivot when nothing is selected;
+  while an asset is dragged over the Scene view a probe pick follows the pointer and the drop lands on that surface
+  (`viewport_ground_point`), else y = 0. Script verb `surface:X,Y` prints `AGPU_SURFACE {at, entity, position}`
+  (verified: entity 1, the ground, y = 0.00002). The drop itself was not exercised.
+- Regression: run.sh regress (scene's gizmo script) on a copy of polyglot-editor: document = live after each step,
+  scene.json SAME at the end. (Its `click-entity:4:shift` lands on the gizmo of entity 2 after the drag: a drag of
+  nothing, not a pick; that was so before.)
+
+- `gizmo.mode none` / `select` / key Q / a "Select  Q" chip: no gizmo, clicks and rectangles only select
+  (`SceneView::gizmo_hidden`; asked for by polish2). Verified by script: with it on, a click picks (picks 1).
+- `Shell::scene_entity_at(window point) -> Option<u64>` for polish2's component / material drops: the probe picks'
+  entity when fresh, else one blocking sg_game_pick_view.
+- Gizmo drag at 1000 entities: build:panels 0.56 ms mean during the drag (the Hierarchy keeps its tree).
+- Trap: `click-entity:ID` aims at the DOCUMENT pose of an unselected entity; a soldier that walked away is not
+  there any more (the click then picks the ground). Pick a selected entity, or a static one.
+
+- For audio-lab: `SceneView::show_acoustics` (command `scene.acoustics [on|off]`, an "Acoustics" chip); their
+  acoustics.rs is to push into `extra_lines` / `extra_labels` (append, never clear: the Animation panel uses them too).
+
+### 4. Open
+- engine2: render_view of a skinned crowd is the cost now (9-14 ms at 1000: skinning per pass and view); pre-skinning
+  once per frame is their next step. First-frame overlay 84 ms (font atlas?) and first render_view after a scene load.
+- Not measured: GPUI layout+paint apart from the vsync wait (gpui+wait 3-5 ms), plugin panels listing 1000 entities
+  over the bus (the throttle is in; no diff), `sg_game_set_scene_json` of a 300 KB document on entity add / delete.
+- (fixed) `hierarchy_tree()` rebuilt 1000 rows every frame of a gizmo drag: it keeps the cached tree while
+  `SceneView::dragging()` and only the scene revision changed (hierarchy.rs, inspector's file; owner inactive).
+
+
 Tree state when written: builds (`cargo build -j 4 -p agpu-editor`), nothing of mine half-edited. If a later note at
 the bottom says otherwise, trust the later note.
 

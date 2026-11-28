@@ -1,0 +1,37 @@
+#!/bin/bash
+# The team's build lock with SLOTS slots (default 3): runs the command as soon as one of the lock files is free.
+#
+#   editor-rs/tools/slot <command> [args...]
+#
+# Slot 1 is the old single lock (editor-rs/.build.lock), so a caller that still runs `lockf -k .build.lock ...`
+# competes for slot 1 only and everything stays compatible. Put the time cap inside, as before:
+#   editor-rs/tools/slot perl -e 'alarm 600; exec @ARGV' node build.mjs --jobs 4
+#   editor-rs/tools/slot --exclusive <command>   takes ALL slots (waits until every running job is done): use it for
+#   anything that rewrites shared outputs others read, above all engine builds (node build.mjs, tools/web/build.mjs),
+#   so no test runs against a half-written build/.
+# Env: AGPU_LOCK_SLOTS (number of slots), AGPU_LOCK_DIR (folder of the lock files; tests use a scratch folder).
+dir="${AGPU_LOCK_DIR:-/Users/ardivaba/workspace/agpu/editor-rs}"
+slots="${AGPU_LOCK_SLOTS:-3}"
+[ $# -gt 0 ] || { echo "usage: tools/slot <command> [args...]" >&2; exit 64; }
+if [ "$1" = "--exclusive" ]; then
+    shift
+    cmd=()
+    for ((i = 1; i <= slots; i++)); do
+        lock="$dir/.build.lock"; [ "$i" -gt 1 ] && lock="$dir/.build.lock.$i"
+        cmd+=(lockf -k "$lock")
+    done
+    exec "${cmd[@]}" "$@"
+fi
+flag="$(mktemp -t agpu-slot)"; rm -f "$flag"
+trap 'rm -f "$flag"' EXIT
+while true; do
+    for ((i = 1; i <= slots; i++)); do
+        lock="$dir/.build.lock"; [ "$i" -gt 1 ] && lock="$dir/.build.lock.$i"
+        # -t 0: take this slot only if it is free now. The flag file says whether the command really ran, so a
+        # command that itself exits 75 (lockf's "busy") is never run twice.
+        lockf -s -k -t 0 "$lock" /bin/sh -c 'touch "$0"; exec "$@"' "$flag" "$@"
+        rc=$?
+        if [ -e "$flag" ]; then exit $rc; fi
+    done
+    sleep 1
+done

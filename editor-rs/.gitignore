@@ -6,3 +6,4 @@
 /.build.lock
 /shots/*
 !/shots/all-hosts.png
+/.build.lock.*

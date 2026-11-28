@@ -58,6 +58,7 @@ char*       sg_scene_to_json(sg_scene* scene);
 /* Increments on every JSON load/update (modules that mirror scene data rebuild when it changes). */
 /* Changes whenever the scene is (re)loaded or a live entity's components change (sg_game_set_entity_components). */
 uint32_t    sg_scene_generation(sg_scene* scene);
+uint32_t    sg_scene_document_generation(sg_scene* scene);   /* sg_scene_generation without run-time clones */
 /* sgpu.h sg_game_file_changed: a model that was on its way at load is there now (path NULL: the batch is complete) */
 sg_result   sg_scene_file_changed(sg_scene* scene, const char* path);
 /* Warnings of the last load ("scene: ..." lines), never NULL. */
@@ -338,6 +339,8 @@ sg_result sg_scene_pick(sg_scene* scene, uint32_t x, uint32_t y_from_top, uint32
 sg_result sg_scene_pick_view(sg_scene* scene, const void* key, uint32_t x, uint32_t y_from_top, uint32_t* entity_id);
 void      sg_scene_pick_view_async(sg_scene* scene, const void* key, uint32_t x, uint32_t y_from_top);
 sg_result sg_scene_pick_view_poll(sg_scene* scene, const void* key, uint32_t* entity_id);
+/* The same plus the depth under the pixel (reverse-Z, 0 = nothing drawn) and its position in internal space (hit). */
+sg_result sg_scene_pick_view_poll_hit(sg_scene* scene, const void* key, uint32_t* entity_id, float* depth, float position[3], bool* hit);
 /* Unique entity ids inside the pixel rectangle [x0, x1) x [y0, y1) (top-left origin) of the last render. */
 sg_result sg_scene_pick_rect(sg_scene* scene, const void* key, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
                              uint32_t* ids, uint32_t max_ids, uint32_t* count);
@@ -493,6 +496,8 @@ void      sg_scene_anim_commit(sg_scene* scene, uint32_t entity_id, const float*
 bool      sg_scene_anim_bone(sg_scene* scene, uint32_t entity_id, uint32_t name_hash, float* position3, float* rotation4, float* velocity3);
 /* The debug words and model-space joint matrices of a CPU-animated entity (NULL: none). */
 const uint32_t* sg_scene_anim_cpu_debug(sg_scene* scene, uint32_t entity_id, const float** model16, uint32_t* joints);
+/* The entity's range of palette entries (joints[], pose[], motion ...): false for an entity without a skin. */
+bool      sg_scene_anim_palette(sg_scene* scene, uint32_t entity_id, uint32_t* first, uint32_t* count);
 
 /* Event-style playback command (CPU): crossfade to clip over fade seconds. flags: 1 loop, 2 keep time if same clip. */
 sg_result sg_scene_play(sg_scene* scene, uint32_t entity_id, uint32_t clip, float time, float speed, uint32_t flags, float fade, float weight);

@@ -106,6 +106,23 @@ sig("sgAnglesToRotation", ["vec3"], "vec4"); sig("sgRotationToAngles", ["vec4"],
 sig("sgRotationLerp", ["vec4", "vec4", "float"], "vec4"); sig("sgRotationSlerp", ["vec4", "vec4", "float"], "vec4");
 sig("sgPerpendicular", ["vec3"], "vec3"); sig("sgAnalogMove", ["int", "int", "int", "int", "int"], "vec3"); sig("sgLookDelta", ["int"], "vec3");
 sig("sgLogText", ["string"], "void");
+// animation as code on the web (shaders/components/sgpu_anim.glsl, SGPU_CPU_JS): the host, implemented by lib.js
+// against the wasm engine's scene_anim.c (comp_cpu.c's anim host). sgaBegin selects the entity the others read.
+sig("sgaBegin", ["uint"], "bool"); sig("sgaJointCount", [], "uint"); sig("sgaSkeleton", [], "uint"); sig("sgaSelfRig", [], "uint");
+sig("sgaClipCount", [], "uint"); sig("sgaRootT", [], "vec3"); sig("sgaRootR", [], "vec4"); sig("sgaRootS", [], "vec3");
+sig("sgaParent", ["uint"], "int"); sig("sgaHash", ["uint"], "uint"); sig("sgaSpan", ["uint"], "uint"); sig("sgaMirror", ["uint"], "uint");
+sig("sgaRestT", ["uint"], "vec3"); sig("sgaRestR", ["uint"], "vec4"); sig("sgaRestS", ["uint"], "vec3");
+sig("sgaClipU", ["uint"], "uvec4"); sig("sgaClipF", ["uint"], "vec2"); sig("sgaClipHash", ["uint"], "uint"); sig("sgaRig", ["uint"], "uint");
+sig("sgaFrameT", ["uint", "uint", "uint"], "vec3"); sig("sgaFrameR", ["uint", "uint", "uint"], "vec4"); sig("sgaFrameS", ["uint", "uint", "uint"], "vec3");
+sig("sgaScratchT", ["uint"], "vec3"); sig("sgaScratchR", ["uint"], "vec4"); sig("sgaScratchS", ["uint"], "vec3");
+sig("sgaScratchSet", ["uint", "vec3", "vec4", "vec3"], "void");
+sig("sgaKeep", ["uint"], "vec4"); sig("sgaKeepSet", ["uint", "vec4"], "void");
+sig("sgaCurrentT", ["uint"], "vec3"); sig("sgaCurrentR", ["uint"], "vec4"); sig("sgaCurrentS", ["uint"], "vec3");
+sig("sgaDbg", ["uint", "uint"], "void"); sig("sgaCommitJoint", ["uint", "vec3", "vec4", "vec3"], "void");
+sig("sgaCommit", ["uint", "uint", "vec3", "vec4", "vec3", "float"], "void");
+sig("sgaClipLengthOf", ["uint", "uint", "bool"], "float");
+sig("sgaBone", ["uint", "uint"], "bool"); sig("sgaBoneP", [], "vec3"); sig("sgaBoneR", [], "vec4"); sig("sgaBoneV", [], "vec3");
+sig("sgaEntity", ["uint"], "bool"); sig("sgaEntityT", [], "vec3"); sig("sgaEntityR", [], "vec4"); sig("sgaEntityS", [], "vec3");
 
 // the frame block (SgCpuFrame), by the names sgpu_cpu.hpp's macros give its members
 const FRAME_NAMES = {
@@ -1442,11 +1459,18 @@ class TypeEmitter {
  */
 export function parseGenerated(source) {
   const lines = source.split("\n");
-  const defines = [], types = [];
-  let cur = null, file = null, tail = false;
+  const defines = [], types = [], prelude = [];
+  let cur = null, file = null, tail = false, inPrelude = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].replace(/\r$/, "");
     let m;
+    // the animation library (comp_cpu.c appends sgpu_anim.glsl once, before the types): kept whole, given to the
+    // types that use it (translate below), its #defines its own
+    if (!cur && line === '#line 1 "sgpu_anim.glsl"') { inPrelude = true; prelude.push(line); continue; }
+    if (inPrelude) {
+      if (line.startsWith('extern "C"')) inPrelude = false;
+      else { prelude.push(lines[i]); continue; }
+    }
     if (!cur) {
       if ((m = /^\/\/ -{8,} (\w+) \((.*)\)$/.exec(line))) file = m[2];
       else if ((m = /^namespace sgc_(\w+) \{$/.exec(line))) { cur = { name: m[1], file: file || m[1], fields: [], events: {}, code: [], row: 0 }; tail = false; }
@@ -1466,7 +1490,7 @@ export function parseGenerated(source) {
     cur.code.push(lines[i]);
   }
   if (cur) throw new TranslateError([{ file: cur.file, line: 1, message: `the source of ${cur.name} does not end` }]);
-  return { defines, types };
+  return { defines, types, prelude: prelude.join("\n") };
 }
 
 const wrapList = (names, indent, width = 118) => {
@@ -1549,7 +1573,12 @@ export function translatePieces(pieces, options = {}) {
  * options.types: what the source doesn't say, per type name: [{ name, size (a record's bytes), arrays: { Field: length } }] (or that as JSON).
  */
 export function translate(source, options = {}) {
-  const { defines, types } = parseGenerated(source);
+  const { defines, types, prelude } = parseGenerated(source);
+  // a type that animates or reads bones / other entities gets the animation library in front of its code, built for
+  // the web's back end (SGPU_CPU_JS: host calls are lib.js's sga* built-ins); the source keeps its own #line numbers
+  const ANIM_USE = /\b(Animate|OnAnimate|sa[A-Z]\w*|sgEntity(Position|Rotation|Scale|Exists))\b/;
+  if (prelude) for (const t of types) if (ANIM_USE.test(t.code)) t.code = prelude + "\n" + t.code;
+  if (prelude && !defines.some(([n]) => n === "SGPU_CPU_JS")) defines.push(["SGPU_CPU_JS", "1"]);
   let extra = options.types || [];
   if (typeof extra === "string") extra = extra.trim() ? JSON.parse(extra) : [];
   for (const t of types) {

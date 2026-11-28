@@ -32,6 +32,16 @@ typedef struct sg_audio_desc {
     uint32_t           voices;       /* GPU-driven voice slots (SG_AUDIO_EVENT_LOOP, SG_AUDIO_SLOT one-shots); 0 = 32 */
     int                preload;      /* 1 = decode every listed sound at create (else each file on its first play) */
     int                no_limiter;   /* 1 = no master limiter on the final mix ("sgpu.audio.limiter": false) */
+    /* The spatial renderer (src/audio/spatial.h, README "Spatial renderer"): positional sounds are rendered with
+       propagation delay and Doppler, per-band filtering, HRTF, early reflections convolved from the acoustic
+       simulation and a late reverb. 0 = the legacy pan + strips + room reverb ("sgpu.audio.acoustics": false). */
+    int                acoustics;
+    int                hrtf;         /* 1 binaural (default), 0 stereo ("acoustics": { "hrtf": false }, SGPU_AUDIO_HRTF) */
+    int                no_doppler;   /* 1 = no Doppler shift ("acoustics": { "doppler": false }) */
+    float              ir_seconds;   /* early part convolved per source (0 = 0.15 s; "acoustics": { "irSeconds" }) */
+    int                speakers;     /* 6 = 5.1 output (FL FR FC LFE SL SR; "sgpu.audio.speakers": "5.1", SGPU_AUDIO_SPEAKERS=5.1):
+                                        the renderer pans and decodes to the five speakers, everything else plays on the
+                                        front pair; the capture is then 6 channels. 0 = stereo */
 } sg_audio_desc;
 
 /* Master limiter (on unless no_limiter): a linked-stereo look-ahead peak limiter after everything is mixed, before the
@@ -98,6 +108,12 @@ enum {
    A record for a slot that was not shaped of late, or whose one-shot has only just begun, takes hold at once. */
 #define SG_AUDIO_EVENT_SHAPE    6u
 #define SG_AUDIO_EVENT_ROOM     7u
+/* Written back into positional sound records by the GPU acoustics (src/audio/acoustics*, docs/audio-design.md): bit 28
+   set = a bits 20..31 hold the acoustic source index (for voice-slot records it equals the slot), bits 29..31 the low
+   three bits of that index's generation (incremented on every reassignment). CHANNEL and FLAT records are never
+   tagged. Untagged positional records are rendered free-field by the spatial renderer. */
+#define SG_AUDIO_ACOUSTIC           (1u << 28)
+#define SG_AUDIO_ACOUSTIC_GEN_SHIFT 29u
 #define SG_AUDIO_HIDDEN_SHIFT   4u
 #define SG_AUDIO_BOUNCE_SHIFT   24u
 #define SG_AUDIO_RANGE_UNIT     4.0f
@@ -106,6 +122,24 @@ enum {
 #define SG_AUDIO_HIDDEN_GAIN    0.22f
 #define SG_AUDIO_HIDDEN_CUT     750.0f
 #define SG_AUDIO_ROOM_ABSORB    0.22f
+
+/* Output device timing, measured in every device callback (the device's own thread). For the real-time budget:
+   over80 / over100 count callbacks that took more than 80 % / 100 % of their period; late counts callbacks that began
+   more than 1.5 periods after the previous one (the device was kept waiting); overloads are the device's own overload
+   notifications (Core Audio kAudioDeviceProcessorOverload). realtime: 2 = time-constraint thread (Core Audio I/O),
+   1 = SCHED_FIFO / SCHED_RR, 0 = normal priority. SGPU_AUDIO_BACKEND=null opens miniaudio's null device instead of the
+   system's; SGPU_AUDIO_SILENT=1 feeds the device exact zeros (timing on a real device without sound). */
+typedef struct sg_audio_device_stats {
+    char     backend[32];
+    uint64_t callbacks, frames;
+    float    period_ms, avg_ms, max_ms;
+    uint32_t over80, over100, late, overloads;
+    int      realtime;
+    float    rt_computation_ms, rt_constraint_ms;
+    float    spatial_block_us_avg, spatial_block_us_max;
+    uint32_t spatial_sources, spatial_conv_sources, spatial_conv_limit;
+} sg_audio_device_stats;
+void sg_audio_device_stats_get(sg_audio* audio, sg_audio_device_stats* out);
 
 sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out);
 void      sg_audio_destroy(sg_audio* audio);

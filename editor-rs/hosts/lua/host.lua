@@ -29,6 +29,7 @@ local HERE = (arg and arg[0] or "host.lua"):match("^(.*)[/\\][^/\\]*$") or "."
 local VERSION = _VERSION:match("(%d+%.%d+)")
 local SDK = os.getenv("AGPU_LUA_SDK") or (HERE .. "/../../sdk/lua")
 local PROTOCOL = 0
+local PROJECT = nil                 -- the open project's folder: host.init's project, else AGPU_PROJECT
 
 local function add_tree(tree, seen)
   if seen[tree] then return end
@@ -188,7 +189,7 @@ local function load_plugin(record)
   local loaded = {}
   local facade = setmetatable({
     plugin = function(id)
-      created = core.new(id or record.id, record.manifest, record.dir)
+      created = core.new(id or record.id, record.manifest, record.dir, PROJECT)
       created._bind(transport)
       return created
     end,
@@ -233,6 +234,7 @@ local function install(record)
     return problem
   end
   record.plugin = plugin
+  if plugin._loaded then plugin._loaded() end      -- what plugin.json lacks for the sources and importers goes to the log
   return nil
 end
 
@@ -252,7 +254,8 @@ local function host_init(params)
   if (params.protocol or PROTOCOL) ~= PROTOCOL then
     error(BusError("bad-params", "this host speaks bus protocol " .. PROTOCOL .. ", the editor asked for " .. tostring(params.protocol)), 0)
   end
-  local project = os.getenv("AGPU_PROJECT")
+  local project = type(params.project) == "string" and params.project ~= "" and params.project or os.getenv("AGPU_PROJECT")
+  PROJECT = project
   if project then add_tree(project .. "/Editor/lua/lua_modules", trees) end
   local report = json.array()
   for _, listed in ipairs(params.plugins or {}) do

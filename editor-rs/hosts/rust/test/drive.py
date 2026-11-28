@@ -9,6 +9,9 @@ demo's sources are never touched. Checks: build, init, render, events, the echo 
 back into the same process, selection, command, notifications, ping during a slow call, hot reload with a real
 source edit (state kept), a compile error keeps the old process, a panic in a handler, state that no longer fits,
 shutdown, a closed pipe. Then times `--runs` one-line edits: build, swap, total. Python 3.9, standard library only.
+Protocol v0.1 (SDK 0.2): the `components` view (v0.1 nodes, a `toggle` event, scene.setComponent / addComponent /
+removeComponent / save through the SDK's wrappers), the plugin started under a library id (`some-library/<id>`), and
+the example asset source of examples/sources-in-seven (`source_plugin`), built and called as the registry calls it.
 """
 import json, os, shutil, subprocess, sys, threading, time, statistics
 
@@ -25,11 +28,15 @@ ECOS = {
         "package_line": "heck: ",
         "ignore": ["target"],
         "glue": (".cargo/config.toml", '[patch.crates-io]\nagpu-editor-sdk = {{ path = "{sdk}/rust" }}\n'),
+        # (plugin folder, service, kind, location inside it): the example source, built in place
+        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "rust", "tar-source"),
+                          "source-tar", "tar", "fixture/pack.tar"),
         # v1 -> v2: a new title, and an `inc` that prints to stdout and can panic.
         "edits": [
             ('ui::text("Hello from Rust").title()', 'ui::text("Hello again from Rust").title()'),
-            ('.on_click("inc", |cx, _| cx.state().count += 1)',
-             '.on_click("inc", |cx, _| { println!("stdout noise"); if cx.state().say == "panic" { panic!("boom"); } cx.state().count += 1 })'),
+            ('            cx.state().counter.count += 1;\n            share_count(cx);\n',
+             '            println!("stdout noise");\n            if cx.state().say == "panic" {\n                panic!("boom");\n            }\n'
+             '            cx.state().counter.count += 1;\n            share_count(cx);\n'),
         ],
         "title": ("Hello from Rust", "Hello again from Rust"),
         "garbage": "\nthis is not rust {{{\n",
@@ -45,10 +52,12 @@ ECOS = {
         "package_line": "humanize: ",
         "ignore": [".bin"],
         "glue": ("go.work", 'go 1.22\n\nuse ./hello-go\n\nreplace agpu.dev/editor => {sdk}/go\n'),
+        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "go", "zip-source"),
+                          "source-zip", "zip", "fixture/pack.zip"),
         "edits": [
             ('ui.Text("Hello from Go").Title()', 'ui.Text("Hello again from Go").Title()'),
-            ('\t\tcx.State.Count++ // inc\n',
-             '\t\tfmt.Println("stdout noise")\n\t\tif cx.State.Say == "panic" {\n\t\t\tpanic("boom")\n\t\t}\n\t\tcx.State.Count++ // inc\n'),
+            ('\t\tcx.State.Counter.Count++\n',
+             '\t\tfmt.Println("stdout noise")\n\t\tif cx.State.Say == "panic" {\n\t\t\tpanic("boom")\n\t\t}\n\t\tcx.State.Counter.Count++\n'),
         ],
         "title": ("Hello from Go", "Hello again from Go"),
         "garbage": "\nthis is not go {{{\n",
@@ -78,6 +87,7 @@ class Host:
                                      env=dict(os.environ, AGPU_PROJECT=cwd, AGPU_HOST="test", AGPU_BUS_PROTOCOL="0"))
         self.next_id, self.lock, self.wlock = 1, threading.Lock(), threading.Lock()
         self.waiting, self.notes, self.requests = {}, [], []
+        self.edits = 0
         self.selection, self.topics, self.slow, self.garbage = [], [], 0.0, 0
         self.lang = None
         threading.Thread(target=self._read, daemon=True).start()
@@ -142,6 +152,27 @@ class Host:
                 result = {"text": back["text"] + " via " + params.get("service", "?")}
             elif method == "commands.run":
                 result = {}
+            # ---- v0.1: a stub scene with one Spinner on every entity ----
+            elif method == "scene.isDirty":
+                result = {"dirty": self.edits > 0, "unsavedEdits": self.edits, "readOnly": False}
+            elif method == "scene.components":
+                result = {"entity": params.get("entity"), "components": [
+                    {"index": 0, "type": "Spinner", "ordinal": 0, "enabled": True, "title": "Spinner", "runs": "GPU",
+                     "values": {"Speed": 120, "Axis": [0, 1, 0]}}]}
+            elif method == "scene.componentTypes":
+                result = {"types": [{"type": "Spinner", "title": "Spinner", "category": "Motion", "runs": "GPU", "description": "",
+                                     "file": "Code/Spinner.gs", "events": [], "fields": []},
+                                    {"type": "Bouncer", "title": "Bouncer", "category": "Motion", "runs": "CPU", "description": "",
+                                     "file": "Code/Bouncer.gs", "events": [], "fields": []}]}
+            elif method == "scene.addComponent":
+                self.edits += 1
+                result = {"index": 1}
+            elif method in ("scene.setComponent", "scene.removeComponent", "scene.moveComponent"):
+                self.edits += 1
+                result = {}
+            elif method == "scene.save":
+                result = {"saved": self.edits > 0, "path": "/project/scene.json"}
+                self.edits = 0
             else:
                 raise BusErr("unknown-method", method)
             self._send({"id": message["id"], "result": result})
@@ -321,6 +352,7 @@ class Run:
 
         host = self.start()
         answer = host.init(cfg["id"], self.plugin, self.work)
+        self.init_answer = answer
         first = host.started
         self.check("host.init answers with runtime, sdk and the plugin ok",
                    answer.get("plugins") == [{"id": cfg["id"], "ok": True}] and answer.get("runtime", "").startswith(cfg["lang"]) and bool(answer.get("sdk")),
@@ -363,7 +395,7 @@ class Run:
         host.event("shout", "click")
         tree = host.render()
         want = f"HELLO WORLD ({cfg['lang']}) via {cfg['next']}"
-        self.check("shout calls the next echo service, which calls back into this process meanwhile", want in texts(tree), str(texts(tree)))
+        self.check("shout calls the next echo service, which calls back into this process meanwhile", any(want in t for t in texts(tree)), str(texts(tree)))
         host.event("say", "change", "missing")
         host.event("shout", "click")
         self.check("a failed service call is shown, not fatal", any("unavailable" in t for t in texts(host.render())))
@@ -396,6 +428,8 @@ class Run:
                    count_of(host.render()) == "0" and note is not None and note["params"].get("view") == "main" and note["params"].get("plugin") == cfg["id"])
         host.notify("plugin.notify", {"topic": "scene.changed", "data": {}})
         self.check("scene.changed makes it ask for a render", host.wait_note("ui.invalidate") is not None)
+        self.check("host.init reports sdk 0.2.x", str(self.init_answer.get("sdk", "")).startswith("0.2."), str(self.init_answer.get("sdk")))
+        self.v01(host)
 
         for _ in range(3):
             host.event("inc", "click")
@@ -417,8 +451,8 @@ class Run:
                    max(pings) < 0.2 and during < 1.4 and count_of(tree) == "3", f"ping {1000 * statistics.median(pings):.2f} ms, slow call took {time.perf_counter() - begin:.2f} s")
 
         state = host.call("plugin.saveState")["state"]
-        self.check("saveState holds the count and the field's text", isinstance(state, dict) and sorted(json.dumps(state).lower().count(k) for k in ["count", "say"]) == [1, 1]
-                   and 3 in state.values() and "slow" in state.values(), json.dumps(state))
+        self.check("saveState holds the count and the field's text", isinstance(state, dict) and state.get("say") == "slow"
+                   and (state.get("counter") or {}).get("count") == 3, json.dumps(state))
 
         # Hot reload with a real edit.
         edited = self.original
@@ -463,7 +497,8 @@ class Run:
 
         # A saved state that no longer fits: what fits is kept.
         keys = {k.lower(): k for k in host.call("plugin.saveState")["state"]}
-        host.call("plugin.restoreState", {"state": {keys["count"]: "seven", keys["say"]: "kept", "gone": 1}})
+        # the counter is a struct now ({"counter": {"count", "resets"}}): a string where it was, and a field gone
+        host.call("plugin.restoreState", {"state": {keys["counter"]: "seven", keys["say"]: "kept", "gone": 1}})
         tree = host.render()
         self.check("a state that no longer fits restores what fits", by_id(tree, "say").get("value") == "kept" and count_of(tree) in ("5", "0"), f"count: {count_of(tree)}")
         host.call("plugin.restoreState", {"state": None})
@@ -503,6 +538,133 @@ class Run:
         except subprocess.TimeoutExpired:
             code = None
         self.check("a closed pipe (the editor died) ends the process", code == 0, f"exit {code}")
+
+    def v01(self, host):
+        """Protocol v0.1: the components view, a library id, the example source."""
+        cfg = self.cfg
+        manifest = json.load(open(os.path.join(self.plugin, "plugin.json")))
+        if any(v.get("id") == "components" for v in manifest.get("views") or []):
+            def components():
+                return host.call("plugin.render", {"view": "components"})["tree"]
+
+            def event(ident, kind, value=None):
+                params = {"view": "components", "id": ident, "kind": kind}
+                if value is not None:
+                    params["value"] = value
+                return host.call("plugin.event", params)
+
+            def asked(method, since):
+                with host.lock:
+                    return [m["params"] for m in host.requests[since:] if m["method"] == method]
+
+            def all_nodes(tree):
+                yield tree
+                for child in (tree.get("header") or []) + (tree.get("children") or []):
+                    yield from all_nodes(child)
+
+            def find(tree, **want):
+                return [n for n in all_nodes(tree) if all(n.get(k) == v for k, v in want.items())]
+
+            plugin = cfg["id"]
+            host.selection, host.edits = [2], 0
+            tree = components()
+            sections = find(tree, t="section", id="c0")
+            self.check("components: a section per component, a runs badge and an enabled toggle in its header",
+                       len(sections) == 1 and sections[0].get("title") == "Spinner"
+                       and [n.get("t") for n in sections[0].get("header") or []] == ["badge", "toggle"]
+                       and sections[0]["header"][0].get("text") == "GPU" and sections[0]["header"][0].get("color") == "green"
+                       and sections[0]["header"][1].get("id") == "c0.enabled", json.dumps(sections)[:300])
+            speed, axis = find(tree, id="c0.Speed"), find(tree, id="c0.Axis")
+            self.check("components: a number and a vector for the values",
+                       len(speed) == 1 and speed[0]["t"] == "number" and speed[0].get("value") == 120
+                       and len(axis) == 1 and axis[0]["t"] == "vector" and axis[0].get("value") == [0, 1, 0], f"{speed} {axis}")
+            pickers = find(tree, t="picker", id="add")
+            self.check("components: the Add component picker lists the types as options",
+                       len(pickers) == 1 and [o.get("value") if isinstance(o, dict) else o for o in pickers[0].get("options") or []] == ["Spinner", "Bouncer"], str(pickers))
+            self.check("components: value row, spacer, saved badge, Save button",
+                       any(n.get("label") == "Entity" for n in find(tree, t="value")) and len(find(tree, t="spacer")) == 1
+                       and len(find(tree, t="badge", text="saved")) == 1 and len(find(tree, t="button", id="save")) == 1)
+            with host.lock:
+                mark = len(host.requests)
+            self.check("a section's toggle event answers {}", event("c0", "toggle", False) == {})
+            event("c0.Speed", "change", 480)
+            self.check("number change -> scene.setComponent", asked("scene.setComponent", mark) == [{"plugin": plugin, "entity": 2, "index": 0, "field": "Speed", "value": 480}], str(asked("scene.setComponent", mark)))
+            with host.lock:
+                mark = len(host.requests)
+            event("c0.Axis", "change", [1, 0, 0])
+            event("c0.enabled", "change", False)
+            self.check("vector change and the header's toggle -> scene.setComponent", asked("scene.setComponent", mark) == [
+                {"plugin": plugin, "entity": 2, "index": 0, "field": "Axis", "value": [1, 0, 0]},
+                {"plugin": plugin, "entity": 2, "index": 0, "field": "enabled", "value": False}], str(asked("scene.setComponent", mark)))
+            with host.lock:
+                mark = len(host.requests)
+            event("add", "change", "Bouncer")
+            self.check("picker change -> scene.addComponent", asked("scene.addComponent", mark) == [{"plugin": plugin, "entity": 2, "type": "Bouncer"}], str(asked("scene.addComponent", mark)))
+            event("c0.remove", "click")
+            self.check("Remove -> scene.removeComponent by index", asked("scene.removeComponent", mark) == [{"plugin": plugin, "entity": 2, "index": 0}], str(asked("scene.removeComponent", mark)))
+            self.check("the badge counts the unsaved edits", len(find(components(), t="badge", text="5 unsaved", color="yellow")) == 1)
+            event("save", "click")
+            self.check("Save -> scene.save, the badge says saved", asked("scene.save", mark) == [{"plugin": plugin}]
+                       and len(find(components(), t="badge", text="saved")) == 1)
+            host.selection = []
+        else:
+            print(f"        ({cfg['id']} has no `components` view yet: v0.1 view checks skipped)")
+
+        # a library's plugin: the id with a `/` on the bus is the one it uses for everything
+        library_id = "some-library/" + cfg["id"]
+        other = self.start()
+        answer = other.init(library_id, self.plugin, self.work)
+        self.check(f"started as {library_id}: init ok", answer.get("plugins") == [{"id": library_id, "ok": True}], json.dumps(answer))
+        other.render()
+        other.call("plugin.command", {"command": cfg["id"] + ".reset"})
+        note = other.wait_note("ui.invalidate")
+        with other.lock:
+            ids = {m["params"].get("plugin") for m in other.requests}
+        self.check("its requests and notifications carry the full id", ids == {library_id} and note is not None and note["params"].get("plugin") == library_id, f"{ids} {note}")
+        other.shutdown()
+
+        # the example source of examples/sources-in-seven, built in place and called as the registry calls it
+        source = cfg.get("source_plugin")
+        if source and os.path.isfile(os.path.join(source[0], "plugin.json")):
+            folder, service, kind, location = os.path.normpath(source[0]), source[1], source[2], os.path.join(os.path.normpath(source[0]), source[3])
+            sid = json.load(open(os.path.join(folder, "plugin.json")))["id"]
+            expand = lambda words: [w.replace("{plugin}", folder).replace("{id}", sid) for w in words]
+            built = subprocess.run(expand(cfg["build"]), cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if not self.check(f"the example source {sid} builds", built.returncode == 0):
+                print(built.stdout.decode(errors="replace")[-2000:])
+                return
+            src = Host(expand(cfg["command"]), folder, self.log)
+            src.lang = cfg["lang"]
+            self.hosts.append(src)
+            src.init(sid, folder, self.work)
+            scratch = os.path.join(self.work, "source-check")
+            shutil.rmtree(scratch, ignore_errors=True)
+            cache, into = os.path.join(scratch, "cache"), os.path.join(scratch, "into")
+            os.makedirs(cache)
+            os.makedirs(into)
+            ask = lambda method, **params: src.call("plugin.call", {"service": service, "method": method, "params": params}, timeout=30)
+            opened = ask("open", kind=kind, location=location, options={}, cache=cache)
+            self.check("source: open answers a handle and a title", isinstance(opened.get("handle"), str) and bool(opened.get("title")), json.dumps(opened))
+            root = ask("list", handle=opened["handle"], path="")
+            here = "" if root.get("items") else (root.get("folders") or [{"path": ""}])[0]["path"]
+            whole = ask("list", handle=opened["handle"], path=here) if here else root
+            listing = ask("list", handle=opened["handle"], path=here, limit=1)
+            self.check("source: list pages (limit 1 -> one item, `next` when there are more) and has folders",
+                       len(listing.get("items") or []) == 1 and ("next" in listing) == (len(whole.get("items") or []) > 1) and len(root.get("folders") or []) >= 1, json.dumps(listing))
+            first = (listing.get("items") or [{}])[0]
+            fetched = ask("fetch", handle=opened["handle"], ids=[first.get("id")], into=into)
+            files = fetched.get("files") or []
+            self.check("source: fetch writes the item's main file under `into`", len(files) == 1 and files[0].get("role") == "main"
+                       and os.path.isfile(os.path.join(into, files[0].get("path") or "?")), json.dumps(fetched))
+            for what, method, params in (("an unknown handle", "list", {"handle": "nope", "path": ""}), ("poll of an unknown job", "poll", {"job": "nope"})):
+                try:
+                    ask(method, **params)
+                    self.check(f"source: {what} -> not-found", False, "no error")
+                except BusErr as error:
+                    self.check(f"source: {what} -> not-found", error.code == "not-found", str(error))
+            self.check("source: close", ask("close", handle=opened["handle"]) == {})
+            src.shutdown()
+            shutil.rmtree(scratch, ignore_errors=True)
 
     def finish(self):
         for host in self.hosts:

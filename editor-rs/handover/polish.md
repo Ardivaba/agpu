@@ -1,3 +1,60 @@
+# Handover: polish2 (agent aef65969391a859f7), 28 Nov evening (took over from polish below)
+
+## STATE (newest first; the crate builds at every point listed)
+
+- Pointer hold of the Scene view's look hardened (lead's report: Cmd+Tab dead after a stuck hold): native_input.rs
+  capture / release_because / watchdog thread / AGPUPointerGuard notification observer / panic hook; Shell Drop and
+  Root quit release; `pointer-check:PATH` verb; tour part C 8/8.
+- Heavy commands go through tools/slot now (three slots); tour.py uses it.
+
+- Full slow recording of the tour (lead's request): /Users/ardivaba/Desktop/AGPU_editor_2026-11-28_21-52-52.mp4,
+  75.8 s, 3000x1898, upright (frames in scratchpad/polish2/frames). recorder::finish_before_quit finishes a running
+  recording at quit (it used to leave an .mp4 without moov). editor.record needs an open project.
+- Export panel: web export of a scratch copy OK through the panel (116 files, 12.7 MB, 21-41 s; export2's export now
+  builds its own engine when sources changed: step "engine"); serve + HTTP GET test: scratchpad/polish2/t6.sh.
+- Smoke tour: part A 25/25, part B 6/6 (tools/smoke/tour.py). All item-6 pieces exercised there.
+
+- Item 5 DONE: tools/smoke/tour.py (in the repo; PROGRESS.md "The smoke tour"). Part A (editor, examples/scenes
+  copy) + part B (bus + asset sources, examples/sources-in-seven copy); --slow / --record-all (to ~/Desktop).
+  Found + fixed: shoot.py with no project arg adds --read-only (tour passes --writable); `project::scripted()` now
+  gates every external open (--ask runs counted as attended); AGPU_CONSOLE_STDERR=1; verbs divider:, caption:.
+- Item 6 built: default layout puts editor bottom views as tabs in the Assets dock (layout.rs place_new); toolbar
+  scene picker (ui.rs toolbar_scene_picker / toolbar_event); asset.import with no files = system file dialog
+  (assets_field_sync opens it; refused when scripted); sub-asset rename in a scene that is not open patches the file
+  (json_keep::patch_file); component / material dropped on the Scene view -> scene2's scene_entity_at; source grid
+  virtualised (SourceView.scroll) + right-click menu on source items (!source-import / !source-place / !source-show).
+  Export panel: export_panel.rs (web run failed cleanly: stale web runtime from an engine edit; not yet a green run).
+
+- Lead's bug, DONE: Record / screenshot without Screen Recording permission (Desktop launcher app) were silent. Now
+  recorder.rs `screen_permission_missing`: CGRequestScreenCaptureAccess once per run on a person's click (never
+  unattended), then a modal with "Open System Settings" (`editor.screen-permission-settings`) / "Later".
+  recorder.m makes the .mp4 only at the first frame and deletes it on failure. `AGPU_FAKE_NO_SCREEN_PERMISSION=1`
+  for tests. Verified: scratchpad polish2/perm-2.6.png (prompt), polish2/rec/*.mp4 446 KB + PNG.
+- Item 6 Export: NEW src/export_panel.rs (view `editor/export`, commands export.run|target|out|cancel|anyway|serve|
+  stop-serve|open|reveal|report) runs `node tools/export.mjs` (export2's JSON lines) on a child process, read on a
+  thread, applied in `export_tick`; serve.mjs for web; nothing left running (Drop). Wired in shell.rs. NOT RUN YET.
+- Item 4 Animation: anim_panel.rs reads with anim-core2's `sg_game_anim_debug_request / _poll` (FFI added to
+  agpu-sys / agpu animation.rs): one request in flight, polled each frame, re-requested while playing or after a
+  step / pause / entity change; skeleton names once per entity. Look-back slider + `anim.scrub <0..1|live>` over the
+  frames read in the last 5 s (pauses the game). Skeleton / IK drawn through scene2's hook (`scene.extra_lines`,
+  `extra_labels`, pushed in `anim_draw_skeleton`). Slider node takes `width` now (ui.rs).
+  Test: polish2/t4.sh (animation-basics fox + playground crowd of 1001).
+- Item 3: text_input.rs: undo groups only plain typing / plain deleting (cut, paste, replace = own step),
+  double-click word, triple-click line, Cmd+Backspace, `arrows_out` (palette), unfocused boxes scroll to the start,
+  script clipboard for cmd-c/x/v in `field-key:` (never the system clipboard in tests), `set_selection`, `word_at`.
+  ui.rs: anchors use the visible part of the head (a head scrolled out anchors at its panel's edge); palette is a
+  TextInput (`palette_sync`, `palette_key`, `palette_run`, script verb `palette-key:up|down`); `field-key` / `type`
+  print `agpu-editor: field V/ID: "text" selection a..b` to the log. assets: the search box and the name line are
+  TextInputs (`assets_field_sync` in assets/mod.rs; `assets:type` / `assets:key` go into the box), rename selects the
+  stem. Verified by polish2/t3.sh (shots t3-*.png read): add-component popup + filter, colour picker (box turned
+  green), hierarchy filter, palette over the native viewport, asset search, F2 rename blue.json -> green.json,
+  popup in a moved panel, time scale picked from it.
+- Still to do: item 5 (smoke tour), item 6 rest (drop onto entity, import file dialog, material/mesh rename across
+  scenes, toolbar scene dropdown, virtualised source grid + menu, confirm source.* / asset.import dispatch); tell sdk2
+  about `meter` / `spark` and slider `width`; CONTRACT.md vocabulary table.
+- Traps: scratchpad/p2 belongs to someone else (dev300 / tour420 files); mine is scratchpad/polish2. My first run
+  used p2/layout.json as AGPU_LAYOUT_FILE (it may have been rewritten with the same content).
+
 # Handover: polish (agent a6e279733fca11fe0), 28 Nov
 
 Backlog (from the lead, in order): 1 quit / prompts, 2 nothing blocks the window, 3 popup layer + colour picker +

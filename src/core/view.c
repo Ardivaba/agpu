@@ -15,6 +15,10 @@
 #include <string.h>
 
 #include "stb_image_write.h"
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <dlfcn.h>
+#endif
 
 #define SG_MAX_SWAPCHAIN_IMAGES 8
 
@@ -55,6 +59,8 @@ struct sg_view {
     int32_t         ov_x, ov_y;
     sg_buffer       ov_buf[SG_FRAMES_IN_FLIGHT];
     uint32_t        ov_buf_version[SG_FRAMES_IN_FLIGHT];
+    bool            shared;          /* sg_view_create_shared: the colour image is an IOSurface (macOS) */
+    void*           iosurface;       /* IOSurfaceRef of the current colour image (retained) */
 };
 
 SG_API sg_result sg_view_set_overlay(sg_view* v, const void* rgba, uint32_t width, uint32_t height, int32_t x, int32_t y)
@@ -136,6 +142,40 @@ static sg_result create_frames(sg_view* v)
     return SG_OK;
 }
 
+#ifdef __APPLE__
+/* IOSurface through dlsym: the framework is loaded with Metal / CoreVideo, and nothing that links the engine's sources
+   (players, tests) has to add it */
+static void* iosurface_create(uint32_t w, uint32_t h)
+{
+    typedef void* (*create_fn)(CFDictionaryRef);
+    static create_fn create;
+    if (!create) {
+        void* lib = dlopen("/System/Library/Frameworks/IOSurface.framework/IOSurface", RTLD_LAZY);
+        create = lib ? (create_fn)dlsym(lib, "IOSurfaceCreate") : NULL;
+        if (!create) return NULL;
+    }
+    int32_t iw = (int32_t)w, ih = (int32_t)h, bpe = 4, bpr = (int32_t)((w * 4 + 63) & ~63u), fmt = 0x52474241;   /* 'RGBA' */
+    CFNumberRef nw = CFNumberCreate(NULL, kCFNumberSInt32Type, &iw), nh = CFNumberCreate(NULL, kCFNumberSInt32Type, &ih);
+    CFNumberRef ne = CFNumberCreate(NULL, kCFNumberSInt32Type, &bpe), nr = CFNumberCreate(NULL, kCFNumberSInt32Type, &bpr);
+    CFNumberRef nf = CFNumberCreate(NULL, kCFNumberSInt32Type, &fmt);
+    const void* keys[5] = { CFSTR("IOSurfaceWidth"), CFSTR("IOSurfaceHeight"), CFSTR("IOSurfaceBytesPerElement"), CFSTR("IOSurfaceBytesPerRow"), CFSTR("IOSurfacePixelFormat") };
+    const void* vals[5] = { nw, nh, ne, nr, nf };
+    CFDictionaryRef props = CFDictionaryCreate(NULL, keys, vals, 5, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    void* surface = props ? create(props) : NULL;
+    if (props) CFRelease(props);
+    CFRelease(nw); CFRelease(nh); CFRelease(ne); CFRelease(nr); CFRelease(nf);
+    return surface;
+}
+#endif
+
+static void release_iosurface(sg_view* v)
+{
+#ifdef __APPLE__
+    if (v->iosurface) CFRelease((CFTypeRef)v->iosurface);
+#endif
+    v->iosurface = NULL;
+}
+
 static sg_result ensure_color(sg_view* v, uint32_t w, uint32_t h)
 {
     if (v->color.image && v->color.width == w && v->color.height == h) return SG_OK;
@@ -144,10 +184,20 @@ static sg_result ensure_color(sg_view* v, uint32_t w, uint32_t h)
         sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
         sg_image_destroy(ctx, &v->color);
     }
+    release_iosurface(v);
     sg_image_desc d = {
         .width = w, .height = h, .depth = 1, .mips = 1, .layers = 1, .format = VK_FORMAT_R8G8B8A8_UNORM,
         .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D,
     };
+#ifdef __APPLE__
+    VkImportMetalIOSurfaceInfoEXT import = { .sType = VK_STRUCTURE_TYPE_IMPORT_METAL_IO_SURFACE_INFO_EXT };
+    if (v->shared) {
+        v->iosurface = iosurface_create(w, h);
+        if (!v->iosurface) return sg_fail(SG_ERROR, "sg_view_create_shared: IOSurfaceCreate failed (%ux%u)", w, h);
+        import.ioSurface = (IOSurfaceRef)v->iosurface;
+        d.pnext = &import;
+    }
+#endif
     v->has_frame = false;
     return sg_image_create(ctx, &d, &v->color);
 }
@@ -367,8 +417,47 @@ SG_API void sg_view_destroy(sg_view* v)
     destroy_swapchain_objects(v, false);
     if (v->surface) vkDestroySurfaceKHR(ctx->instance, v->surface, NULL);
     sg_image_destroy(ctx, &v->color);
+    release_iosurface(v);
     free(v->ov_pix);
     free(v);
+}
+
+SG_API sg_result sg_view_create_shared(sg_context* ctx, uint32_t width, uint32_t height, sg_view** out)
+{
+    if (!ctx || !out || !width || !height || width > 16384 || height > 16384)
+        return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_create_shared: bad arguments");
+    *out = NULL;
+#ifdef __APPLE__
+    if (!ctx->core->has_metal_objects) return sg_fail(SG_ERROR, "sg_view_create_shared: the device has no VK_EXT_metal_objects");
+    sg_view* v = calloc(1, sizeof *v);
+    if (!v) return sg_fail(SG_ERROR, "out of memory");
+    v->ctx = ctx;
+    v->offscreen = true;
+    v->shared = true;
+    v->width = width;
+    v->height = height;
+    sg_result r = create_frames(v);
+    if (r == SG_OK) r = ensure_color(v, width, height);
+    if (r != SG_OK) {
+        char msg[1024];
+        snprintf(msg, sizeof msg, "%s", sg_last_error());
+        sg_view_destroy(v);
+        return sg_fail(r, "%s", msg);
+    }
+    *out = v;
+    return SG_OK;
+#else
+    (void)ctx;
+    return sg_fail(SG_ERROR, "sg_view_create_shared: only on macOS so far (IOSurface); Windows (a DXGI handle) is not built");
+#endif
+}
+
+SG_API void* sg_view_shared_handle(sg_view* v) { return v ? v->iosurface : NULL; }
+
+SG_API int32_t sg_view_frame_done(sg_view* v)
+{
+    if (!v) return 0;
+    return !v->last_value || sg_timeline_reached(v->ctx, v->last_value) ? 1 : 0;
 }
 
 void sg_view_size(sg_view* v, uint32_t* w, uint32_t* h)

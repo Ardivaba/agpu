@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 3, 8], "target": [0, 0.5, 0], "fov": 60 },
+  "materials": [ { "name": "white", "color": [0.8, 0.8, 0.8, 1], "roughness": 0.8 } ],
+  "meshes": [ { "name": "floor", "primitive": "box", "size": [20, 0.2, 20] }, { "name": "cube", "primitive": "box", "size": [0.5, 0.5, 0.5] } ],
+  "entities": [
+    { "id": 1, "name": "Floor", "mesh": "floor", "material": "white", "position": [0, -0.1, 0], "body": { "type": "static", "shape": "box", "size": [20, 0.2, 20] } },
+    { "id": 2, "name": "Soldier", "mesh": "cube", "material": "white", "position": [0, 0.25, 0],
+      "components": [ { "type": "Marcher", "Speed": 2 } ] },
+    { "id": 3, "name": "Spawner", "components": [ { "type": "Spawner", "Prototype": 2, "Count": 5 } ] }
+  ],
+  "lights": [ { "type": "point", "position": [0, 3, 0], "color": [1, 1, 1], "intensity": 1, "range": 8 } ]
+}

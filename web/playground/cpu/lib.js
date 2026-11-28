@@ -286,7 +286,7 @@ const viewOf = (type) => (type[0] === "i" ? "I32" : type[0] === "u" || type === 
  *   log(text): where sgLogText goes
  *   loopLimit: how many times the loops of one call may go around before loop() throws (code translated with loopGuard)
  */
-export function createLib({ memory, log = (text) => console.log(text), loopLimit = 100e6 }) {
+export function createLib({ memory, log = (text) => console.log(text), loopLimit = 100e6, module = null }) {
   const mem = { buffer: null, F32: null, I32: null, U32: null, U8: null };
   let frame = 0;   // the frame block of the running call
   let loops = 0;   // loop conditions evaluated in the running call (loop())
@@ -343,8 +343,104 @@ export function createLib({ memory, log = (text) => console.log(text), loopLimit
     loop: (condition) => { if (++loops > loopLimit) throw new RangeError(`a loop went around more than ${loopLimit} times in one call: it would never end`); return condition; },
   };
 
+  // Animation as code (shaders/components/sgpu_anim.glsl, its SGPU_CPU_JS back end): the host is the wasm engine's,
+  // reached through comp_cpu.c's sgweb_anim_* exports (module(): the emscripten module). Records as scene.h has them
+  // on wasm32: sg_scene_anim_inst (72 bytes), sg_scene_anim_clip (36), SgJointInfo (128), clip frames and poses as
+  // 12 floats a joint (t4 r4 s4). The scratch poses live here.
+  const A = (() => {
+    const scratch = new Float32Array(16 * 256 * 12);
+    let M = null, buf = 0, inst = 0, other = 0, info = 0, local = 0, trs = 0, bp = 0, et = 0;
+    let n = 0, skel = 0, rig = 0, clips = 0, joints = 0, keep = 0, cur = 0, dbg = 0;
+    const root = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1];
+    const clipCache = new Map();
+    const need = () => {
+      if (M) return M;
+      M = module && module();
+      if (!M || typeof M._sgweb_anim_begin !== "function") { M = null; throw new Error("animation in a CPU component needs the engine's animation host (sgweb_anim_* exports)"); }
+      // one block for every record the host fills: inst 72 (x2), clip 36, local 256 x 48, trs 40, bone 40, entity 40
+      buf = M._malloc(72 + 72 + 36 + 256 * 48 + 40 + 40 + 40 + 64);
+      inst = buf; other = inst + 72; info = other + 72; local = info + 36; trs = local + 256 * 48; bp = trs + 40; et = bp + 40;
+      refresh();
+      return M;
+    };
+    const vec = (p, k) => { const a = mem.F32, i = p >> 2; return k === 4 ? [a[i], a[i + 1], a[i + 2], a[i + 3]] : [a[i], a[i + 1], a[i + 2]]; };
+    const clip = (c) => {
+      let r = clipCache.get(c);
+      if (r) return r;
+      need();
+      const ok = M._sgweb_anim_clip(c >>> 0, info) !== 0;
+      refresh();
+      const U = mem.U32, F = mem.F32, i = info >> 2;
+      r = ok ? { frames: U[i], joints: U[i + 1], flags: U[i + 2], fps: F[i + 3], duration: F[i + 4], skeleton: U[i + 5], hash: U[i + 6], data: U[i + 7] }
+             : { frames: 0, joints: 0, flags: 0, fps: 0, duration: 0, skeleton: 0xFFFFFFFF, hash: 0, data: 0 };
+      clipCache.set(c, r);
+      return r;
+    };
+    const frameAt = (c, f, j, k, size) => { const x = clip(c); if (!x.data) return k === 4 ? [0, 0, 0, 1] : k === 0 ? [0, 0, 0] : [1, 1, 1]; return vec(x.data + ((f * x.joints + j) * 12 + k) * 4, size); };
+    const J = (j) => joints + j * 128;
+    const begin = (entity, at) => {
+      need();
+      const ok = M._sgweb_anim_begin(entity >>> 0, at) !== 0;
+      refresh();
+      return ok;
+    };
+    return {
+      sgaBegin: (entity) => {
+        clipCache.clear();
+        if (!begin(entity, inst)) { n = 0; return false; }
+        const U = mem.U32, F = mem.F32, i = inst >> 2;
+        n = U[i]; skel = U[i + 1]; rig = U[i + 2]; clips = U[i + 3]; joints = U[i + 4];
+        for (let k = 0; k < 10; k++) root[k] = F[i + 5 + k];
+        keep = U[i + 15]; cur = U[i + 16]; dbg = U[i + 17];
+        return true;
+      },
+      sgaJointCount: () => n, sgaSkeleton: () => skel, sgaSelfRig: () => rig, sgaClipCount: () => clips,
+      sgaRootT: () => [root[0], root[1], root[2]], sgaRootR: () => [root[3], root[4], root[5], root[6]], sgaRootS: () => [root[7], root[8], root[9]],
+      sgaParent: (j) => mem.I32[J(j) >> 2], sgaHash: (j) => mem.U32[(J(j) >> 2) + 1], sgaSpan: (j) => mem.U32[(J(j) >> 2) + 2], sgaMirror: (j) => mem.U32[(J(j) >> 2) + 3],
+      sgaRestT: (j) => vec(J(j) + 80, 3), sgaRestR: (j) => vec(J(j) + 96, 4), sgaRestS: (j) => vec(J(j) + 112, 3),
+      sgaClipU: (c) => { const x = clip(c); return [x.frames, x.joints, x.flags, x.skeleton]; },
+      sgaClipF: (c) => { const x = clip(c); return [x.fps, x.duration]; },
+      sgaClipHash: (c) => clip(c).hash,
+      sgaRig: (s) => { need(); return M._sgweb_anim_rig(s >>> 0) >>> 0; },
+      sgaFrameT: (c, f, j) => frameAt(c, f, j, 0, 3), sgaFrameR: (c, f, j) => frameAt(c, f, j, 4, 4), sgaFrameS: (c, f, j) => frameAt(c, f, j, 8, 3),
+      sgaScratchT: (i) => [scratch[i * 12], scratch[i * 12 + 1], scratch[i * 12 + 2]],
+      sgaScratchR: (i) => [scratch[i * 12 + 4], scratch[i * 12 + 5], scratch[i * 12 + 6], scratch[i * 12 + 7]],
+      sgaScratchS: (i) => [scratch[i * 12 + 8], scratch[i * 12 + 9], scratch[i * 12 + 10]],
+      sgaScratchSet: (i, t, r, s) => { const o = i * 12; scratch[o] = t[0]; scratch[o + 1] = t[1]; scratch[o + 2] = t[2]; scratch[o + 4] = r[0]; scratch[o + 5] = r[1]; scratch[o + 6] = r[2]; scratch[o + 7] = r[3]; scratch[o + 8] = s[0]; scratch[o + 9] = s[1]; scratch[o + 10] = s[2]; },
+      sgaKeep: (i) => (keep ? vec(keep + i * 16, 4) : [0, 0, 0, 0]),
+      sgaKeepSet: (i, v) => { if (!keep) return; const p = (keep >> 2) + i * 4, F = mem.F32; F[p] = v[0]; F[p + 1] = v[1]; F[p + 2] = v[2]; F[p + 3] = v[3]; },
+      sgaCurrentT: (j) => vec(cur + j * 48, 3), sgaCurrentR: (j) => vec(cur + j * 48 + 16, 4), sgaCurrentS: (j) => vec(cur + j * 48 + 32, 3),
+      sgaDbg: (i, w) => { if (dbg) mem.U32[(dbg >> 2) + i] = w >>> 0; },
+      sgaCommitJoint: (j, t, r, s) => { need(); const F = mem.F32, p = (local >> 2) + j * 12; F[p] = t[0]; F[p + 1] = t[1]; F[p + 2] = t[2]; F[p + 3] = 0; F[p + 4] = r[0]; F[p + 5] = r[1]; F[p + 6] = r[2]; F[p + 7] = r[3]; F[p + 8] = s[0]; F[p + 9] = s[1]; F[p + 10] = s[2]; F[p + 11] = 0; },
+      sgaCommit: (entity, count, t, r, s, dt) => {
+        need();
+        const F = mem.F32, p = trs >> 2;
+        F[p] = t[0]; F[p + 1] = t[1]; F[p + 2] = t[2]; F[p + 3] = r[0]; F[p + 4] = r[1]; F[p + 5] = r[2]; F[p + 6] = r[3]; F[p + 7] = s[0]; F[p + 8] = s[1]; F[p + 9] = s[2];
+        M._sgweb_anim_commit(entity >>> 0, local, count >>> 0, trs, dt);
+        refresh();
+      },
+      // a clip of any entity by name, outside Animate too (Clips.Length / Duration): its own inst record, so an
+      // Animate in progress keeps the one it began
+      sgaClipLengthOf: (entity, hash, duration) => {
+        if (!begin(entity, other)) return 0;
+        const U = mem.U32, i = other >> 2, sk = U[i + 1], rg = U[i + 2], count = U[i + 3];
+        for (let c = 0; c < count; c++) {
+          const x = clip(c);
+          if (x.hash !== hash >>> 0 || !x.frames) continue;
+          if (x.skeleton !== sk && (M._sgweb_anim_rig(x.skeleton) >>> 0) !== rg) continue;
+          return !duration && (x.flags & 4) && x.fps > 0 ? f32(x.frames / x.fps) : x.duration;
+        }
+        return 0;
+      },
+      sgaBone: (entity, hash) => { need(); const ok = M._sgweb_anim_bone(entity >>> 0, hash >>> 0, bp, bp + 12, bp + 28) !== 0; refresh(); return ok; },
+      sgaBoneP: () => vec(bp, 3), sgaBoneR: () => vec(bp + 12, 4), sgaBoneV: () => vec(bp + 28, 3),
+      sgaEntity: (entity) => { need(); const ok = M._sgweb_anim_entity(entity >>> 0, et) !== 0; refresh(); return ok; },
+      sgaEntityT: () => vec(et, 3), sgaEntityR: () => vec(et + 12, 4), sgaEntityS: () => vec(et + 28, 3),
+    };
+  })();
+
   const sg = {
-    ...S, ...V, ...G, ...M_, ...R, ...E, ...CONSTANTS,
+    ...S, ...V, ...G, ...M_, ...R, ...E, ...A, ...CONSTANTS,
     mem,
     frame: frameObject,
     /** The record of the running instance: record({ Speed: ["float", 16], Marks: ["float", 32, 8] }); `$` is its address. */

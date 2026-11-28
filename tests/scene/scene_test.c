@@ -289,6 +289,16 @@ static void test_gltf(sg_context* ctx)
     sg_scene_mesh_data md = { 0 };
     if (duck >= 0) sg_scene_mesh_get(s, (uint32_t)duck, &md);
     CHECK(duck >= 0 && md.vertex_count > 1000 && md.index_count > 3000, "duck mesh: %u vertices, %u indices", md.vertex_count, md.index_count);
+    /* the box sg_game_get_entity_bounds hands out for a glTF mesh: exactly the vertices' extent, not a default box */
+    {
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        for (uint32_t v = 0; v < md.vertex_count; v++)
+            for (int k = 0; k < 3; k++) { float p = md.vertices[v * 8 + k]; lo[k] = p < lo[k] ? p : lo[k]; hi[k] = p > hi[k] ? p : hi[k]; }
+        bool exact = md.vertex_count > 0;
+        for (int k = 0; k < 3 && exact; k++) exact = md.aabb_min[k] == lo[k] && md.aabb_max[k] == hi[k] && hi[k] > lo[k];
+        CHECK(exact, "duck bounds = its vertices' extent: [%.3f %.3f %.3f] .. [%.3f %.3f %.3f]",
+              md.aabb_min[0], md.aabb_min[1], md.aabb_min[2], md.aabb_max[0], md.aabb_max[1], md.aabb_max[2]);
+    }
     sg_scene_stats st;
     render(s, 800, 500);
     sg_scene_get_stats(s, &st);
@@ -305,6 +315,24 @@ static void test_gltf(sg_context* ctx)
     CHECK(count_id(&f, 2) > 1000, "Box.glb visible (%u px)", count_id(&f, 2));
     frame_free(&f);
     sg_scene_destroy(s);
+    /* scene materials with maps (normalTexture / ormTexture / emissiveTexture): the files load into their arrays, a missing
+       one is a diagnostic */
+    {
+        char mdir[1200];
+        snprintf(mdir, sizeof mdir, "%s/examples/island-gs", g_native);
+        sg_scene_create(ctx, NULL, &s);
+        r = sg_scene_load_json(s,
+            "{\"schema\":1,\"camera\":{\"position\":[0,0,3],\"target\":[0,0,0]},"
+            "\"materials\":[{\"name\":\"m\",\"color\":[1,1,1],\"normalTexture\":\"textures/planet/biome-cold-normal.png\","
+            "\"ormTexture\":\"models/stylized/nature_9abbd6212e_normal.png\",\"emissiveTexture\":\"nope/missing.png\"}],"
+            "\"meshes\":[{\"name\":\"b\",\"primitive\":\"box\"}],\"entities\":[{\"id\":1,\"mesh\":\"b\",\"material\":\"m\"}]}", mdir);
+        render(s, 200, 150);
+        sg_scene_get_stats(s, &st);
+        const char* dg = sg_scene_diagnostics(s);
+        CHECK(r == SG_OK && st.textures >= 2 && dg && strstr(dg, "emissiveTexture") && !strstr(dg, "normalTexture") && !strstr(dg, "ormTexture"),
+              "material maps: %u texture layers, diagnostics: %s", st.textures, dg ? dg : "");
+        sg_scene_destroy(s);
+    }
 }
 
 /* gameplay compute pass using shaders/scene/sgpu_scene.glsl moves an entity on the GPU */
@@ -342,6 +370,27 @@ static void test_gameplay_compute(sg_context* ctx, const char* spv_path)
     CHECK(found && cx > 260, "entity 42 moved right by the compute pass (center x %u)", cx);
     char* json = sg_scene_to_json(s);
     CHECK(json && strstr(json, "[1.5, 0, 0]"), "to_json reads the GPU-written transform");
+    free(json);
+    /* a structural edit (the editor resends its document, which still has 42 at the origin, plus a new entity): 42 keeps
+       the place the GPU gave it; 7, whose place the document changes, moves */
+    r = sg_scene_load_json(s,
+        "{\"schema\":1,\"camera\":{\"position\":[0,0,6],\"target\":[0,0,0]},"
+        "\"meshes\":[{\"name\":\"ball\",\"primitive\":\"sphere\",\"radius\":0.5}],"
+        "\"entities\":[{\"id\":7,\"mesh\":\"ball\",\"position\":[-1.5,1,0]},{\"id\":42,\"mesh\":\"ball\",\"position\":[0,0,0]},"
+        "{\"id\":9,\"mesh\":\"ball\",\"position\":[0,-1.5,0]}]}", ".");
+    const sg_scene_entity* e42 = sg_scene_find_entity(s, 42);
+    const sg_scene_entity* e7 = sg_scene_find_entity(s, 7);
+    render(s, 400, 300);
+    json = sg_scene_to_json(s);
+    CHECK(r == SG_OK && e42 && fabsf(e42->position[0]) < 1e-4f && e7 && fabsf(e7->position[1] - 1.0f) < 1e-4f && json && strstr(json, "[1.5, 0, 0]"),
+          "structural edit: entity 42 keeps its GPU-moved place on the GPU (its record keeps the document's x %.2f), entity 7 takes the document's new one (y %.2f)",
+          e42 ? e42->position[0] : -99.0f, e7 ? e7->position[1] : -99.0f);
+    free(json);
+    /* and a reset puts it back where the document says */
+    r = sg_scene_reset_gpu(s);
+    render(s, 400, 300);
+    json = sg_scene_to_json(s);
+    CHECK(r == SG_OK && json && !strstr(json, "[1.5, 0, 0]"), "reset after the edit: entity 42 back at the document's place");
     free(json);
     frame_free(&f);
     sg_pipeline_destroy(ctx, &pipe);

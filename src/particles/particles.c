@@ -950,8 +950,9 @@ static uint32_t pool_binds(pt_state* st, sg_bind* b)
     b[n++] = (sg_bind){ .binding = B_KEYS, .buffer = &st->keys };
     b[n++] = (sg_bind){ .binding = B_DRAWS, .buffer = &st->draws };
     b[n++] = (sg_bind){ .binding = B_BINS, .buffer = &st->bins };
-    b[n++] = (sg_bind){ .binding = B_GRID, .buffer = st->grid.buffer ? &st->grid : &st->dummy };
-    b[n++] = (sg_bind){ .binding = B_COLDEPTH, .buffer = st->coldepth.buffer ? &st->coldepth : &st->dummy };
+    /* an unused writable slot gets its own quarter of the dummy: WebGPU rejects two writable bindings of one range */
+    b[n++] = st->grid.buffer ? (sg_bind){ .binding = B_GRID, .buffer = &st->grid } : (sg_bind){ .binding = B_GRID, .buffer = &st->dummy, .offset = 0, .range = 1024 };
+    b[n++] = st->coldepth.buffer ? (sg_bind){ .binding = B_COLDEPTH, .buffer = &st->coldepth } : (sg_bind){ .binding = B_COLDEPTH, .buffer = &st->dummy, .offset = 1024, .range = 1024 };
     return n;
 }
 
@@ -973,8 +974,8 @@ static void simulate(pt_state* st, VkCommandBuffer cmd, float dt, const sg_scene
         body_cap = (uint32_t)(pb[0].buffer->size / 256);
         grid = body_cap > 0;
     } else {
-        b[n++] = (sg_bind){ .binding = B_BODIES, .buffer = &st->dummy };
-        b[n++] = (sg_bind){ .binding = B_PHYSCNT, .buffer = &st->dummy };
+        b[n++] = (sg_bind){ .binding = B_BODIES, .buffer = &st->dummy, .offset = 2048, .range = 1024 };
+        b[n++] = (sg_bind){ .binding = B_PHYSCNT, .buffer = &st->dummy, .offset = 3072, .range = 1024 };
     }
     st->seed = st->seed * 1664525u + 1013904223u;
     struct { float dt, time; uint32_t emitters, instances, first, seed; } ep = { dt, (float)st->sim_time, st->em_count, sgpu.instance_capacity, st->first_sim ? 1u : 0u, st->seed };

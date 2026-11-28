@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const NATIVE = path.resolve(here, "..", "..");
-export const TOOLCHAIN = process.env.SGPU_TOOLCHAIN ? path.resolve(process.env.SGPU_TOOLCHAIN) : path.join(NATIVE, ".toolchain");
+// (always the real path: emscripten erases its whole cache when it is reached through another path, so builds through
+// the .toolchain symlink and through its target would wipe each other's cache, and a build running meanwhile fails)
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+export const TOOLCHAIN = realOr(process.env.SGPU_TOOLCHAIN ? path.resolve(process.env.SGPU_TOOLCHAIN) : path.join(NATIVE, ".toolchain"));
 export const EMSDK = path.join(TOOLCHAIN, "emsdk");
 const newest = (dir, fallback) => { try { return fs.readdirSync(dir).filter(n => !n.startsWith(".")).sort().pop() || fallback; } catch { return fallback; } };
 // emsdk's own python and node (whatever versions its manifest installed)

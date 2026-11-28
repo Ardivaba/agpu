@@ -132,7 +132,11 @@ pub struct Shell {
     pub extensions: Box<dyn Extensions>,
     pub(crate) views: Vec<ViewInfo>,
     plugin_commands: Vec<CommandInfo>,
-    pub trees: HashMap<ViewKey, Value>,
+    /// Plugins' UI trees, shared with the frame that draws them (a tree with a row per entity is not copied per frame).
+    pub trees: HashMap<ViewKey, std::rc::Rc<Value>>,
+    /// `scene.changed` to the plugins: owed, and when it last went (at most 10 a second: a gizmo drag changes the
+    /// scene every frame, and each one makes a plugin that lists entities ask for all of them again).
+    scene_changed: (bool, Option<Instant>),
     pub docks: crate::docks::Docks,
     console: Vec<LogLine>,
     pub(crate) hosts: Vec<HostRow>,
@@ -147,6 +151,10 @@ pub struct Shell {
     pub(crate) libraries: crate::libraries_panel::Libraries,
     /// The Animation panel: the watched character's Animate calls and bones (anim_panel.rs).
     pub(crate) anim: crate::anim_panel::AnimState,
+    /// The Scene view's acoustics drawing (acoustics.rs, teammate audio-lab).
+    pub(crate) acoustics: crate::acoustics::AcousticsView,
+    /// The Export panel and the export.* commands (export_panel.rs).
+    pub(crate) export: crate::export_panel::ExportState,
     pub(crate) palette: Option<String>,
     ui_events: u32,
     reloads: u32,
@@ -200,7 +208,7 @@ fn js_key(key: &str) -> Option<u32> {
     })
 }
 
-const EDITOR: &str = "editor";
+pub(crate) const EDITOR: &str = "editor";
 
 /// The window's CGWindowID (what the recorder captures), set once the window exists.
 pub static WINDOW_NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -241,6 +249,7 @@ impl Shell {
             ViewInfo { key: ViewKey::new(EDITOR, "hosts"), title: "Hosts".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "libraries"), title: "Libraries".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "animation"), title: "Animation".into(), dock: "bottom".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "export"), title: "Export".into(), dock: "bottom".into(), host: String::new() },
         ];
         let docks = crate::docks::Docks::open(&options.project);
         // the asset browser; plugins read it through the bus (assets.list / assets.get)
@@ -275,6 +284,7 @@ impl Shell {
             views: Vec::new(),
             plugin_commands: Vec::new(),
             trees: HashMap::new(),
+            scene_changed: (false, None),
             docks,
             console: Vec::new(),
             hosts: Vec::new(),
@@ -284,6 +294,8 @@ impl Shell {
             assets,
             libraries,
             anim: Default::default(),
+            acoustics: Default::default(),
+            export: Default::default(),
             palette: None,
             ui_events: 0,
             reloads: 0,
@@ -299,14 +311,20 @@ impl Shell {
         shell.attach_sources();
         shell.log(EDITOR, "info", format!("opened {}", shell.options.project.display()));
         if !crate::recorder::permitted() {
-            shell.log(EDITOR, "warn", "no Screen Recording permission: the record and screenshot buttons will not work".into());
+            shell.log(EDITOR, "warn", "no Screen Recording permission for the app that started the editor: Record and the screenshot button will ask for it (command editor.screen-permission-settings)".into());
         }
         eprintln!("agpu-editor: screen recording permission: {}", crate::recorder::permitted());
         shell
     }
 
     pub fn log(&mut self, source: &str, level: &str, text: String) {
+        // AGPU_CONSOLE_STDERR=1: the console's lines also go to stderr (a test's log can check what the panel says)
+        static ECHO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let echo = *ECHO.get_or_init(|| std::env::var_os("AGPU_CONSOLE_STDERR").is_some_and(|v| v == "1"));
         for line in text.lines() {
+            if echo {
+                eprintln!("console [{source}] {level}: {line}");
+            }
             self.console.push(LogLine { source: source.to_string(), level: level.to_string(), text: line.to_string() });
         }
         let extra = self.console.len().saturating_sub(2000);
@@ -340,6 +358,7 @@ impl Shell {
             CommandInfo { id: "editor.stop".into(), title: "Editor: Stop (start the scene over, paused)".into() },
             CommandInfo { id: "editor.record".into(), title: "Editor: Record the window to a video (start / stop)".into() },
             CommandInfo { id: "editor.screenshot".into(), title: "Editor: Screenshot of the window".into() },
+            CommandInfo { id: "editor.screen-permission-settings".into(), title: "Editor: Open System Settings at Screen Recording (permission for record / screenshot)".into() },
         ];
         for host in &self.hosts {
             all.push(CommandInfo { id: format!("editor.restart-host.{}", host.name), title: format!("Editor: Restart the {} host", host.name) });
@@ -350,6 +369,7 @@ impl Shell {
         all.extend(self.asset_commands());
         all.extend(self.library_commands());
         all.extend(self.anim_commands());
+        all.extend(self.export_commands());
         all.extend(self.layout_commands());
         all.extend(self.plugin_commands.iter().cloned());
         all
@@ -373,11 +393,12 @@ impl Shell {
                 self.set_playing(false);
             }
             "editor.record" => self.toggle_recording(),
+            "editor.screen-permission-settings" => self.open_screen_permission_settings(),
             "editor.screenshot" => {
                 let window = WINDOW_NUMBER.load(std::sync::atomic::Ordering::Relaxed);
                 let path = crate::recorder::output_path("png");
                 if !crate::recorder::permitted() {
-                    self.log(EDITOR, "error", "screenshot: this process has no Screen Recording permission (System Settings > Privacy & Security > Screen Recording)".into());
+                    self.screen_permission_missing("A screenshot");
                 } else if self.shot.is_none() && crate::recorder::screenshot(window, &path) {
                     self.shot = Some(path);
                 }
@@ -388,6 +409,7 @@ impl Shell {
             _ if self.asset_command(id) => {}
             _ if self.library_command(id) => {}
             _ if self.anim_command(id) => {}
+            _ if self.export_command(id) => {}
             _ if self.layout_command(id) => {}
             _ => match id.strip_prefix("editor.restart-host.") {
                 Some(host) => self.extensions.restart_host(host),
@@ -415,8 +437,8 @@ impl Shell {
             }
             State::Idle => {
                 if !recorder::permitted() {
-                    // never ask: the system's dialog would come to the front
-                    self.log(EDITOR, "error", "record: this process has no Screen Recording permission (System Settings > Privacy & Security > Screen Recording)".into());
+                    // never silent: macOS is asked once on a person's click, and a question says what to switch on
+                    self.screen_permission_missing("Recording a video");
                     return;
                 }
                 let path = recorder::output_path("mp4");
@@ -465,13 +487,13 @@ impl Shell {
 
     /// A command typed into the palette with its arguments ("scene.move 0 1 0"): the first word is a command's
     /// name and more follows. It runs as typed instead of the first match.
-    fn typed_command(&self) -> Option<String> {
+    pub(crate) fn typed_command(&self) -> Option<String> {
         let query = self.palette.as_deref()?.trim();
         let (name, rest) = query.split_once(char::is_whitespace)?;
         (!rest.trim().is_empty() && self.commands().iter().any(|c| c.id.split_whitespace().next() == Some(name))).then(|| query.to_string())
     }
 
-    fn filtered_commands(&self) -> Vec<CommandInfo> {
+    pub(crate) fn filtered_commands(&self) -> Vec<CommandInfo> {
         let query = self.palette.clone().unwrap_or_default().to_lowercase();
         // a command with an argument, typed out ("project.open /path/to/folder"), is offered as it is
         let typed = crate::project::typed_command(self.palette.as_deref().unwrap_or(""));
@@ -503,7 +525,7 @@ impl Shell {
                 ExtEvent::Views(views) => self.set_views("plugins", views),
                 ExtEvent::Commands(commands) => self.plugin_commands = commands,
                 ExtEvent::Tree { key, tree } => {
-                    self.trees.insert(key, tree);
+                    self.trees.insert(key, std::rc::Rc::new(tree));
                 }
                 ExtEvent::Log { source, level, text } => self.log(&source, &level, text),
                 ExtEvent::Reload { plugin, ok, ms, error } => {
@@ -532,7 +554,10 @@ impl Shell {
     /// hear of it. What a plugin changes through the bus, the bus announces.
     pub(crate) fn publish_own_changes(&mut self, before: (u64, u64)) {
         let now = self.state.revisions();
-        if now.0 != before.0 {
+        // (called every frame from the frame loop, so an owed announcement goes out when its time comes)
+        self.scene_changed.0 |= now.0 != before.0;
+        if self.scene_changed.0 && self.scene_changed.1.is_none_or(|at| at.elapsed() >= std::time::Duration::from_millis(100)) {
+            self.scene_changed = (false, Some(Instant::now()));
             self.extensions.publish("scene.changed", json!({}));
         }
         if now.1 != before.1 {
@@ -562,6 +587,8 @@ impl Shell {
             ("inspector", id) => self.inspector_event(id, kind, value),
             ("libraries", id) => self.libraries_event(id, kind, value),
             ("animation", id) => self.anim_event(id, kind, value),
+            ("export", id) => self.export_event(id, kind, value),
+            ("toolbar", id) => self.toolbar_event(id, kind, value),
             ("hosts", id) => {
                 if let Some(host) = id.strip_prefix("restart.") {
                     self.extensions.restart_host(host);
@@ -578,6 +605,7 @@ impl Shell {
             "inspector" => (*self.inspector_tree()).clone(),
             "libraries" => self.libraries_tree(),
             "animation" => self.anim_tree(),
+            "export" => self.export_tree(),
             "hosts" => {
                 let mut rows = Vec::new();
                 for host in &self.hosts {
@@ -731,14 +759,10 @@ impl Shell {
                         eprintln!("agpu-editor: prompt-key: no question is open");
                     }
                 }
-                "palette-run" => {
-                    if let Some(typed) = self.typed_command() {
-                        self.palette = None;
-                        self.run_command(&typed);
-                    } else if let Some(command) = self.filtered_commands().first().cloned() {
-                        self.palette = None;
-                        self.run_command(&command.id);
-                    }
+                "palette-run" => self.palette_run(),
+                // palette-key:up|down moves the lit row (Enter: palette-run)
+                "palette-key" => {
+                    self.palette_key(rest);
                 }
                 "ui" => {
                     // ui:PLUGIN/VIEW/ID:KIND[:VALUE]
@@ -802,6 +826,15 @@ impl Shell {
                     if let Some(dock) = view_key(rest).and_then(|key| self.docks.layout.dock_of(&key)).and_then(|d| self.docks.layout.dock_mut(d)) {
                         dock.tiled = !dock.tiled;
                     }
+                }
+                "caption" => self.set_caption(rest),
+                // pointer-check:PATH: a pretended pointer hold is given back by PATH (native_input.rs)
+                "pointer-check" => crate::native_input::pointer_check(rest),
+                "divider" => {
+                    // divider:PATH:SHARE: drags the divider of the split at PATH ("" = the root, "b", "ba", ...) so the
+                    // first side gets SHARE of the room, through the divider's own pointer functions
+                    let (path, share) = rest.rsplit_once(':').unwrap_or(("", rest));
+                    self.divider_script(path, share.parse().unwrap_or(0.5));
                 }
                 "drag" => {
                     // drag:PLUGIN/VIEW:TARGET:ZONE  (TARGET: window, or a view: the dock that holds it)
@@ -880,6 +913,7 @@ impl Shell {
         self.assets_report();
         self.scene_report();
         self.anim_report();
+        self.export_report();
         println!("AGPU_LIBRARIES {}", json!({ "libraries": self.libraries.listing.rows.iter().map(|r| r.library.name.clone()).collect::<Vec<_>>(), "operations": self.libraries.finished, "rescans": self.libraries.rescans, "busy": self.libraries.busy().is_some(), "views": self.views.iter().filter(|v| v.key.plugin != EDITOR).map(|v| format!("{}/{}", v.key.plugin, v.key.view)).collect::<Vec<_>>() }));
         println!("AGPU_PERF {}", self.perf.report());
         let n = &self.numbers;
@@ -941,8 +975,8 @@ impl Shell {
     }
 
     fn render_palette(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let query = self.palette.clone().unwrap_or_default();
         let commands = self.filtered_commands();
+        let lit = self.widgets.palette_cursor.min(commands.len().min(12).saturating_sub(1));
         let mut list = div().flex().flex_col().max_h(px(320.)).overflow_hidden();
         for (index, command) in commands.iter().take(12).enumerate() {
             let id = command.id.clone();
@@ -955,7 +989,7 @@ impl Shell {
                     .flex_row()
                     .justify_between()
                     .cursor_pointer()
-                    .when(index == 0, |d| d.bg(rgb(ACCENT)))
+                    .when(index == lit, |d| d.bg(rgb(ACCENT)))
                     .hover(|d| d.bg(rgb(RAISED)))
                     .child(SharedString::from(command.title.clone()))
                     .child(div().text_xs().text_color(rgb(DIM)).child(SharedString::from(command.id.clone())))
@@ -979,9 +1013,9 @@ impl Shell {
                     .border_1()
                     .border_color(rgb(LINE))
                     .text_sm()
-                    .child(div().px_3().py_2().border_b_1().border_color(rgb(LINE)).child(SharedString::from(if query.is_empty() { "> type a command".to_string() } else { format!("> {query}") })))
+                    .child(div().px_2().py_2().flex().border_b_1().border_color(rgb(LINE)).children(self.palette_box()))
                     .child(list)
-                    .child(div().px_3().py_1().text_xs().text_color(rgb(DIM)).child(SharedString::from(format!("{} commands   Enter runs the first   Esc closes", commands.len())))),
+                    .child(div().px_3().py_1().text_xs().text_color(rgb(DIM)).child(SharedString::from(format!("{} commands   Up / Down choose   Enter runs   Esc closes", commands.len())))),
             ),
         )
         .with_priority(2)
@@ -1007,6 +1041,9 @@ impl Render for Shell {
         self.step(window);
         let t = Instant::now().max(t);
         self.anim_tick();
+        self.export_tick();
+        self.acoustics_tick();
+        let t = self.perf.lap("anim_tick", t);
         self.inspector_tick(window);
         let t = self.perf.lap("inspector_tick", t);
         self.assets_tick(window);
@@ -1015,6 +1052,7 @@ impl Render for Shell {
 
         let button = |id: &'static str, label: &'static str, color: u32| div().id(id).px_3().py_1().rounded_md().bg(rgb(color)).cursor_pointer().text_sm().child(label);
         let scene_tools = self.scene_tools("top", false, cx);
+        let scene_picker = self.toolbar_scene_picker(window, cx);
         let top = div()
             .flex_none()
             .h(px(40.))
@@ -1027,6 +1065,7 @@ impl Render for Shell {
             .border_color(rgb(LINE))
             .child(div().font_weight(gpui::FontWeight::BOLD).mr_2().child(self.name.clone()))
             .children(crate::welcome::toolbar_buttons(&self.project))
+            .children(scene_picker)
             .child(self.render_save_button(cx))
             .child(button("play", if self.playing { "Pause" } else { "Play" }, if self.playing { ACCENT } else { GOOD }).on_click(cx.listener(|this, _, _, cx| {
                 this.run_command("editor.play");
@@ -1125,11 +1164,13 @@ impl Render for Shell {
         let layout_start = Instant::now();
         let layout = self.render_layout(window, cx);
         self.perf.lap("build:panels", layout_start);
+        self.palette_sync(window, cx);
         let palette = self.palette.is_some().then(|| self.render_palette(cx));
         let pointer_layer = self.render_pointer_layer(cx);
         let scrub_layer = self.render_scrub_layer(cx);
         let prompt = self.render_prompt(cx);
         let asset_layers = self.render_asset_overlays(window, cx);
+        let caption = self.render_caption();
 
         self.perf.lap("build:all", build_start);
         let work_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
@@ -1150,6 +1191,8 @@ impl Render for Shell {
                 let typing = crate::text_input::typing();
                 if this.prompt_key(&stroke.key, stroke.modifiers.shift) {
                     // a question is open: it has the keyboard (ops.rs)
+                } else if !stroke.modifiers.platform && this.palette_key(&stroke.key) {
+                    // Up / Down in the palette move its lit row (its query box lets them through: ui.rs)
                 } else if typing && !stroke.modifiers.platform {
                 } else if !stroke.modifiers.platform && this.popup_key(&stroke.key, stroke.key_char.as_deref()) {
                     // a popup is open: typing filters it, the arrows move, Enter picks, Escape closes (ui.rs)
@@ -1208,12 +1251,15 @@ impl Render for Shell {
             .children(scrub_layer)
             .children(prompt)
             .children(asset_layers)
+            .children(caption)
     }
 }
 
 impl Drop for Shell {
     /// A project switch, a scene switch or closing the project drops the shell: nothing may be lost or left behind.
     fn drop(&mut self) {
+        // a look's pointer hold never outlives the project (native_input.rs)
+        crate::native_input::release_because("project closed");
         // the scene document is NOT written here: saving is explicit, and whoever drops the shell (a switch, a close,
         // quit) has asked about unsaved edits first (welcome::Root::may_leave)
         self.docks.dirty = true;

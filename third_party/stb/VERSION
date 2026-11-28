@@ -1,1 +1,2 @@
 stb commit 003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5
+stb_vorbis.c v1.22 from the same commit (public domain / MIT, see LICENSE): OGG Vorbis for miniaudio (src/audio/audio.c)
