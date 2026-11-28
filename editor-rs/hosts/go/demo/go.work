@@ -1,0 +1,8 @@
+// Where Go editor plugins in this folder find the SDK until it is published: the go tool (and gopls) read this file
+// for every plugin below this folder. A project has the same file at Editor/go/go.work, listing its plugins and the
+// path of the editor's sdk/go.
+go 1.22
+
+use ./hello-go
+
+replace agpu.dev/editor => ../../../sdk/go

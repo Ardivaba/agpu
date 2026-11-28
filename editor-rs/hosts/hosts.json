@@ -1,0 +1,61 @@
+{
+  "$comment": "How the editor starts the extension host of each ecosystem (owner: bus; each SDK owner adds its entry). Keys: command, mode (shared | per-plugin), build (per-plugin: run in the plugin folder before start and reload), toolchain [{name, probe, hint}], env, cwd, watch_ignore. Placeholders: {hosts} {project} {plugin} {id}, leading ~/. See crates/agpu-bus/README.md.",
+
+  "rust": {
+    "mode": "per-plugin",
+    "build": ["cargo", "build", "-j", "4", "--target-dir", "{plugin}/../target"],
+    "command": ["{plugin}/../target/debug/{id}"],
+    "toolchain": [{ "name": "cargo", "probe": ["cargo", "--version"], "hint": "install Rust: https://rustup.rs or `brew install rust`" }]
+  },
+  "go": {
+    "mode": "per-plugin",
+    "build": ["go", "build", "-ldflags=-w", "-o", "{plugin}/.bin/{id}", "."],
+    "command": ["{plugin}/.bin/{id}"],
+    "toolchain": [{ "name": "go", "probe": ["go", "version"], "hint": "`brew install go`" }]
+  },
+
+  "dotnet": {
+    "$comment": "owner: managed. run.sh finds dotnet (AGPU_DOTNET, DOTNET_ROOT, PATH, ~/.dotnet), builds the host on first use, then execs it. The host builds each plugin's .csproj itself (host.init when stale, plugin.reload).",
+    "command": ["{hosts}/dotnet/run.sh"],
+    "mode": "shared",
+    "toolchain": [{ "name": "{hosts}/dotnet/run.sh", "probe": ["{hosts}/dotnet/run.sh", "--version"], "hint": "install the .NET 10 SDK: https://dot.net/download" }]
+  },
+
+  "node": {
+    "$comment": "owner: script. One process, one thread per plugin; TypeScript runs without a build step. Packages: `npm ci` in each plugin folder (package-lock.json). hosts/node/README.md.",
+    "command": ["node", "{hosts}/node/host.mjs"],
+    "mode": "shared",
+    "toolchain": [{ "name": "node", "probe": ["node", "--version"], "hint": "install Node 22.18 or newer (24 recommended): `brew install node`, or https://nodejs.org" }]
+  },
+  "python": {
+    "$comment": "owner: script. Python 3.9+, standard library only. Packages: `python3 {hosts}/python/deps.py sync <project>/Editor/python` makes Editor/python/.venv from each plugin's requirements.lock. hosts/python/README.md.",
+    "command": ["python3", "{hosts}/python/host.py"],
+    "mode": "shared",
+    "toolchain": [{ "name": "python3", "probe": ["python3", "--version"], "hint": "install Python 3.9 or newer: `brew install python`" }]
+  },
+  "lua": {
+    "$comment": "owner: script. Lua 5.4+. Rocks: `luarocks --tree ../lua_modules make` in each plugin folder (rockspec + luarocks.lock) fills Editor/lua/lua_modules. hosts/lua/README.md.",
+    "command": ["lua", "{hosts}/lua/host.lua"],
+    "mode": "shared",
+    "toolchain": [{ "name": "lua", "probe": ["lua", "-v"], "hint": "install Lua 5.4 or newer and LuaRocks: `brew install lua luarocks`" }]
+  },
+
+  "jvm": {
+    "$comment": "owner: managed. run.sh finds a JDK 21+ (AGPU_JAVA, JAVA_HOME, PATH, Homebrew, java_home), compiles the host with javac on first use, then execs it. The host builds each plugin itself: Gradle (hosts/jvm/gradlew, --no-daemon) resolves the dependencies when a build file changed, javac inside the host compiles the sources (host.init when stale, plugin.reload).",
+    "command": ["{hosts}/jvm/run.sh"],
+    "mode": "shared",
+    "toolchain": [{ "name": "{hosts}/jvm/run.sh", "probe": ["{hosts}/jvm/run.sh", "--version"], "hint": "install a JDK 21 or newer: `brew install openjdk@21`" }]
+  },
+
+  "ref": {
+    "command": ["python3", "{hosts}/../crates/agpu-bus/tests/refhost/host.py"],
+    "mode": "shared",
+    "toolchain": [{ "name": "python3", "probe": ["python3", "--version"], "hint": "`brew install python`" }]
+  },
+  "refproc": {
+    "mode": "per-plugin",
+    "build": ["python3", "-c", "import ast; ast.parse(open('main.py').read(), 'main.py')"],
+    "command": ["python3", "{hosts}/../crates/agpu-bus/tests/refhost/host.py"],
+    "toolchain": [{ "name": "python3", "probe": ["python3", "--version"], "hint": "`brew install python`" }]
+  }
+}

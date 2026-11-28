@@ -1,0 +1,11 @@
+# A plugin in Python: the editor's Python host loads plugin.py.
+[plugin]
+name = "pytools"
+version = "0.1.0"
+runtime = "python"
+
+[capabilities]
+scene = ["read"]
+
+[services]
+provides = ["text-tools"]   # text-tools.shout(text) -> string, for any plugin in any language

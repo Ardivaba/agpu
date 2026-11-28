@@ -1,0 +1,15 @@
+[package]
+name = "agpu-busd"
+description = "agpu-bus: the editor's hub as a headless command line (run, conformance, call, event, bench)."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agpu-bus"
+path = "src/main.rs"
+
+[dependencies]
+agpu-bus = { path = "../agpu-bus" }
+libc = "0.2"
+serde_json = "1"

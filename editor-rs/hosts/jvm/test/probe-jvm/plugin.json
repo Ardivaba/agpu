@@ -1,0 +1,6 @@
+{ "id": "probe-jvm", "name": "Probe (JVM)", "version": "0.1.0",
+  "entry": "src/main/java/probe/Probe.java",
+  "capabilities": [],
+  "views":    [{ "id": "main", "title": "Probe", "dock": "left" }],
+  "provides": [{ "service": "probe-jvm", "methods": ["sleep", "fail", "relay", "relayBlocking"] }],
+  "uses":     ["echo-jvm"] }

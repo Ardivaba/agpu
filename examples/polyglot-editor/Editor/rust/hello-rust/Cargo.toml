@@ -1,0 +1,21 @@
+[package]
+name = "hello-rust"          # the binary's name: must be the id in plugin.json
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agpu-editor-sdk = "0.1"
+serde = { version = "1", features = ["derive"] }
+heck = "0.5"                 # a crate from crates.io, to show the point: case conversion
+
+# Hot reload is a rebuild: keep the edit-to-live build short.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+# A plugin is its own workspace.
+[workspace]

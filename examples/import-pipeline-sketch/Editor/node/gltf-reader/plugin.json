@@ -1,0 +1,4 @@
+{ "id": "gltf-reader", "name": "glTF reader", "version": "0.1.0",
+  "entry": "main.ts",
+  "capabilities": ["files.read", "files.write"],
+  "provides": [{ "service": "gltf-reader", "methods": ["read", "formats"] }] }

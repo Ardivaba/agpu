@@ -1,0 +1,7 @@
+{ "id": "hello-lua", "name": "Hello (Lua)", "version": "0.1.0",
+  "entry": "main.lua",
+  "capabilities": ["scene.read"],
+  "views":    [{ "id": "main", "title": "Hello Lua", "dock": "left" }],
+  "commands": [{ "id": "hello-lua.reset", "title": "Hello Lua: Reset counter" }],
+  "provides": [{ "service": "echo-lua", "methods": ["shout"] }],
+  "uses":     ["echo-dotnet"] }

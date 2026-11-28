@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AgpuSdk Condition="'$(AgpuSdk)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'editor-rs/sdk/dotnet/Agpu.Plugin.props'))/editor-rs/sdk/dotnet</AgpuSdk>
+  </PropertyGroup>
+  <Import Project="$(AgpuSdk)/Agpu.Plugin.props" />
+
+  <ItemGroup>
+    <!-- made up for this sketch -->
+    <PackageReference Include="AtlasSharp" Version="4.1.0" />
+    <PackageReference Include="Bc7.Net" Version="1.6.2" />
+  </ItemGroup>
+
+</Project>

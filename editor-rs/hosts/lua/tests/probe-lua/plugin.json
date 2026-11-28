@@ -1,0 +1,6 @@
+{ "id": "probe-lua", "name": "Probe (Lua)", "version": "0.1.0", "entry": "main.lua",
+  "capabilities": [],
+  "views": [{ "id": "main", "title": "Probe" }],
+  "commands": [{ "id": "probe.throw", "title": "Probe: throw" }, { "id": "probe.slow", "title": "Probe: slow" },
+               { "id": "probe.relay", "title": "Probe: relay" }],
+  "uses": ["echo-lua"] }

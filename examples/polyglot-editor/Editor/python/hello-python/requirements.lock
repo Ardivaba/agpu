@@ -1,0 +1,2 @@
+# Written by deps.py lock from pyproject.toml. Installed by deps.py sync.
+humanize==4.9.0

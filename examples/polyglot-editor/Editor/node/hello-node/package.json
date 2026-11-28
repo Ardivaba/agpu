@@ -1,0 +1,16 @@
+{
+  "name": "hello-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The A&GPU editor's demo plugin for npm (TypeScript)",
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "yaml": "2.6.1"
+  },
+  "devDependencies": {
+    "@agpu/editor": "file:../../../../sdk/node"
+  }
+}

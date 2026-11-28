@@ -1,0 +1,59 @@
+// The editor's plugin interface, version 0.1.0: the spike's slice of the plan's `agpu:editor` package.
+//
+// A plugin is a WebAssembly component that exports the `tool` world. The host calls `init` once, then `render`
+// whenever it wants the plugin's panel and `on-event` when the user used a widget. Across a hot reload the host calls
+// `save-state` on the old instance and `restore-state` on the new one; the bytes are the plugin's own format.
+//
+// Everything that crosses is data (ids, strings, lists): no host pointers, nothing that depends on a type's identity.
+package agpu:editor@0.1.0;
+
+interface ui {
+    // WIT has no recursive types, so a tree is a flat list of nodes: node 0 is the root and every node names its
+    // children by index. A child index must be greater than its parent's (no cycles); the host checks.
+    variant widget {
+        column,
+        row,
+        label(string),
+        button(button),
+    }
+
+    record button {
+        // what `on-event` is called with when the button is pressed
+        id: string,
+        text: string,
+    }
+
+    record node {
+        widget: widget,
+        children: list<u32>,
+    }
+
+    type tree = list<node>;
+}
+
+// The loaded scene. Reading needs the `scene.read` capability in the plugin's agpu.toml, writing `scene.write`;
+// a call without its capability returns an error (it is not a trap: the plugin keeps running).
+interface scene {
+    entity-names: func() -> result<list<string>, string>;
+    rename-entity: func(index: u32, name: string) -> result<_, string>;
+}
+
+// Files of the project. Needs the `assets.read` capability. Paths are relative to the project folder; a path that
+// leaves it is refused.
+interface assets {
+    read: func(path: string) -> result<list<u8>, string>;
+}
+
+world tool {
+    use ui.{tree};
+
+    import log: func(message: string);
+    import scene;
+    import assets;
+
+    export init: func();
+    export render: func() -> tree;
+    export on-event: func(id: string);
+    export save-state: func() -> list<u8>;
+    export restore-state: func(state: list<u8>);
+}

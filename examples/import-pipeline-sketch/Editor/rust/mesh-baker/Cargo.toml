@@ -1,0 +1,14 @@
+[package]
+name = "mesh-baker"          # the binary's name: must be the id in plugin.json
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agpu-editor-sdk = "0.1"
+serde = { version = "1", features = ["derive"] }
+rayon = "1"
+meshcut = "0.9"              # made up for this sketch
+hullwright = "2"             # made up for this sketch
+
+[workspace]

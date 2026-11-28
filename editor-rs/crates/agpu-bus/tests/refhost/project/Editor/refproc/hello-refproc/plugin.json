@@ -1,0 +1,7 @@
+{ "id": "hello-refproc", "name": "Hello (reference host, one process per plugin)", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Hello Refproc", "dock": "right" }],
+  "commands": [{ "id": "hello-refproc.reset", "title": "Hello Refproc: Reset counter" }],
+  "provides": [{ "service": "echo-refproc", "methods": ["shout"] }],
+  "uses":     ["echo-ref"] }

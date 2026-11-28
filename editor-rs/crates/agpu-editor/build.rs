@@ -1,0 +1,26 @@
+// The binary finds build/libsgpu.dylib of this checkout through an rpath (a packaged editor ships the library beside
+// itself), and links src/recorder.m (ScreenCaptureKit + AVFoundation, Objective-C: compiled here with clang).
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    let dir = std::env::var("DEP_AGPU_LIBDIR").expect("the agpu crate passes libsgpu's folder on");
+    println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{dir}");
+
+    println!("cargo:rerun-if-changed=src/recorder.m");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let object = out.join("recorder.o");
+    let library = out.join("libagpu_recorder.a");
+    let run = |command: &mut Command| {
+        let status = command.status().unwrap_or_else(|e| panic!("{command:?}: {e}"));
+        assert!(status.success(), "{command:?} failed");
+    };
+    run(Command::new("clang").args(["-c", "-fobjc-arc", "-O2", "-Wall", "-mmacosx-version-min=14.0", "src/recorder.m", "-o"]).arg(&object));
+    let _ = std::fs::remove_file(&library);
+    run(Command::new("ar").arg("rcs").arg(&library).arg(&object));
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-lib=static=agpu_recorder");
+    for framework in ["ScreenCaptureKit", "AVFoundation", "CoreMedia", "CoreVideo", "CoreGraphics", "ImageIO", "Foundation"] {
+        println!("cargo:rustc-link-lib=framework={framework}");
+    }
+}

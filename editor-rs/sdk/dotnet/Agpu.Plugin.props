@@ -1,0 +1,60 @@
+<Project>
+  <!--
+    Everything an A&GPU editor plugin project needs. A plugin's .csproj imports this file and adds its own
+    PackageReference items; see README.md. The extension host builds the project with `dotnet build` and loads
+    bin/agpu/<AssemblyName>.dll in a collectible AssemblyLoadContext.
+  -->
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
+    <ImplicitUsings Condition="'$(ImplicitUsings)' == ''">enable</ImplicitUsings>
+    <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>
+    <!-- A library that is loaded dynamically: its NuGet dependencies are copied next to it, with a .deps.json. -->
+    <OutputType>Library</OutputType>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- One fixed output folder, so the host knows where the assembly is. -->
+    <OutputPath>bin/agpu/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Versions are pinned in packages.lock.json, which belongs in version control. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <SatelliteResourceLanguages Condition="'$(SatelliteResourceLanguages)' == ''">en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The SDK assembly comes from the host at run time (one copy, shared by every plugin), so it is not copied. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Agpu.Editor.Sdk.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <Using Include="Agpu.Editor" />
+    <Using Include="Agpu.Editor.Ui" Static="true" />
+  </ItemGroup>
+
+  <!--
+    After each MSBuild compile, record what the compiler was given (obj/agpu.compile.txt). With it the host compiles
+    later source edits itself, with the SDK's own Roslyn inside its process, in tens of milliseconds; MSBuild runs
+    again only when the project file changes. See hosts/dotnet/README.md, "Hot reload".
+  -->
+  <Target Name="AgpuWriteCompileInputs" AfterTargets="CoreCompile" Condition="'$(Language)' == 'C#'">
+    <PropertyGroup>
+      <_AgpuResources>@(EmbeddedResource->Count())</_AgpuResources>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AgpuLine Include="assembly=$(AssemblyName)" />
+      <_AgpuLine Include="lang=$(LangVersion)" />
+      <_AgpuLine Include="nullable=$(Nullable)" />
+      <_AgpuLine Include="unsafe=$(AllowUnsafeBlocks)" />
+      <_AgpuLine Include="optimize=$(Optimize)" />
+      <_AgpuLine Include="checked=$(CheckForOverflowUnderflow)" />
+      <_AgpuLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_AgpuLine Include="nowarn=$([MSBuild]::Escape('$(NoWarn)'))" />
+      <_AgpuLine Include="resources=$(_AgpuResources)" />
+      <_AgpuLine Include="@(ReferencePathWithRefAssemblies->'ref=%(FullPath)')" />
+      <_AgpuLine Include="@(Compile->'src=%(FullPath)')" />
+      <_AgpuLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(MSBuildProjectDirectory)/obj/agpu.compile.txt" Lines="@(_AgpuLine)" Overwrite="true" />
+  </Target>
+</Project>

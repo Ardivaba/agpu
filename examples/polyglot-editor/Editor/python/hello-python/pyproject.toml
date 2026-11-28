@@ -1,0 +1,6 @@
+[project]
+name = "hello-python"
+version = "0.1.0"
+description = "The A&GPU editor's demo plugin for Python"
+requires-python = ">=3.9"
+dependencies = ["humanize==4.9.0"]

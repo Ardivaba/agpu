@@ -1,0 +1,4 @@
+{ "schema": 1, "entities": [
+  { "id": 1, "name": "Ground", "position": [0, 0, 0] },
+  { "id": 2, "name": "Player", "position": [0, 0.5, 0], "components": [{ "type": "CubeController", "enabled": true, "Speed": 300 }] },
+  { "id": 3, "name": "Spinner A", "position": [-2, 1, 0], "components": [{ "type": "Spinner", "enabled": true, "Speed": 120 }] } ] }

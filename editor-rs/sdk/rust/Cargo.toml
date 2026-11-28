@@ -1,0 +1,18 @@
+[package]
+name = "agpu-editor-sdk"
+version = "0.1.0"
+edition = "2021"
+description = "Write A&GPU editor plugins as ordinary Rust programs (bus protocol v0 on stdio)"
+publish = false
+
+# Kept thin on purpose: a plugin's cold build is these two (and their own few dependencies); no async runtime, no
+# proc macros (a plugin that wants `#[derive(Serialize)]` turns on serde's `derive` feature itself).
+[dependencies]
+serde = "1"
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+
+# Its own workspace root: it sits inside editor-rs/ but is built from plugin workspaces, never from the editor's.
+[workspace]

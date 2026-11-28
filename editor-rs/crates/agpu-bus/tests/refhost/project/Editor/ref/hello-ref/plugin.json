@@ -1,0 +1,7 @@
+{ "id": "hello-ref", "name": "Hello (reference host)", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Hello Ref", "dock": "left" }],
+  "commands": [{ "id": "hello-ref.reset", "title": "Hello Ref: Reset counter" }],
+  "provides": [{ "service": "echo-ref", "methods": ["shout"] }],
+  "uses":     ["echo-refproc"] }

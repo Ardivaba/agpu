@@ -1,0 +1,7 @@
+{ "id": "hello-python", "name": "Hello (Python)", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": ["scene.read"],
+  "views":    [{ "id": "main", "title": "Hello Python", "dock": "left" }],
+  "commands": [{ "id": "hello-python.reset", "title": "Hello Python: Reset counter" }],
+  "provides": [{ "service": "echo-python", "methods": ["shout"] }],
+  "uses":     ["echo-lua"] }

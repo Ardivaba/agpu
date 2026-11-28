@@ -1,0 +1,7 @@
+{ "id": "hello-node", "name": "Hello (Node)", "version": "0.1.0",
+  "entry": "main.ts",
+  "capabilities": ["scene.read"],
+  "views":    [{ "id": "main", "title": "Hello Node", "dock": "left" }],
+  "commands": [{ "id": "hello-node.reset", "title": "Hello Node: Reset counter" }],
+  "provides": [{ "service": "echo-node", "methods": ["shout"] }],
+  "uses":     ["echo-python"] }

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AgpuSdk Condition="'$(AgpuSdk)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'editor-rs/sdk/dotnet/Agpu.Plugin.props'))/editor-rs/sdk/dotnet</AgpuSdk>
+  </PropertyGroup>
+  <Import Project="$(AgpuSdk)/Agpu.Plugin.props" />
+</Project>

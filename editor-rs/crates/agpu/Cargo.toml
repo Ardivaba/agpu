@@ -1,0 +1,10 @@
+[package]
+name = "agpu"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+links = "agpu"
+build = "build.rs"
+
+[dependencies]
+agpu-sys = { path = "../agpu-sys" }

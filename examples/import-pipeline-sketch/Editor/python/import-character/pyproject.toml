@@ -1,0 +1,5 @@
+[project]
+name = "import-character"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["assetlint==1.4.0"]     # made up for this sketch

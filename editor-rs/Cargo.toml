@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/agpu-bus", "crates/agpu-busd", "crates/agpu-sys", "crates/agpu", "crates/agpu-plugin-host", "crates/agpu-plugin-runner", "crates/agpu-editor", "sdk/agpu-plugin-sdk"]
+# plugins are their own workspaces: they build for wasm32-wasip2 into their own target folders
+exclude = ["plugins"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

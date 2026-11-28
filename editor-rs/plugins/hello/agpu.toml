@@ -1,0 +1,15 @@
+# The plugin's manifest: who it is and what it may touch. The editor grants only what is listed here.
+[plugin]
+name = "hello"
+version = "0.1.0"
+
+[capabilities]
+scene = ["read"]          # add "write" to let it rename entities
+
+[services]
+uses = ["text-tools"]     # another plugin's service, called through the editor (the bus transport)
+
+[limits]
+fuel_per_call = 50000000  # WebAssembly fuel one call may burn before it is stopped (a hang)
+memory_mb = 64            # WebAssembly only: a native plugin has the process's memory
+call_timeout_ms = 2000    # native only: a call that takes longer is a hang, the process is killed

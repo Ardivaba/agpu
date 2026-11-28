@@ -1,0 +1,16 @@
+[package]
+name = "agpu-plugin-host"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+agpu-plugin-sdk = { path = "../../sdk/agpu-plugin-sdk" }
+libc = "0.2"
+# The runtime, Cranelift and Winch, the component model. Not Wasmtime's defaults: no cache, profiling, GC, wat, pooling.
+wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "winch", "component-model", "parallel-compilation", "std", "anyhow"] }
+# WASI 0.2 only (what a wasm32-wasip2 plugin's std imports).
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"

@@ -1,0 +1,6 @@
+{ "id": "probe-dotnet", "name": "Probe (.NET)", "version": "0.1.0",
+  "entry": "Probe.cs",
+  "capabilities": [],
+  "views":    [{ "id": "main", "title": "Probe", "dock": "left" }],
+  "provides": [{ "service": "probe-dotnet", "methods": ["sleep", "fail", "relay", "relayBlocking"] }],
+  "uses":     ["echo-dotnet"] }

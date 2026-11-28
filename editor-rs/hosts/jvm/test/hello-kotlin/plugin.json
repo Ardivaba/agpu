@@ -1,0 +1,7 @@
+{ "id": "hello-kotlin", "name": "Hello (Kotlin)", "version": "0.1.0",
+  "entry": "src/main/kotlin/hellokt/HelloKotlin.kt",
+  "capabilities": ["scene.read"],
+  "views":    [{ "id": "main", "title": "Hello Kotlin", "dock": "left" }],
+  "commands": [{ "id": "hello-kotlin.reset", "title": "Hello Kotlin: Reset counter" }],
+  "provides": [{ "service": "echo-kotlin", "methods": ["shout"] }],
+  "uses":     [] }

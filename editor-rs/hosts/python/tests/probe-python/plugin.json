@@ -1,0 +1,6 @@
+{ "id": "probe-python", "name": "Probe (Python)", "version": "0.1.0", "entry": "main.py",
+  "capabilities": [],
+  "views": [{ "id": "main", "title": "Probe" }],
+  "commands": [{ "id": "probe.throw", "title": "Probe: throw" }, { "id": "probe.slow", "title": "Probe: slow" },
+               { "id": "probe.relay", "title": "Probe: relay" }],
+  "uses": ["echo-python"] }

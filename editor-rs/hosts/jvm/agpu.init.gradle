@@ -1,0 +1,43 @@
+// Init script the JVM extension host passes to a plugin's Gradle build (gradlew --init-script).
+// It adds one task, agpuSync, that resolves the plugin's dependencies and writes what the host needs to know about
+// the build to build/agpu/sync.txt. The plugin's own build files need nothing for this.
+allprojects { project ->
+    if (project != project.rootProject) return
+    project.afterEvaluate {
+        def sourceSets = project.extensions.findByName('sourceSets')
+        def main = sourceSets?.findByName('main')
+        project.tasks.register('agpuSync') {
+            group = 'agpu'
+            description = 'Writes build/agpu/sync.txt for the A&GPU editor JVM host.'
+            if (main == null) {
+                doLast { throw new GradleException("the `java` plugin (or one that brings it, such as kotlin(\"jvm\")) must be applied") }
+                return
+            }
+            // Plain javac can build it when nothing but Java is compiled and no annotation processor runs.
+            def otherLanguage = ['org.jetbrains.kotlin.jvm', 'groovy', 'scala'].any { project.plugins.hasPlugin(it) }
+            def processors = project.configurations.findByName('annotationProcessor')
+            def fast = !otherLanguage && (processors == null || processors.allDependencies.isEmpty())
+            // Anything else is compiled by Gradle, in this same run.
+            if (!fast) dependsOn('classes')
+            def compileTask = project.tasks.findByName('compileJava')
+            def out = new File(project.layout.buildDirectory.get().asFile, 'agpu/sync.txt')
+            outputs.file(out)
+            outputs.upToDateWhen { false }
+            doLast {
+                def lines = []
+                lines << "fast=${fast}"
+                def release = compileTask?.options?.release?.getOrNull()
+                if (release != null) lines << "release=${release}"
+                main.java.srcDirs.each { lines << "src=${it.absolutePath}" }
+                main.resources.srcDirs.each { lines << "res=${it.absolutePath}" }
+                (compileTask?.options?.compilerArgs ?: []).each { lines << "arg=${it}" }
+                project.configurations.compileClasspath.resolvedConfiguration.lenientConfiguration.files.each { lines << "compile=${it.absolutePath}" }
+                project.configurations.runtimeClasspath.files.each { lines << "runtime=${it.absolutePath}" }
+                main.output.classesDirs.files.each { lines << "out=${it.absolutePath}" }
+                if (main.output.resourcesDir != null) lines << "out=${main.output.resourcesDir.absolutePath}"
+                out.parentFile.mkdirs()
+                out.text = lines.join('\n') + '\n'
+            }
+        }
+    }
+}

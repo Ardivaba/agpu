@@ -1,0 +1,8 @@
+# cargo output (the workspace, and each plugin being its own workspace)
+/target/
+/plugins/*/target/
+
+# the team build lock, and test-run evidence (one screenshot is kept)
+/.build.lock
+/shots/*
+!/shots/all-hosts.png
