@@ -5,91 +5,105 @@
    "name": "step_concrete",
    "variants": 4,
    "duration": 0.5,
-   "prompt": "single military boot footstep on concrete, close, dry, short, no reverb"
+   "prompt": "single military boot footstep on concrete, close, dry, short, no reverb",
+   "level": -30
   },
   {
    "name": "step_wood",
    "variants": 3,
    "duration": 0.5,
-   "prompt": "single heavy boot footstep on a hollow wooden deck, close, short, no reverb"
+   "prompt": "single heavy boot footstep on a hollow wooden deck, close, short, no reverb",
+   "level": -30
   },
   {
    "name": "step_metal",
    "variants": 3,
    "duration": 0.5,
-   "prompt": "single heavy boot footstep on a metal grating stair, clank, close, short, no reverb"
+   "prompt": "single heavy boot footstep on a metal grating stair, clank, close, short, no reverb",
+   "level": -28
   },
   {
    "name": "whoosh",
    "variants": 2,
    "duration": 0.6,
-   "prompt": "a heavy wooden crate thrown through the air, quick whoosh past, no impact"
+   "prompt": "a heavy wooden crate thrown through the air, quick whoosh past, no impact",
+   "level": -28
   },
   {
    "name": "crate_body",
    "variants": 3,
    "duration": 0.7,
-   "prompt": "a wooden crate hitting an armoured soldier in the chest, dull thump with a grunt, short"
+   "prompt": "a wooden crate hitting an armoured soldier in the chest, dull thump with a grunt, short",
+   "level": -24
   },
   {
    "name": "crate_ground",
    "variants": 3,
    "duration": 0.8,
-   "prompt": "a wooden crate landing hard on concrete and tumbling once, wooden clatter, short"
+   "prompt": "a wooden crate landing hard on concrete and tumbling once, wooden clatter, short",
+   "level": -24
   },
   {
    "name": "body_thud",
    "variants": 3,
    "duration": 0.9,
-   "prompt": "a person in body armour falling flat onto concrete, heavy body thud with gear rattle, short"
+   "prompt": "a person in body armour falling flat onto concrete, heavy body thud with gear rattle, short",
+   "level": -24
   },
   {
    "name": "crowd_cheer",
    "variants": 3,
    "duration": 2.5,
    "prompt": "a group of about twenty soldiers cheering outdoors: short excited shouts of 'hoo-ah' and 'yeah!', fist-pump energy, men's voices, natural and close, no music",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -24
   },
   {
    "name": "crowd_wave",
    "variants": 3,
    "duration": 3.5,
    "prompt": "a group of soldiers doing a stadium wave outdoors: voices rising together into a long 'woooooah' that swells and falls away, cheerful, natural crowd, no music",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -24
   },
   {
    "name": "crowd_taunt",
    "variants": 3,
    "duration": 2.5,
    "prompt": "a group of soldiers taunting outdoors: mocking laughter, whistles and jeering shouts like 'come on!' and 'is that all?', rowdy but natural, men's voices, no music",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -24
   },
   {
    "name": "crowd_dance",
    "variants": 3,
    "duration": 2.5,
    "prompt": "a group of soldiers clapping in rhythm together outdoors with whoops and whistles over the claps, upbeat, about 120 claps per minute, no instruments, no music",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -26
   },
   {
    "name": "crowd_salute",
    "variants": 3,
    "duration": 2.5,
    "prompt": "a squad of soldiers snapping to attention: heels clicking together in unison, a sharp rifle-butt stamp, then a single loud unison shout 'sir, yes sir!', outdoors parade ground",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -24
   },
   {
    "name": "crowd_faint",
    "variants": 3,
    "duration": 2.5,
    "prompt": "a group of people reacting to someone collapsing: a sudden shocked gasp, then worried murmuring 'whoa, is he okay?', outdoors, natural voices",
-   "influence": 0.55
+   "influence": 0.55,
+   "level": -26
   },
   {
    "name": "sparks",
    "variants": 2,
    "duration": 0.5,
-   "prompt": "small electric sparks crackling burst, bright and short"
+   "prompt": "small electric sparks crackling burst, bright and short",
+   "level": -30
   },
   {
    "name": "ambience",
@@ -97,7 +111,8 @@
    "variants": 1,
    "duration": 20,
    "loop": true,
-   "prompt": "quiet outdoor military parade ground ambience, distant wind, faint far-off chatter, distant machinery hum, seamless loop"
+   "prompt": "quiet outdoor military parade ground ambience, distant wind, faint far-off chatter, distant machinery hum, seamless loop",
+   "level": -38
   }
  ]
 }

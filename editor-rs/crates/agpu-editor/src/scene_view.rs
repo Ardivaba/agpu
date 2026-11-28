@@ -215,6 +215,12 @@ pub struct SceneView {
     pub rect: Option<[f32; 4]>,
     game_mouse: [f32; 2],
     game_buttons: [bool; 3],
+    /// The engine has the Game view's pointer lock on (native_input::locked() is the pointer's side).
+    game_lock: bool,
+    /// A modal game UI took the lock away: it is taken back when the UI is gone.
+    relock_after_modal: bool,
+    /// Moves forwarded as deltas during the current lock (the check's report).
+    lock_deltas: u32,
     scripted: VecDeque<Scripted>,
     counters: Counters,
 }
@@ -275,6 +281,9 @@ impl SceneView {
             rect: None,
             game_mouse: [0.0; 2],
             game_buttons: [false; 3],
+            game_lock: false,
+            relock_after_modal: false,
+            lock_deltas: 0,
             scripted: VecDeque::new(),
             counters: Counters::default(),
         }
@@ -283,6 +292,10 @@ impl SceneView {
     /// Before the game is dropped (a project switch, a reload from scratch): what the runtime keeps for the Scene
     /// view's surface is freed and everything known about the old scene is forgotten. The surface itself stays.
     pub fn game_closing(&mut self, game: &mut agpu::Game) {
+        if self.game_lock {
+            game.set_pointer_lock(false);
+            self.game_lock = false;
+        }
         if let Some(view) = self.view.as_mut() {
             game.release_view(view);
         }
@@ -567,6 +580,34 @@ impl Shell {
     /// An event over the Game panel: to the game, as the player's own window would send it.
     fn game_input(&mut self, event: ViewEvent, scale: f32) {
         let height = self.surface.as_ref().map_or(0.0, |s| s.size().1);
+        // a click in the Game view while the game plays captures the pointer, as the player does; that click is not
+        // the game's. While captured, moves are raw motion (an endless drag) and the pointer stays where it is.
+        if let Kind::Down(_) = event.kind {
+            if self.playing && !self.scene.game_lock && !self.game.ui_modal() {
+                let took = self.surface.as_ref().is_some_and(|surface| native_input::capture_lock(&surface.ns_view));
+                if took {
+                    self.set_game_lock(true, "a click in the Game view");
+                    self.scene.front = Panel::Game;
+                    return;
+                }
+            }
+        }
+        if self.scene.game_lock {
+            match event.kind {
+                Kind::Move => {
+                    self.game.mouse_delta(event.delta[0] * scale, event.delta[1] * scale);
+                    self.scene.lock_deltas += 1;
+                }
+                Kind::Down(button) | Kind::Up(button) => {
+                    let down = matches!(event.kind, Kind::Down(_));
+                    self.scene.game_buttons[button.min(2) as usize] = down;
+                    self.game.mouse_button([agpu::MouseButton::Left, agpu::MouseButton::Right, agpu::MouseButton::Middle][button.min(2) as usize], down);
+                }
+                Kind::Wheel(notches) => self.game.mouse_wheel(notches),
+                Kind::Key { code, down, .. } => self.game.key(code, down),
+            }
+            return;
+        }
         let s = &mut self.scene;
         if !matches!(event.kind, Kind::Key { .. }) {
             let (dx, dy) = (event.x - s.game_mouse[0], event.y - s.game_mouse[1]);
@@ -588,6 +629,58 @@ impl Shell {
             Kind::Key { code, down, .. } => self.game.key(code, down),
             Kind::Move => {}
         }
+    }
+
+    /// The engine's side of the Game view's pointer lock (the pointer's side is native_input's).
+    fn set_game_lock(&mut self, on: bool, why: &str) {
+        if self.scene.game_lock == on {
+            return;
+        }
+        self.scene.game_lock = on;
+        self.game.set_pointer_lock(on);
+        if on {
+            self.scene.lock_deltas = 0;
+        } else {
+            // buttons and keys held while captured are let go
+            self.game.focus_lost();
+            self.scene.game_buttons = [false; 3];
+        }
+        eprintln!("agpu-editor: game pointer lock {} ({why}){}", if on { "on" } else { "off" }, if on { String::new() } else { format!(", {} moves forwarded as deltas", self.scene.lock_deltas) });
+        println!("AGPU_POINTER {{\"path\":\"game-lock\",\"locked\":{on},\"why\":{},\"deltas\":{}}}", serde_json::Value::from(why), self.scene.lock_deltas);
+    }
+
+    /// Each frame: the Game view's lock follows what gave it back (Esc, Cmd / Ctrl, the app or the window losing the
+    /// keyboard, a project close, quit, a panic: native_input), and is given back on pause / stop and while a modal
+    /// game UI is up (taken again after it, while the pointer is still over the view).
+    fn game_lock_frame(&mut self) {
+        if !self.scene.game_lock {
+            if self.scene.relock_after_modal {
+                if !self.playing {
+                    self.scene.relock_after_modal = false;
+                } else if !self.game.ui_modal() {
+                    self.scene.relock_after_modal = false;
+                    if self.surface.as_ref().is_some_and(|surface| native_input::capture_lock(&surface.ns_view)) {
+                        self.set_game_lock(true, "the modal game UI closed");
+                    }
+                }
+            }
+            return;
+        }
+        if !native_input::locked() {
+            let why = native_input::last_reason();
+            self.set_game_lock(false, why);
+            return;
+        }
+        let why = if !self.playing {
+            "paused / stopped"
+        } else if self.game.ui_modal() {
+            self.scene.relock_after_modal = true;
+            "a modal game UI"
+        } else {
+            return;
+        };
+        native_input::release_because(why);
+        self.set_game_lock(false, why);
     }
 
     /// An event over the Scene panel: the editor camera, the selection, the gizmo.
@@ -808,10 +901,11 @@ impl Shell {
             }
         }
         // the pointer held for a look comes back as soon as the right button is up, wherever that Up went
-        if native_input::captured() && !native_input::right_button_down() {
+        if native_input::captured() && !native_input::locked() && !native_input::right_button_down() {
             native_input::release();
             self.scene.buttons[1] = false;
         }
+        self.game_lock_frame();
         for event in native_input::drain() {
             self.scene.counters.events += 1;
             match event.panel {
@@ -1631,7 +1725,13 @@ impl Shell {
     /// The Game panel's header (the body is the game's own surface).
     pub(crate) fn game_panel_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.scene.game_shown = true;
-        let state = if self.playing { "playing: pointer and keys over this view go to the game" } else { "paused" };
+        let state = if !self.playing {
+            "paused"
+        } else if self.scene.game_lock {
+            "mouse captured: Esc to release"
+        } else {
+            "Click to capture the mouse, Esc to release"
+        };
         div()
             .flex_none()
             .h(px(30.))

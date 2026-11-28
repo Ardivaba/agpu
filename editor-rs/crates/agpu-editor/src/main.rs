@@ -27,7 +27,8 @@
 //!               (keys into a field), tab:PLUGIN/VIEW, tile:PLUGIN/VIEW (its dock: tabs <-> tiles), select:ENTITY,
 //!               drag:PLUGIN/VIEW:TARGET:ZONE (TARGET: window, or a view = the dock holding it; ZONE: left, right,
 //!               top, bottom, center, tab:N),
-//!               kill:HOST, restart:HOST, command:ID (editor.record, editor.screenshot, layout.reset,
+//!               pointer-fake:on|off (pretended pointer captures: a scripted click
+//!               in the Game view takes the pointer lock through the real handlers), kill:HOST, restart:HOST, command:ID (editor.record, editor.screenshot, layout.reset,
 //!               view.close.PLUGIN/VIEW, view.show.PLUGIN/VIEW, ...)
 //!
 //!               Projects (they work with no project open too): command:project.open FOLDER [--scene NAME],

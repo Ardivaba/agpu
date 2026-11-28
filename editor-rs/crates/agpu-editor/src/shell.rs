@@ -844,6 +844,9 @@ impl Shell {
                 "caption" => self.set_caption(rest),
                 // pointer-check:PATH: a pretended pointer hold is given back by PATH (native_input.rs)
                 "pointer-check" => crate::native_input::pointer_check(rest),
+                // pointer-fake:on|off: captures are pretended (the real pointer is never touched), so a scripted click
+                // in the Game view takes the pointer lock through the real handlers
+                "pointer-fake" => crate::native_input::fake(rest == "on"),
                 "divider" => {
                     // divider:PATH:SHARE: drags the divider of the split at PATH ("" = the root, "b", "ba", ...) so the
                     // first side gets SHARE of the room, through the divider's own pointer functions
