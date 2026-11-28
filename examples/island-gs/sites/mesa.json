@@ -1,0 +1,62 @@
+{
+ "id": "mesa",
+ "name": "Mesa",
+ "tier": "natural",
+ "biomes": [
+  "Desert",
+  "Badlands"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 34,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Mesa",
+   "Butte",
+   "Tableland"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_mesa",
+   "at": [
+    0,
+    -1,
+    0
+   ],
+   "yaw": 0,
+   "scale": 3.2
+  },
+  {
+   "asset": "ad_cliff_10",
+   "at": [
+    26,
+    -1,
+    10
+   ],
+   "yaw": 120,
+   "scale": 2.6
+  },
+  {
+   "asset": "ad_rock_09",
+   "at": [
+    -24,
+    0,
+    14
+   ],
+   "yaw": 0,
+   "scale": 1.4
+  }
+ ]
+}

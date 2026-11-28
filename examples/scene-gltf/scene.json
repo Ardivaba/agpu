@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "camera": { "position": [0.8, 1.6, 4.2], "target": [0.8, 0.6, 0], "fov": 50 },
+  "environment": { "sun": { "direction": [-0.3, -0.8, -0.5], "intensity": 3 }, "ambient": [0.25, 0.28, 0.33] },
+  "materials": [ { "name": "floor", "color": [0.4, 0.4, 0.42, 1], "roughness": 0.9 } ],
+  "meshes": [
+    { "name": "duck", "gltf": "Duck.glb" },
+    { "name": "box", "gltf": "Box.glb" },
+    { "name": "floor", "primitive": "plane", "size": [20, 20] }
+  ],
+  "entities": [
+    { "id": 1, "name": "Duck", "mesh": "duck", "position": [0, 0, 0], "rotation": [0, 0.258819, 0, 0.9659258] },
+    { "id": 2, "name": "Box", "mesh": "box", "position": [2, 0.5, -0.5] },
+    { "id": 3, "name": "Floor", "mesh": "floor", "material": "floor" }
+  ]
+}

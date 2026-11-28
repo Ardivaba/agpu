@@ -1,0 +1,7 @@
+{
+  "name": "island-gs-tools",
+  "private": true,
+  "type": "module",
+  "description": "Asset tools for the GPU# island: fetch and prepare scanned props (Poly Haven, CC0).",
+  "dependencies": { "meshoptimizer": "0.21.0" }
+}

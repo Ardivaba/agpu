@@ -1,0 +1,21 @@
+/* The quick effects panel (SyntyEffects.gsx, F1): a lift's service panel, one lamp a switch. */
+.fx-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #fff4dc; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.fx-root { position: absolute; width: 430px; flex-direction: column; padding: 22px 30px 26px 30px; gap: 10px; background: #15102b; border: 4px solid #fff4dc; border-radius: 10px; box-shadow: 10px 10px 0px #e840c2; color: #fff4dc; }
+.fx-head { align-items: center; gap: 16px; height: 56px; }
+.fx-title { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; }
+.fx-ms { flex: 1; text-align: right; font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #33e6db; white-space: nowrap; font-family: "Anton-Regular"; }
+.fx-rule { width: 362px; height: 4px; background: #fff4dc; }
+.fx-rows { flex-direction: column; gap: 4px; }
+.fx-row { width: 362px; height: 36px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.fx-half { width: 176px; gap: 8px; }
+.fx-cols { flex-direction: row; gap: 10px; }
+.fx-lamp { width: 24px; height: 24px; border-radius: 12px; background: #2b2452; border: 3px solid #6f6a8c; }
+.fx-lamp-on { background: #ffc208; border: 3px solid #fff4dc; }
+.fx-name { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; }
+.fx-dim { color: #6f6a8c; }
+.fx-hot { color: #ffc208; }
+.fx-close { margin: 12px 0 0 0; width: 190px; height: 52px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 0 0 14px; background: #e840c2; border: 0px solid #000000; border-radius: 26px; transition: 0.1s; }
+.fx-close-hot { background: #ff5fd6; transform: translateY(-2px); }
+.fx-close-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; }
+.fx-key { width: 46px; height: 32px; align-items: center; justify-content: center; border-radius: 16px; background: #15102b; padding: 0 0 0 2px; }
+.fx-key-text { font-size: 18px; font-weight: 400; letter-spacing: 1px; line-height: 1; color: #fff4dc; font-family: "Anton-Regular"; }

@@ -1,0 +1,55 @@
+{
+  "info": {
+    "name": "Ringgate",
+    "description": "Two ring worlds joined by Interstellar's wormhole, as an A&GPU scene of GPU components: Sol and its planets, Ring A, the wormhole, Gargantua and its disk, its planets, Ring B."
+  },
+  "renderpass": [
+    {
+      "type": "buffer",
+      "name": "Buffer A",
+      "file": "sound.glsl",
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "A",
+          "channel": 0
+        }
+      ],
+      "sgpu": {
+        "size": [
+          48,
+          1
+        ]
+      }
+    }
+  ],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "players": 8,
+    "net": {
+      "replicate": [
+        "components",
+        "physics"
+      ],
+      "rate": 20,
+      "port": 27020
+    },
+    "physics": {
+      "maxBodies": 128,
+      "maxJoints": 16
+    }
+  },
+  "events": {
+    "buffer": "A",
+    "row": 0,
+    "slots": 16,
+    "unitSize": 39.37,
+    "sounds": [
+      null,
+      "Assets/sounds/ship_thruster.sound",
+      "Assets/sounds/missile_thruster.sound"
+    ]
+  }
+}

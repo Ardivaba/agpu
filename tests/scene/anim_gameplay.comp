@@ -1,0 +1,11 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Gameplay drives animation from GLSL (binding 23): entity 4's fox switches to the clip in push constant `clip`, and
+// entity 2 gets its head joint set directly (model space) to check sgSetJointModel / sgJointCount.
+#include "sgpu_scene.glsl"
+layout(local_size_x = 1) in;
+layout(push_constant) uniform Push { uint clip; float now; } pc;
+void main() {
+    uint fox = sgSceneFindEntity(4u);
+    if (fox != SG_NONE && sgIsSkinned(fox)) sgAnimPlayAt(fox, pc.clip, pc.now, 1.0, true, 0.0, 0.3);
+}

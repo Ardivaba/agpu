@@ -1,0 +1,874 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "polygon-adventure-pack-sourcefiles-v6",
+      "name": "POLYGON_Adventure_Pack_SourceFiles_v6",
+      "roots": [
+        "POLYGON_Adventure_Pack_SourceFiles_v6"
+      ],
+      "archives": [],
+      "assets": 291,
+      "sourceFiles": 561,
+      "counts": {
+        "document": 1,
+        "model": 282,
+        "texture": 8
+      },
+      "categories": {
+        "document": 1,
+        "props": 112,
+        "characters": 10,
+        "architecture": 37,
+        "architecture.doors-windows": 2,
+        "nature.vegetation": 68,
+        "nature.terrain": 28,
+        "food": 9,
+        "lighting": 2,
+        "decor.containers": 7,
+        "decor.books": 3,
+        "signs": 1,
+        "furniture.tables": 1,
+        "weapons": 2,
+        "texture": 8
+      }
+    },
+    {
+      "id": "polygon-ancientegypt-sourcefiles-v3",
+      "name": "POLYGON_AncientEgypt_SourceFiles_v3",
+      "roots": [
+        "POLYGON_AncientEgypt_SourceFiles_v3"
+      ],
+      "archives": [],
+      "assets": 1037,
+      "sourceFiles": 1037,
+      "counts": {
+        "document": 1,
+        "model": 884,
+        "texture": 152
+      },
+      "categories": {
+        "document": 1,
+        "props": 344,
+        "nature.vegetation": 49,
+        "architecture": 195,
+        "architecture.doors-windows": 65,
+        "architecture.stairs-railings": 33,
+        "characters": 19,
+        "nature.terrain": 32,
+        "animals": 7,
+        "signs": 21,
+        "decor.containers": 35,
+        "furniture.beds": 5,
+        "furniture.seating": 9,
+        "lighting": 1,
+        "furniture.tables": 4,
+        "food": 19,
+        "decor.wall": 1,
+        "kitchen": 1,
+        "decor.rugs": 13,
+        "furniture.storage": 7,
+        "bathroom": 1,
+        "weapons": 12,
+        "vehicles": 11,
+        "texture": 152
+      }
+    },
+    {
+      "id": "polygon-ancientempire-sourcefiles-v4",
+      "name": "POLYGON_AncientEmpire_SourceFiles_v4",
+      "roots": [
+        "POLYGON_AncientEmpire_SourceFiles_v4"
+      ],
+      "archives": [],
+      "assets": 964,
+      "sourceFiles": 966,
+      "counts": {
+        "document": 1,
+        "model": 804,
+        "texture": 159
+      },
+      "categories": {
+        "document": 1,
+        "props": 231,
+        "lighting": 1,
+        "architecture": 212,
+        "characters": 50,
+        "architecture.doors-windows": 54,
+        "architecture.stairs-railings": 17,
+        "decor.containers": 61,
+        "furniture.storage": 8,
+        "nature.terrain": 14,
+        "nature.vegetation": 57,
+        "signs": 37,
+        "furniture.seating": 14,
+        "furniture.beds": 13,
+        "kitchen": 3,
+        "decor.rugs": 17,
+        "furniture.tables": 7,
+        "bathroom": 1,
+        "weapons": 7,
+        "texture": 159
+      }
+    },
+    {
+      "id": "polygon-casino-sourcefiles-v5",
+      "name": "POLYGON_Casino_SourceFiles_v5",
+      "roots": [
+        "POLYGON_Casino_SourceFiles_v5"
+      ],
+      "archives": [
+        "POLYGON_Casino_SourceFiles_v5.zip"
+      ],
+      "assets": 1019,
+      "sourceFiles": 1020,
+      "counts": {
+        "document": 1,
+        "model": 904,
+        "texture": 114
+      },
+      "categories": {
+        "document": 1,
+        "props": 337,
+        "characters": 82,
+        "architecture": 172,
+        "architecture.doors-windows": 36,
+        "architecture.stairs-railings": 13,
+        "decor.textiles": 6,
+        "lighting": 20,
+        "nature.vegetation": 57,
+        "nature.terrain": 25,
+        "decor.containers": 23,
+        "furniture.seating": 11,
+        "furniture.tables": 28,
+        "bathroom": 18,
+        "furniture.beds": 2,
+        "furniture.storage": 4,
+        "signs": 24,
+        "decor.wall": 9,
+        "electronics": 6,
+        "animals": 5,
+        "decor.rugs": 1,
+        "food": 2,
+        "kitchen": 9,
+        "vehicles": 14,
+        "texture": 114
+      }
+    },
+    {
+      "id": "polygon-coffee-shop-sourcefiles-v2",
+      "name": "POLYGON_Coffee_Shop_SourceFiles_v2",
+      "roots": [
+        "POLYGON_Coffee_Shop_SourceFiles_v2"
+      ],
+      "archives": [
+        "POLYGON_Coffee_Shop_SourceFiles_v2.zip"
+      ],
+      "assets": 16,
+      "sourceFiles": 16,
+      "counts": {
+        "document": 1,
+        "model": 3,
+        "texture": 12
+      },
+      "categories": {
+        "document": 1,
+        "architecture": 1,
+        "furniture.seating": 1,
+        "furniture.tables": 1,
+        "texture": 12
+      }
+    },
+    {
+      "id": "polygon-farm-sourcefiles-v6",
+      "name": "POLYGON_Farm_SourceFiles_v6",
+      "roots": [
+        "POLYGON_Farm_SourceFiles_v6"
+      ],
+      "archives": [
+        "POLYGON_Farm_SourceFiles_v6.zip"
+      ],
+      "assets": 516,
+      "sourceFiles": 522,
+      "counts": {
+        "document": 1,
+        "model": 494,
+        "texture": 21
+      },
+      "categories": {
+        "document": 1,
+        "props": 273,
+        "characters": 14,
+        "architecture": 44,
+        "nature.vegetation": 91,
+        "nature.terrain": 19,
+        "food": 10,
+        "furniture.beds": 1,
+        "furniture.seating": 3,
+        "architecture.doors-windows": 4,
+        "animals": 3,
+        "signs": 16,
+        "decor.containers": 2,
+        "furniture.tables": 2,
+        "vehicles": 11,
+        "weapons": 1,
+        "texture": 21
+      }
+    },
+    {
+      "id": "polygon-military-sourcefiles-v5",
+      "name": "POLYGON_Military_SourceFiles_v5",
+      "roots": [
+        "POLYGON_Military_SourceFiles_v5"
+      ],
+      "archives": [
+        "POLYGON_Military_SourceFiles_v5.zip"
+      ],
+      "assets": 2017,
+      "sourceFiles": 3936,
+      "counts": {
+        "document": 1,
+        "model": 1922,
+        "texture": 94
+      },
+      "categories": {
+        "document": 1,
+        "props": 778,
+        "decor.containers": 86,
+        "characters": 254,
+        "vehicles": 118,
+        "architecture": 185,
+        "architecture.doors-windows": 81,
+        "decor.wall": 11,
+        "architecture.stairs-railings": 15,
+        "nature.vegetation": 57,
+        "nature.terrain": 46,
+        "lighting": 18,
+        "decor.books": 6,
+        "weapons": 73,
+        "food": 8,
+        "bathroom": 7,
+        "furniture.beds": 23,
+        "furniture.storage": 21,
+        "furniture.seating": 9,
+        "kitchen": 32,
+        "furniture.tables": 11,
+        "electronics": 17,
+        "animals": 1,
+        "signs": 20,
+        "decor.rugs": 45,
+        "texture": 94
+      }
+    },
+    {
+      "id": "polygon-nature-sourcefiles-v3",
+      "name": "POLYGON_Nature_SourceFiles_v3",
+      "roots": [
+        "POLYGON_Nature_SourceFiles_v3"
+      ],
+      "archives": [
+        "POLYGON_Nature_SourceFiles_v3.zip"
+      ],
+      "assets": 289,
+      "sourceFiles": 497,
+      "counts": {
+        "document": 1,
+        "model": 227,
+        "texture": 61
+      },
+      "categories": {
+        "document": 1,
+        "nature.terrain": 54,
+        "props": 17,
+        "nature.vegetation": 136,
+        "architecture": 19,
+        "signs": 1,
+        "texture": 61
+      }
+    },
+    {
+      "id": "polygon-naturebiomes-alpinemountain-sourcefiles-v3",
+      "name": "POLYGON_NatureBiomes_AlpineMountain_SourceFiles_v3",
+      "roots": [
+        "POLYGON_NatureBiomes_AlpineMountain_SourceFiles_v3"
+      ],
+      "archives": [],
+      "assets": 272,
+      "sourceFiles": 273,
+      "counts": {
+        "document": 2,
+        "model": 131,
+        "texture": 139
+      },
+      "categories": {
+        "document": 2,
+        "props": 65,
+        "nature.vegetation": 13,
+        "animals": 6,
+        "nature.terrain": 40,
+        "furniture.seating": 5,
+        "architecture.doors-windows": 2,
+        "texture": 139
+      }
+    },
+    {
+      "id": "polygon-naturebiomes-ariddesert-sourcefiles-v3",
+      "name": "POLYGON_NatureBiomes_AridDesert_SourceFiles_v3",
+      "roots": [
+        "POLYGON_NatureBiomes_AridDesert_SourceFiles_v3"
+      ],
+      "archives": [],
+      "assets": 259,
+      "sourceFiles": 260,
+      "counts": {
+        "document": 2,
+        "model": 148,
+        "texture": 109
+      },
+      "categories": {
+        "document": 2,
+        "props": 69,
+        "nature.vegetation": 8,
+        "nature.terrain": 69,
+        "signs": 2,
+        "texture": 109
+      }
+    },
+    {
+      "id": "polygon-naturebiomes-swampmarshland-sourcefiles-v4",
+      "name": "POLYGON_NatureBiomes_SwampMarshland_SourceFiles_v4",
+      "roots": [
+        "POLYGON_NatureBiomes_SwampMarshland_SourceFiles_v4"
+      ],
+      "archives": [],
+      "assets": 237,
+      "sourceFiles": 240,
+      "counts": {
+        "document": 2,
+        "model": 158,
+        "texture": 77
+      },
+      "categories": {
+        "document": 2,
+        "props": 90,
+        "nature.vegetation": 48,
+        "architecture": 10,
+        "nature.terrain": 3,
+        "architecture.stairs-railings": 2,
+        "furniture.seating": 1,
+        "lighting": 2,
+        "furniture.tables": 1,
+        "vehicles": 1,
+        "texture": 77
+      }
+    },
+    {
+      "id": "polygon-naturebiomes-tropicaljungle-sourcefiles-v3",
+      "name": "POLYGON_NatureBiomes_TropicalJungle_SourceFiles_v3",
+      "roots": [
+        "POLYGON_NatureBiomes_TropicalJungle_SourceFiles_v3"
+      ],
+      "archives": [
+        "POLYGON_NatureBiomes_TropicalJungle_SourceFiles_v3.zip"
+      ],
+      "assets": 319,
+      "sourceFiles": 322,
+      "counts": {
+        "document": 2,
+        "model": 190,
+        "texture": 127
+      },
+      "categories": {
+        "document": 2,
+        "props": 56,
+        "animals": 4,
+        "nature.vegetation": 69,
+        "architecture": 10,
+        "architecture.stairs-railings": 1,
+        "nature.terrain": 46,
+        "decor.containers": 2,
+        "signs": 1,
+        "vehicles": 1,
+        "texture": 127
+      }
+    },
+    {
+      "id": "polygon-office-sourcefiles-v4",
+      "name": "POLYGON_Office_SourceFiles_v4",
+      "roots": [
+        "POLYGON_Office_SourceFiles_v4"
+      ],
+      "archives": [
+        "POLYGON_Office_SourceFiles_v4.zip"
+      ],
+      "assets": 815,
+      "sourceFiles": 1604,
+      "counts": {
+        "document": 1,
+        "model": 794,
+        "texture": 20
+      },
+      "categories": {
+        "document": 1,
+        "characters": 25,
+        "props": 368,
+        "architecture": 62,
+        "lighting": 16,
+        "architecture.doors-windows": 60,
+        "decor.rugs": 8,
+        "architecture.stairs-railings": 9,
+        "decor.containers": 40,
+        "bathroom": 14,
+        "furniture.seating": 22,
+        "decor.books": 12,
+        "furniture.storage": 20,
+        "food": 6,
+        "decor.wall": 7,
+        "furniture.tables": 40,
+        "electronics": 32,
+        "kitchen": 15,
+        "animals": 3,
+        "nature.vegetation": 23,
+        "signs": 8,
+        "decor.textiles": 2,
+        "weapons": 2,
+        "texture": 20
+      }
+    },
+    {
+      "id": "polygon-palm-city-sourcefiles-v3",
+      "name": "POLYGON_Palm_City_SourceFiles_v3",
+      "roots": [
+        "POLYGON_Palm_City_SourceFiles_v3"
+      ],
+      "archives": [
+        "POLYGON_Palm_City_SourceFiles_v3.zip"
+      ],
+      "assets": 1453,
+      "sourceFiles": 1455,
+      "counts": {
+        "document": 1,
+        "model": 1240,
+        "texture": 212
+      },
+      "categories": {
+        "document": 1,
+        "nature.vegetation": 52,
+        "props": 393,
+        "architecture": 249,
+        "architecture.doors-windows": 70,
+        "architecture.stairs-railings": 51,
+        "decor.containers": 16,
+        "lighting": 33,
+        "bathroom": 12,
+        "characters": 60,
+        "nature.terrain": 4,
+        "furniture.seating": 30,
+        "signs": 105,
+        "furniture.tables": 13,
+        "food": 19,
+        "animals": 3,
+        "kitchen": 8,
+        "decor.books": 4,
+        "decor.wall": 6,
+        "decor.textiles": 3,
+        "electronics": 1,
+        "vehicles": 102,
+        "weapons": 6,
+        "texture": 212
+      }
+    },
+    {
+      "id": "polygon-pirate-isles-map-sourcefiles-v1",
+      "name": "POLYGON_Pirate_Isles_Map_SourceFiles_v1",
+      "roots": [
+        "POLYGON_Pirate_Isles_Map_SourceFiles_v1"
+      ],
+      "archives": [],
+      "assets": 74,
+      "sourceFiles": 74,
+      "counts": {
+        "document": 1,
+        "model": 39,
+        "texture": 34
+      },
+      "categories": {
+        "document": 1,
+        "architecture": 12,
+        "architecture.doors-windows": 8,
+        "nature.terrain": 2,
+        "props": 11,
+        "decor.containers": 4,
+        "signs": 1,
+        "furniture.seating": 1,
+        "texture": 34
+      }
+    },
+    {
+      "id": "polygon-pirate-pack-sourcefiles-v5",
+      "name": "POLYGON_Pirate_Pack_SourceFiles_v5",
+      "roots": [
+        "POLYGON_Pirate_Pack_SourceFiles_v5"
+      ],
+      "archives": [],
+      "assets": 826,
+      "sourceFiles": 1367,
+      "counts": {
+        "document": 1,
+        "model": 810,
+        "texture": 15
+      },
+      "categories": {
+        "document": 1,
+        "characters": 39,
+        "props": 390,
+        "animals": 10,
+        "architecture": 126,
+        "architecture.stairs-railings": 8,
+        "architecture.doors-windows": 16,
+        "nature.terrain": 35,
+        "nature.vegetation": 45,
+        "signs": 9,
+        "decor.containers": 14,
+        "lighting": 7,
+        "kitchen": 1,
+        "furniture.seating": 3,
+        "furniture.tables": 3,
+        "vehicles": 76,
+        "weapons": 28,
+        "texture": 15
+      }
+    },
+    {
+      "id": "polygon-pirate-realm-sourcefiles-v2",
+      "name": "POLYGON_Pirate_Realm_SourceFiles_v2",
+      "roots": [
+        "POLYGON_Pirate_Realm_SourceFiles_v2"
+      ],
+      "archives": [],
+      "assets": 1476,
+      "sourceFiles": 1478,
+      "counts": {
+        "document": 1,
+        "model": 1231,
+        "texture": 244
+      },
+      "categories": {
+        "document": 1,
+        "props": 322,
+        "architecture": 258,
+        "architecture.stairs-railings": 33,
+        "architecture.doors-windows": 41,
+        "lighting": 23,
+        "decor.containers": 22,
+        "characters": 43,
+        "nature.terrain": 32,
+        "nature.vegetation": 15,
+        "furniture.beds": 2,
+        "furniture.seating": 5,
+        "decor.books": 10,
+        "kitchen": 4,
+        "furniture.tables": 8,
+        "animals": 17,
+        "signs": 32,
+        "food": 7,
+        "decor.wall": 3,
+        "decor.rugs": 3,
+        "furniture.storage": 5,
+        "weapons": 15,
+        "vehicles": 331,
+        "texture": 244
+      }
+    },
+    {
+      "id": "polygon-scifi-city-sourcefiles-v5",
+      "name": "POLYGON_SciFi_City_SourceFiles_v5",
+      "roots": [
+        "POLYGON_SciFi_City_SourceFiles_v5"
+      ],
+      "archives": [],
+      "assets": 706,
+      "sourceFiles": 1291,
+      "counts": {
+        "document": 1,
+        "model": 651,
+        "texture": 50,
+        "unity": 4
+      },
+      "categories": {
+        "document": 1,
+        "props": 258,
+        "lighting": 10,
+        "characters": 40,
+        "architecture": 101,
+        "architecture.doors-windows": 23,
+        "nature.terrain": 31,
+        "nature.vegetation": 7,
+        "architecture.stairs-railings": 4,
+        "furniture.seating": 10,
+        "decor.containers": 11,
+        "decor.rugs": 1,
+        "signs": 82,
+        "food": 8,
+        "furniture.tables": 10,
+        "electronics": 4,
+        "decor.wall": 3,
+        "kitchen": 4,
+        "furniture.storage": 7,
+        "decor.textiles": 1,
+        "vehicles": 19,
+        "weapons": 17,
+        "texture": 50,
+        "unity": 4
+      }
+    },
+    {
+      "id": "polygon-scifi-outpost-map-sourcefiles-v1",
+      "name": "POLYGON_SciFi_Outpost_Map_SourceFiles_v1",
+      "roots": [
+        "POLYGON_SciFi_Outpost_Map_SourceFiles_v1"
+      ],
+      "archives": [],
+      "assets": 110,
+      "sourceFiles": 110,
+      "counts": {
+        "document": 1,
+        "model": 50,
+        "texture": 59
+      },
+      "categories": {
+        "document": 1,
+        "architecture": 13,
+        "architecture.doors-windows": 1,
+        "nature.vegetation": 6,
+        "nature.terrain": 6,
+        "props": 17,
+        "lighting": 4,
+        "vehicles": 3,
+        "texture": 59
+      }
+    },
+    {
+      "id": "polygon-scifi-space-sourcefiles-v2",
+      "name": "POLYGON_Scifi_Space_SourceFiles_v2",
+      "roots": [
+        "POLYGON_Scifi_Space_SourceFiles_v2"
+      ],
+      "archives": [],
+      "assets": 770,
+      "sourceFiles": 1405,
+      "counts": {
+        "document": 1,
+        "model": 679,
+        "texture": 90
+      },
+      "categories": {
+        "document": 1,
+        "props": 307,
+        "characters": 57,
+        "architecture": 123,
+        "furniture.seating": 4,
+        "furniture.tables": 8,
+        "kitchen": 2,
+        "bathroom": 5,
+        "architecture.doors-windows": 2,
+        "lighting": 21,
+        "furniture.beds": 5,
+        "food": 7,
+        "architecture.stairs-railings": 8,
+        "nature.vegetation": 3,
+        "decor.containers": 2,
+        "signs": 44,
+        "nature.terrain": 1,
+        "vehicles": 75,
+        "weapons": 5,
+        "texture": 90
+      }
+    },
+    {
+      "id": "polygon-scifiworlds-sourcefiles-v4",
+      "name": "POLYGON_SciFiWorlds_SourceFiles_v4",
+      "roots": [
+        "POLYGON_SciFiWorlds_SourceFiles_v4"
+      ],
+      "archives": [],
+      "assets": 1381,
+      "sourceFiles": 2616,
+      "counts": {
+        "document": 1,
+        "model": 1299,
+        "texture": 81
+      },
+      "categories": {
+        "document": 1,
+        "props": 520,
+        "characters": 100,
+        "vehicles": 88,
+        "architecture": 257,
+        "architecture.doors-windows": 34,
+        "architecture.stairs-railings": 4,
+        "lighting": 13,
+        "kitchen": 8,
+        "electronics": 18,
+        "nature.terrain": 68,
+        "nature.vegetation": 91,
+        "signs": 53,
+        "furniture.beds": 2,
+        "furniture.seating": 7,
+        "weapons": 19,
+        "decor.containers": 6,
+        "decor.wall": 7,
+        "furniture.tables": 4,
+        "texture": 81
+      }
+    },
+    {
+      "id": "polygon-shops-sourcefiles-v5",
+      "name": "POLYGON_Shops_SourceFiles_v5",
+      "roots": [
+        "POLYGON_Shops_SourceFiles_v5"
+      ],
+      "archives": [
+        "POLYGON_Shops_SourceFiles_v5.zip"
+      ],
+      "assets": 2426,
+      "sourceFiles": 4390,
+      "counts": {
+        "document": 2,
+        "model": 2326,
+        "texture": 98
+      },
+      "categories": {
+        "document": 2,
+        "props": 730,
+        "lighting": 58,
+        "characters": 48,
+        "architecture": 185,
+        "architecture.stairs-railings": 14,
+        "architecture.doors-windows": 32,
+        "decor.containers": 71,
+        "decor.textiles": 4,
+        "decor.wall": 53,
+        "nature.terrain": 86,
+        "nature.vegetation": 116,
+        "furniture.beds": 3,
+        "furniture.seating": 43,
+        "food": 269,
+        "furniture.storage": 44,
+        "furniture.tables": 62,
+        "bathroom": 26,
+        "kitchen": 90,
+        "signs": 259,
+        "electronics": 75,
+        "animals": 40,
+        "decor.rugs": 7,
+        "vehicles": 3,
+        "weapons": 8,
+        "texture": 98
+      }
+    },
+    {
+      "id": "sidekick-modern-civilians-unity-2021-3-v1-0-2",
+      "name": "SIDEKICK_Modern_Civilians_Unity_2021_3_v1_0_2",
+      "roots": [],
+      "archives": [
+        "SIDEKICK_Modern_Civilians_Unity_2021_3_v1_0_2.unitypackage"
+      ],
+      "assets": 306,
+      "sourceFiles": 316,
+      "counts": {
+        "material": 10,
+        "model": 264,
+        "texture": 10,
+        "unity": 22
+      },
+      "categories": {
+        "material": 10,
+        "props": 264,
+        "texture": 10,
+        "unity": 22
+      }
+    },
+    {
+      "id": "sidekick-modern-civilians-unity-2021-3-v1-0-2-1",
+      "name": "SIDEKICK_Modern_Civilians_Unity_2021_3_v1_0_2 (1)",
+      "roots": [],
+      "archives": [
+        "SIDEKICK_Modern_Civilians_Unity_2021_3_v1_0_2 (1).unitypackage"
+      ],
+      "assets": 306,
+      "sourceFiles": 316,
+      "counts": {
+        "material": 10,
+        "model": 264,
+        "texture": 10,
+        "unity": 22
+      },
+      "categories": {
+        "material": 10,
+        "props": 264,
+        "texture": 10,
+        "unity": 22
+      }
+    },
+    {
+      "id": "sidekick-modern-police-unity-2021-3-v1-0-0",
+      "name": "SIDEKICK_Modern_Police_Unity_2021_3_v1_0_0",
+      "roots": [],
+      "archives": [
+        "SIDEKICK_Modern_Police_Unity_2021_3_v1_0_0.unitypackage"
+      ],
+      "assets": 233,
+      "sourceFiles": 246,
+      "counts": {
+        "material": 13,
+        "model": 179,
+        "texture": 13,
+        "unity": 28
+      },
+      "categories": {
+        "material": 13,
+        "props": 179,
+        "texture": 13,
+        "unity": 28
+      }
+    },
+    {
+      "id": "sidekick-starter-unity-2021-3-v1-0-4",
+      "name": "SIDEKICK_Starter_Unity_2021_3_v1_0_4",
+      "roots": [],
+      "archives": [
+        "SIDEKICK_Starter_Unity_2021_3_v1_0_4.unitypackage"
+      ],
+      "assets": 192,
+      "sourceFiles": 200,
+      "counts": {
+        "material": 8,
+        "model": 158,
+        "texture": 8,
+        "unity": 18
+      },
+      "categories": {
+        "material": 8,
+        "props": 158,
+        "texture": 8,
+        "unity": 18
+      }
+    }
+  ],
+  "totals": {
+    "packs": 26,
+    "assets": 18310,
+    "sourceFiles": 26518,
+    "models": 16131
+  },
+  "unresolvedArchives": [
+    "POLYGON_Coffee_Shop_SourceFiles_v2 (1).zip"
+  ],
+  "ambiguousRoots": [
+    "FBX",
+    "SourceFiles",
+    "Textures",
+    "Unsupported"
+  ]
+}

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- gsc: the GPU# compiler CLI (one-shot and server mode). Built into build/gsharp/, where sgpu.dll looks for it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>gsc</AssemblyName>
+    <RootNamespace>GSharp.Cli</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\..\build\gsharp</OutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GSharp.Compiler\GSharp.Compiler.csproj" />
+    <!-- the IDE analyzer and code fixes (build/gsharp/GSharp.Analyzer.dll, GSharp.CodeFixes.dll) are built along with gsc; nothing of them is referenced -->
+    <ProjectReference Include="..\GSharp.Analyzer\GSharp.Analyzer.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\GSharp.CodeFixes\GSharp.CodeFixes.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,6 @@
+{
+ "groups": [["characters", ["CHR_"]], ["vehicles", ["SM_Veh_"]], ["props", ["SM_"]]],
+ "lineup": ["SM_Wep_Blower_01", "CHR_Hand_Standing", "CHR_Drifter_Lean", "CHR_Rider_Trike", "CHR_Robot_Walker", "CHR_Robot_Gunner",
+            "SM_Veh_Bike_02_Alt05B", "SM_Veh_Bike_01_Alt03B", "SM_Prop_Drone_04", "SM_Prop_Container_01_Alt03A", "SM_Veh_Transport_01_Alt03A",
+            "SM_Prop_Irrigator_Extension_01"]
+}

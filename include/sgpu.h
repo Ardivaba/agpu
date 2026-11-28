@@ -1,0 +1,931 @@
+/*
+ * sgpu.h — public C ABI of the A&GPU native runtime.
+ *
+ * Consumers: sgpu-player (src/player, mac/player), the web player (web/src) and the editors (editor/).
+ * Rules for this header:
+ *   - Plain C, no structs passed by value, fixed-size types only, all strings UTF-8.
+ *   - Every struct that crosses the ABI starts with `uint32_t size` (sizeof the struct the caller
+ *     compiled against) so fields can be appended without breaking older callers.
+ *   - Functions return sg_result (0 = success). sg_last_error() returns a thread-local message.
+ *   - Handles are opaque pointers. None of the functions are thread-safe unless stated; call from the
+ *     thread that created the context.
+ */
+#ifndef SGPU_H
+#define SGPU_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32)
+#  if defined(SGPU_BUILD)
+#    define SG_API __declspec(dllexport)
+#  else
+#    define SG_API __declspec(dllimport)
+#  endif
+#else
+#  define SG_API __attribute__((visibility("default")))
+#endif
+
+#define SG_API_VERSION 1
+
+typedef int32_t sg_result;
+enum {
+    SG_OK = 0,
+    SG_ERROR = -1,              /* generic failure, see sg_last_error() */
+    SG_ERROR_INVALID_ARG = -2,
+    SG_ERROR_NO_DEVICE = -3,    /* no Vulkan 1.3 capable device */
+    SG_ERROR_COMPILE = -4,      /* shader compile failed, see sg_game_diagnostics() */
+    SG_ERROR_IO = -5,
+    SG_ERROR_INCOMPATIBLE = -6, /* hot reload could not preserve state (layout changed) */
+};
+
+typedef struct sg_context sg_context; /* Vulkan instance + device + queues + shared caches */
+typedef struct sg_view    sg_view;    /* a presentation target: HWND swapchain or offscreen image */
+typedef struct sg_game    sg_game;    /* one loaded project: pass graph, GPU state, physics, scene */
+
+/* ---------------------------------------------------------------- context */
+
+typedef enum sg_log_level { SG_LOG_DEBUG = 0, SG_LOG_INFO = 1, SG_LOG_WARN = 2, SG_LOG_ERROR = 3 } sg_log_level;
+typedef void (*sg_log_fn)(void* user, int32_t level, const char* message);
+
+typedef struct sg_context_desc {
+    uint32_t    size;
+    uint32_t    flags;              /* SG_CONTEXT_* */
+    sg_log_fn   log;                /* optional */
+    void*       log_user;
+    const char* tool_dir;           /* optional: folder with glslang.exe / dxc.exe for live compiles.
+                                       NULL = shipped mode (only precompiled .spv is loaded). */
+    const char* cache_dir;          /* optional: SPIR-V cache folder (default: <project>/.sgpu/cache) */
+} sg_context_desc;
+
+enum {
+    SG_CONTEXT_VALIDATION = 1u << 0, /* enable VK_LAYER_KHRONOS_validation if present */
+    SG_CONTEXT_HEADLESS   = 1u << 1, /* no surface extensions; offscreen views only */
+};
+
+SG_API uint32_t    sg_api_version(void);
+SG_API const char* sg_last_error(void);
+SG_API sg_result   sg_context_create(const sg_context_desc* desc, sg_context** out);
+SG_API void        sg_context_destroy(sg_context* ctx);
+SG_API const char* sg_context_device_name(sg_context* ctx);
+/* Optional device capabilities in use (SG_FEATURE_*). */
+enum {
+    SG_FEATURE_RAY_QUERY = 1u << 0,   /* VK_KHR_acceleration_structure + VK_KHR_ray_query: the scene's ray scene (GPU# Scene.Trace) */
+};
+SG_API uint32_t    sg_context_features(sg_context* ctx);
+
+/* ---------------------------------------------------------------- views */
+
+/* hwnd: the window (HWND). On macOS: the CAMetalLayer* the view presents into; width/height are its drawable size. */
+SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width, uint32_t height, sg_view** out);
+SG_API sg_result sg_view_create_offscreen(sg_context* ctx, uint32_t width, uint32_t height, sg_view** out);
+SG_API sg_result sg_view_resize(sg_view* view, uint32_t width, uint32_t height);
+/* 1 (default) = present at the display refresh rate (FIFO). 0 = uncapped (MAILBOX, else IMMEDIATE). */
+SG_API sg_result sg_view_set_vsync(sg_view* view, int32_t vsync);
+SG_API void      sg_view_destroy(sg_view* view);
+/* A picture the host draws itself (its own UI: a code editor, a console), copied into every frame of the view at
+   (x, y) from the top left, after the game has drawn and before the frame is shown and captured: so screenshots and
+   recordings have it. RGBA8, width * height * 4 bytes, opaque (no blending); the pixels are copied, and stay until
+   the next call. NULL (or a zero size) removes it. */
+SG_API sg_result sg_view_set_overlay(sg_view* view, const void* rgba, uint32_t width, uint32_t height, int32_t x, int32_t y);
+/* Writes the last presented/rendered frame of the view to a PNG file. Waits for the GPU. */
+SG_API sg_result sg_view_screenshot(sg_view* view, const char* png_path);
+/* Copies the last frame as RGBA8 into `pixels` (width*height*4 bytes). Waits for the GPU. */
+SG_API sg_result sg_view_read_pixels(sg_view* view, void* pixels, size_t bytes);
+
+/* ---------------------------------------------------------------- video recorder (Windows) */
+/* Records what the view presents (the final frame: UI, subtitles, everything) plus the final audio mix into an .mp4:
+   H.264 High + AAC-LC 48 kHz stereo through Windows Media Foundation (the GPU's hardware encoder when MF has one, else
+   Microsoft's software encoder; nothing to install). Capture costs the frame a small compute pass (RGBA → NV12 into a
+   ring of host-visible buffers, read back asynchronously); a worker thread encodes. The file is a constant fps:
+   slots the game presents late for (or the rare frame without a free buffer) repeat the previous frame, and nothing
+   ever stalls the game. HWND views draw a ● REC badge and a
+   "Saved: <path>" toast over the swapchain image after the capture, so neither appears in the file. The recording stops
+   by itself (finalized, toast) when the view is resized or a submission fails. Files are fragmented MP4: a crash
+   mid-recording leaves a playable file up to the last couple of seconds. */
+enum {
+    SG_RECORD_NO_AUDIO   = 1u << 0,  /* video only */
+    SG_RECORD_NO_DROP    = 1u << 1,  /* wait for a free capture buffer instead of dropping the frame (headless tests) */
+    SG_RECORD_NO_OVERLAY = 1u << 2,  /* no REC badge / toast on the window */
+};
+typedef struct sg_record_desc {
+    uint32_t    size;          /* sizeof(sg_record_desc) */
+    uint32_t    flags;         /* SG_RECORD_* */
+    const char* path;          /* the .mp4 to write (UTF-8); missing folders are created, an existing file is replaced */
+    uint32_t    fps;           /* frames per second of the file (0 = 60); faster presents are skipped, late ones repeat
+                                  the previous frame (a constant fps) */
+    uint32_t    video_kbps;    /* 0 = from size and fps: ~5 Mbps at 1500x860@60, ~8 Mbps at 1080p60 */
+    uint32_t    audio_kbps;    /* 0 = 192 (96, 128, 160 or 192) */
+    double      fixed_dt;      /* > 0: every presented frame advances the recording clock by this (headless, --dt);
+                                  0 = the wall clock at present */
+} sg_record_desc;
+typedef struct sg_record_status {
+    uint32_t size;             /* sizeof(sg_record_status) */
+    int32_t  recording;        /* 1 while frames are being captured */
+    int32_t  finalizing;       /* 1 while a stopped recording is still being written */
+    int32_t  stop_reason;      /* last stop: 0 asked to, 1 the view was resized, 2 an error (see error) */
+    double   seconds;          /* recorded length (current or last recording) */
+    uint64_t frames;           /* frames in the file (captured + duplicated): a constant fps */
+    uint64_t dropped;          /* presents dropped because no capture buffer was free (their slots repeat a frame) */
+    uint64_t bytes;            /* file size once finalized */
+    char     path[1024];       /* current or last file */
+    char     encoder[128];     /* the H.264 encoder MF picked (e.g. "NVIDIA H.264 Encoder MFT") */
+    char     error[256];       /* the last failure, "" = none */
+    int32_t  paused;           /* 1 while recording is paused (sg_view_record_pause) */
+    uint64_t duplicated;       /* frames repeated in the file where the game presented late (constant fps output) */
+    uint64_t presented;        /* frames the game presented while recording */
+} sg_record_status;
+/* Starts recording (stops a running one first). Returns at once; the encoder opens on its thread and the first frame
+   is captured when it is ready (with SG_RECORD_NO_DROP: before this returns). */
+SG_API sg_result sg_view_record_start(sg_view* view, const sg_record_desc* desc);
+/* Stops; wait = 1 blocks until the file is finalized, 0 finalizes in the background (status.finalizing). */
+SG_API sg_result sg_view_record_stop(sg_view* view, int32_t wait);
+/* Pauses (1) / resumes (0) the running recording: while paused nothing is captured and the recording clock stands
+   still, so the file is a clean cut of the recorded parts (video timestamps continue from the pause point; the audio
+   is re-anchored to them at each resume, with a 5 ms fade out / in at the cut). */
+SG_API sg_result sg_view_record_pause(sg_view* view, int32_t paused);
+SG_API sg_result sg_view_record_status(sg_view* view, sg_record_status* out);
+
+/* ---------------------------------------------------------------- games */
+
+typedef struct sg_game_desc {
+    uint32_t    size;
+    uint32_t    flags;              /* SG_GAME_* */
+    uint32_t    player_slot;        /* local player slot (0 = host/offline) */
+    uint32_t    reserved;
+} sg_game_desc;
+
+enum {
+    SG_GAME_EDITOR = 1u << 0,       /* iEditor = 1 until sg_game_set_playing(1) */
+    SG_GAME_PAUSED = 1u << 1,       /* start paused */
+};
+
+/* Loads <project_dir>/project.json (or a .json file path). Compiles passes if a tool_dir is set and
+   the SPIR-V cache is stale; otherwise loads cached SPIR-V. On a project/compile error the result is the
+   error AND *out is still a valid game with nothing running (renders black), so sg_game_diagnostics can be
+   read and sg_game_reload retried after a fix; destroy it with sg_game_destroy either way. */
+SG_API sg_result sg_game_load(sg_context* ctx, const char* project_path, const sg_game_desc* desc, sg_game** out);
+SG_API void      sg_game_destroy(sg_game* game);
+/* Re-reads sources. Keeps GPU state when resource layouts are unchanged, else SG_ERROR_INCOMPATIBLE
+   (game keeps running the previous version; call sg_game_reset to accept the new layout). */
+SG_API sg_result sg_game_reload(sg_game* game);
+SG_API sg_result sg_game_reset(sg_game* game);   /* clears all state, iFrame = iTick = 0 */
+/* Compiler/runtime diagnostics of the last load/reload ("file:line: message" lines). Valid until next call. */
+SG_API const char* sg_game_diagnostics(sg_game* game);
+
+SG_API void      sg_game_set_paused(sg_game* game, int32_t paused);
+/* How fast game time runs: 1 as the clock, 0 holds time, ticks and Time.Delta still while frames (and the interface)
+   go on. A game asks for it with a user event of type 1110 (x = the scale), which the player applies. */
+SG_API void      sg_game_set_time_scale(sg_game* game, double scale);
+SG_API void      sg_game_set_playing(sg_game* game, int32_t playing); /* editor: 0 = edit mode (iEditor=1) */
+SG_API sg_result sg_game_step(sg_game* game, uint32_t ticks);       /* advance N fixed ticks while paused */
+
+/* Advance wall time: runs due fixed ticks ("tick" passes, physics) and records the frame passes. */
+SG_API sg_result sg_game_update(sg_game* game, double dt_seconds);
+/* Render frame passes + Image into the view and present (or finish, for offscreen views). */
+SG_API sg_result sg_game_render(sg_game* game, sg_view* view);
+
+typedef struct sg_game_stats {
+    uint32_t size;
+    uint32_t reserved;
+    uint64_t frame;                 /* iFrame */
+    uint64_t tick;                  /* iTick */
+    double   time;                  /* iTime */
+    double   gpu_ms;                /* last frame GPU time (timestamp queries), 0 if unavailable */
+    uint32_t body_count;            /* physics bodies alive */
+    uint32_t player_count;
+    int32_t  net_role;              /* 0 offline, 1 host, 2 client */
+    uint32_t net_rtt_ms;
+    uint64_t sound_frames;          /* appended: sample frames the Sound pass rendered and handed to audio */
+} sg_game_stats;
+SG_API sg_result sg_game_get_stats(sg_game* game, sg_game_stats* out);
+
+/* ---------------------------------------------------------------- input (local player) */
+
+/* key: JavaScript keyCode convention (as Shadertoy). Mouse buttons are also keys 1 (left), 2 (right),
+   4 (middle) for convenience, as in ../shaders. */
+SG_API void sg_input_key(sg_game* game, uint32_t key_code, int32_t down);
+/* Shadertoy iMouse semantics; x,y in view pixels with a bottom-left origin. */
+SG_API void sg_input_mouse_move(sg_game* game, float x, float y);
+SG_API void sg_input_mouse_button(sg_game* game, int32_t button, int32_t down); /* 0 left 1 right 2 middle */
+SG_API void sg_input_mouse_wheel(sg_game* game, float notches);                  /* since the last frame; positive away from the user */
+SG_API void sg_input_mouse_delta(sg_game* game, float dx, float dy);           /* raw relative motion */
+SG_API void sg_input_focus_lost(sg_game* game);                                /* release all keys */
+
+/* ---------------------------------------------------------------- GPU → CPU events */
+
+typedef struct sg_event {
+    uint32_t type;                  /* SG_EVENT_* or user type >= 1024 */
+    uint32_t a, b, c;
+    float    x, y, z, w;
+} sg_event;
+
+enum { SG_EVENT_NONE = 0, SG_EVENT_SOUND = 1, SG_EVENT_LOG = 2, SG_EVENT_SCENE = 32 /* a = scene index: sgLoadScene */, SG_EVENT_USER = 1024 };
+
+/* Copies up to `max` events produced since the last call (oldest first). Returns count via *count. */
+SG_API sg_result sg_game_poll_events(sg_game* game, sg_event* out, uint32_t max, uint32_t* count);
+
+/* ---------------------------------------------------------------- networking */
+
+SG_API sg_result sg_net_host(sg_game* game, uint16_t port);
+SG_API sg_result sg_net_join(sg_game* game, const char* address, uint16_t port);
+SG_API void      sg_net_leave(sg_game* game);
+/* Appended: the local player's name sent when hosting/joining (UTF-8, up to 31 bytes). Call before host/join. */
+SG_API void      sg_net_set_name(sg_game* game, const char* name);
+/* Appended: a game with no project.json: no passes, only the scene module with an empty scene (the editor builds it
+   through the sg_scene_* live API). flags = SG_GAME_*. sg_game_render presents the scene. */
+SG_API sg_result sg_game_create_scene(sg_context* ctx, uint32_t flags, sg_game** out);
+
+/* ---------------------------------------------------------------- editor: scene & camera */
+
+/* Editor camera used while iEditor = 1 (edit mode). Column-major float[16] view and projection. When
+   not set, the game's own camera (from shaders) is used. */
+SG_API void      sg_game_set_editor_camera(sg_game* game, const float* view16, const float* proj16);
+typedef struct sg_render_camera {
+    uint32_t size;
+    uint32_t valid;
+    uint64_t frame;
+    float view[16], projection[16], position[3], field_of_view;
+} sg_render_camera;
+/* Nonblocking: most recently completed main render camera, in native metres/Y-up. First call enables capture. */
+SG_API sg_result sg_game_get_render_camera(sg_game* game, sg_render_camera* camera);
+typedef struct sg_entity_pose {
+    uint32_t size, id, valid;
+    float position[3], rotation[4], scale[3];
+} sg_entity_pose;
+/* Batched current GPU poses in native metres/Y-up, with one sparse readback.
+   Missing IDs return valid=0. Each output element declares the same struct size. */
+SG_API sg_result sg_game_get_entity_poses(sg_game* game, const uint32_t* ids, uint32_t count, sg_entity_pose* poses);
+/* Draw authoring handles during a running game without changing the simulation or player camera. */
+SG_API void sg_game_set_authoring_overlay(sg_game* game, int32_t enabled);
+/* Runtime-only, bodyless, translucent placement preview. parts_json is an array
+   of {"glb":"project-relative.glb"}; NULL clears it. Never serialized or pickable. */
+SG_API sg_result sg_game_set_asset_preview(sg_game* game, const char* parts_json,
+    const float position[3], const float rotation[4], const float scale[3], int32_t valid);
+/* Returns entity id under the pixel (0 = none) using the scene ID buffer of the last render. */
+SG_API sg_result sg_game_pick(sg_game* game, sg_view* view, uint32_t x, uint32_t y, uint32_t* entity_id);
+/* Replace scene JSON (same schema as the project's scene file); keeps simulation state when possible. */
+SG_API sg_result sg_game_set_scene_json(sg_game* game, const char* json);
+/* Reads back the current GPU scene (including physics-simulated transforms) as JSON. Caller frees with sg_free. */
+SG_API sg_result sg_game_get_scene_json(sg_game* game, char** out_json);
+SG_API void      sg_free(void* p);
+
+/* ---------------------------------------------------------------- tooling */
+
+/* Compile every pass of a project to SPIR-V into its cache without creating a device (build/publish).
+   Requires tool_dir. Diagnostics are written to *out_diagnostics (free with sg_free). */
+SG_API sg_result sg_compile_project(const char* project_path, const char* tool_dir, char** out_diagnostics);
+
+/* ---------------------------------------------------------------- appended in API version 1 (additive) */
+
+/* Number of validation-layer errors reported on this context so far (0 without SG_CONTEXT_VALIDATION). */
+SG_API uint32_t  sg_context_validation_error_count(sg_context* ctx);
+/* Pointer lock (mouse captured, cursor hidden): iMouse becomes an endless drag driven by sg_input_mouse_delta,
+   scaled from view pixels to the game's resolution, like s&box's fullscreen mouse look and the web player. */
+SG_API void      sg_input_set_pointer_lock(sg_game* game, int32_t locked);
+SG_API void      sg_input_set_soft_cursor(sg_game* game, int32_t on);   /* the UI draws the pointer itself (a modal UI under a captured mouse) */
+/* 1 while a modal screen UI (GPU# Ui.BeginModal: a pause menu, a settings panel) ran within the last frames, read back a
+   frame late; a host releases the pointer lock while it is set so the panel can be clicked, and takes it back after. */
+SG_API int32_t   sg_game_ui_modal(sg_game* game);
+/* 1 while the first load's component types are still going live (a cold compile): how many are, of how many */
+SG_API int32_t   sg_game_components_loading(sg_game* game, uint32_t* live, uint32_t* total);
+/* Folder that texture/data paths in the project resolve against when they aren't found next to project.json
+   (e.g. a game exported from an s&box project whose paths are relative to Assets/). NULL clears it. Takes
+   effect on the next load/reload/reset. */
+SG_API void      sg_game_set_assets_root(sg_game* game, const char* path);
+/* Like sg_game_load, but with an assets root (see above) applied before anything is loaded. */
+/* The project's info.name ("" when nothing is loaded). Valid until the next load/reload/reset. */
+SG_API const char* sg_game_name(sg_game* game);
+/* Scenes of the project: "sgpu": { "scenes": { "menu": "menu.json", "level1": "levels/1.json" }, "scene": "menu" }.
+   "scenes" names the scene files (their order is their index); "scene" names the one a game starts in (default: the
+   first). sg_game_load_scene asks for a scene by its name (or its index as text, "1"): at the start of the next
+   sg_game_update the scene is replaced and the game starts over in it (components start again, physics is rebuilt,
+   iTick / iFrame restart at 0); game code asks the same way with sgLoadScene / GPU# Scene.Load. Loading the current
+   scene restarts it. A project with a single "scene" file and no "scenes" has one scene, index 0. */
+SG_API sg_result   sg_game_load_scene(sg_game* game, const char* name);
+SG_API int32_t     sg_game_scene(sg_game* game);                        /* the loaded scene's index */
+SG_API uint32_t    sg_game_scene_count(sg_game* game);
+SG_API const char* sg_game_scene_name(sg_game* game, uint32_t index);   /* "" when the scene has no name */
+/* A value of the project's project.json by dotted path ("sgpu.recorder.key"): strings as they are, numbers as %g,
+   booleans "true"/"false". Returns 1 when found (out set, truncated to cap), 0 when absent or not a scalar. */
+SG_API int32_t   sg_game_project_value(sg_game* game, const char* dotted_path, char* out, uint32_t cap);
+SG_API sg_result sg_game_load_ex(sg_context* ctx, const char* project_path, const sg_game_desc* desc,
+                                 const char* assets_root, sg_game** out);
+
+/* ================================================================ live scene editing (scene module), append-only
+ *
+ * Builds and edits a game's GPU scene incrementally (the editor's s&box scene mirror), usually on a game from
+ * sg_game_create_scene. Calls are cheap: entity, material, light, line and gizmo changes only update CPU mirrors and
+ * are uploaded by the next render (sg_game_render / sg_game_render_view); mesh and texture data are copied to the GPU
+ * immediately (one small blocking submit each, never a device idle). Ids returned by upserts are stable while the
+ * resource lives; a re-upsert with the same key replaces the content in place and keeps the id.
+ *
+ * Arrays of structs (entities, lights, gizmos, submeshes) are read with stride = element[0].size, so callers built
+ * against an older header keep working when fields are appended.
+ *
+ * World space: by default meters, +Y up, right-handed, cameras look down -Z (SG_WORLD_SGPU). With SG_WORLD_SBOX every
+ * value passed to these functions is in s&box space instead (inches, X forward, Y left, Z up: exactly what the s&box
+ * inspector shows), including mesh vertices (model space), entity transforms, light positions/directions/ranges,
+ * lines, gizmo transforms and the view matrices of sg_game_render_view. The scene module converts once:
+ * point (x, y, z) -> (-y, z, -x) * 0.0254, rotation (x, y, z, w) -> (-y, z, -x, w), scale (x, y, z) -> (y, z, x).
+ * Set it right after creating the game, before submitting anything.
+ */
+enum { SG_WORLD_SGPU = 0, SG_WORLD_SBOX = 1 };
+SG_API sg_result sg_game_set_world_space(sg_game* game, uint32_t space);
+
+/* RGBA8 pixels, sRGB, rows top to bottom (uv (0,0) = first pixel). Resampled to the scene's texture size (512^2). */
+SG_API sg_result sg_scene_upsert_texture(sg_game* game, const char* key, uint32_t width, uint32_t height,
+                                         const void* rgba8_srgb, uint32_t* out_id);
+
+enum {
+    SG_MATERIAL_UNLIT       = 1u << 0,
+    SG_MATERIAL_ALPHA_TEST  = 1u << 1,   /* discard where base color alpha < 0.5 */
+    SG_MATERIAL_TRANSLUCENT = 1u << 2,   /* blended after opaques: no depth write, not pickable, no shadow, unsorted */
+    SG_MATERIAL_TWO_SIDED   = 1u << 3,
+    /* appended: sprites (s&box SpriteRenderer) - a quad in the mesh's local XY plane, turned to face the camera */
+    SG_MATERIAL_BILLBOARD   = 1u << 4,   /* faces the camera (local X = camera right, local Y = camera up) */
+    SG_MATERIAL_BILLBOARD_Y = 1u << 5,   /* turns about world up only (local Y stays up) */
+    SG_MATERIAL_ADDITIVE    = 1u << 6,   /* with TRANSLUCENT: added to what's behind (colour x alpha) */
+};
+typedef struct sg_material_desc {
+    uint32_t size;
+    float    color[4];        /* linear RGBA (alpha used by ALPHA_TEST / TRANSLUCENT) */
+    float    emissive[3];     /* linear, already multiplied by intensity */
+    float    roughness;
+    float    metallic;
+    int32_t  texture;         /* base color texture id, -1 = none */
+    uint32_t flags;           /* SG_MATERIAL_* */
+} sg_material_desc;
+SG_API sg_result sg_scene_upsert_material(sg_game* game, const char* key, const sg_material_desc* desc, uint32_t* out_id);
+
+typedef struct sg_submesh_desc {
+    uint32_t size;
+    uint32_t first_index;     /* into sg_mesh_desc.indices */
+    uint32_t index_count;
+    uint32_t material;        /* material id, UINT32_MAX = default material */
+} sg_submesh_desc;
+typedef struct sg_mesh_desc {
+    uint32_t               size;
+    uint32_t               vertex_count;
+    const float*           vertices;      /* vertex_count * 8 floats: px py pz nx ny nz u v (model space) */
+    const uint32_t*        indices;       /* triangle list, counter-clockwise front faces, 0-based */
+    uint32_t               index_count;
+    uint32_t               submesh_count; /* 0 = one submesh over all indices with the default material */
+    const sg_submesh_desc* submeshes;     /* one draw each (a model's draw calls / material slots) */
+    /* appended (skinning): read only when size covers them */
+    const uint16_t*        joints;        /* 4 per vertex: joint indices in the skeleton's (caller) order, NULL = rigid */
+    const float*           weights;       /* 4 per vertex (normalised internally) */
+    uint32_t               skeleton;      /* sg_scene_upsert_skeleton id, UINT32_MAX = rigid */
+} sg_mesh_desc;
+SG_API sg_result sg_scene_upsert_mesh(sg_game* game, const char* key, const sg_mesh_desc* desc, uint32_t* out_id);
+
+/* Removing a resource detaches it: entities using a removed mesh draw nothing, removed materials fall back to the
+   default material, removed textures to none. */
+SG_API sg_result sg_scene_remove_mesh(sg_game* game, uint32_t mesh_id);
+SG_API sg_result sg_scene_remove_material(sg_game* game, uint32_t material_id);
+SG_API sg_result sg_scene_remove_texture(sg_game* game, uint32_t texture_id);
+
+enum {
+    SG_ENTITY_VISIBLE      = 1u << 0,
+    SG_ENTITY_CAST_SHADOWS = 1u << 1,
+    SG_ENTITY_EDITOR_ONLY  = 1u << 2,   /* hidden when rendering with SG_RENDER_HIDE_EDITOR_ONLY (game views) */
+    SG_ENTITY_SELECTED     = 1u << 3,   /* editor selection outline (SG_RENDER_OUTLINE) */
+};
+typedef struct sg_entity_desc {
+    uint32_t size;
+    uint32_t id;                  /* caller's stable id, any nonzero 32-bit value */
+    uint32_t mesh;                /* mesh id, UINT32_MAX = none (nothing drawn) */
+    uint32_t material_override;   /* UINT32_MAX = the mesh's submesh materials */
+    float    position[3];
+    float    rotation[4];         /* quaternion x, y, z, w */
+    float    scale[3];
+    float    tint[4];             /* linear RGBA multiplier, 0..1 (all zero = none) */
+    uint32_t flags;               /* SG_ENTITY_* */
+} sg_entity_desc;
+/* Insert or update (by id). Thousands per call are fine; uploads happen at the next render. */
+SG_API sg_result sg_scene_set_entities(sg_game* game, const sg_entity_desc* descs, uint32_t count);
+SG_API sg_result sg_scene_remove_entities(sg_game* game, const uint32_t* ids, uint32_t count);
+/* Removes every entity, light, line and gizmo (meshes, materials and textures stay). */
+SG_API sg_result sg_scene_clear(sg_game* game);
+
+enum { SG_LIGHT_TYPE_POINT = 0, SG_LIGHT_TYPE_SPOT = 1, SG_LIGHT_TYPE_DIRECTIONAL = 2 };
+enum { SG_LIGHT_SHADOWS = 1u << 0 };   /* the first directional light with SHADOWS is the sun (shadow map, sky disk) */
+typedef struct sg_light_desc {
+    uint32_t size;
+    uint32_t id;
+    uint32_t type;                /* SG_LIGHT_TYPE_* */
+    float    color[3];            /* linear */
+    float    intensity;
+    float    range;               /* point/spot */
+    float    position[3];
+    float    direction[3];        /* direction the light travels (spot/directional) */
+    float    inner_angle;         /* spot cone half angles, degrees */
+    float    outer_angle;
+    uint32_t flags;               /* SG_LIGHT_* */
+} sg_light_desc;
+/* Replaces all lights (max 256). Without a shadowed directional light the environment "sun" is used. */
+SG_API sg_result sg_scene_set_lights(sg_game* game, const sg_light_desc* descs, uint32_t count);
+/* Same keys as scene.json "environment" (sky_top, sky_horizon, sky_ground, sun{direction,color,intensity,size,shadows},
+   ambient, fog{color,density,start}, shadows{distance,bias,normalBias,softness,strength}, exposure) plus
+   "skybox": texture id (equirectangular; -1 or null = gradient) and "skyboxIntensity". Directions are in the world
+   space; distances in meters. */
+SG_API sg_result sg_scene_set_environment(sg_game* game, const char* json);
+
+/* ---------------------------------------------------------------- live scene: views, picking, editor drawing */
+
+enum {
+    SG_RENDER_GRID             = 1u << 0,   /* editor ground grid (internal y = 0, i.e. s&box z = 0) */
+    SG_RENDER_OUTLINE          = 1u << 1,   /* outline of SG_ENTITY_SELECTED entities */
+    SG_RENDER_LINES            = 1u << 2,   /* sg_game_set_lines */
+    SG_RENDER_GIZMOS           = 1u << 3,   /* sg_game_set_gizmos */
+    SG_RENDER_HIDE_EDITOR_ONLY = 1u << 4,   /* game views: skip SG_ENTITY_EDITOR_ONLY */
+    SG_RENDER_GAME_CAMERA      = 1u << 5,   /* ignore view16/proj16: scene file camera / GPU sg_camera */
+};
+/* Renders the game's scene into `view` with its own camera (no simulation step; sg_game_render does that). Each view
+   keeps its own render targets, so several views of one game can be drawn every frame. view16: column-major,
+   world (see sg_game_set_world_space) -> eye space looking down -Z with +Y up. proj16: column-major, eye -> clip with
+   clip-space y up and depth either reverse-Z (1 near, 0 far) or conventional (0 near, 1 far), detected from the sign
+   of m[10] (System.Numerics CreatePerspectiveFieldOfView works as is). OpenGL [-1, 1] depth is not supported. */
+SG_API sg_result sg_game_render_view(sg_game* game, sg_view* view, const float* view16, const float* proj16, uint32_t flags);
+/* Frees the per-view targets (call before destroying a view that rendered with sg_game_render_view). */
+SG_API void      sg_game_release_view(sg_game* game, sg_view* view);
+/* Entity id at view pixel (x, y) of the view's last sg_game_render_view, top-left origin; 0 = none. Blocking. */
+SG_API sg_result sg_game_pick_view(sg_game* game, sg_view* view, uint32_t x, uint32_t y, uint32_t* entity_id);
+/* Async: the copy is recorded into the view's next render; poll returns SG_OK with the id two renders later, 1 before. */
+SG_API sg_result sg_game_pick_view_async(sg_game* game, sg_view* view, uint32_t x, uint32_t y);
+SG_API sg_result sg_game_pick_view_poll(sg_game* game, sg_view* view, uint32_t* entity_id);
+/* Unique entity ids inside the pixel rectangle [x0, x1) x [y0, y1) (top-left origin). Blocking. */
+SG_API sg_result sg_game_pick_rect(sg_game* game, sg_view* view, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1,
+                                   uint32_t* ids, uint32_t max_ids, uint32_t* count);
+
+/* Debug/gizmo lines (world space), depth tested, the hidden part drawn at 25% alpha. Replaces the list. */
+typedef struct sg_line {
+    float    a[3]; uint32_t color_a;   /* RGBA8 sRGB, bytes r, g, b, a (0xAABBGGRR read as a little-endian uint) */
+    float    b[3]; uint32_t color_b;
+} sg_line;
+SG_API sg_result sg_game_set_lines(sg_game* game, const sg_line* lines, uint32_t count);
+
+enum { SG_GIZMO_BOX = 0, SG_GIZMO_SPHERE = 1, SG_GIZMO_CONE = 2, SG_GIZMO_CYLINDER = 3 };
+enum { SG_GIZMO_ON_TOP = 1u << 0 };   /* drawn over the scene (else depth tested) */
+typedef struct sg_gizmo_desc {
+    uint32_t size;
+    uint32_t shape;           /* SG_GIZMO_*: unit shapes along local +Z: box -0.5..0.5, sphere r 0.5,
+                                 cone base r 0.5 at z 0 apex at z 1, cylinder r 0.5 from z 0 to 1 */
+    float    transform[16];   /* column-major local -> world (world space of sg_game_set_world_space) */
+    float    color[4];        /* sRGB RGBA, alpha blended */
+    uint32_t flags;           /* SG_GIZMO_* */
+} sg_gizmo_desc;
+/* Replaces the gizmo shape list (max 4096). Drawn with SG_RENDER_GIZMOS. Not pickable (hit-test handles on the CPU). */
+SG_API sg_result sg_game_set_gizmos(sg_game* game, const sg_gizmo_desc* gizmos, uint32_t count);
+
+/* ================================================================ GPU components (src/components), append-only */
+
+/* Schema of one component file (Code/<Type>.glsl), from the same parser the runtime uses, so editors can build
+   inspectors and the Add Component menu: { "type", "file", "title", "category", "icon", "description", "order",
+   "events": [...], "size", "fields": [{ "name", "type", "glsl", "array"?, "kind": "property"|"state", "default",
+   "defaultText", "offset", "line", "attributes": { "Range": [min, max], "Step": x, "Color": true, "Title": "...",
+   "Group": "...", "Description": "...", "Hide": true, ... } }], "isComponent", "ok", "diagnostics" }.
+   *out_json is freed with sg_free. Parse errors are reported in "diagnostics" ("file:line: error: ...") with ok = false. */
+SG_API sg_result sg_component_schema_json(const char* glsl_path, char** out_json);
+/* All component files under a folder (recursively): { "components": [schema...], "ok", "diagnostics" }. */
+SG_API sg_result sg_components_schema_json(const char* dir, char** out_json);
+/* Every component instance's values as JSON (blocking GPU readback; tests and tools), written to path. */
+SG_API sg_result sg_game_dump_components(sg_game* game, const char* path);
+
+/* ================================================================ GPU physics (src/physics), append-only
+   Editor scene mirror + player: bodies keyed by entity id, CPU raycasts. ABI rules as above.
+   Coordinate spaces (`space` arguments):
+     SG_PHYSICS_SPACE_SGPU  meters, +Y up, right-handed, -Z forward (scene JSON, shaders, physics internals)
+     SG_PHYSICS_SPACE_SBOX  s&box: inches, +Z up, +X forward, +Y left (what the s&box inspector shows)
+       point    (x, y, z)_sbox  ->  (-y, z, -x) * 0.0254
+       rotation (x, y, z, w)    ->  (-y, z, -x, w)      (the axis change is a proper rotation)
+       local dims / scale (x, y, z) -> (y, z, x)
+  
+   Bodies pushed here are keyed by entity id. In edit mode (iEditor = 1) physics does not step: the editor owns
+   transforms and can raycast. When play starts the bodies restart from the last pushed state, and again when the
+   editor returns to edit mode.
+*/
+
+#define SG_PHYSICS_SPACE_SGPU 0u
+#define SG_PHYSICS_SPACE_SBOX 1u
+#define SG_PHYSICS_NONE 0xFFFFFFFFu
+
+enum {
+    SG_PHYSICS_TYPE_STATIC = 0, SG_PHYSICS_TYPE_KINEMATIC = 1, SG_PHYSICS_TYPE_DYNAMIC = 2,
+};
+enum {
+    SG_PHYSICS_SHAPE_SPHERE = 0, SG_PHYSICS_SHAPE_CAPSULE = 1, SG_PHYSICS_SHAPE_BOX = 2, SG_PHYSICS_SHAPE_MESH = 3,
+    SG_PHYSICS_SHAPE_HULL = 5,   /* convex hull of mesh_vertices (a point cloud; indices ignored), any body type */
+    SG_PHYSICS_SHAPE_COMPOUND = 6, /* several colliders on one body: children / child_count, any body type */
+};
+enum {
+    SG_PHYSICS_BODY_LOCK_X     = 1u << 0,   /* lock linear motion along the space's X axis (s&box: forward) */
+    SG_PHYSICS_BODY_LOCK_Y     = 1u << 1,
+    SG_PHYSICS_BODY_LOCK_Z     = 1u << 2,
+    SG_PHYSICS_BODY_LOCK_ROT_X = 1u << 3,   /* lock rotation about the space's X axis (s&box: roll) */
+    SG_PHYSICS_BODY_LOCK_ROT_Y = 1u << 4,   /* s&box: pitch */
+    SG_PHYSICS_BODY_LOCK_ROT_Z = 1u << 5,   /* s&box: yaw */
+    SG_PHYSICS_BODY_NO_SLEEP   = 1u << 6,
+    SG_PHYSICS_BODY_HIDDEN     = 1u << 7,
+};
+
+/* One collider of a compound body (prefab-like objects with several colliders). Entity-local, before scale, in
+   `space` units. The array is walked with children[0].size as the stride. */
+typedef struct sg_physics_child {
+    uint32_t size;               /* sizeof(sg_physics_child) */
+    uint32_t shape;              /* SG_PHYSICS_SHAPE_SPHERE / CAPSULE / BOX / HULL */
+    float    center[3];          /* box / sphere centre */
+    float    rotation[4];        /* box orientation in the entity frame (0,0,0,0 = identity) */
+    float    dims[3];            /* box: full size; sphere / capsule: [0] radius */
+    float    capsule_a[3], capsule_b[3];
+    const float* hull_points;    /* hull: entity-local points */
+    uint32_t hull_point_count, hull_point_stride;   /* stride in floats, 0 = 3 */
+} sg_physics_child;
+
+/* One collider + rigidbody. Box/Sphere/Capsule colliders map directly; Hull/Model colliders: SG_PHYSICS_SHAPE_HULL with
+   the hull's (or the model's) vertices (the convex hull is computed, <= 32 vertices; identical point sets share one
+   hull), or SG_PHYSICS_SHAPE_MESH for static concave geometry. Fields are in `space` units. */
+typedef struct sg_physics_body {
+    uint32_t size;               /* sizeof(sg_physics_body) */
+    uint32_t entity_id;          /* key, nonzero */
+    int32_t  type;               /* SG_PHYSICS_TYPE_* */
+    uint32_t shape;              /* SG_PHYSICS_SHAPE_*; meshes are always static */
+    float    position[3];        /* entity world transform */
+    float    rotation[4];        /* quaternion x y z w (0,0,0,0 = identity) */
+    float    scale[3];           /* entity scale (0,0,0 = 1) */
+    float    center[3];          /* shape centre in entity local space, before scale */
+    float    dims[3];            /* box: full size; sphere: [0] radius; capsule: [0] radius */
+    float    capsule_a[3];       /* capsule segment endpoints in entity local space, before scale */
+    float    capsule_b[3];
+    const float*    mesh_vertices;      /* mesh: entity-local vertices (xyz first), before scale */
+    uint32_t        mesh_vertex_count;
+    uint32_t        mesh_vertex_stride; /* floats per vertex (0 = 3) */
+    const uint32_t* mesh_indices;       /* 3 per triangle (NULL = consecutive) */
+    uint32_t        mesh_index_count;
+    float    mass;               /* kg; > 0 overrides density */
+    float    density;            /* kg/m^3, 0 = 1000 */
+    float    friction;           /* sg_physics_body_defaults: 0.6 */
+    float    restitution;
+    float    gravity_scale;      /* defaults: 1 (0 = no gravity) */
+    float    linear_damping, angular_damping;
+    float    linear_velocity[3];  /* space units per second */
+    float    angular_velocity[3]; /* rad/s about the space's axes */
+    uint32_t flags;              /* SG_PHYSICS_BODY_* */
+    uint32_t collision_group;    /* bodies sharing a nonzero group never collide */
+    uint32_t collision_filter;   /* category (low 16 bits) | collides-with mask (high 16), 0 = everything */
+    uint32_t instance_slot;      /* scene instance this body drives in play (SG_PHYSICS_NONE = none) */
+    const sg_physics_child* children;   /* SG_PHYSICS_SHAPE_COMPOUND (identical child lists share one compound) */
+    uint32_t child_count;        /* <= 64 */
+} sg_physics_body;
+
+/* Fills defaults (dynamic unit box, friction 0.6, gravity scale 1, no instance) into at most body->size bytes: set
+   body->size = sizeof(sg_physics_body) first (size < 8: nothing is written, sg_last_error says why). Arrays passed
+   to the functions below are walked with bodies[0].size as the stride. */
+SG_API void      sg_physics_body_defaults(sg_physics_body* body);
+/* C/C++: sets size to the layout this translation unit compiled against, then fills the defaults. */
+#define SG_PHYSICS_BODY_DEFAULTS(b) ((b)->size = (uint32_t)sizeof(sg_physics_body), sg_physics_body_defaults(b))
+
+/* Replace every body (blocking). */
+SG_API sg_result sg_game_physics_set_bodies(sg_game* game, const sg_physics_body* bodies, uint32_t count, uint32_t space);
+/* Insert or replace bodies by entity id (blocking). */
+SG_API sg_result sg_game_physics_update_bodies(sg_game* game, const sg_physics_body* bodies, uint32_t count, uint32_t space);
+SG_API sg_result sg_game_physics_remove_bodies(sg_game* game, const uint32_t* entity_ids, uint32_t count);
+/* Rebuild scene-file-authored colliders after structural/body edits. For CPU authoring hosts; not for live play. */
+SG_API sg_result sg_game_sync_scene_physics(sg_game* game);
+/* Patch only these scene-authored bodies. Missing/bodyless IDs remove a body; unrelated simulation remains intact. */
+SG_API sg_result sg_game_patch_scene_physics(sg_game* game, const uint32_t* entity_ids, uint32_t count);
+
+/* Current state of pushed bodies (blocking readback, e.g. to mirror physics motion back into the C# scene while
+   playing). Fixed layout, never extended. Writes up to `max` records, *count = number of bodies. */
+typedef struct sg_physics_body_state {
+    uint32_t entity_id;
+    uint32_t awake;              /* 0 = asleep or not dynamic */
+    float    position[3];        /* entity transform (shape centre offset removed) */
+    float    rotation[4];
+    float    linear_velocity[3];
+    float    angular_velocity[3];
+} sg_physics_body_state;
+SG_API sg_result sg_game_physics_get_bodies(sg_game* game, sg_physics_body_state* out, uint32_t max, uint32_t* count, uint32_t space);
+
+typedef struct sg_physics_hit {
+    uint32_t size;
+    int32_t  hit;                /* 1 = hit */
+    uint32_t entity_id;          /* entity of the body hit (0 if the body wasn't pushed by entity id) */
+    uint32_t body;               /* body slot */
+    float    point[3];
+    float    normal[3];
+    float    distance;
+    float    fraction;           /* distance / max_dist */
+    uint32_t feature;            /* triangle index for meshes */
+    uint32_t user;               /* the body's user id */
+} sg_physics_hit;
+
+/* Closest hit along a ray against the current physics state. Runs a GPU query and blocks (~0.1 ms + a queue
+   round trip); editor click / drag-drop placement. ignore_entity: 0 = none. */
+SG_API sg_result sg_game_raycast(sg_game* game, const float origin[3], const float dir[3], float max_dist,
+                                 uint32_t space, sg_physics_hit* out);
+SG_API sg_result sg_game_raycast_ex(sg_game* game, const float origin[3], const float dir[3], float max_dist,
+                                    float radius /* > 0 = sphere cast */, uint32_t ignore_entity, uint32_t space,
+                                    sg_physics_hit* out);
+typedef struct sg_physics_cast {
+    uint32_t size;
+    float origin[3], direction[3], distance, radius;
+    uint32_t ignore_entity;
+} sg_physics_cast;
+/* Batched GPU rays/sphere sweeps, in one query submission per 64 casts. */
+SG_API sg_result sg_game_raycast_batch(sg_game* game, const sg_physics_cast* casts, uint32_t count,
+                                     uint32_t space, sg_physics_hit* hits);
+
+/* World gravity (space units / s^2). */
+SG_API sg_result sg_game_physics_set_gravity(sg_game* game, const float gravity[3], uint32_t space);
+
+/* ---------------------------------------------------------------- live scene: editor overlay (append-only) */
+
+/* Gizmo-style drawing like s&box's Gizmo.Draw: line lists with a pixel width, triangle lists, and camera-facing
+   sprites, unlit and alpha blended, each batch depth tested or on top. Drawn per view after the scene when the view is
+   rendered with SG_RENDER_OVERLAY. Positions are in the world space of sg_game_set_world_space. */
+enum { SG_RENDER_OVERLAY = 1u << 6 };
+/* Editor Scene view option: components with a curved layout (rings) draw their unrolled / flat layout for editing
+   (OnRenderPixel sees sgViewUnrolled = true). Never set for game views, Play or the player. */
+enum { SG_RENDER_UNROLLED = 1u << 7 };
+typedef struct sg_overlay_vertex {
+    float    position[3];
+    uint32_t color;               /* RGBA8 sRGB, bytes r, g, b, a (0xAABBGGRR as a little-endian uint) */
+} sg_overlay_vertex;              /* 16 bytes, no size field (bulk data) */
+enum { SG_OVERLAY_LINES = 0, SG_OVERLAY_TRIANGLES = 1, SG_OVERLAY_SPRITES = 2 };
+enum {
+    SG_OVERLAY_ON_TOP        = 1u << 0,   /* no depth test (drawn over the scene) */
+    SG_OVERLAY_SPRITE_PIXELS = 1u << 3,   /* sprite_size in pixels (else world units) */
+};
+typedef struct sg_overlay_batch {
+    uint32_t size;
+    uint32_t primitive;           /* SG_OVERLAY_*: LINES = vertex pairs, TRIANGLES = vertex triples, SPRITES = one vertex
+                                     (centre, colour) per camera-facing quad */
+    uint32_t first;               /* first vertex in the vertex array */
+    uint32_t count;               /* vertices */
+    uint32_t flags;               /* SG_OVERLAY_* */
+    float    line_width;          /* LINES: pixels (>= 1) */
+    float    depth_bias;          /* world units the batch is pulled towards the camera (depth-tested batches) */
+    int32_t  texture;             /* SPRITES: texture id (sg_scene_upsert_texture), -1 = flat colour */
+    float    sprite_size;         /* SPRITES: diameter in pixels or world units */
+} sg_overlay_batch;
+/* Replaces the overlay (vertices are copied). Draw order = batch order. Two-sided, never writes depth, not pickable. */
+SG_API sg_result sg_game_set_overlay(sg_game* game, const sg_overlay_vertex* vertices, uint32_t vertex_count,
+                                     const sg_overlay_batch* batches, uint32_t batch_count);
+
+/* ---------------------------------------------------------------- live edits while playing (append-only) */
+
+/* Sets one GPU component instance's [Property] field while the game runs, without resending the scene: entity id,
+   component type name, field name, value as JSON in the component's own (s&box) space ("180", "[0,0,1]", "true",
+   an entity id for Entity fields). [State] fields and other instances are untouched; the scene document is updated
+   too, so a later sg_game_set_scene_json / sg_game_get_scene_json keeps the value. ordinal = which instance of that
+   type on the entity (0 = first). */
+SG_API sg_result sg_game_set_component_property(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
+                                                const char* field, const char* json_value);
+/* Initializes one [Property] or [State] value before the first game frame, preserving it through startup.
+   Uses the same typed JSON validation as the live setter. OnStart still runs normally. Calls after the first
+   frame fail; later game resets retain their usual scene/default initialization behavior. */
+SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
+                                                    const char* field, const char* json_value);
+/* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
+   static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
+SG_API sg_result sg_game_set_entity_transform(sg_game* game, uint32_t entity_id, const float* position3,
+                                              const float* rotation4, const float* scale3);
+
+/* ---------------------------------------------------------------- GPU components in the editor (append-only) */
+
+/* Gives a game made with sg_game_create_scene the GPU component types of a project's Code folder (code_dir, absolute),
+   so components that draw themselves (OnRenderPixel) show in the editor's views while editing. Texture paths resolve
+   against asset_dir (and the code folder's parent). NULL code_dir removes them. Lifecycle events don't run in edit mode. */
+SG_API sg_result sg_game_set_components_dir(sg_game* game, const char* code_dir, const char* asset_dir);
+/* GPU component instances on a live entity (sg_scene_set_entities): components_json is the entity's "components" array
+   as in scene.json ([{ "type": "Ringworld", "enabled": true, "Radius": 1000, "Atlas": "x.png" }]), NULL or "[]" for
+   none. The entity's scale is then taken as its own (s&box) scale, as component code expects. Unchanged JSON is free. */
+SG_API sg_result sg_game_set_entity_components(sg_game* game, uint32_t entity_id, const char* components_json);
+/* Opt-in visual preview in edit mode: comma-separated component type names whose OnUpdate and Frame kernels may
+   run. No OnStart, fixed ticks, messages or physics are enabled. NULL/empty restores the default no-callback editor.
+   Use only for render preparation components (for example light bins), never general gameplay. */
+SG_API sg_result sg_game_set_editor_preview_types(sg_game* game, const char* types_csv);
+/* Surface Up for the editor camera: the up direction at position3 (s&box space) from the GPU components that declare
+   vec3 OnUpAt(vec3 pos, out float weight): normalize(sum of weight * up + (1 - sum of weights, if positive) * world Z).
+   Asynchronous: the query runs in the game's next render (any view) and the answer arrives a few frames later; returns
+   SG_OK with the newest finished answer (or world Z when no component declares an up), 1 before the first one.
+   flags: SG_RENDER_UNROLLED asks for the up of the unrolled layouts (sgViewUnrolled in OnUpAt). */
+SG_API sg_result sg_game_query_up(sg_game* game, const float position3[3], uint32_t flags, float up3[3]);
+
+/* ---------------------------------------------------------------- live scene: skinning + GPU animation (append-only)
+ *
+ * Skeletons, skinned meshes and clips are uploaded once; per frame the GPU samples clips, blends, builds joint and skin
+ * matrices and skins vertices. The CPU only sends event-style playback commands. Values use the world space of
+ * sg_game_set_world_space (SBOX: raw s&box values; mesh model space stays in the mesh's units, only axes convert).
+ * Matrices are column-major float[16]; quaternions are x, y, z, w; TRS records are 10 floats: t xyz, r xyzw, s xyz.
+ * A mesh with a skeleton (sg_mesh_desc.joints/weights/skeleton) is drawn skinned by every entity that uses it; each such
+ * entity gets its own bone palette automatically (no entity-desc change).
+ */
+typedef struct sg_skeleton_desc {
+    uint32_t           size;
+    uint32_t           joint_count;
+    const int32_t*     parents;        /* parent index per joint (-1 = root), any order (reordered parents-first inside) */
+    const float*       rest_local;     /* 10 floats per joint: rest pose, parent space */
+    const float*       inverse_bind;   /* 16 floats per joint: model -> joint (bind pose) */
+    const char* const* names;          /* optional: joint_count names */
+} sg_skeleton_desc;
+SG_API sg_result sg_scene_upsert_skeleton(sg_game* game, const char* key, const sg_skeleton_desc* desc, uint32_t* out_id);
+/* Joint index (caller order) by name, -1 if absent. */
+SG_API int32_t   sg_scene_skeleton_joint(sg_game* game, uint32_t skeleton, const char* name);
+
+enum { SG_CLIP_LOOP = 1u << 0, SG_CLIP_STEP = 1u << 1 /* no interpolation between frames */ };
+typedef struct sg_clip_desc {
+    uint32_t     size;
+    uint32_t     skeleton;
+    uint32_t     frame_count;
+    float        fps;                  /* frames per second (duration = (frame_count - 1) / fps) */
+    uint32_t     flags;                /* SG_CLIP_* */
+    const float* local_trs;            /* [frame][joint][10], joints in the skeleton's caller order */
+} sg_clip_desc;
+SG_API sg_result sg_scene_upsert_clip(sg_game* game, const char* key, const sg_clip_desc* desc, uint32_t* out_id);
+/* Clip id by key (live clips) or by name (glTF clips: animation name, or "<mesh>/<name>"); -1 if absent. */
+SG_API int32_t   sg_scene_find_clip(sg_game* game, const char* name);
+
+enum { SG_ANIM_LOOP = 1u << 0, SG_ANIM_KEEP_TIME = 1u << 1 /* same clip: change speed/flags without restarting */ };
+typedef struct sg_animation_desc {
+    uint32_t size;
+    uint32_t clip;                     /* clip id, UINT32_MAX = stop (the current pose stays) */
+    float    time;                     /* start time (s) */
+    float    speed;                    /* 1 = normal */
+    uint32_t flags;                    /* SG_ANIM_* */
+    float    fade;                     /* crossfade from what plays now, seconds (0 = cut) */
+    float    weight;                   /* layer weight over the current pose, 0..1 (0 = 1) */
+} sg_animation_desc;
+/* Event-style playback command for one skinned entity (runs on the GPU from then on). */
+SG_API sg_result sg_scene_set_entity_animation(sg_game* game, uint32_t entity_id, const sg_animation_desc* desc);
+
+enum { SG_POSE_LOCAL_TRS = 0 /* 10 floats per joint, parent space */, SG_POSE_MODEL_MATRIX = 1 /* 16 per joint, model space */ };
+/* One-off pose (rest pose, tools; not a per-frame path): stops playback; MODEL_MATRIX bypasses the parent chain until
+   the next sg_scene_set_entity_animation. joint_count in the skeleton's caller order. */
+SG_API sg_result sg_scene_set_entity_pose(sg_game* game, uint32_t entity_id, const float* data, uint32_t joint_count, uint32_t format);
+
+/* ---------------------------------------------------------------- ragdolls (physics module, append-only)
+   A ragdoll description belongs to a skeleton: a body per mapped bone (sphere / capsule / box / hull, or a compound of
+   several) and joints between parent and child parts. Every skinned scene entity can go limp; without a description
+   one is generated from the skeleton's joint positions. Spawned on the GPU from the entity's current pose (velocities
+   from the pose's motion), exported back into the bone palette every frame. Same ABI rules as sg_physics_body: each
+   struct starts with size = sizeof as compiled, arrays are walked with element[0].size, fields past an older caller's
+   size read as 0 and 0 means the default. Angles are degrees. */
+enum { SG_RAGDOLL_JOINT_BALL = 0, SG_RAGDOLL_JOINT_HINGE = 1 /* rotation about the frames' Z axis (as s&box), range = twist_min..max */,
+       SG_RAGDOLL_JOINT_FIXED = 2 /* also used for s&box Slider */ };
+#define SG_RAGDOLL_JOINT_NO_SWING_LIMIT 1u
+#define SG_RAGDOLL_JOINT_NO_TWIST_LIMIT 2u
+#define SG_RAGDOLL_JOINT_COLLIDE        4u   /* the two jointed parts collide with each other (default: they don't) */
+#define SG_RAGDOLL_SELF_COLLIDE         1u   /* desc flag: non-adjacent parts collide (default: no self-collision) */
+#define SG_RAGDOLL_MAX_PARTS            64
+
+typedef struct sg_ragdoll_part {
+    uint32_t size;                 /* sizeof(sg_ragdoll_part) */
+    const char* bone;              /* skeleton joint this part drives (required) */
+    float    position[3];          /* part frame in model space, bind pose (s&box: the physics part's transform) */
+    float    rotation[4];          /* xyzw, 0,0,0,0 = identity */
+    const sg_physics_child* shapes;/* in the part frame; 1 = plain body, 2..64 = compound */
+    uint32_t shape_count;
+    float    mass;                 /* kg; 0 = from the volume at 985 kg/m^3 */
+    float    linear_damping;       /* 0 = 0.05 */
+    float    angular_damping;      /* 0 = 0.2 */
+    float    friction;             /* 0 = 0.6 */
+} sg_ragdoll_part;
+
+typedef struct sg_ragdoll_joint {
+    uint32_t size;                 /* sizeof(sg_ragdoll_joint) */
+    uint32_t type;                 /* SG_RAGDOLL_JOINT_* */
+    uint32_t part_a, part_b;       /* indices into parts: A = parent (s&box Body1), B = child (Body2) */
+    float    frame_a_position[3];  /* joint frame in part A's frame (s&box Frame1) */
+    float    frame_a_rotation[4];  /* ball: X = twist axis, swing cone around X; hinge: Z = hinge axis (as s&box); 0,0,0,0 = identity */
+    float    frame_b_position[3];  /* joint frame in part B's frame (Frame2) */
+    float    frame_b_rotation[4];
+    float    swing;                /* cone half angle (ball), degrees */
+    float    twist_min, twist_max; /* degrees: ball twist about X / hinge angle about Z */
+    uint32_t flags;                /* SG_RAGDOLL_JOINT_* */
+} sg_ragdoll_joint;
+
+typedef struct sg_ragdoll_desc {
+    uint32_t size;                 /* sizeof(sg_ragdoll_desc) */
+    uint32_t space;                /* SG_PHYSICS_SPACE_* of positions, frames and shapes */
+    const sg_ragdoll_part*  parts;  uint32_t part_count;    /* 1..SG_RAGDOLL_MAX_PARTS; part 0 should be the root */
+    const sg_ragdoll_joint* joints; uint32_t joint_count;
+    uint32_t flags;                /* SG_RAGDOLL_* */
+    float    total_mass;           /* kg; 0 = keep the part masses, else they are rescaled to this total */
+} sg_ragdoll_desc;
+
+/* Describes the ragdoll of the skeleton this skinned entity uses (shared by every entity with that skeleton; an
+   identical description is a no-op). desc NULL = back to the scene's / generated description. One-off, blocking. */
+SG_API sg_result sg_game_ragdoll_describe(sg_game* game, uint32_t entity_id, const sg_ragdoll_desc* desc);
+/* One-off commands, applied on the GPU at the next tick (play mode). impulse (N s) / point (world) may be NULL. */
+SG_API sg_result sg_game_ragdoll_start(sg_game* game, uint32_t entity_id, const float impulse[3], const float point[3], uint32_t space);
+/* Back to animation: the weight fades to 0 over fade_seconds (0 = at once), then the bodies are removed. */
+SG_API sg_result sg_game_ragdoll_stop(sg_game* game, uint32_t entity_id, float fade_seconds);
+/* Ragdoll <-> animation blend of an active ragdoll: 1 = physics, 0 = animation. */
+SG_API sg_result sg_game_ragdoll_blend(sg_game* game, uint32_t entity_id, float weight);
+
+/* ---------------------------------------------------------------- live scene: text (append-only) */
+
+/* Text labels with the built-in font (Roboto, an SDF atlas: sharp at any size, optional outline), like s&box gizmo
+   text (Gizmo.Draw.Text / ScreenText / WorldText) and TextRenderer. Drawn with the editor overlay (SG_RENDER_OVERLAY),
+   after its batches, in item order. Screen labels are laid out in view pixels; world-plane labels lie in a plane. */
+enum {
+    SG_TEXT_SCREEN       = 1u << 4,   /* position is view pixels (x right, y down from the top-left), not world space */
+    SG_TEXT_WORLD_PLANE  = 1u << 5,   /* lies in the plane of axis_x / axis_y through position; font_size in world units */
+    SG_TEXT_ALIGN_LEFT   = 0u,        /* horizontal alignment of the block (and its lines) to position, bits 8-9 */
+    SG_TEXT_ALIGN_CENTER = 1u << 8,
+    SG_TEXT_ALIGN_RIGHT  = 2u << 8,
+    SG_TEXT_VALIGN_TOP    = 0u,       /* vertical alignment of the block to position, bits 10-11 */
+    SG_TEXT_VALIGN_CENTER = 1u << 10,
+    SG_TEXT_VALIGN_BOTTOM = 2u << 10,
+};
+typedef struct sg_overlay_text {
+    uint32_t    size;                 /* sizeof(sg_overlay_text) */
+    uint32_t    flags;                /* SG_OVERLAY_ON_TOP (else depth tested), SG_TEXT_* */
+    const char* text;                 /* UTF-8; a newline starts a new line */
+    float       position[3];          /* world space (sg_game_set_world_space), or view pixels with SG_TEXT_SCREEN */
+    float       offset[2];            /* pixels added on screen (x right, y down); world-plane: units along the axes */
+    uint32_t    color;                /* RGBA8 sRGB, as sg_overlay_vertex */
+    uint32_t    outline_color;        /* RGBA8 sRGB */
+    float       font_size;            /* em size: pixels, or world units with SG_TEXT_WORLD_PLANE */
+    float       outline;              /* outline width in pixels (world units for world-plane text); 0 = none */
+    float       angle;                /* degrees, clockwise on screen (screen / projected labels) */
+    float       weight;               /* 400 regular ... 700 bold (thickened SDF); 0 = 400 */
+    float       axis_x[3];            /* SG_TEXT_WORLD_PLANE: the text's right direction (world, unit length) */
+    float       axis_y[3];            /* SG_TEXT_WORLD_PLANE: the text's down direction (world, unit length) */
+} sg_overlay_text;
+/* Replaces the overlay text (strings are copied). count 0 clears it. */
+SG_API sg_result sg_game_set_overlay_text(sg_game* game, const sg_overlay_text* texts, uint32_t count);
+/* Standalone diagnostic text: same shared text channel, also visible in ordinary sg_game_render. Clearing it
+   removes only the runtime visibility request; editor overlay visibility remains independently controlled. */
+SG_API sg_result sg_game_set_runtime_overlay_text(sg_game* game, const sg_overlay_text* texts, uint32_t count);
+/* Size of text laid out with the built-in font at font_size (em): width of the widest line and height of all lines. */
+SG_API void      sg_text_measure(const char* text, float font_size, float* out_width, float* out_height);
+
+/* ---------------------------------------------------------------- virtual geometry diagnostics (append-only) */
+typedef struct sg_virtual_geometry_stats {
+    uint32_t size;                    /* sizeof(sg_virtual_geometry_stats) */
+    uint32_t active;                  /* virtual geometry assets are attached */
+    uint32_t gpu_valid;               /* at least one asynchronous feedback packet completed */
+    uint32_t epoch, gpu_epoch;        /* current render epoch and latest completed GPU epoch */
+    uint32_t feedback_age;            /* render epochs since gpu_epoch; 0 until gpu_valid */
+    uint32_t selected_triangles;      /* final primary camera cut, including complete fallback geometry */
+    uint32_t candidate_clusters;      /* traversal candidates; may exceed the emitted cut on overflow */
+    uint32_t draw_calls;              /* emitted primary-camera indirect draws */
+    uint32_t fallback_instances, overflow_flags;
+    uint32_t occlusion_rejects, revealed_clusters;
+    uint32_t active_variant_mask;     /* bit 0: native draw; bit n+1: G# draw variant n (first 31 variants) */
+    uint32_t pool_slots, pinned_pages, resident_pages, retired_slots;
+    uint32_t page_requests, page_uploads, page_evictions, io_errors; /* cumulative since scene creation */
+    uint32_t request_overflows, pending_io;
+    uint64_t completed_serial, last_reused_serial;
+    /* Current owned buffers use their requested byte sizes; history images use cached allocation sizes.
+       Driver overhead, CPU copies and resources already handed to deferred destruction are excluded. */
+    uint64_t pool_bytes, work_bytes, history_bytes, metadata_bytes, staging_bytes;
+} sg_virtual_geometry_stats;
+/* Nonblocking scene-thread snapshot. Never waits, reads GPU memory or queries the driver. GPU counters
+   describe the last completed primary camera; page/byte counters describe current CPU residency state.
+   Secondary/shadow views contribute residency requests but not primary camera triangle/draw counters. */
+SG_API sg_result sg_game_get_virtual_geometry_stats(sg_game* game, sg_virtual_geometry_stats* out);
+
+typedef enum sg_geometry_debug_mode {
+    SG_GEOMETRY_DEBUG_OFF = 0,
+    SG_GEOMETRY_DEBUG_CLUSTERS = 1,
+    SG_GEOMETRY_DEBUG_LOD = 2,
+    SG_GEOMETRY_DEBUG_RESIDENCY = 3
+} sg_geometry_debug_mode;
+/* Visualizes virtual geometry only; normal rendering is restored with OFF. */
+SG_API sg_result sg_game_set_geometry_debug(sg_game* game, uint32_t mode);
+
+/* ---------------------------------------------------------------- GPU particles (src/particles)
+   Emitters are the built-in "ParticleEmitter" component: entries of an entity's "components" array (scene.json, or
+   sg_game_set_entity_components on a live entity), values in s&box space like GPU component fields. Its schema (fields,
+   groups, defaults; the same JSON as sg_component_schema_json) for inspectors: */
+SG_API sg_result sg_particles_schema_json(char** out_json);   /* free with sg_free */
+#ifndef SG_PARTICLE_STATS_DEFINED
+#define SG_PARTICLE_STATS_DEFINED
+typedef struct sg_particle_stats {
+    uint32_t size;                    /* sizeof(sg_particle_stats) */
+    uint32_t active;                  /* 1 when the game runs the particle system (emitters, or code that emits) */
+    uint32_t capacity;                /* pool size */
+    uint32_t alive;                   /* particles alive after the last simulation */
+    uint32_t drawn;                   /* particles the last render drew (after frustum culling) */
+    uint32_t emitters;
+    uint32_t spawned;                 /* since the pool was created */
+    uint32_t starved;                 /* spawns that found the pool full */
+    uint32_t collisions;              /* collision responses since the pool was created */
+    uint32_t requests_dropped;        /* gameplay requests lost to a full request queue */
+} sg_particle_stats;
+#endif
+/* Blocking readback of the particle counters (tests, tools; waits for the device). */
+SG_API sg_result sg_game_particle_stats(sg_game* game, sg_particle_stats* out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* SGPU_H */

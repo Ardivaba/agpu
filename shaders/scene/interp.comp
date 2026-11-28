@@ -1,0 +1,32 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* Render interpolation: physics-driven instances (those with a body) move once per tick, so drawing them where the
+   last tick left them steps at the tick rate while the camera moves every frame. Before the scene draws, this moves
+   each such instance to mix(previous tick, current tick, alpha); the renderer restores the real transforms after the
+   frame. Instances that teleported (further than `snap` meters) or changed owner since the previous tick are left,
+   and so are those that did not move in the tick (a static collider's model, a body at rest): mixing a transform with
+   itself and normalising the rotation lands a few ulps off, enough to shade a pixel differently. */
+#define SG_SCENE_NO_BUFFERS
+#include "sgpu_scene.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 1) buffer Instances { SgInstance sg_instances[]; };
+layout(std430, set = 0, binding = 31) readonly buffer Previous { SgInstance prev[]; };
+
+layout(push_constant) uniform Push { uint capacity; float alpha; float snap; uint pad; } pc;
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.capacity) return;
+    SgInstance cur = sg_instances[i];
+    if ((cur.flags & SG_INSTANCE_ALIVE) == 0u || floatBitsToUint(cur.position.w) == 0u) return;
+    SgInstance p = prev[i];
+    if (p.entityId != cur.entityId || floatBitsToUint(p.position.w) != floatBitsToUint(cur.position.w)) return;
+    if (distance(p.position.xyz, cur.position.xyz) > pc.snap) return;
+    if (p.position.xyz == cur.position.xyz && p.rotation == cur.rotation) return;
+    vec4 q0 = dot(p.rotation, cur.rotation) < 0.0 ? -p.rotation : p.rotation;
+    sg_instances[i].position.xyz = mix(p.position.xyz, cur.position.xyz, pc.alpha);
+    sg_instances[i].rotation = normalize(mix(q0, cur.rotation, pc.alpha));
+}

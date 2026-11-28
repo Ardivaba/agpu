@@ -1,0 +1,51 @@
+{
+ "id": "snow_deadwood",
+ "name": "snow_deadwood",
+ "tier": "formation",
+ "biomes": [
+  "Alpine",
+  "Tundra",
+  "Ice"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.25,
+  "weight": 0.6
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "adv_treedead_snow",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "adv_snowpile",
+   "at": [
+    2,
+    0,
+    1
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  }
+ ]
+}

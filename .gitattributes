@@ -1,0 +1,4 @@
+# Shell scripts must use LF (a CRLF checkout breaks the shebang and every line under sh)
+*.sh text eol=lf
+# Preserve the upstream asset licence verbatim, including its original trailing spaces.
+examples/island-gs/tools/licenses/quaternius-standard.txt -whitespace

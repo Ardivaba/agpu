@@ -1,0 +1,291 @@
+/* Audio module test: runs without an output device (miniaudio noDevice) so it works headless. */
+#include "../../src/audio/audio.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+int main(int argc, char** argv)
+{
+    const char* assets = argc > 1 ? argv[1] : "fixtures";
+    const char* sounds[] = { NULL, "sounds/loop.sound", "sounds/shot.sound", "sounds/tone.wav", "missing.sound" };
+    sg_audio_desc d = { assets, ".", sounds, 5, 2, 20.0f, 1 };
+    sg_audio* a = NULL;
+    CHECK(sg_audio_create(&d, &a) == SG_OK && a, "create");
+    if (!a) return 1;
+
+    /* Falloff: loop.sound (a copy of ../shaders ship_thruster.sound) has Distance 5000 and a curve through (0,1) (0.1,0.5) (0.35,0.14) (1,0). */
+    float g0 = sg_audio_falloff(a, 1, 0.0f);
+    float g1 = sg_audio_falloff(a, 1, 500.0f / 20.0f);   /* t = 0.1 */
+    float g2 = sg_audio_falloff(a, 1, 1750.0f / 20.0f);  /* t = 0.35 */
+    float g3 = sg_audio_falloff(a, 1, 6000.0f / 20.0f);  /* beyond range */
+    CHECK(fabsf(g0 - 1.0f) < 1e-4f, "g0 %f", g0);
+    CHECK(fabsf(g1 - 0.5f) < 1e-4f, "g1 %f", g1);
+    CHECK(fabsf(g2 - 0.14f) < 1e-4f, "g2 %f", g2);
+    CHECK(g3 == 0.0f, "g3 %f", g3);
+    float prev = 2.0f; int mono = 1;
+    for (int i = 0; i <= 100; i++) { float g = sg_audio_falloff(a, 1, i * 2.5f); if (g > prev + 1e-3f) mono = 0; prev = g; }
+    CHECK(mono, "falloff not monotonic");
+    CHECK(sg_audio_falloff(a, 4, 0.0f) == 0.0f, "missing sound should be invalid");
+
+    /* Slots: first call primes (no one-shot), loop in slot 1 starts. */
+    float slots[24] = { 0 };
+    slots[0] = 2; slots[1] = 1; slots[2] = 1; slots[3] = 1; slots[7] = 5.0f;   /* slot 0: explosion one-shot, stamp 5 */
+    slots[12] = 1; slots[13] = 3; slots[14] = 1; slots[15] = 1; slots[18] = 10; /* slot 1: thruster loop 10 units ahead */
+    sg_audio_slots(a, slots, 2);
+    sg_audio_update(a, 1.0 / 60);
+    CHECK(sg_audio_active_voices(a) == 1, "after prime voices=%u (want loop only)", sg_audio_active_voices(a));
+    slots[7] = 6.0f; /* new stamp → one-shot */
+    sg_audio_slots(a, slots, 2);
+    CHECK(sg_audio_active_voices(a) == 2, "after stamp voices=%u", sg_audio_active_voices(a));
+    sg_audio_slots(a, slots, 2); /* same stamp: nothing new */
+    CHECK(sg_audio_active_voices(a) == 2, "same stamp voices=%u", sg_audio_active_voices(a));
+    slots[13] = 0; /* loop off */
+    sg_audio_slots(a, slots, 2);
+    for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
+    CHECK(sg_audio_active_voices(a) <= 1, "loop should be gone, voices=%u", sg_audio_active_voices(a));
+
+    /* Events */
+    sg_event ev = { SG_EVENT_SOUND, 3, SG_AUDIO_FLAT, 0, 0, 0, 0, 1 };
+    uint32_t before = sg_audio_active_voices(a);
+    sg_audio_event(a, &ev);
+    CHECK(sg_audio_active_voices(a) == before + 1, "event voice");
+
+    /* Stream */
+    static float pcm[4800 * 2];
+    for (int i = 0; i < 4800; i++) pcm[i * 2] = pcm[i * 2 + 1] = 0.1f * sinf(i * 0.05f);
+    sg_audio_stream_push(a, pcm, 4800, 48000);
+    CHECK(sg_audio_stream_queued(a) == 4800, "stream queued %u", sg_audio_stream_queued(a));
+
+    sg_audio_stop_all(a);
+    CHECK(sg_audio_active_voices(a) == 0, "stop_all voices=%u", sg_audio_active_voices(a));
+
+    /* Voice slots (GPU# Sound.Loop / Loop2D / PlayVoice / Stop): a loop follows its records and fades out without them */
+    {
+        float vol = 0;
+        float half = 0.5f, pitch = 1.0f;
+        uint32_t pbits; memcpy(&pbits, &pitch, 4);
+        sg_event lp = { SG_AUDIO_EVENT_LOOP, 3u | (3u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_FLAT, pbits, 0, 0, 0, half };
+        sg_audio_event(a, &lp);
+        CHECK(sg_audio_voice_looping(a, 3, &vol) && fabsf(vol - 0.5f) < 1e-4f, "loop2d starts (volume %f)", vol);
+        for (int i = 0; i < 30; i++) { if (i % 2 == 0) sg_audio_event(a, &lp); sg_audio_update(a, 1.0 / 144); }   /* 60 Hz records, 144 fps */
+        CHECK(sg_audio_voice_looping(a, 3, NULL), "loop refreshed every other frame keeps playing");
+        sg_audio_event(a, &lp);
+        sg_audio_update(a, 0.3);   /* one long frame right after a record */
+        CHECK(sg_audio_voice_looping(a, 3, NULL), "a long frame doesn't cut a refreshed loop");
+        for (int i = 0; i < 2; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(!sg_audio_voice_looping(a, 3, NULL), "loop without records fades out");
+        for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == 0, "faded loop released, voices=%u", sg_audio_active_voices(a));
+
+        lp.w = 0.8f;
+        sg_audio_event(a, &lp);
+        CHECK(sg_audio_voice_looping(a, 3, &vol) && fabsf(vol - 0.8f) < 1e-4f, "loop volume follows (%f)", vol);
+        lp.w = 0.0f;
+        sg_audio_event(a, &lp);
+        CHECK(!sg_audio_voice_looping(a, 3, NULL), "volume 0 stops the loop");
+
+        /* positional loop with a range: 800 units ahead of 1600 = (1600 / 20) / 800 = 0.1 */
+        const uint32_t range1600 = (uint32_t)(1600.0f / SG_AUDIO_RANGE_UNIT) << SG_AUDIO_RANGE_SHIFT;
+        sg_event pl = { SG_AUDIO_EVENT_LOOP, 3u | (5u << SG_AUDIO_SLOT_SHIFT), range1600, pbits, 0, 0, 800, 1 };
+        sg_audio_event(a, &pl);
+        CHECK(sg_audio_voice_looping(a, 5, &vol) && fabsf(vol - 0.1f) < 1e-3f, "positional loop attenuated by range (%f)", vol);
+        sg_event st = { SG_AUDIO_EVENT_STOP, 5, 0, 0, 0, 0, 0, 0.1f };
+        sg_audio_event(a, &st);
+        CHECK(!sg_audio_voice_looping(a, 5, NULL), "stop event stops the loop");
+
+        /* a slot one-shot replaces the slot's last one, and stop cuts it */
+        for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
+        uint32_t v0 = sg_audio_active_voices(a);
+        sg_event so = { SG_EVENT_SOUND, 3u | (7u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_SLOT | SG_AUDIO_FLAT, pbits, 0, 0, 0, 1 };
+        sg_audio_event(a, &so);
+        CHECK(sg_audio_active_voices(a) == v0 + 1, "slot one-shot plays");
+        sg_audio_event(a, &so);
+        for (int i = 0; i < 6; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == v0 + 1, "slot one-shot replaced the previous one (voices %u)", sg_audio_active_voices(a));
+        st.a = 7;
+        sg_audio_event(a, &st);
+        for (int i = 0; i < 20; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == v0, "stop cut the slot one-shot (voices %u)", sg_audio_active_voices(a));
+
+        /* a slot one-shot that is followed: placed again by where its source is now, with the range it began with */
+        sg_event sp = { SG_EVENT_SOUND, 3u | (9u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_SLOT | range1600, pbits, 0, 0, 800, 1 };
+        sg_audio_event(a, &sp);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && fabsf(vol - 0.1f) < 1e-3f, "a slot one-shot 800 off begins at 0.1 (%f)", vol);
+        sg_event fo = { SG_AUDIO_EVENT_SHAPE, 9u, 1u, 0, 0, 0, 160, 0 };
+        sg_audio_event(a, &fo);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && fabsf(vol - 0.5f) < 1e-3f, "followed to 160 off it is at 0.5 (%f)", vol);
+        fo.z = 2000;
+        sg_audio_event(a, &fo);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && vol == 0.0f, "followed past its range it is silent (%f)", vol);
+        fo.z = 80;
+        fo.b = 1u | (15u << SG_AUDIO_HIDDEN_SHIFT);
+        sg_audio_event(a, &fo);
+        for (int i = 0; i < 3; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && fabsf(vol - SG_AUDIO_HIDDEN_GAIN) < 0.01f, "next to it but wholly hidden: what gets through (%f)", vol);
+        /* and told a volume: eased to, a third of the way a record */
+        fo.b = 1u; fo.z = 160; fo.w = 0.5f;
+        sg_audio_event(a, &fo);
+        for (int i = 0; i < 3; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && vol < 0.5f - 0.01f && vol > 0.25f + 0.01f, "a followed volume is eased to (%f after one record)", vol);
+        for (int i = 0; i < 14; i++) sg_audio_event(a, &fo);
+        for (int i = 0; i < 3; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_voice_shot(a, 9, &vol) && fabsf(vol - 0.25f) < 0.005f, "and reached: half its volume at half its level by distance (%f)", vol);
+        st.a = 9;
+        sg_audio_event(a, &st);
+        for (int i = 0; i < 20; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(!sg_audio_voice_shot(a, 9, NULL), "stopped");
+
+        /* range attenuation of plain files, front/back; a .sound file keeps its own curve */
+        float g_near = sg_audio_gain_at(a, 3, 0, 0, 50, 1600), g_far = sg_audio_gain_at(a, 3, 0, 0, 1600, 1600);
+        float g_mid = sg_audio_gain_at(a, 3, 0, 0, 400, 1600), g_back = sg_audio_gain_at(a, 3, 0, 0, -400, 1600);
+        float g_none = sg_audio_gain_at(a, 3, 0, 0, 5000, 0);
+        CHECK(fabsf(g_near - 1) < 1e-4f && g_far == 0 && fabsf(g_mid - 0.2f) < 1e-4f && fabsf(g_none - 1) < 1e-4f,
+              "range gains near %f mid %f far %f none %f", g_near, g_mid, g_far, g_none);
+        CHECK(fabsf(g_back / g_mid - 0.71f) < 0.01f, "behind the listener -3 dB (%f)", g_back / g_mid);
+        float g_curve = sg_audio_gain_at(a, 1, 0, 0, 500.0f / 20.0f, 10);
+        CHECK(fabsf(g_curve - sg_audio_gain_at(a, 1, 0, 0, 500.0f / 20.0f, 0)) < 1e-4f && g_curve > 0, "a .sound falloff curve wins over range (%f)", g_curve);
+
+        /* decoded once: tone.wav played many times is one cached file */
+        uint32_t c0 = sg_audio_cached_files(a);
+        sg_event one = { SG_EVENT_SOUND, 3, SG_AUDIO_FLAT, 0, 0, 0, 0, 1 };
+        for (int i = 0; i < 5; i++) { sg_audio_event(a, &one); for (int f = 0; f < 40; f++) sg_audio_update(a, 1.0 / 60); }
+        CHECK(c0 >= 1 && sg_audio_cached_files(a) == c0, "decoded files cached: %u, after 5 more plays %u", c0, sg_audio_cached_files(a));
+
+        /* channels (Sound.Play2D( id, volume, pitch, channel )): a new one-shot on a channel cuts the channel's last
+           one within 60 ms, other channels and channel 0 don't */
+        sg_audio_stop_all(a);
+        sg_event ch = { SG_EVENT_SOUND, 3u | (2u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_FLAT | SG_AUDIO_CHANNEL, 0, 0, 0, 0, 1 };
+        sg_audio_event(a, &ch);
+        sg_audio_event(a, &ch);
+        CHECK(sg_audio_active_voices(a) == 2, "second play on channel 2 starts (voices %u)", sg_audio_active_voices(a));
+        for (int i = 0; i < 7; i++) sg_audio_update(a, 1.0 / 60);   /* 117 ms: the 60 ms fade is over */
+        CHECK(sg_audio_active_voices(a) == 1, "the first play on channel 2 was cut (voices %u)", sg_audio_active_voices(a));
+        ch.a = 3u | (5u << SG_AUDIO_SLOT_SHIFT);
+        sg_audio_event(a, &ch);
+        for (int i = 0; i < 7; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == 2, "a play on channel 5 leaves channel 2 alone (voices %u)", sg_audio_active_voices(a));
+        ch.a = 3u;   /* channel 0: fire and forget */
+        sg_audio_event(a, &ch);
+        sg_audio_event(a, &ch);
+        for (int i = 0; i < 7; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == 4, "channel 0 plays overlap (voices %u)", sg_audio_active_voices(a));
+    }
+    sg_audio_stop_all(a);
+    sg_audio_destroy(a);
+
+    /* preload: every listed file decoded at create */
+    {
+        sg_audio_desc pd = { assets, ".", sounds, 5, 0, 20.0f, 1, NULL, 0, 1 };
+        sg_audio* p = NULL;
+        CHECK(sg_audio_create(&pd, &p) == SG_OK && p, "create (preload)");
+        if (p) {
+            uint32_t n = sg_audio_cached_files(p);
+            CHECK(n >= 3, "preload decoded %u files (loop, shot, tone)", n);
+            sg_event one = { SG_EVENT_SOUND, 3, SG_AUDIO_FLAT, 0, 0, 0, 0, 1 };
+            sg_audio_event(p, &one);
+            CHECK(sg_audio_cached_files(p) == n, "a play after the preload decodes nothing new");
+            sg_audio_destroy(p);
+        }
+    }
+
+    /* Two streams mixed + capture: the WAV holds exactly dt x rate frames of their sum, paced by sg_audio_update. */
+    {
+        const char* wav = argc > 2 ? argv[2] : "capture_test.wav";
+        sg_audio_desc cd = { assets, ".", NULL, 0, 0, 1.0f, 1, wav };
+        sg_audio* c = NULL;
+        CHECK(sg_audio_create(&cd, &c) == SG_OK && c, "create (capture)");
+        if (c) {
+            CHECK(sg_audio_is_live(c), "a capture counts as live");
+            CHECK(sg_audio_sample_rate(c) == 48000, "rate %u", sg_audio_sample_rate(c));
+            static float s0[4800 * 2], s1[4800 * 2];
+            for (int i = 0; i < 4800; i++) {
+                s0[i * 2] = s0[i * 2 + 1] = 0.25f;                                   /* Sound pass stream: DC */
+                s1[i * 2] = 0.5f * sinf(i * 0.0575958f); s1[i * 2 + 1] = -s1[i * 2];  /* component stream: 440 Hz */
+            }
+            sg_audio_stream_push_ex(c, SG_AUDIO_STREAM_SOUND_PASS, s0, 4800, 48000);
+            sg_audio_stream_push_ex(c, SG_AUDIO_STREAM_COMPONENTS, s1, 4800, 48000);
+            CHECK(sg_audio_stream_queued_ex(c, SG_AUDIO_STREAM_COMPONENTS) == 4800, "component stream queued");
+            for (int f = 0; f < 6; f++) sg_audio_update(c, 1.0 / 144.0);   /* 2000 frames */
+            CHECK(sg_audio_stream_queued_ex(c, SG_AUDIO_STREAM_COMPONENTS) == 2800, "consumed by the capture: %u left",
+                  sg_audio_stream_queued_ex(c, SG_AUDIO_STREAM_COMPONENTS));
+            sg_audio_destroy(c);
+            FILE* fp = fopen(wav, "rb");
+            CHECK(fp != NULL, "capture file");
+            if (fp) {
+                static unsigned char buf[44 + 2000 * 8 + 64];
+                size_t got = fread(buf, 1, sizeof buf, fp);
+                fclose(fp);
+                uint32_t data = 0;
+                memcpy(&data, buf + 40, 4);
+                CHECK(got == 44 + 2000 * 8 && data == 2000 * 8 && !memcmp(buf, "RIFF", 4), "wav size %zu data %u", got, data);
+                float worst = 0;
+                /* (miniaudio's sound nodes start one frame late; the master limiter delays the mix by its look-ahead) */
+                const int lag = 1 + (int)SG_AUDIO_LIMITER_DELAY;
+                for (int i = lag; i < 2000 && got >= 44 + 2000 * 8; i++) {
+                    float l, r;
+                    memcpy(&l, buf + 44 + i * 8, 4);
+                    memcpy(&r, buf + 48 + i * 8, 4);
+                    int k = i - lag;
+                    float el = fabsf(l - (s0[k * 2] + s1[k * 2])), er = fabsf(r - (s0[k * 2 + 1] + s1[k * 2 + 1]));
+                    if (el > worst) worst = el;
+                    if (er > worst) worst = er;
+                }
+                CHECK(worst < 1e-3f, "captured mix differs from the streams' sum by %f", worst);
+            }
+        }
+    }
+
+    /* Master limiter: two loud one-shots on top of each other stay at or under -1 dBFS; a quiet mix is bit-identical
+       to the mix without the limiter (delayed by its look-ahead) */
+    {
+        float loud_on = 0, loud_off = 0, gain = 1;
+        int same = 1, samples = 0;
+        static float on_q[2 * 9600], off_q[2 * 9600];
+        for (int pass = 0; pass < 4; pass++) {
+            int limiter = pass % 2 == 0, loud = pass < 2;
+            char wav[1100];
+            snprintf(wav, sizeof wav, "%s.lim%d.wav", argc > 2 ? argv[2] : "capture_test.wav", pass);
+            sg_audio_desc ld = { assets, ".", sounds, 5, 0, 20.0f, 1, wav, 0, 1, !limiter };
+            sg_audio* c = NULL;
+            CHECK(sg_audio_create(&ld, &c) == SG_OK && c, "create (limiter pass %d)", pass);
+            if (!c) continue;
+            sg_event shot = { SG_EVENT_SOUND, 3, SG_AUDIO_FLAT, 0, 0, 0, 0, loud ? 3.0f : 0.15f };
+            sg_audio_event(c, &shot);
+            if (loud) sg_audio_event(c, &shot);   /* the same sound twice, in phase */
+            for (int f = 0; f < 12; f++) sg_audio_update(c, 1.0 / 60.0);   /* 9600 frames */
+            if (limiter && loud) gain = sg_audio_limiter_min_gain(c);
+            sg_audio_destroy(c);
+            FILE* fp = fopen(wav, "rb");
+            CHECK(fp != NULL, "limiter capture %d", pass);
+            if (!fp) continue;
+            static unsigned char b[44 + 9600 * 8];
+            size_t got = fread(b, 1, sizeof b, fp);
+            fclose(fp);
+            int n = got > 44 ? (int)((got - 44) / 4) : 0;
+            float peak = 0;
+            for (int i = 0; i < n; i++) {
+                float v;
+                memcpy(&v, b + 44 + i * 4, 4);
+                if (fabsf(v) > peak) peak = fabsf(v);
+                if (!loud && i < 2 * 9600) (limiter ? on_q : off_q)[i] = v;
+            }
+            if (loud) { if (limiter) loud_on = peak; else loud_off = peak; }
+            if (!loud && !limiter) samples = n;
+        }
+        CHECK(loud_off > 1.0f, "without the limiter the two shots clip (peak %f)", loud_off);
+        CHECK(loud_on <= SG_AUDIO_LIMITER_CEILING + 1e-6f && loud_on > 0.8f && gain < 0.7f,
+              "limited to -1 dBFS: peak %f (%.2f dBFS), lowest gain %f", loud_on, 20 * log10f(loud_on), gain);
+        const int lagf = (int)SG_AUDIO_LIMITER_DELAY;
+        float quiet_peak = 0;
+        for (int i = 0; i + 2 * lagf < samples && i < 2 * 9600 - 2 * lagf; i++) {
+            if (on_q[i + 2 * lagf] != off_q[i]) same = 0;
+            if (fabsf(off_q[i]) > quiet_peak) quiet_peak = fabsf(off_q[i]);
+        }
+        CHECK(same && quiet_peak > 0.01f, "a quiet mix passes the limiter bit-identical (peak %f, delayed %d frames)", quiet_peak, lagf);
+    }
+    printf(failures ? "audio tests: %d FAILED\n" : "audio tests: all passed\n", failures);
+    return failures ? 1 : 0;
+}

@@ -1,0 +1,5 @@
+# Standalone editor sources (the repository defaults to ignoring unknown types).
+!*.cpp
+!*.ps1
+!*.rml
+!*.rcss

@@ -1,0 +1,66 @@
+/* The game's HUD (GameHud.gsx): the wave, the zombies left, the scrap, the wave's banners and the lost screen, in the
+   stronghold interface's palette. The root has no size, so the world behind stays pointable; the lost screen covers it. */
+.gh-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #14233a; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.gh-under { position: absolute; pointer-events: none; }
+.gh-title { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-num { font-size: 24px; font-weight: 400; letter-spacing: 2px; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-tag { height: 24px; padding: 0 8px; align-items: center; border-radius: 3px; background: #d5402b; color: #f4e7c6; font-size: 18px; font-weight: 400; letter-spacing: 1px; font-family: "Anton-Regular"; }
+.gh-tag-big { height: 34px; padding: 0 12px; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.gh-wave { position: absolute; top: 30px; width: 460px; height: 116px; flex-direction: row; align-items: center; gap: 22px; padding: 0 0 0 0; pointer-events: none; justify-content: center; }
+.gh-wave-text { gap: 2px; }
+.gh-wave-row { align-items: center; gap: 12px; height: 40px; }
+.gh-left { width: 170px; height: 8px; border-radius: 2px; background: rgba(244, 231, 198, 0.25); overflow: hidden; }
+.gh-left-fill { height: 8px; background: #d5402b; }
+.gh-scrap { position: absolute; top: 36px; width: 300px; height: 84px; flex-direction: row; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+.gh-scrap-text { font-size: 44px; font-weight: 400; letter-spacing: 2px; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-gain { position: absolute; right: 56px; font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff1c2; white-space: nowrap; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); font-family: "Anton-Regular"; }
+.gh-loss { color: #ff6a4c; }
+.gh-button { position: absolute; width: 214px; height: 58px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 0 0 22px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.gh-button-hot { transform: translateY(-3px); }
+.gh-button-text { font-family: "Anton-Regular"; font-size: 24px; font-weight: 400; letter-spacing: 2px; white-space: nowrap; color: #14233a; }
+.gh-badge { width: 28px; height: 28px; align-items: center; justify-content: center; pointer-events: none; }
+.gh-badge-text { font-size: 18px; font-weight: 400; color: #14233a; font-family: "Anton-Regular"; letter-spacing: 1px; }
+.gh-key { position: absolute; width: 34px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; padding: 0 0 0 2px; background: #f4e7c6; border: 2px solid #14233a; pointer-events: none; }
+.gh-key-start { right: 46px; top: 33px; }
+.gh-key-again { right: 46px; top: 28px; }
+.gh-key-text { font-size: 24px; font-weight: 400; color: #14233a; font-family: "Anton-Regular"; letter-spacing: 2px; line-height: 1; }
+.gh-start { position: absolute; top: 950px; width: 400px; height: 96px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; padding: 0 0 0 30px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.gh-start-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-banner { position: absolute; top: 290px; width: 1000px; height: 220px; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+.gh-banner-title { height: 104px; line-height: 1.05; font-size: 96px; letter-spacing: 6px; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.gh-banner-row { align-items: center; gap: 14px; height: 44px; }
+.gh-banner-sub { font-size: 32px; letter-spacing: 2px; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.gh-lost { position: absolute; left: 0px; top: 0px; height: 1080px; background: rgba(8, 14, 26, 0.86); }
+.gh-lost-card { position: absolute; top: 270px; width: 800px; height: 520px; align-items: center; justify-content: center; gap: 24px; }
+.gh-lost-icon { width: 140px; height: 140px; align-items: center; justify-content: center; }
+.gh-lost-title { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-lost-stats { align-items: center; gap: 14px; height: 44px; }
+.gh-lost-num { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; margin: 0 26px 0 0; font-family: "Anton-Regular"; }
+.gh-again { width: 360px; height: 86px; flex-direction: row; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; padding: 0 70px 0 0; }
+.gh-dim { color: #7f8ea3; }
+.gh-hot { color: #d5402b; }
+.gh-amber { color: #f6c12c; }
+.gh-count { color: #f6c12c; font-size: 44px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.gh-warm { color: #ff8a6c; }
+.gh-pale { color: #f4e7c6; }
+.gh-incoming { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.gh-off { color: #8a8676; }
+.gh-alarm { position: absolute; top: -290px; height: 1080px; background: #d5402b; pointer-events: none; }
+.gh-chip { position: absolute; width: 140px; height: 40px; align-items: center; justify-content: center; gap: 6px; pointer-events: none; }
+.gh-chip-text { font-size: 32px; letter-spacing: 2px; color: #f6c12c; white-space: nowrap; text-shadow: 0 2px 0 #0c1626; font-family: "Anton-Regular"; font-weight: 400; }
+.gh-ink { color: #14233a; }
+.gh-tag-ink { background: #14233a; }
+.gh-tag-gold { background: #f6c12c; color: #14233a; margin: 0 26px 0 -14px; }
+.mk-hit { position: absolute; width: 140px; height: 62px; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; pointer-events: none; }
+.mk-num { font-size: 24px; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; text-shadow: 0 2px 0 #0c1626; font-family: "Anton-Regular"; font-weight: 400; }
+.mk-big { font-size: 32px; color: #f6c12c; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.mk-bar { width: 60px; height: 7px; background: #0c1626; border: 1px solid #0c1626; }
+.mk-wall { width: 76px; height: 8px; }
+.mk-ghost { position: absolute; left: 0px; top: 0px; height: 5px; background: #f4e7c6; }
+.mk-fill { position: absolute; left: 0px; top: 0px; height: 5px; background: #d5402b; }
+.mk-sound { height: 6px; background: #f6c12c; }
+.mk-low { height: 6px; background: #d5402b; }
+.mk-boss { position: absolute; top: 158px; width: 600px; height: 34px; flex-direction: row; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+.mk-boss-name { font-size: 24px; letter-spacing: 2px; color: #d5402b; white-space: nowrap; text-shadow: 0 2px 0 #0c1626; font-family: "Anton-Regular"; font-weight: 400; }
+.mk-boss-bar { width: 500px; height: 16px; background: #0c1626; border: 3px solid #f4e7c6; }
+.mk-boss-fill { position: absolute; left: 1px; top: 1px; height: 8px; background: #d5402b; }

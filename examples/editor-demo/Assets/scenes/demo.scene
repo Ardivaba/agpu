@@ -1,0 +1,322 @@
+{
+  "__guid": "e869144e-6a9a-4c5b-aa45-002cce0ac350",
+  "GameObjects": [
+    {
+      "__guid": "91d764b0-c53d-4077-a773-e8d4047c34a5",
+      "Flags": 0,
+      "Name": "Sun",
+      "Rotation": "-0.127084,0.403058,0.272532,0.864361",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "69eb9f3c-24f9-419f-ade7-0545a0fa2a8f",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "1,0.94,0.84,1",
+          "Shadows": true,
+          "SkyColor": "0.2532,0.32006,0.35349,1"
+        }
+      ]
+    },
+    {
+      "__guid": "f2247f15-f481-485d-ab04-2bea2e201a16",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-300,0,180",
+      "Rotation": "0,0.21644,0,0.976296",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "eb8f2552-7b01-4576-a9d7-1ca3cb1d8c0b",
+          "BackgroundColor": "0.33333,0.46275,0.52157,1",
+          "ClearFlags": "All",
+          "FieldOfView": 70,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 40000,
+          "ZNear": 4
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ad181327-8b0e-432e-af90-c7d3f08508e8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "FollowCamera",
+          "Target": {
+            "_type": "gameobject",
+            "go": "66baeaa6-14f8-4e31-a087-dfb2215c7fa7"
+          },
+          "Offset": [
+            -300,
+            0,
+            180
+          ],
+          "FieldOfView": 70,
+          "Smoothing": 5
+        }
+      ]
+    },
+    {
+      "__guid": "f4442ab5-e380-4a7a-a8c9-52fc7461ca1a",
+      "Flags": 0,
+      "Name": "Ground",
+      "Position": "0,0,0",
+      "Scale": "24,24,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "bd6eb0ba-6c32-4bfb-a361-24f577dbaaa6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/plane.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.36,0.3,1"
+        }
+      ]
+    },
+    {
+      "__guid": "66baeaa6-14f8-4e31-a087-dfb2215c7fa7",
+      "Flags": 0,
+      "Name": "Player",
+      "Position": "0,0,25",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "79701177-a05e-4635-ab62-72e0ee3c4a4a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.95,0.55,0.1,1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1dff74ef-41bc-434f-abe8-57224ff8fb23",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "CubeController",
+          "Speed": 300,
+          "JumpSpeed": 380,
+          "Gravity": 800
+        }
+      ]
+    },
+    {
+      "__guid": "394ac9c2-93ce-4a0f-ab1a-d3fac34b85cf",
+      "Flags": 0,
+      "Name": "Spinner A",
+      "Position": "420,260,40",
+      "Scale": "2.4,0.3,0.3",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e10bbbb5-c714-4a33-ab65-a362f7fe4c11",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.15,0.55,0.9,1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "04204d6c-776b-4a25-ab1f-ccbf266870f3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Spinner",
+          "Speed": 90
+        }
+      ]
+    },
+    {
+      "__guid": "06199a9d-0f71-4eb6-aedf-b078c383d893",
+      "Flags": 0,
+      "Name": "Spinner B",
+      "Position": "420,-260,40",
+      "Scale": "2.4,0.3,0.3",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "23324299-b001-4f29-a608-001b05e763c9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.15,0.55,0.9,1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b49ebd5e-ba2d-4504-a4f6-7b34030ad6b0",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Spinner",
+          "Speed": -140
+        }
+      ]
+    },
+    {
+      "__guid": "536b3b09-c1af-44d0-a294-a8957ca8d909",
+      "Flags": 0,
+      "Name": "Spinner C",
+      "Position": "-380,0,90",
+      "Rotation": "0,0.707107,0,0.707107",
+      "Scale": "0.4,0.4,2.8",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c568e50c-5f20-4503-a497-ca3f08036d1d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.2,0.3,1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "065fc562-0b5f-41ea-a2e1-675893ca1c69",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Spinner",
+          "Speed": 60,
+          "Axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "__guid": "74bcb448-a106-4c61-a69f-35482f74971e",
+      "Flags": 0,
+      "Name": "Bobber",
+      "Position": "250,0,80",
+      "Scale": "1.6,1.6,1.6",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3d85321f-f40e-4cfc-a570-52f62ba99885",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.2,0.8,0.6,1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ab022420-46f1-451a-a8f0-b6e29d5cc119",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Bobber",
+          "Amplitude": 30,
+          "Frequency": 0.4
+        }
+      ]
+    },
+    {
+      "__guid": "6de62637-e76a-48bf-a5bd-8e3c36bc23ab",
+      "Flags": 0,
+      "Name": "Crate 1",
+      "Position": "650,120,25",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5b8fedb3-a182-4658-a4dc-a9dad42dd90d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.6,0.45,0.3,1"
+        }
+      ]
+    },
+    {
+      "__guid": "b009ff8c-d833-4af4-a880-ed88070fbba8",
+      "Flags": 0,
+      "Name": "Crate 2",
+      "Position": "650,175,25",
+      "Rotation": "0,0,0.173648,0.984808",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "29c2a269-5620-42ed-a504-6947b0351569",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.6,0.45,0.3,1"
+        }
+      ]
+    },
+    {
+      "__guid": "b2bc5330-c53a-4e48-ab3f-ec61fff80cc2",
+      "Flags": 0,
+      "Name": "Crate 3",
+      "Position": "650,150,75",
+      "Rotation": "0,0,-0.087156,0.996195",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "06f1f77f-534e-4558-a124-4614c0b5361d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.6,0.45,0.3,1"
+        }
+      ]
+    },
+    {
+      "__guid": "782d97bb-798f-4e61-aca7-141a8480df78",
+      "Flags": 0,
+      "Name": "Pillar",
+      "Position": "-200,-420,100",
+      "Scale": "0.8,0.8,4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "660ce456-1b05-4a21-aa9d-de73fc6a6b61",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.7,0.72,1"
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 60,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true,
+    "NavMesh": {
+      "Enabled": false
+    }
+  },
+  "Title": "demo",
+  "Description": "",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

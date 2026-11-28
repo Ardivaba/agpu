@@ -1,0 +1,14 @@
+{
+  "info": {
+    "name": "UI Kit",
+    "description": "The GPU UI kit in GPU#: a main menu, a settings page (sliders, toggles, tabs, a text field), an in-game HUD (health bar, timer, name tags), a scoreboard table, a minimap from a view camera feed and a world-space kiosk panel you click through the world. Layout, input and drawing all run on the GPU."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "views": [ { "size": [320, 320], "every": 2 } ],
+    "ui": { "fonts": [ "fonts/Poppins-Bold.ttf", "fonts/RobotoMono-Medium.ttf" ] }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 1.6, 4.2], "target": [0, 0.8, 0], "fov": 50 },
+  "environment": {
+    "sky_top": [0.2, 0.38, 0.75], "sky_horizon": [0.68, 0.78, 0.9],
+    "sun": { "direction": [-0.4, -0.8, -0.45], "intensity": 3 },
+    "ambient": [0.25, 0.28, 0.33]
+  },
+  "materials": [ { "name": "ground", "color": [0.35, 0.37, 0.34, 1], "roughness": 0.9 } ],
+  "meshes": [
+    { "name": "ground", "primitive": "plane", "size": [20, 20] },
+    { "name": "cesium", "gltf": "CesiumMan.glb" },
+    { "name": "fox", "gltf": "Fox.glb" },
+    { "name": "figure", "gltf": "RiggedFigure.glb" }
+  ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 2, "name": "Cesium Man", "mesh": "cesium", "position": [-1.2, 0, 0],
+      "animation": { "clip": "anim0", "speed": 1, "loop": true } },
+    { "id": 3, "name": "Fox (Walk)", "mesh": "fox", "position": [0.3, 0, -0.3], "scale": [0.012, 0.012, 0.012], "rotation": [0, 0.7071, 0, 0.7071],
+      "animation": { "clip": "Walk", "speed": 1, "loop": true } },
+    { "id": 4, "name": "Fox (Survey)", "mesh": "fox", "position": [0.4, 0, 0.9], "scale": [0.008, 0.008, 0.008], "rotation": [0, 0.3827, 0, 0.9239],
+      "animation": { "clip": "Survey", "speed": 1, "loop": true } },
+    { "id": 5, "name": "Rigged Figure", "mesh": "figure", "position": [1.5, 0, 0],
+      "animation": { "clip": "anim0", "speed": 1, "loop": true } }
+  ]
+}

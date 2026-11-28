@@ -1,0 +1,36 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* Pose pass: per skinned instance, joints = parent chain of local TRS (unless SG_SKIN_EXTERNAL: someone wrote joints
+   directly), then skin matrices = joints * inverseBind for the vertex shaders. Parents precede children. */
+#include "scene_common.glsl"
+#include "skin_common.glsl"
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = B_SKELETONS) readonly buffer Skeletons { SgSkeleton skeletons[]; };
+layout(std430, set = 0, binding = B_JOINTINFO) readonly buffer JointInfos { SgJointInfo jointInfo[]; };
+layout(std430, set = 0, binding = B_POSE)      readonly buffer Poses { SgPose pose[]; };
+layout(std430, set = 0, binding = B_JOINTS)    buffer Joints { mat4 joints[]; };
+layout(std430, set = 0, binding = B_SKINMATS)  writeonly buffer SkinMats { mat4 skinMats[]; };
+layout(push_constant) uniform Push { uint capacity; uint skeletonCount; uint pad0; uint pad1; } pc;
+
+void main()
+{
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= pc.capacity) return;
+    SgSkin k = skins[slot];
+    if ((k.flags & SG_SKIN_SKINNED) == 0u || k.skeleton >= pc.skeletonCount) return;
+    SgSkeleton sk = skeletons[k.skeleton];
+    uint n = min(k.jointCount, sk.jointCount);
+    bool ext = (k.flags & SG_SKIN_EXTERNAL) != 0u;
+    for (uint j = 0u; j < n; j++) {
+        SgJointInfo ji = jointInfo[sk.jointFirst + j];
+        mat4 m;
+        if (ext) m = joints[k.palette + j];
+        else {
+            SgPose p = pose[k.palette + j];
+            mat4 local = trsMatrix(p.t.xyz, p.r, p.s.xyz);
+            m = (ji.parent < 0 ? sk.root : joints[k.palette + uint(ji.parent)]) * local;
+            joints[k.palette + j] = m;
+        }
+        skinMats[k.palette + j] = m * ji.inverseBind;
+    }
+}

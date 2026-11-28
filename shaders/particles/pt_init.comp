@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_init.comp — empties the pool: every slot dead and on the free stack (after allocation, sg_game_reset). */
+#include "pt_common.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_PARTS) buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_DEAD) buffer Dead { uint dead[]; };
+layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
+layout(push_constant) uniform Push { uint capacity; } pc;
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i == 0u) {
+        for (uint k = 0u; k < PT_C_WORDS; k++) counters[k] = 0u;
+        counters[PT_C_DEAD] = pc.capacity;
+        counters[PT_C_SPAWN_ARGS + 1u] = 1u;
+        counters[PT_C_SPAWN_ARGS + 2u] = 1u;
+        counters[PT_C_DRAW_ARGS + 1u] = 1u;
+    }
+    if (i >= pc.capacity) return;
+    parts[i].p0 = vec4(0.0);
+    parts[i].p1 = vec4(0.0);
+    parts[i].p2 = uvec4(0u);
+    parts[i].p3 = vec4(0.0);
+    dead[i] = pc.capacity - 1u - i;
+}

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 5], "target": [0, 0, 0], "fov": 55 },
+  "entities": [
+    { "id": 1, "name": "Interop", "components": [ { "type": "Interop" } ] }
+  ]
+}

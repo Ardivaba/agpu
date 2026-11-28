@@ -1,0 +1,577 @@
+/* view.c — presentation targets: HWND swapchain views and offscreen views, screenshots, pixel readback.
+ *
+ * Every view owns a persistent RGBA8 UNORM color image (the frame games draw into, and what screenshots read).
+ * HWND views copy it into the acquired swapchain image at the end of the frame. Frame slots (command buffer +
+ * acquire semaphore) are recycled once the context timeline shows their previous submission finished. */
+#define VK_USE_PLATFORM_WIN32_KHR
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include "core.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "stb_image_write.h"
+
+#define SG_MAX_SWAPCHAIN_IMAGES 8
+
+typedef struct view_frame {
+    VkCommandPool   pool;
+    VkCommandBuffer cmd;
+    VkSemaphore     acquire;
+    uint64_t        done;      /* timeline value of its last submission */
+} view_frame;
+
+struct sg_view {
+    sg_context*     ctx;
+    bool            offscreen;
+    HWND            hwnd;
+    VkSurfaceKHR    surface;
+    VkSwapchainKHR  swapchain;
+    VkFormat        sc_format;
+    VkExtent2D      sc_extent;
+    uint32_t        sc_count;
+    VkImage         sc_images[SG_MAX_SWAPCHAIN_IMAGES];
+    VkSemaphore     present_sems[SG_MAX_SWAPCHAIN_IMAGES];
+    bool            sc_blit;
+    bool            needs_recreate;
+    bool            no_vsync;        /* present uncapped: MAILBOX, else IMMEDIATE, else FIFO */
+    uint32_t        width, height;   /* requested (offscreen: exact) */
+    sg_image        color;
+    view_frame      frames[SG_FRAMES_IN_FLIGHT];
+    uint32_t        slot;
+    uint32_t        image_index;
+    bool            acquired;
+    bool            recording;
+    bool            has_frame;
+    uint64_t        last_value;
+    struct sg_recorder* rec;         /* video recorder (src/recorder), created by sg_view_record_start */
+    /* sg_view_set_overlay: a picture of the host's own UI, copied into the frame before it is captured and shown */
+    uint8_t*        ov_pix;
+    uint32_t        ov_w, ov_h, ov_version;
+    int32_t         ov_x, ov_y;
+    sg_buffer       ov_buf[SG_FRAMES_IN_FLIGHT];
+    uint32_t        ov_buf_version[SG_FRAMES_IN_FLIGHT];
+};
+
+SG_API sg_result sg_view_set_overlay(sg_view* v, const void* rgba, uint32_t width, uint32_t height, int32_t x, int32_t y)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_overlay: view is NULL");
+    if (!rgba || !width || !height) {
+        free(v->ov_pix);
+        v->ov_pix = NULL;
+        v->ov_w = v->ov_h = 0;
+        return SG_OK;
+    }
+    if (width > 16384 || height > 16384) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_overlay: too large");
+    size_t bytes = (size_t)width * height * 4;
+    if (width != v->ov_w || height != v->ov_h || !v->ov_pix) {
+        uint8_t* p = realloc(v->ov_pix, bytes);
+        if (!p) return sg_fail(SG_ERROR, "out of memory");
+        v->ov_pix = p;
+    }
+    memcpy(v->ov_pix, rgba, bytes);
+    v->ov_w = width;
+    v->ov_h = height;
+    v->ov_x = x;
+    v->ov_y = y;
+    v->ov_version++;
+    return SG_OK;
+}
+
+/* the overlay into the colour target (the part of it that is inside), recorded into the frame's command buffer */
+static void overlay_record(sg_view* v, VkCommandBuffer cmd)
+{
+    if (!v->ov_pix || !v->ov_w || !v->ov_h) return;
+    sg_buffer* b = &v->ov_buf[v->slot];
+    VkDeviceSize bytes = (VkDeviceSize)v->ov_w * v->ov_h * 4;
+    if (b->buffer && b->size < bytes) sg_buffer_destroy(v->ctx, b);
+    if (!b->buffer) {
+        if (sg_buffer_create(v->ctx, bytes, 0, SG_MEM_UPLOAD, b) != SG_OK) return;
+        v->ov_buf_version[v->slot] = 0;
+    }
+    /* this slot's previous frame has finished (sg_view_begin waited for it): its buffer is free to rewrite */
+    if (v->ov_buf_version[v->slot] != v->ov_version) {
+        memcpy(b->mapped, v->ov_pix, (size_t)bytes);
+        v->ov_buf_version[v->slot] = v->ov_version;
+    }
+    int32_t x0 = v->ov_x < 0 ? 0 : v->ov_x, y0 = v->ov_y < 0 ? 0 : v->ov_y;
+    int32_t x1 = v->ov_x + (int32_t)v->ov_w, y1 = v->ov_y + (int32_t)v->ov_h;
+    if (x1 > (int32_t)v->color.width) x1 = (int32_t)v->color.width;
+    if (y1 > (int32_t)v->color.height) y1 = (int32_t)v->color.height;
+    if (x1 <= x0 || y1 <= y0) return;
+    sg_cmd_image_barrier(cmd, &v->color, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkBufferImageCopy c = {
+        .bufferOffset = ((VkDeviceSize)(y0 - v->ov_y) * v->ov_w + (VkDeviceSize)(x0 - v->ov_x)) * 4,
+        .bufferRowLength = v->ov_w,
+        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .imageOffset = { x0, y0, 0 },
+        .imageExtent = { (uint32_t)(x1 - x0), (uint32_t)(y1 - y0), 1 },
+    };
+    vkCmdCopyBufferToImage(cmd, b->buffer, v->color.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+}
+
+static sg_result create_frames(sg_view* v)
+{
+    sg_context* ctx = v->ctx;
+    for (int i = 0; i < SG_FRAMES_IN_FLIGHT; i++) {
+        VkCommandPoolCreateInfo pci = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+            .queueFamilyIndex = ctx->queue_family,
+        };
+        SG_VK(vkCreateCommandPool(ctx->device, &pci, NULL, &v->frames[i].pool));
+        VkCommandBufferAllocateInfo ai = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = v->frames[i].pool,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1,
+        };
+        SG_VK(vkAllocateCommandBuffers(ctx->device, &ai, &v->frames[i].cmd));
+        if (!v->offscreen) {
+            VkSemaphoreCreateInfo sci = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+            SG_VK(vkCreateSemaphore(ctx->device, &sci, NULL, &v->frames[i].acquire));
+        }
+    }
+    return SG_OK;
+}
+
+static sg_result ensure_color(sg_view* v, uint32_t w, uint32_t h)
+{
+    if (v->color.image && v->color.width == w && v->color.height == h) return SG_OK;
+    sg_context* ctx = v->ctx;
+    if (v->color.image) {
+        sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+        sg_image_destroy(ctx, &v->color);
+    }
+    sg_image_desc d = {
+        .width = w, .height = h, .depth = 1, .mips = 1, .layers = 1, .format = VK_FORMAT_R8G8B8A8_UNORM,
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D,
+    };
+    v->has_frame = false;
+    return sg_image_create(ctx, &d, &v->color);
+}
+
+static void destroy_swapchain_objects(sg_view* v, bool keep_swapchain)
+{
+    sg_context* ctx = v->ctx;
+    for (uint32_t i = 0; i < SG_MAX_SWAPCHAIN_IMAGES; i++) {
+        if (v->present_sems[i]) vkDestroySemaphore(ctx->device, v->present_sems[i], NULL);
+        v->present_sems[i] = VK_NULL_HANDLE;
+    }
+    if (!keep_swapchain && v->swapchain) {
+        vkDestroySwapchainKHR(ctx->device, v->swapchain, NULL);
+        v->swapchain = VK_NULL_HANDLE;
+    }
+    v->sc_count = 0;
+}
+
+/* (Re)creates the swapchain for the surface's current size. Returns 1 when the window has no area. */
+static sg_result recreate_swapchain(sg_view* v)
+{
+    sg_context* ctx = v->ctx;
+    VkSurfaceCapabilitiesKHR caps;
+    SG_VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx->physical, v->surface, &caps));
+    VkExtent2D extent = caps.currentExtent;
+    if (extent.width == UINT32_MAX) {
+        extent.width = v->width; extent.height = v->height;
+        if (extent.width < caps.minImageExtent.width) extent.width = caps.minImageExtent.width;
+        if (extent.height < caps.minImageExtent.height) extent.height = caps.minImageExtent.height;
+        if (extent.width > caps.maxImageExtent.width) extent.width = caps.maxImageExtent.width;
+        if (extent.height > caps.maxImageExtent.height) extent.height = caps.maxImageExtent.height;
+    }
+    if (extent.width == 0 || extent.height == 0) return 1;
+
+    sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+    vkQueueWaitIdle(ctx->queue);
+
+    if (!v->sc_format) {
+        uint32_t n = 0;
+        vkGetPhysicalDeviceSurfaceFormatsKHR(ctx->physical, v->surface, &n, NULL);
+        VkSurfaceFormatKHR* f = calloc(n ? n : 1, sizeof *f);
+        vkGetPhysicalDeviceSurfaceFormatsKHR(ctx->physical, v->surface, &n, f);
+        /* UNORM, not sRGB: Shadertoy colours are display values written straight to an 8-bit canvas */
+        VkFormat pick = VK_FORMAT_UNDEFINED;
+        for (uint32_t i = 0; i < n && !pick; i++)
+            if ((f[i].format == VK_FORMAT_B8G8R8A8_UNORM || f[i].format == VK_FORMAT_R8G8B8A8_UNORM) &&
+                f[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) pick = f[i].format;
+        if (!pick && n) pick = f[0].format;
+        free(f);
+        if (!pick) return sg_fail(SG_ERROR, "surface has no formats");
+        v->sc_format = pick;
+        VkFormatProperties fp;
+        vkGetPhysicalDeviceFormatProperties(ctx->physical, pick, &fp);
+        v->sc_blit = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
+        if (!v->sc_blit && pick != VK_FORMAT_R8G8B8A8_UNORM)
+            sg_log(ctx, SG_LOG_WARN, "swapchain format %d can't be blitted to; colours may be swizzled", (int)pick);
+    }
+
+    uint32_t count = caps.minImageCount + 1;
+    if (count < 3) count = 3;
+    if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
+    if (count > SG_MAX_SWAPCHAIN_IMAGES) count = SG_MAX_SWAPCHAIN_IMAGES;
+    VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    if (!(caps.supportedCompositeAlpha & alpha)) {
+        for (uint32_t b = 1; b <= VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR; b <<= 1)
+            if (caps.supportedCompositeAlpha & b) { alpha = (VkCompositeAlphaFlagBitsKHR)b; break; }
+    }
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    if (v->no_vsync) {
+        uint32_t pn = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx->physical, v->surface, &pn, NULL);
+        VkPresentModeKHR pm[16];
+        if (pn > 16) pn = 16;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(ctx->physical, v->surface, &pn, pm);
+        bool mailbox = false, immediate = false;
+        for (uint32_t i = 0; i < pn; i++) {
+            if (pm[i] == VK_PRESENT_MODE_MAILBOX_KHR) mailbox = true;
+            if (pm[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) immediate = true;
+        }
+        mode = mailbox ? VK_PRESENT_MODE_MAILBOX_KHR : immediate ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
+    }
+    VkSwapchainKHR old = v->swapchain;
+    VkSwapchainCreateInfoKHR sci = {
+        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .surface = v->surface,
+        .minImageCount = count, .imageFormat = v->sc_format, .imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+        .imageExtent = extent, .imageArrayLayers = 1,
+        .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .preTransform = (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform,
+        .compositeAlpha = alpha, .presentMode = mode, .clipped = VK_TRUE, .oldSwapchain = old,
+    };
+    VkSwapchainKHR sc;
+    VkResult r = vkCreateSwapchainKHR(ctx->device, &sci, NULL, &sc);
+    destroy_swapchain_objects(v, true);
+    if (old) vkDestroySwapchainKHR(ctx->device, old, NULL);
+    v->swapchain = VK_NULL_HANDLE;
+    if (r != VK_SUCCESS) return sg_fail(SG_ERROR, "vkCreateSwapchainKHR failed: %d", (int)r);
+    v->swapchain = sc;
+    v->sc_extent = extent;
+    uint32_t n = 0;
+    vkGetSwapchainImagesKHR(ctx->device, sc, &n, NULL);
+    if (n > SG_MAX_SWAPCHAIN_IMAGES) n = SG_MAX_SWAPCHAIN_IMAGES;
+    vkGetSwapchainImagesKHR(ctx->device, sc, &n, v->sc_images);
+    v->sc_count = n;
+    for (uint32_t i = 0; i < n; i++) {
+        VkSemaphoreCreateInfo si = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+        SG_VK(vkCreateSemaphore(ctx->device, &si, NULL, &v->present_sems[i]));
+    }
+    v->needs_recreate = false;
+    return SG_OK;
+}
+
+SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width, uint32_t height, sg_view** out)
+{
+    if (!ctx || !hwnd || !out) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_create_hwnd: bad arguments");
+    *out = NULL;
+#ifdef __APPLE__
+    if (!ctx->core->has_swapchain || !vkCreateMetalSurfaceEXT)
+#else
+    if (!ctx->core->has_swapchain || !vkCreateWin32SurfaceKHR)
+#endif
+        return sg_fail(SG_ERROR, "this context has no swapchain support (created headless?)");
+    sg_view* v = calloc(1, sizeof *v);
+    v->ctx = ctx;
+    v->hwnd = hwnd;
+    v->width = width ? width : 1;
+    v->height = height ? height : 1;
+#ifdef __APPLE__
+    /* macOS: the "window" is the CAMetalLayer the frames go to (see sgpu.h) */
+    VkMetalSurfaceCreateInfoEXT sci = { .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT, .pLayer = hwnd };
+    VkResult r = vkCreateMetalSurfaceEXT(ctx->instance, &sci, NULL, &v->surface);
+    if (r != VK_SUCCESS) { free(v); return sg_fail(SG_ERROR, "vkCreateMetalSurfaceEXT failed: %d", (int)r); }
+#else
+    VkWin32SurfaceCreateInfoKHR sci = {
+        .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR, .hinstance = GetModuleHandleW(NULL), .hwnd = hwnd,
+    };
+    VkResult r = vkCreateWin32SurfaceKHR(ctx->instance, &sci, NULL, &v->surface);
+    if (r != VK_SUCCESS) { free(v); return sg_fail(SG_ERROR, "vkCreateWin32SurfaceKHR failed: %d", (int)r); }
+#endif
+    VkBool32 supported = VK_FALSE;
+    vkGetPhysicalDeviceSurfaceSupportKHR(ctx->physical, ctx->queue_family, v->surface, &supported);
+    if (!supported) { sg_view_destroy(v); return sg_fail(SG_ERROR, "the queue can't present to this window"); }
+    sg_result res = create_frames(v);
+    if (res == SG_OK) {
+        res = recreate_swapchain(v);
+        if (res == 1) { v->needs_recreate = true; res = SG_OK; }
+    }
+    if (res == SG_OK) res = ensure_color(v, v->swapchain ? v->sc_extent.width : v->width, v->swapchain ? v->sc_extent.height : v->height);
+    if (res != SG_OK) {
+        char msg[1024];
+        snprintf(msg, sizeof msg, "%s", sg_last_error());
+        sg_view_destroy(v);
+        return sg_fail(res, "%s", msg);
+    }
+    *out = v;
+    return SG_OK;
+}
+
+SG_API sg_result sg_view_create_offscreen(sg_context* ctx, uint32_t width, uint32_t height, sg_view** out)
+{
+    if (!ctx || !out || !width || !height || width > 16384 || height > 16384)
+        return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_create_offscreen: bad arguments");
+    *out = NULL;
+    sg_view* v = calloc(1, sizeof *v);
+    v->ctx = ctx;
+    v->offscreen = true;
+    v->width = width;
+    v->height = height;
+    sg_result r = create_frames(v);
+    if (r == SG_OK) r = ensure_color(v, width, height);
+    if (r != SG_OK) {
+        char msg[1024];
+        snprintf(msg, sizeof msg, "%s", sg_last_error());
+        sg_view_destroy(v);
+        return sg_fail(r, "%s", msg);
+    }
+    *out = v;
+    return SG_OK;
+}
+
+SG_API sg_result sg_view_resize(sg_view* v, uint32_t width, uint32_t height)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_resize: view is NULL");
+    if (width == v->width && height == v->height) return SG_OK;
+    v->width = width;
+    v->height = height;
+    if (v->offscreen) {
+        if (!width || !height) return sg_fail(SG_ERROR_INVALID_ARG, "offscreen views can't be empty");
+        return ensure_color(v, width, height);
+    }
+    v->needs_recreate = true;
+    return SG_OK;
+}
+
+SG_API sg_result sg_view_set_vsync(sg_view* v, int32_t vsync)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_vsync: view is NULL");
+    bool no = vsync == 0;
+    if (no != v->no_vsync && !v->offscreen) v->needs_recreate = true;
+    v->no_vsync = no;
+    return SG_OK;
+}
+
+SG_API void sg_view_destroy(sg_view* v)
+{
+    if (!v) return;
+    sg_recorder_view_destroy(v);   /* finalizes a running recording */
+    sg_context* ctx = v->ctx;
+    sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+    vkQueueWaitIdle(ctx->queue);
+    for (int i = 0; i < SG_FRAMES_IN_FLIGHT; i++) {
+        sg_buffer_destroy(ctx, &v->ov_buf[i]);
+        if (v->frames[i].cmd) sg_cmd_sets_free(ctx, v->frames[i].cmd);
+        if (v->frames[i].pool) vkDestroyCommandPool(ctx->device, v->frames[i].pool, NULL);
+        if (v->frames[i].acquire) vkDestroySemaphore(ctx->device, v->frames[i].acquire, NULL);
+    }
+    destroy_swapchain_objects(v, false);
+    if (v->surface) vkDestroySurfaceKHR(ctx->instance, v->surface, NULL);
+    sg_image_destroy(ctx, &v->color);
+    free(v->ov_pix);
+    free(v);
+}
+
+void sg_view_size(sg_view* v, uint32_t* w, uint32_t* h)
+{
+    *w = v->color.width;
+    *h = v->color.height;
+}
+
+sg_image* sg_view_color(sg_view* v) { return &v->color; }
+sg_context* sg_view_context(sg_view* v) { return v->ctx; }
+bool sg_view_offscreen(sg_view* v) { return v->offscreen; }
+struct sg_recorder** sg_view_recorder(sg_view* v) { return &v->rec; }
+
+sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
+{
+    sg_context* ctx = v->ctx;
+    *out_cmd = VK_NULL_HANDLE;
+    if (v->recording) return sg_fail(SG_ERROR, "sg_view_begin: a frame is already being recorded");
+    view_frame* f = &v->frames[v->slot];
+    sg_result r = sg_timeline_wait(ctx, f->done);
+    if (r) return r;
+
+    v->acquired = false;
+    if (!v->offscreen) {
+        if (!v->needs_recreate && v->swapchain) {
+            VkSurfaceCapabilitiesKHR caps;
+            if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx->physical, v->surface, &caps) == VK_SUCCESS &&
+                caps.currentExtent.width != UINT32_MAX &&
+                (caps.currentExtent.width != v->sc_extent.width || caps.currentExtent.height != v->sc_extent.height))
+                v->needs_recreate = true;
+        }
+        if (v->needs_recreate || !v->swapchain) {
+            r = recreate_swapchain(v);
+            if (r == 1) return 1;
+            if (r) return r;
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            VkResult ar = vkAcquireNextImageKHR(ctx->device, v->swapchain, UINT64_MAX, f->acquire, VK_NULL_HANDLE, &v->image_index);
+            if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) {
+                if (ar == VK_SUBOPTIMAL_KHR) v->needs_recreate = true;
+                v->acquired = true;
+                break;
+            }
+            if (ar == VK_ERROR_OUT_OF_DATE_KHR) {
+                r = recreate_swapchain(v);
+                if (r == 1) return 1;
+                if (r) return r;
+                continue;
+            }
+            return sg_fail(SG_ERROR, "vkAcquireNextImageKHR failed: %d", (int)ar);
+        }
+        if (!v->acquired) return 1;
+        r = ensure_color(v, v->sc_extent.width, v->sc_extent.height);
+        if (r) return r;
+    }
+
+    SG_VK(vkResetCommandPool(ctx->device, f->pool, 0));
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    SG_VK(vkBeginCommandBuffer(f->cmd, &bi));
+    sg_cmd_sets_begin(ctx, f->cmd);
+    v->recording = true;
+    *out_cmd = f->cmd;
+    return SG_OK;
+}
+
+sg_result sg_view_end(sg_view* v, uint64_t* out_value)
+{
+    sg_context* ctx = v->ctx;
+    if (out_value) *out_value = 0;
+    if (!v->recording) return sg_fail(SG_ERROR, "sg_view_end without sg_view_begin");
+    view_frame* f = &v->frames[v->slot];
+    VkCommandBuffer cmd = f->cmd;
+    v->recording = false;
+
+    overlay_record(v, cmd);                    /* the host's own UI (sg_view_set_overlay): part of the frame, so recorded too */
+    if (v->rec) sg_recorder_capture(v, cmd);   /* the finished frame → NV12 readback, before the recorder's badge */
+    sg_cmd_image_barrier(cmd, &v->color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    if (v->acquired) {
+        VkImage img = v->sc_images[v->image_index];
+        VkImageMemoryBarrier2 b = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .srcAccessMask = 0,
+            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = img, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+        };
+        VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b };
+        vkCmdPipelineBarrier2(cmd, &di);
+        if (v->sc_blit) {
+            VkImageBlit region = {
+                .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .srcOffsets = { { 0, 0, 0 }, { (int32_t)v->color.width, (int32_t)v->color.height, 1 } },
+                .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .dstOffsets = { { 0, 0, 0 }, { (int32_t)v->sc_extent.width, (int32_t)v->sc_extent.height, 1 } },
+            };
+            vkCmdBlitImage(cmd, v->color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                           1, &region, VK_FILTER_NEAREST);
+        } else {
+            VkImageCopy region = {
+                .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                .extent = { v->color.width < v->sc_extent.width ? v->color.width : v->sc_extent.width,
+                            v->color.height < v->sc_extent.height ? v->color.height : v->sc_extent.height, 1 },
+            };
+            vkCmdCopyImage(cmd, v->color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        }
+        /* the REC badge / "Saved" toast: on the swapchain image only, so never in the recording */
+        if (v->rec) sg_recorder_overlay(v, cmd, img, v->sc_format, v->sc_extent, v->slot);
+        b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        b.dstAccessMask = 0;
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        vkCmdPipelineBarrier2(cmd, &di);
+    }
+    SG_VK(vkEndCommandBuffer(cmd));
+    uint64_t value = 0;
+    sg_result r = sg_submit(ctx, cmd, v->acquired ? f->acquire : VK_NULL_HANDLE, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                            v->acquired ? v->present_sems[v->image_index] : VK_NULL_HANDLE, &value);
+    if (v->rec) sg_recorder_submitted(v, r == SG_OK ? value : 0);
+    if (r) return r;
+    f->done = value;
+    v->last_value = value;
+    v->has_frame = true;
+    v->slot = (v->slot + 1) % SG_FRAMES_IN_FLIGHT;
+    if (out_value) *out_value = value;
+    if (v->acquired) {
+        VkPresentInfoKHR pi = {
+            .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &v->present_sems[v->image_index],
+            .swapchainCount = 1, .pSwapchains = &v->swapchain, .pImageIndices = &v->image_index,
+        };
+        VkResult pr = vkQueuePresentKHR(ctx->queue, &pi);
+        v->acquired = false;
+        if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) v->needs_recreate = true;
+        else if (pr != VK_SUCCESS) return sg_fail(SG_ERROR, "vkQueuePresentKHR failed: %d", (int)pr);
+    }
+    return SG_OK;
+}
+
+/* ------------------------------------------------------------------ readback */
+
+static sg_result read_color(sg_view* v, uint8_t* pixels)
+{
+    sg_context* ctx = v->ctx;
+    if (v->recording) return sg_fail(SG_ERROR, "can't read a view while a frame is being recorded");
+    sg_result r = sg_timeline_wait(ctx, v->last_value);
+    if (r) return r;
+    VkDeviceSize bytes = (VkDeviceSize)v->color.width * v->color.height * 4;
+    sg_buffer rb;
+    r = sg_buffer_create(ctx, bytes, 0, SG_MEM_READBACK, &rb);
+    if (r) return r;
+    VkCommandBuffer cmd;
+    r = sg_immediate_begin(ctx, &cmd);
+    if (r == SG_OK) {
+        if (!v->has_frame) {
+            /* nothing rendered yet: black */
+            sg_cmd_image_barrier(cmd, &v->color, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkClearColorValue black = { .float32 = { 0, 0, 0, 1 } };
+            VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+            vkCmdClearColorImage(cmd, v->color.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+            v->has_frame = true;
+        }
+        sg_cmd_image_barrier(cmd, &v->color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkBufferImageCopy c = {
+            .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+            .imageExtent = { v->color.width, v->color.height, 1 },
+        };
+        vkCmdCopyImageToBuffer(cmd, v->color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rb.buffer, 1, &c);
+        sg_cmd_barrier(cmd);
+        r = sg_immediate_end(ctx, cmd);
+    }
+    if (r == SG_OK) memcpy(pixels, rb.mapped, bytes);
+    sg_buffer_destroy(ctx, &rb);
+    return r;
+}
+
+SG_API sg_result sg_view_read_pixels(sg_view* v, void* pixels, size_t bytes)
+{
+    if (!v || !pixels) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_read_pixels: bad arguments");
+    size_t need = (size_t)v->color.width * v->color.height * 4;
+    if (bytes < need) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_read_pixels: %zu bytes needed", need);
+    return read_color(v, pixels);
+}
+
+static void png_write(void* user, void* data, int size) { sg_str_appendn(user, data, (size_t)size); }
+
+SG_API sg_result sg_view_screenshot(sg_view* v, const char* png_path)
+{
+    if (!v || !png_path) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_screenshot: bad arguments");
+    size_t need = (size_t)v->color.width * v->color.height * 4;
+    uint8_t* px = malloc(need);
+    sg_result r = read_color(v, px);
+    if (r == SG_OK) {
+        for (size_t i = 3; i < need; i += 4) px[i] = 255;
+        sg_str png = { 0 };
+        if (!stbi_write_png_to_func(png_write, &png, (int)v->color.width, (int)v->color.height, 4, px, (int)v->color.width * 4))
+            r = sg_fail(SG_ERROR_IO, "PNG encoding failed");
+        else
+            r = sg_write_file(png_path, png.data, png.len);
+        sg_str_free(&png);
+    }
+    free(px);
+    return r;
+}

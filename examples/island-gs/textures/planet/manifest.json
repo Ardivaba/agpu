@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "generator": "tools/build-planet-materials.mjs",
+  "license": "CC0-1.0",
+  "sourceAssets": [
+    {
+      "id": "aerial_rocks_02",
+      "author": "Rob Tuytel",
+      "url": "https://polyhaven.com/a/aerial_rocks_02",
+      "atlas": "ground",
+      "crop": [
+        2048,
+        2048,
+        2048,
+        2048
+      ]
+    },
+    {
+      "id": "dense_sand",
+      "author": "Dimitrios Savva",
+      "url": "https://polyhaven.com/a/dense_sand",
+      "atlas": "terrain",
+      "crop": [
+        4096,
+        0,
+        4096,
+        4096
+      ]
+    }
+  ],
+  "sourceLicense": "https://polyhaven.com/license",
+  "sources": [
+    {
+      "file": "ground_albedo.png",
+      "sha256": "b13f63c72c2db0d2114a25821b020fc41ead7db63a0f3135f2269e279c63a95f"
+    },
+    {
+      "file": "ground_normal.png",
+      "sha256": "d0ae8d4fb391aee9ab2a658cb50968c397f5388a34e3442f978af78d28fb2325"
+    },
+    {
+      "file": "terrain_albedo.png",
+      "sha256": "442a204132947ec25be77545b85a72d4f0cf8ea81c4ff85fadf82285a195c2bb"
+    },
+    {
+      "file": "terrain_normal.png",
+      "sha256": "30550d1a5aa7323bc40dd091f7f06a3ec9dbf5f1f59bf30e73153a18000b8e4c"
+    }
+  ],
+  "outputs": [
+    {
+      "file": "textures/planet/cliff-surface.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "inverse(Isl.ToLinear)(linear luminance)",
+        "roughness",
+        "height",
+        "AO"
+      ],
+      "rawRgbaSha256": "a3ae3a8e028e99383788716e8f22aeb336c001c8d87bd2094aeac4d82da5d9b9",
+      "fileSha256": "88b1b9c4387e18de5a5cccff6b1d6625d27721012df0d368f4e8c04cf4540849",
+      "bytes": 10413167
+    },
+    {
+      "file": "textures/planet/cliff-normal.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "normal X",
+        "normal Y",
+        "height",
+        "AO"
+      ],
+      "rawRgbaSha256": "46d13b5986d32ad6210d7b7de47f23fb1b3ce2e1344e75657aa5d1549ebf74e0",
+      "fileSha256": "45ec2eb94e54b321453e1c1564b75bbfd90ad914c0713fa85b4a926f7db1b0e4",
+      "bytes": 11465943
+    },
+    {
+      "file": "textures/planet/grain-albedo.png",
+      "width": 4096,
+      "height": 4096,
+      "channels": [
+        "sRGB R",
+        "sRGB G",
+        "sRGB B",
+        "roughness"
+      ],
+      "rawRgbaSha256": "d1a7990c69596b61b9b71d6e7a25b45f6df6b250923fb39ae77bbc990a00b02d",
+      "fileSha256": "0d424dba37ce6a971a7c7f7b31b64a3da89d0803bbdf695b6abafedd81e400ad",
+      "bytes": 32306777
+    },
+    {
+      "file": "textures/planet/grain-normal.png",
+      "width": 4096,
+      "height": 4096,
+      "channels": [
+        "normal X",
+        "normal Y",
+        "height",
+        "AO"
+      ],
+      "rawRgbaSha256": "6ef1b3985798697389dd2d6f5fa938c23b638ce42aae84fef5e6b6fa9bc31686",
+      "fileSha256": "bc31515dcbfbd8cb447458ce9ede70e014d626cd37ac0d62ed35d60e5bd291fc",
+      "bytes": 43574462
+    }
+  ]
+}

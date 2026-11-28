@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 0.5, 0], "fov": 50, "near": 0.1, "far": 100 },
+  "materials": [ { "name": "m", "color": [0.7, 0.7, 0.7, 1] } ],
+  "meshes": [ { "name": "box", "primitive": "box", "size": [1, 1, 1] } ],
+  "entities": [ { "id": 1, "name": "Echo", "mesh": "box", "material": "m", "position": [0, 0.5, 0], "components": [ { "type": "Echo" } ] } ]
+}

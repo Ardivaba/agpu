@@ -1,0 +1,89 @@
+/* The stronghold's interface (Stronghold.gsx). Lengths are UI units: the screen is 1080 tall. The sprites are the
+   Military Combat HUD's (textures/hud-kit.png) and get their size and colour where they are used. The root has no
+   size of its own: an element under the pointer takes it, and the world behind the interface must stay pointable. */
+.sh-under { position: absolute; pointer-events: none; }
+.sh-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #14233a; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.sh-title { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; font-family: "Anton-Regular"; }
+.sh-sub { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; white-space: nowrap; font-family: "Anton-Regular"; }
+.sh-num { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; font-family: "Anton-Regular"; }
+.sh-gun { position: absolute; left: 40px; top: 36px; pointer-events: none; width: 500px; height: 132px; flex-direction: row; align-items: center; gap: 18px; padding: 0 0 0 34px; }
+.sh-gun-text { gap: 4px; }
+.sh-gun-row { align-items: center; gap: 10px; }
+.sh-heat { width: 210px; height: 8px; border-radius: 2px; background: rgba(20, 35, 58, 0.28); overflow: hidden; }
+.sh-heat-fill { height: 8px; background: #14233a; }
+.sh-heat-hot { background: #d5402b; }
+.sh-mode { left: 40px; top: 982px; position: absolute; width: 214px; height: 58px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 0 0 22px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.sh-mode-hot { transform: translateY(-3px); }
+.sh-mode-turn { align-items: center; justify-content: center; pointer-events: none; }
+.sh-mode-text { font-family: "Anton-Regular"; font-size: 24px; font-weight: 400; letter-spacing: 2px; white-space: nowrap; color: #f4e7c6; }
+.sh-card { position: absolute; width: 1190px; height: 226px; padding: 20px 30px 16px 30px; gap: 10px; }
+.sh-head { align-items: center; gap: 13px; height: 44px; }
+.sh-tiles { align-items: center; gap: 10px; }
+.sh-tile { width: 132px; height: 132px; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 30px 0 0 0; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.sh-tile-hot { transform: translateY(-8px) scale(1.06); }
+.sh-tile-text { font-size: 18px; font-weight: 400; letter-spacing: 1px; white-space: nowrap; color: #f4e7c6; font-family: "Anton-Regular"; }
+.sh-key { position: absolute; right: 14px; top: 12px; width: 34px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; padding: 0 0 0 2px; background: #f4e7c6; border: 2px solid #14233a; pointer-events: none; }
+.sh-key-gun { position: relative; right: 0px; top: 0px; }
+.sh-key-text { font-size: 24px; font-weight: 400; color: #14233a; font-family: "Anton-Regular"; letter-spacing: 2px; line-height: 1; }
+.sh-hp { width: 110px; height: 8px; border-radius: 2px; background: rgba(20, 35, 58, 0.28); overflow: hidden; }
+.sh-hp-fill { height: 8px; background: #3f8f5a; }
+.sh-hp-low { background: #d5402b; }
+.sh-hp-heal { background: #a6e6b6; }
+.sh-hp-ghost { position: absolute; left: 0px; top: 0px; height: 8px; background: rgba(213, 64, 43, 0.65); }
+.sh-price { position: absolute; flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 4px; border: 2px solid #14233a; pointer-events: none; background-color: #f4e7c6; }
+.sh-price-text { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #14233a; font-family: "Anton-Regular"; }
+.sh-price-short { color: #d5402b; }
+.pr-shade { position: absolute; background: rgba(8, 14, 26, 0.8); }
+.pr-panel { position: absolute; width: 900px; height: 780px; padding: 34px 34px 30px 60px; gap: 22px; }
+.pr-head { align-items: center; gap: 18px; height: 56px; }
+.pr-grid { flex-wrap: wrap; gap: 12px; width: 840px; }
+.pr-perk { width: 410px; height: 104px; flex-direction: row; align-items: center; gap: 16px; padding: 0 20px 0 26px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.pr-perk-hot { transform: translateY(-3px); }
+.pr-perk-text { flex: 1; gap: 6px; }
+.pr-name { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.pr-does { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #b9c7d8; white-space: nowrap; font-family: "Anton-Regular"; }
+.pr-cost { font-size: 32px; font-weight: 400; color: #f6c12c; font-family: "Anton-Regular"; letter-spacing: 2px; }
+.pr-go { width: 832px; height: 84px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.pr-go-text { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.pr-badge { position: absolute; width: 214px; height: 58px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 0 0 22px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.pr-badge-text { font-family: "Anton-Regular"; font-size: 24px; font-weight: 400; letter-spacing: 2px; white-space: nowrap; color: #14233a; }
+.sh-reticle { position: absolute; width: 0px; height: 0px; pointer-events: none; }
+.sh-dot { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 5px; background: #f4e7c6; border: 2px solid #14233a; }
+.sh-none { width: 0px; height: 0px; }
+.sh-relics { position: absolute; left: 56px; top: 186px; gap: 4px; pointer-events: none; }
+.sh-relic { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #ff9d5c; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); white-space: nowrap; font-family: "Anton-Regular"; }
+.sh-abs { position: absolute; }
+.up-card { position: absolute; width: 300px; height: 460px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.up-title { position: absolute; width: 1200px; height: 90px; flex-direction: row; align-items: center; justify-content: center; pointer-events: none; }
+.up-title-text { font-family: "Anton-Regular"; font-size: 64px; letter-spacing: 3px; color: #f6ead0; text-shadow: 0 5px 0 #0c1626; white-space: nowrap; font-weight: 400; }
+.up-art { position: absolute; left: 14px; top: 14px; width: 272px; height: 236px; align-items: center; justify-content: center; pointer-events: none; }
+.up-badge { position: absolute; left: 241px; top: 13px; width: 46px; height: 46px; align-items: center; justify-content: center; pointer-events: none; }
+.up-num { font-family: "Anton-Regular"; font-size: 32px; color: #f6ead0; font-weight: 400; letter-spacing: 2px; }
+.up-navy { color: #14233a; }
+.up-name { position: absolute; left: 12px; top: 254px; width: 276px; height: 80px; align-items: center; justify-content: center; pointer-events: none; }
+.up-name-text { font-family: "Anton-Regular"; font-size: 32px; line-height: 1.05; letter-spacing: 2px; color: #14233a; text-align: center; font-weight: 400; }
+.up-says { position: absolute; left: 16px; top: 352px; width: 268px; height: 100px; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.up-says-text { font-family: "Anton-Regular"; font-weight: 400; font-size: 18px; letter-spacing: 1px; line-height: 1.2; color: #14233a; text-align: center; }
+.up-line { align-items: center; justify-content: center; gap: 8px; height: 30px; }
+.up-val { font-size: 24px; letter-spacing: 2px; color: #d5402b; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.up-shade { position: absolute; background: rgba(8, 14, 26, 0.8); }
+.pk { position: absolute; pointer-events: none; border-radius: 10px; border: 3px solid #14233a; }
+.pk-frame { border-width: 4px; }
+.pk-panel { box-shadow: 7px 9px 0 rgba(8, 14, 26, 0.45); }
+.pk-wrap { position: absolute; pointer-events: none; overflow: hidden; }
+.up-rarity { font-family: "Anton-Regular"; font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; }
+.sh-pip { position: absolute; width: 9px; height: 9px; border-radius: 5px; background: rgba(20, 35, 58, 0.6); border: 1px solid #14233a; pointer-events: none; }
+.sh-pip-on { background: #f4e7c6; }
+.sh-pip-hot { background: #d5402b; }
+.sh-dark { color: #14233a; }
+.sh-amber { color: #25608f; }
+.pr-short { color: #ff9c86; }
+.pr-dim { color: #e3e6ea; }
+.sh-short { color: #ff9c86; }
+.sh-gold { color: #f6c12c; }.pk-img { position: absolute; pointer-events: none; }
+.sh-red { color: #d5402b; }
+.up-clip { position: absolute; left: 6px; top: 6px; width: 288px; height: 448px; overflow: hidden; pointer-events: none; }
+.up-flash { position: absolute; left: 6px; top: 6px; width: 288px; height: 448px; background: #fff6dc; pointer-events: none; }
+.up-spark { position: absolute; background: #f6c12c; pointer-events: none; }
+.up-spark-red { background: #d5402b; }
+.up-spark-cream { background: #f4e7c6; }

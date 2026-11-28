@@ -1,0 +1,28 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_flock.comp — one thread per pool slot: particles of emitters with Neighbours add themselves to their cell of the
+   flock grid (count, position inside the cell in 1/1024 of a cell, velocity in 1/256 m/s; cleared before), which
+   OnParticle hooks read with sgParticleFlock (sgpu_particle_hook.glsl): 27 cells instead of a neighbour search. */
+#include "pt_common.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_PARTS) readonly buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(std430, binding = PT_B_FLOCK) buffer Flock { int flock[]; };
+layout(push_constant) uniform Push { uint capacity; uint emitterCount; float cell; uint cells; } pc;
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.capacity) return;
+    vec4 p1 = parts[i].p1;
+    if (p1.w <= 0.0) return;
+    uint e = parts[i].p2.x & 0xFFFFu;
+    if (e >= pc.emitterCount || (floatBitsToUint(emitters[e].life.w) & PT_F_NEIGHBOURS) == 0u) return;
+    vec3 p = parts[i].p0.xyz / pc.cell;
+    ivec3 c = ivec3(floor(p));
+    vec3 f = p - vec3(c);
+    uint b = ((uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u) & (pc.cells - 1u)) * 8u;
+    atomicAdd(flock[b], 1);
+    ivec3 fi = ivec3(f * 1024.0), vi = ivec3(clamp(p1.xyz, -1000.0, 1000.0) * 256.0);
+    atomicAdd(flock[b + 1u], fi.x); atomicAdd(flock[b + 2u], fi.y); atomicAdd(flock[b + 3u], fi.z);
+    atomicAdd(flock[b + 4u], vi.x); atomicAdd(flock[b + 5u], vi.y); atomicAdd(flock[b + 6u], vi.z);
+}

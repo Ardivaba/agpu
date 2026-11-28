@@ -1,0 +1,61 @@
+{
+ "id": "outcrop_snow",
+ "name": "outcrop_snow",
+ "tier": "formation",
+ "biomes": [
+  "Alpine",
+  "Ice",
+  "Tundra"
+ ],
+ "outcrop": true,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.3,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "adv_rock_snow",
+   "at": [
+    0,
+    -0.3,
+    0
+   ],
+   "yaw": 0,
+   "scale": 1.6,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_snow_mound",
+   "at": [
+    2.2,
+    0,
+    1
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "adv_snowpile",
+   "at": [
+    -2.5,
+    0,
+    -1
+   ],
+   "yaw": 0,
+   "optional": 0.7
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "info": {
+    "name": "GSX Poker",
+    "description": "Texas hold'em against three players. The table, the cards, the chips and the betting controls are GSX (GPU# with JSX and a stylesheet); the deal, the hand ranking and the opponents are GPU# in the same component. All of it runs on the GPU."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 0.5, 0], "fov": 50, "near": 0.1, "far": 100 },
+  "materials": [ { "name": "m", "color": [0.7, 0.7, 0.7, 1] } ],
+  "meshes": [ { "name": "box", "primitive": "box", "size": [1, 1, 1] } ],
+  "entities": [
+    { "id": 1, "name": "Math", "mesh": "box", "material": "m", "position": [0.5, 0.75, -1.25], "components": [ { "type": "MathProbe" } ] },
+    { "id": 2, "name": "Math2", "mesh": "box", "material": "m", "position": [-2, 0.5, 1], "rotation": [0, 0.38268343, 0, 0.92387953], "scale": [1, 2, 0.5], "components": [ { "type": "MathProbe", "Rate": 0.41 } ] },
+    { "id": 3, "name": "Logic", "mesh": "box", "material": "m", "position": [2, 0.5, 0], "components": [ { "type": "Logic", "Seed": 777 } ] },
+    { "id": 4, "name": "Pulse", "mesh": "box", "material": "m", "position": [0, 0.5, 2], "components": [ { "type": "Pulse" } ] }
+  ]
+}

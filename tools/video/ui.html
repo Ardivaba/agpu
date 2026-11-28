@@ -1,0 +1,474 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>A&amp;GPU video overlay</title>
+<!-- The overlay layer of the video (render.mjs): everything but the game footage, drawn over it with a transparent
+     hole where the game goes. render.mjs calls render(state) once per distinct state and screenshots the page. -->
+<style>
+  :root {
+    --bg: #0a0c11;
+    --ink: #f2f4f8;
+    --muted: #9aa3b8;
+    --accent: #4cc9f0;
+    --accent2: #a66bff;
+    --hot: #ffb547;
+    --code-bg: #1e1e1e;
+    --code-fg: #d4d4d4;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+    --sans: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  body { font-family: var(--sans); color: var(--ink); position: relative; }
+  .abs { position: absolute; }
+  #frame { position: absolute; inset: 0; }
+
+  /* ---------------------------------------------------------------- split layout chrome */
+  #chrome { position: absolute; inset: 0; }
+  /* the page background around the game: a big rect with a hole (four bars) */
+  .bgbar { position: absolute; background-color: var(--bg); background-attachment: fixed; background-image:
+      radial-gradient(1200px 500px at 15% -10%, rgba(76,201,240,0.10), transparent 60%),
+      radial-gradient(900px 600px at 105% 110%, rgba(166,107,255,0.10), transparent 60%); }
+  #gamemask { position: absolute; border-radius: 14px; box-shadow: 0 0 0 16px var(--bg); outline: 1px solid rgba(255,255,255,0.10); outline-offset: -1px; }
+
+  #topbar { position: absolute; left: 24px; right: 24px; top: 18px; height: 44px; display: flex; align-items: center; gap: 18px; }
+  .logo { font-weight: 800; font-size: 28px; letter-spacing: -0.5px; }
+  .logo b { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pill { font: 600 13px var(--mono); padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(76,201,240,0.45); color: var(--accent); letter-spacing: 0.5px; }
+  #step { font-size: 15px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+  #step .n { color: var(--accent); margin-right: 10px; }
+
+  /* game overlays */
+  .chip { position: absolute; font: 600 14px var(--sans); padding: 6px 12px; border-radius: 999px; background: rgba(8,10,14,0.66);
+          backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.12); display: flex; align-items: center; gap: 8px; letter-spacing: 0.3px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff4d5e; box-shadow: 0 0 10px #ff4d5e; }
+  #reloadchip { border-color: rgba(255,181,71,0.7); color: #ffd28a; font-size: 18px; padding: 9px 16px; }
+  #pipframe { position: absolute; border-radius: 10px; outline: 2px solid rgba(255,255,255,0.85); box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+  #piplabel { position: absolute; font: 600 14px var(--sans); padding: 5px 10px; border-radius: 8px; background: rgba(8,10,14,0.8); white-space: nowrap; }
+  #hostlabel { position: absolute; font: 600 14px var(--sans); padding: 5px 10px; border-radius: 8px; background: rgba(8,10,14,0.7); white-space: nowrap; }
+
+  /* captions */
+  #caption { position: absolute; display: flex; gap: 18px; }
+  #caption .bar { width: 5px; border-radius: 3px; background: linear-gradient(180deg, var(--accent), var(--accent2)); flex: none; }
+  #caption .txt { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  #caption h1 { margin: 0; font-size: 29px; line-height: 1.18; font-weight: 700; letter-spacing: -0.2px; }
+  #caption p { margin: 0; font-size: 20px; line-height: 1.35; color: #b8c0d4; }
+  #caption code, #caption h1 code { font-family: var(--mono); font-size: 0.9em; color: var(--accent); background: rgba(76,201,240,0.10); padding: 0 6px; border-radius: 5px; }
+  #caption em { font-style: normal; color: var(--hot); }
+
+  /* ---------------------------------------------------------------- editor */
+  #editor { position: absolute; background: var(--code-bg); border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+            border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; }
+  #titlebar { height: 34px; background: #2a2a2b; display: flex; align-items: center; padding: 0 14px; gap: 8px; flex: none; }
+  .tl { width: 12px; height: 12px; border-radius: 50%; }
+  #titlebar .name { flex: 1; text-align: center; font: 13px var(--sans); color: #b5b5b5; margin-right: 60px; }
+  #tabs { height: 38px; background: #252526; display: flex; flex: none; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 0 16px; font: 14px var(--sans); color: #969696; border-right: 1px solid #1e1e1e; }
+  .tab.active { background: var(--code-bg); color: #fff; border-top: 2px solid var(--accent); }
+  .tab .ic { font: 700 11px var(--mono); color: #a66bff; }
+  .tab .x { width: 14px; text-align: center; color: #ccc; font-size: 15px; }
+  #crumbs { height: 26px; font: 13px var(--sans); color: #a0a0a0; display: flex; align-items: center; padding-left: 16px; flex: none; }
+  #code { position: relative; flex: 1; overflow: hidden; font: 14px/21px var(--mono); color: var(--code-fg); }
+  #lines { position: absolute; left: 0; right: 0; top: 0; }
+  .ln { position: absolute; left: 0; width: 46px; text-align: right; color: #6e7681; }
+  .ln.cur { color: #c6c6c6; }
+  .tx { position: absolute; left: 0; white-space: pre; }
+  .hl { position: absolute; left: 0; right: 0; height: 21px; }
+  .hl.edit { background: rgba(255,181,71,0.10); box-shadow: inset 3px 0 0 var(--hot); }
+  .hl.link { background: rgba(255,214,0,0.16); box-shadow: inset 3px 0 0 #ffd600; }
+  .mk { position: absolute; border-radius: 50%; border: 4px solid #ffd600; box-shadow: 0 0 0 2px rgba(0,0,0,0.55), 0 0 24px rgba(255,214,0,0.6), inset 0 0 0 2px rgba(0,0,0,0.4); box-sizing: border-box; }
+  .mklabel { position: absolute; font: 700 36px var(--sans); color: #111; background: #ffd600; padding: 8px 20px; border-radius: 14px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+  #links { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
+  .kind { display: inline-block; font: 800 15px var(--sans); letter-spacing: 2px; padding: 4px 10px; border-radius: 6px; margin-right: 12px; vertical-align: 5px; }
+  .kind.watch { background: #ffd600; color: #111; } .kind.result { background: #3ddc84; color: #08210f; } .kind.why { background: var(--accent2); color: #fff; }
+  .veil { position: absolute; background: #05070b; border-radius: 12px; }
+  #chapter { position: absolute; display: flex; align-items: center; justify-content: center; background: radial-gradient(closest-side, rgba(5,7,11,0.55), transparent); }
+  #chapter div { font: 800 76px var(--sans); letter-spacing: 6px; text-transform: uppercase; color: #fff; text-shadow: 0 4px 30px rgba(0,0,0,0.8); }
+  #chapter span { display: block; font: 700 22px var(--mono); letter-spacing: 4px; color: var(--accent); text-align: center; margin-bottom: 6px; }
+  #caption.over { background: linear-gradient(90deg, rgba(5,7,11,0.82), rgba(5,7,11,0.45)); border-radius: 12px; padding: 14px 20px; box-sizing: border-box; }
+  #replay { position: absolute; font: 800 22px var(--sans); letter-spacing: 3px; color: #fff; background: rgba(220,30,60,0.85); padding: 8px 16px; border-radius: 8px; }
+  .snip { position: relative; flex: none; background: #1e1e1e; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; }
+  .snip .hd { font: 700 20px var(--sans); padding: 10px 16px; background: #2a2a2b; color: #fff; display: flex; gap: 10px; align-items: center; }
+  .snip .hd span { font: 13px var(--mono); color: #9aa3b8; }
+  .snip .bd { position: relative; font: 16px/25px var(--mono); padding: 10px 14px 12px 0; }
+  .snip .ln2 { position: relative; white-space: pre-wrap; padding-left: 64px; text-indent: 0; word-break: break-word; }
+  .snip .ln2 .no { position: absolute; left: 0; width: 46px; text-align: right; color: #6e7681; }
+  .snip .call { background: rgba(255,214,0,0.25); outline: 2px solid #ffd600; border-radius: 3px; }
+  .hl.focus { background: rgba(76,201,240,0.08); box-shadow: inset 3px 0 0 var(--accent); }
+  .hl.curline { outline: 1px solid #2f2f2f; outline-offset: -1px; }
+  .occ { position: absolute; height: 19px; margin-top: 1px; background: rgba(76,201,240,0.22); border: 1px solid rgba(76,201,240,0.75); border-radius: 3px; box-sizing: border-box; }
+  .sel { position: absolute; height: 21px; background: #264f78; }
+  .caret { position: absolute; width: 2px; height: 19px; margin-top: 1px; background: #aeafad; }
+  .lens { position: absolute; font: 600 12px var(--sans); color: #0a0c11; background: var(--accent); padding: 2px 8px; border-radius: 6px; margin-top: 2px; white-space: nowrap;
+          box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
+  #scrollbar { position: absolute; right: 0; top: 0; bottom: 0; width: 14px; background: rgba(255,255,255,0.02); border-left: 1px solid #2b2b2b; }
+  #thumb { position: absolute; left: 2px; right: 2px; background: rgba(121,121,121,0.35); }
+  .mark { position: absolute; left: 3px; right: 3px; height: 3px; background: var(--accent); }
+  .mark.edit { background: var(--hot); }
+  #status { height: 26px; background: #007acc; color: #fff; font: 13px var(--sans); display: flex; align-items: center; gap: 18px; padding: 0 12px; flex: none; transition: none; }
+  #status.hot { background: #c27a00; }
+  #status .sp { flex: 1; }
+  #keycap { position: absolute; right: 24px; bottom: 44px; display: flex; gap: 6px; align-items: center; font: 600 18px var(--sans); color: #ddd; }
+  #keycap kbd { font: 600 17px var(--sans); color: #fff; background: linear-gradient(#3a3d45, #2a2c32); border: 1px solid #555a66; border-bottom-width: 3px;
+                border-radius: 7px; padding: 5px 12px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); }
+
+  /* token colors (VS Code Dark+) */
+  .k { color: #569cd6; } .c { color: #c586c0; } .t { color: #4ec9b0; } .f { color: #dcdcaa; } .s { color: #ce9178; }
+  .n { color: #b5cea8; } .m { color: #6a9955; } .v { color: #9cdcfe; } .a { color: #4ec9b0; } .p { color: #d4d4d4; }
+
+  /* ---------------------------------------------------------------- cards */
+  #card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+          background: radial-gradient(1100px 700px at 50% 45%, rgba(10,12,17,0.50), rgba(10,12,17,0.92)); }
+  #card .big { font-size: 150px; font-weight: 800; letter-spacing: -4px; line-height: 1; }
+  #card .big b { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #card .sub { margin-top: 26px; font-size: 40px; font-weight: 600; letter-spacing: -0.3px; }
+  #card .sub2 { margin-top: 18px; font-size: 26px; color: #c3cada; max-width: 1300px; line-height: 1.4; }
+  #card .row { margin-top: 44px; display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1500px; }
+  #card .row span { font: 600 20px var(--sans); padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); }
+  #card em { font-style: normal; color: var(--accent); }
+  .dpanel { position: absolute; width: 760px; height: 400px; }
+  .dhead { position: absolute; left: 0; right: 0; top: 0; text-align: center; font: 700 30px var(--sans); letter-spacing: 3px; text-transform: uppercase; color: #c3cada; }
+  .dhead.acc { color: var(--accent); }
+  .dbox { position: absolute; border-radius: 18px; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); box-sizing: border-box; text-align: center; }
+  .dbox .dt { font: 800 34px var(--sans); margin-top: 16px; letter-spacing: 2px; }
+  .dbox.cpu { border-color: #ff9b5e; } .dbox.cpu .dt { color: #ffb08a; }
+  .dbox.gpu { border-color: var(--accent); background: rgba(76,201,240,0.08); } .dbox.gpu .dt { color: var(--accent); }
+  .dbox.small .dt { font-size: 24px; margin-top: 36px; }
+  .dbox.idle .dt { font-size: 56px; margin-top: 64px; }
+  .dchips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 20px 16px; }
+  .dchips span { flex: none; white-space: nowrap; font: 600 21px var(--sans); padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.18); }
+  .bus { position: absolute; border-top: 2px dashed rgba(255,255,255,0.35); border-bottom: 2px dashed rgba(255,255,255,0.35); }
+  .pkt { position: absolute; width: 30px; height: 18px; border-radius: 4px; background: #ff9b5e; box-shadow: 0 0 10px rgba(255,155,94,0.7); }
+  .pkt.back { background: var(--accent); box-shadow: 0 0 10px rgba(76,201,240,0.7); }
+  .dnote { position: absolute; font: 600 18px var(--mono); color: #9aa3b8; text-align: center; letter-spacing: 1px; }
+  .thin { position: absolute; height: 0; border-top: 2px solid #ff9b5e; }
+  .thin::after { content: ""; position: absolute; right: -2px; top: -7px; border-left: 12px solid #ff9b5e; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+  .ddone { position: absolute; font: 600 30px var(--sans); color: #dfe4ee; line-height: 1.7; }
+  .ddone b { color: #3ddc84; margin-right: 10px; }
+  #card .foot { position: absolute; bottom: 54px; font: 18px var(--mono); color: #8f98ad; letter-spacing: 0.5px; }
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<script>
+"use strict";
+const LH = 21;          // code line height
+let CW = 8.25;          // monospace advance, measured on load
+(function measure() {
+  const s = document.createElement("span");
+  s.style.cssText = "font:14px/21px var(--mono);position:absolute;white-space:pre;visibility:hidden";
+  s.textContent = "x".repeat(200);
+  document.body.appendChild(s);
+  CW = s.getBoundingClientRect().width / 200;
+  s.remove();
+})();
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/* caption markup: `code` and *emphasis* */
+const md = s => esc(s || "").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+/* ---------------------------------------------------------------- C# / GPU# highlighting */
+const KW = new Set("public private protected internal static readonly const class struct enum interface abstract override virtual sealed void bool int uint float double var in out ref this base true false null get set using namespace partial new byte long short char string object is as typeof sizeof params operator implicit explicit".split(" "));
+const CTRL = new Set("if else for foreach while do return break continue switch case default goto yield throw try catch finally".split(" "));
+const TYPES = new Set("Vector2 Vector3 Vector4 Color Angles Rotation Ray MathF MathX Math Time Scene Input Render Physics Sound Audio Intersect GameObject Component Transform Texture2D Texture Matrix BBox Rect Sandbox Net Rpc Message Networking Gizmo Mesh".split(" "));
+const hlCache = new Map();
+function highlightLine(line, state) {
+  // state.inComment carries /* */ across lines
+  let out = "", i = 0;
+  const n = line.length;
+  const push = (cls, s) => { out += cls ? `<span class="${cls}">${esc(s)}</span>` : esc(s); };
+  let prevWord = "", attr = false, depth = 0;
+  while (i < n) {
+    if (state.inComment) {
+      const e = line.indexOf("*/", i);
+      const end = e < 0 ? n : e + 2;
+      push("m", line.slice(i, end)); i = end;
+      if (e >= 0) state.inComment = false;
+      continue;
+    }
+    const ch = line[i], rest = line.slice(i);
+    if (rest.startsWith("//")) { push("m", rest); break; }
+    if (rest.startsWith("/*")) { state.inComment = true; continue; }
+    if (ch === '"' || (ch === "$" && line[i + 1] === '"') || (ch === "@" && line[i + 1] === '"')) {
+      let j = i + (ch === '"' ? 1 : 2);
+      while (j < n && line[j] !== '"') { if (line[j] === "\\") j++; j++; }
+      push("s", line.slice(i, j + 1)); i = j + 1; continue;
+    }
+    if (ch === "'") { let j = i + 1; while (j < n && line[j] !== "'") { if (line[j] === "\\") j++; j++; } push("s", line.slice(i, j + 1)); i = j + 1; continue; }
+    if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(line[i + 1] || ""))) {
+      const m = /^(0x[0-9a-fA-F_]+|[0-9_]*\.?[0-9_]+(e[+-]?[0-9]+)?)[fFdDmMuUlL]*/.exec(rest);
+      push("n", m[0]); i += m[0].length; continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const w = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest)[0];
+      const after = line.slice(i + w.length);
+      let cls;
+      if (CTRL.has(w)) cls = "c";
+      else if (KW.has(w)) cls = "k";
+      else if (attr && depth === 0) cls = "a";
+      else if (/^\s*\(/.test(after) && prevWord !== "new") cls = "f";
+      else if (TYPES.has(w) || prevWord === "new" || prevWord === "class" || prevWord === "struct" || prevWord === ":" || /^\s*<[A-Z]/.test(after)) cls = "t";
+      else if (/^[A-Z]/.test(w) && /^\s+[a-z_][A-Za-z0-9_]*\s*[=;,)(]/.test(after)) cls = "t";
+      else cls = "v";
+      push(cls, w); i += w.length; prevWord = w; continue;
+    }
+    // attributes: [A, B( x ), C] at the start of a line (or right after another attribute list)
+    if (ch === "[" && /^\s*$|\]\s*$/.test(line.slice(0, i))) { attr = true; depth = 0; }
+    else if (ch === "]" && depth === 0) attr = false;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === ":") prevWord = ":"; else if (!/\s/.test(ch)) prevWord = ch;
+    push("p", ch); i++;
+  }
+  return out;
+}
+function highlightAll(lines) {
+  const key = lines.join("\n");
+  if (hlCache.has(key)) return hlCache.get(key);
+  const st = { inComment: false };
+  const res = lines.map(l => highlightLine(l, st));
+  if (hlCache.size > 64) hlCache.clear();
+  hlCache.set(key, res);
+  return res;
+}
+
+/* ---------------------------------------------------------------- render(state) */
+function editorHtml(e, box) {
+  const lines = e.lines;
+  const hl = highlightAll(lines);
+  const codeH = box.h - 34 - 38 - 26 - 26;
+  const first = Math.max(0, Math.floor(e.scroll / LH) - 1), last = Math.min(lines.length, Math.ceil((e.scroll + codeH) / LH) + 1);
+  let body = "", txt = "";
+  const y = i => i * LH - e.scroll;
+  const curLine = e.caret ? e.caret.line : -1;
+  // horizontal scroll: keep the caret in view, as an editor does while typing past the edge
+  const visCols = Math.floor((box.w - 56 - 14 - 16) / CW);
+  const sx = e.caret && e.caret.col > visCols - 2 ? e.caret.col - visCols + 6 : 0;
+  for (const [a, b, cls] of (e.bands || [])) for (let i = a; i <= b; i++) if (i >= first && i < last) body += `<div class="hl ${cls}" style="top:${y(i)}px"></div>`;
+  if (curLine >= 0 && !(e.bands || []).some(([a, b]) => curLine >= a && curLine <= b)) body += `<div class="hl curline" style="top:${y(curLine)}px"></div>`;
+  for (let i = first; i < last; i++) body += `<div class="ln${i === curLine ? " cur" : ""}" style="top:${y(i)}px">${i + 1}</div>`;
+  for (const o of (e.occ || [])) if (o.line >= first && o.line < last) txt += `<div class="occ" style="top:${y(o.line)}px;left:${o.col * CW - 1}px;width:${o.len * CW + 2}px"></div>`;
+  if (e.sel && e.sel.line >= first && e.sel.line < last) txt += `<div class="sel" style="top:${y(e.sel.line)}px;left:${e.sel.c0 * CW}px;width:${(e.sel.c1 - e.sel.c0) * CW}px"></div>`;
+  for (let i = first; i < last; i++) txt += `<div class="tx" style="top:${y(i)}px">${hl[i]}</div>`;
+  for (const l of (e.lens || [])) if (l.line >= first && l.line < last) {
+    // at the end of its line, or of the line above/below (with an arrow) when the line is too long for the chip
+    const chipCols = Math.ceil((l.text.length * 7.2 + 24) / CW) + 2;
+    const fits = i => i >= 0 && i < lines.length && lines[i].length + 2 + chipCols <= sx + visCols;
+    const at = l.col != null || fits(l.line) ? l.line : fits(l.line - 1) ? l.line - 1 : fits(l.line + 1) ? l.line + 1 : l.line;
+    const label = (at < l.line ? "↓ " : at > l.line ? "↑ " : "") + l.text;
+    const indent = lines[l.line].length - lines[l.line].trimStart().length;
+    const endCol = lines[at].trim() ? lines[at].length + 2 : indent;
+    const x = l.col != null ? l.col * CW : Math.min(endCol * CW, (sx + visCols - chipCols) * CW);
+    txt += `<div class="lens" style="top:${y(at)}px;left:${x}px">${esc(label)}</div>`;
+  }
+  if (e.caret && e.caret.on) txt += `<div class="caret" style="top:${y(e.caret.line)}px;left:${e.caret.col * CW - 1}px"></div>`;
+  body += `<div style="position:absolute;left:56px;right:14px;top:0;height:${codeH}px;overflow:hidden"><div style="position:absolute;left:${8 - sx * CW}px;top:0;right:0">${txt}</div></div>`;
+  const total = Math.max(1, lines.length * LH + codeH * 0.6);
+  let sb = `<div id="thumb" style="top:${e.scroll / total * codeH}px;height:${Math.min(codeH, codeH * codeH / total)}px"></div>`;
+  for (const m of (e.marks || [])) sb += `<div class="mark${m.edit ? " edit" : ""}" style="top:${m.line * LH / total * codeH}px"></div>`;
+  const dirty = e.dirty ? `<span style="color:#fff;font-size:18px;line-height:10px">&#9679;</span>` : `<span class="x">&#215;</span>`;
+  const tabs = (e.tabs || [e.file]).map(t => t === e.file
+      ? `<div class="tab active"><span class="ic">G#</span>${esc(t)}${dirty}</div>`
+      : `<div class="tab"><span class="ic">G#</span>${esc(t)}<span class="x"></span></div>`).join("");
+  const st = e.status || {};
+  return `<div id="editor" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px">
+    <div id="titlebar"><div class="tl" style="background:#ff5f57"></div><div class="tl" style="background:#febc2e"></div><div class="tl" style="background:#28c840"></div>
+      <div class="name">${esc(e.file)} &#8212; ${esc(e.project || "A&GPU")}</div></div>
+    <div id="tabs">${tabs}${e.tabLabel ? `<div class="mklabel" style="position:relative;left:16px;top:2px;font-size:19px;padding:4px 12px;opacity:${e.tabLabel.alpha}">&#8592; ${md(e.tabLabel.text)}</div>` : ""}</div>
+    <div id="crumbs">${esc(e.crumbs || "")}</div>
+    <div id="code"><div id="lines">${body}</div><div id="scrollbar">${sb}</div>
+      ${e.keycap ? `<div id="keycap" style="opacity:${e.keycap}"><kbd>Ctrl</kbd>+<kbd>S</kbd></div>` : ""}</div>
+    <div id="status" class="${st.hot ? "hot" : ""}"><span>${esc(st.left || "GPU# · hot reload on save")}</span><span class="sp"></span>
+      <span>Ln ${(e.caret ? e.caret.line : 0) + 1}, Col ${(e.caret ? e.caret.col : 0) + 1}</span><span>Spaces: 4</span><span>GPU#</span></div>
+  </div>`;
+}
+
+/* the punchline layout: the same call in several places of the file, stacked */
+function snippetsHtml(e, box) {
+  // stacked panels sized by their content; long lines wrap (hanging indent)
+  let h = `<div style="position:absolute;left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;display:flex;flex-direction:column;gap:14px">`;
+  e.snippets.forEach(sn => {
+    const hl = highlightAll(sn.lines.map(l => l.text));
+    let body = "";
+    sn.lines.forEach((l, k) => {
+      if (l.sep) { body += `<div class="ln2" style="color:#6e7681">&#8942;</div>`; return; }
+      let html = hl[k];
+      if (sn.call) html = html.replace(new RegExp(`(<span class="[a-z]">${sn.call}</span>)`, "g"), `<span class="call">$1</span>`);
+      body += `<div class="ln2"><span class="no">${l.no}</span>${html}</div>`;
+    });
+    h += `<div class="snip" style="opacity:${sn.alpha ?? 1};transform:translateX(${(1 - (sn.alpha ?? 1)) * 30}px)"><div class="hd">${md(sn.title)}<span>${esc(sn.where || "")}</span></div><div class="bd">${body}</div></div>`;
+  });
+  return h + `</div>`;
+}
+
+/* diagram cards: "premise" (usual engine: CPU ⇄ GPU every frame; A&GPU: everything in the GPU) and "cpu" (what the
+   CPU did all video), animated by c.t (seconds into the shot) */
+const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+function boxHtml(x, y, w, h, title, chips, cls, extra = "") {
+  return `<div class="dbox ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}"><div class="dt">${title}</div>
+    <div class="dchips">${chips.map(c => `<span>${c}</span>`).join("")}</div></div>`;
+}
+function premiseHtml(c) {
+  const t = c.t, d = c.diagram, right = sm(d.rightAt, d.rightAt + 0.6, t), dimL = 1 - 0.6 * right;
+  let h = `<div class="dpanel" style="left:150px;top:250px;opacity:${(sm(0.1, 0.6, t) * dimL).toFixed(2)}">
+    <div class="dhead">${esc(d.left || "A usual engine")}</div>
+    ${boxHtml(30, 70, 250, 250, "CPU", ["gameplay", "physics"], "cpu")}
+    ${boxHtml(470, 70, 250, 250, "GPU", ["drawing"], "gpu")}
+    <div class="bus" style="left:280px;top:165px;width:190px;height:60px"></div>`;
+  // sluggish packets both ways along the bus, every frame
+  for (let k = 0; k < 3; k++) {
+    const a = (t * 0.32 + k / 3) % 1, b = (t * 0.32 + k / 3 + 0.5) % 1;
+    h += `<div class="pkt" style="left:${284 + a * 160}px;top:172px"></div><div class="pkt back" style="left:${444 - b * 160}px;top:200px"></div>`;
+  }
+  h += `<div class="dnote" style="left:280px;top:240px;width:190px">every frame</div></div>`;
+  h += `<div class="dpanel" style="left:1010px;top:250px;opacity:${right.toFixed(2)};transform:translateX(${((1 - right) * 40).toFixed(1)}px)">
+    <div class="dhead acc">${esc(d.right || "A&GPU")}</div>
+    ${boxHtml(30, 120, 110, 110, "CPU", [], "cpu small")}
+    <div class="thin" style="left:140px;top:174px;width:118px"></div><div class="dnote" style="left:140px;top:140px;width:118px;text-align:center">input</div>
+    ${boxHtml(260, 40, 470, 290, "GPU", ["gameplay", "physics", "rendering", "sound"], "gpu big")}
+  </div>`;
+  return h;
+}
+/* "how": Cube.gs → gsc (Roslyn) → GLSL → SPIR-V → GPU, then one GPU memory that gameplay, physics, rendering and audio
+   all read and write (and a crossed-out copy to/from the CPU) */
+function howHtml(c) {
+  const t = c.t, d = c.diagram;
+  const steps = [["Cube.gs", "GPU# · C# syntax"], ["gsc", "Roslyn front end"], ["GLSL → SPIR-V", "shader code"], ["GPU", "runs it"]];
+  let h = "";
+  steps.forEach((st, i) => {
+    const a = sm(d.pipeAt + i * 0.45, d.pipeAt + i * 0.45 + 0.35, t), x = 190 + i * 400;
+    h += `<div class="dbox ${i === 3 ? "gpu" : ""}" style="left:${x}px;top:150px;width:300px;height:130px;opacity:${a.toFixed(2)}"><div class="dt" style="font-size:30px">${esc(st[0])}</div><div class="dnote" style="position:static;margin-top:8px">${esc(st[1])}</div></div>`;
+    if (i < 3) h += `<div class="thin" style="left:${x + 306}px;top:214px;width:86px;border-color:#9aa3b8;opacity:${sm(d.pipeAt + i * 0.45 + 0.3, d.pipeAt + i * 0.45 + 0.6, t).toFixed(2)}"></div>`;
+  });
+  const m = sm(d.memAt, d.memAt + 0.5, t);
+  h += `<div style="opacity:${m.toFixed(2)}">
+    <div class="dbox gpu" style="left:560px;top:520px;width:800px;height:200px"><div class="dt">one GPU memory</div>
+      <div class="dchips"><span>room state</span><span>balls</span><span>pieces</span><span>floor</span><span>sound</span></div></div>`;
+  [["gameplay", 470], ["physics", 790], ["rendering", 1110], ["audio", 1430]].forEach(([w, x], i) => {
+    const a = sm(d.memAt + 0.3 + i * 0.2, d.memAt + 0.6 + i * 0.2, t);
+    h += `<div class="dnote" style="left:${x - 90}px;top:400px;width:200px;font-size:24px;color:#fff;opacity:${a.toFixed(2)}">${w}</div>
+      <div style="position:absolute;left:${x + 9}px;top:438px;height:72px;border-left:3px solid var(--accent);opacity:${a.toFixed(2)}"></div>
+      <div style="position:absolute;left:${x + 2}px;top:504px;border-top:14px solid var(--accent);border-left:8px solid transparent;border-right:8px solid transparent;opacity:${a.toFixed(2)}"></div>`;
+  });
+  const g = sm(d.copyAt, d.copyAt + 0.4, t), x = sm(d.copyAt + 0.5, d.copyAt + 0.8, t);
+  h += `<div style="position:absolute;left:1420px;top:760px;width:380px;opacity:${(g * 0.75).toFixed(2)}">
+      <div class="dnote" style="position:static;font-size:22px">CPU ⇄ GPU copies</div>
+      <div style="position:absolute;left:30px;right:30px;top:12px;border-top:4px solid #ff5a5a;transform:rotate(-8deg);opacity:${x.toFixed(2)}"></div></div></div>`;
+  return h;
+}
+
+function cpuHtml(c) {
+  const t = c.t, d = c.diagram;
+  let h = boxHtml(810, 230, 300, 210, "CPU", [], "cpu idle", `opacity:${sm(0, 0.5, t).toFixed(2)}`);
+  h += `<div class="ddone" style="left:700px;top:470px;width:520px">`;
+  d.items.forEach((it, i) => { const a = sm(it.at, it.at + 0.25, t); h += `<div style="opacity:${a.toFixed(2)};transform:translateY(${((1 - a) * 8).toFixed(1)}px)"><b>✓</b> ${esc(it.text)}</div>`; });
+  return h + `</div>`;
+}
+
+function cardHtml(c) {
+  if (c.diagram) {
+    const k = c.diagram.kind;
+    return `<div id="card" style="opacity:${c.alpha}">${k === "premise" ? `<div style="position:absolute;left:0;top:0;width:1920px;height:1080px;transform:scale(1.12) translateY(40px);transform-origin:50% 30%">${premiseHtml(c)}</div>` : k === "how" ? howHtml(c) : cpuHtml(c)}
+      ${c.diagram.logo ? `<div class="big" style="position:absolute;top:${c.diagram.logoY || 640}px;left:0;right:0;opacity:${sm(c.diagram.logoAt || 0, (c.diagram.logoAt || 0) + 0.5, c.t).toFixed(2)}">S<b>&amp;</b>GPU</div>` : ""}
+      ${c.sub && (!c.diagram.logo || c.t > (c.diagram.logoAt || 0)) ? `<div class="sub" style="position:absolute;top:${(c.diagram.logoY || 640) + 170}px;left:0;right:0;opacity:${sm(c.diagram.logoAt || 0, (c.diagram.logoAt || 0) + 0.5, c.t).toFixed(2)}">${md(c.sub)}</div>` : ""}
+    </div>`;
+  }
+  return `<div id="card" style="opacity:${c.alpha}">
+    <div class="big">${c.title ? esc(c.title) : "S<b>&amp;</b>GPU"}</div>
+    ${c.sub ? `<div class="sub">${md(c.sub)}</div>` : ""}
+    ${c.sub2 ? `<div class="sub2">${md(c.sub2)}</div>` : ""}
+    ${c.row ? `<div class="row">${c.row.map(r => `<span>${md(r)}</span>`).join("")}</div>` : ""}
+    ${c.foot ? `<div class="foot">${esc(c.foot)}</div>` : ""}
+  </div>`;
+}
+
+window.render = function (s) {
+  const g = s.game;   // {x,y,w,h}: the hole
+  let h = "";
+  if (s.split > 0 || s.hero) {
+    h += `<div id="chrome" style="opacity:${s.hero ? 1 : s.split}">`;
+    // background around the hole
+    h += `<div class="bgbar" style="left:0;top:0;width:1920px;height:${g.y}px"></div>`;
+    h += `<div class="bgbar" style="left:0;top:${g.y + g.h}px;width:1920px;height:${1080 - g.y - g.h}px"></div>`;
+    h += `<div class="bgbar" style="left:0;top:${g.y}px;width:${g.x}px;height:${g.h}px"></div>`;
+    h += `<div class="bgbar" style="left:${g.x + g.w}px;top:${g.y}px;width:${1920 - g.x - g.w}px;height:${g.h}px"></div>`;
+    h += `<div id="gamemask" style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px"></div>`;
+    if (!s.hero) h += `<div id="topbar"><div class="logo">S<b>&amp;</b>GPU</div><div class="pill">GPU# · .gs</div>
+          ${s.step ? `<div id="step"><span class="n">${esc(s.step.n)}</span>${esc(s.step.text)}</div>` : ""}</div>`;
+    // chips on the game
+    if (s.live !== false) h += `<div class="chip" style="left:${g.x + 16}px;top:${g.y + 16}px"><span class="dot"></span>LIVE${s.live ? " · " + esc(s.live) : ""}</div>`;
+    if (s.reload) h += `<div class="chip" id="reloadchip" style="left:${g.x + 16}px;top:${g.y + 60}px;opacity:${s.reload.alpha}">&#9889; ${esc(s.reload.text)}</div>`;
+    if (s.before) {
+      const b = s.before;
+      h += `<div id="pipframe" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;outline-color:rgba(255,255,255,0.7)"></div>`;
+      h += `<div id="piplabel" style="left:${b.x + 8}px;top:${b.y + 8}px;font-size:13px;letter-spacing:1.5px">BEFORE THE SAVE</div>`;
+    }
+    if (s.pip) {
+      const p = s.pip;
+      h += `<div id="pipframe" style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px"></div>`;
+      h += `<div id="piplabel" style="left:${p.x}px;top:${p.y - 34}px">${md(p.label)}</div>`;
+      if (p.host) h += `<div id="hostlabel" style="left:${g.x + 16}px;top:${g.y + g.h - 46}px">${md(p.host)}</div>`;
+    }
+    if (s.caption) {
+      const c = s.caption;
+      h += `<div id="caption" class="${c.over ? "over" : ""}" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;opacity:${c.alpha};transform:translateY(${(1 - c.alpha) * 10}px)">
+              <div class="bar"></div><div class="txt"><h1>${c.kind ? `<span class="kind ${c.kind.toLowerCase()}">${esc(c.kind)}</span>` : ""}${md(c.title)}</h1>${c.text ? `<p>${md(c.text)}</p>` : ""}</div></div>`;
+    }
+    if (s.editor) h += s.editor.snippets ? snippetsHtml(s.editor, s.editorBox) : editorHtml(s.editor, s.editorBox);
+    if (s.dim && s.dim.editor) { const e = s.editorBox; h += `<div class="veil" style="left:${e.x - 2}px;top:${e.y - 2}px;width:${e.w + 4}px;height:${e.h + 4}px;opacity:${s.dim.editor}"></div>`; }
+    if (s.dim && s.dim.game) h += `<div class="veil" style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;opacity:${s.dim.game};border-radius:14px"></div>`;
+    if (s.chapter) h += `<div id="chapter" style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;opacity:${s.chapter.alpha}"><div><span>${esc(s.chapter.n)}</span>${esc(s.chapter.text)}</div></div>`;
+    if (s.replay) h += `<div id="replay" style="left:${g.x + 16}px;top:${g.y + 60}px">&#9194; ${esc(s.replay)}</div>`;
+    for (const m of s.marks || []) {
+      if (m.poly) {   // an outline that hugs a projected 3D shape (the laser gap), label centred above it
+        const pts = m.poly.map(p => p.join(",")).join(" ");
+        h += `<svg style="position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:${m.alpha}" viewBox="0 0 1920 1080"><polygon points="${pts}" fill="rgba(255,214,0,0.12)" stroke="rgba(0,0,0,0.6)" stroke-width="9" stroke-linejoin="round"/><polygon points="${pts}" fill="none" stroke="#ffd600" stroke-width="5" stroke-linejoin="round"/></svg>`;
+        if (m.label) h += `<div class="mklabel" data-fit="centre" style="left:${m.x}px;top:${m.y - 74}px;transform:translateX(-50%);opacity:${m.alpha}">${md(m.label)}</div>`;
+        continue;
+      }
+      const r = m.r * (0.6 + 0.4 * m.grow);
+      h += `<div class="mk" style="left:${m.x - r}px;top:${m.y - r}px;width:${2 * r}px;height:${2 * r}px;opacity:${m.alpha}"></div>`;
+      if (m.label) {
+        const lx = m.side === "left" ? m.x - m.r - 16 : m.x + m.r + 16, ly = m.y - 31 + (m.dy || 0);
+        h += `<div class="mklabel" data-fit="${m.side === "left" ? "left" : "right"}" data-cx="${m.x}" data-r="${m.r}" style="${m.side === "left" ? `right:${1920 - lx}px` : `left:${lx}px`};top:${ly}px;opacity:${m.alpha}">${md(m.label)}</div>`;
+      }
+    }
+    if (s.links) {
+      h += `<svg id="links" viewBox="0 0 1920 1080"><defs><marker id="ah" markerWidth="10" markerHeight="10" refX="6" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ffd600"/></marker></defs>`;
+      for (const l of s.links) {
+        const mx = (l.x1 + l.x2) / 2;
+        h += `<path d="M${l.x1},${l.y1} C${mx},${l.y1} ${mx},${l.y2} ${l.x2},${l.y2}" stroke="rgba(0,0,0,0.6)" stroke-width="8" fill="none" opacity="${l.alpha}"/>`;
+        h += `<path d="M${l.x1},${l.y1} C${mx},${l.y1} ${mx},${l.y2} ${l.x2},${l.y2}" stroke="#ffd600" stroke-width="4" fill="none" stroke-dasharray="14 8" marker-end="url(#ah)" opacity="${l.alpha}"/>`;
+        h += `<circle cx="${l.x1}" cy="${l.y1}" r="7" fill="#ffd600" opacity="${l.alpha}"/>`;
+      }
+      h += `</svg>`;
+    }
+    h += `</div>`;
+  }
+  if (s.card && s.card.alpha > 0) h += cardHtml(s.card);
+  if (s.dip) h += `<div style="position:absolute;inset:0;background:#000;opacity:${s.dip}"></div>`;
+  document.getElementById("frame").innerHTML = h;
+  return document.fonts.ready.then(() => { fitLabels(g); return true; });
+};
+
+// mark labels stay inside the game view: a label that would run off its side of the ring moves to the other side,
+// and is clamped to the view as a last resort
+function fitLabels(g) {
+  if (!g) return;
+  const pad = 12, x0 = g.x + pad, x1 = g.x + g.w - pad, y0 = g.y + pad, y1 = g.y + g.h - pad;
+  for (const el of document.querySelectorAll(".mklabel[data-fit]")) {
+    const w = el.offsetWidth, hh = el.offsetHeight, kind = el.dataset.fit;
+    let left;
+    if (kind === "centre") left = parseFloat(el.style.left) - w / 2;
+    else {
+      const cx = +el.dataset.cx, r = +el.dataset.r, rightOf = cx + r + 16, leftOf = cx - r - 16 - w;
+      left = kind === "left" ? (leftOf >= x0 ? leftOf : rightOf + w <= x1 ? rightOf : leftOf) : (rightOf + w <= x1 ? rightOf : leftOf >= x0 ? leftOf : rightOf);
+    }
+    left = Math.max(x0, Math.min(x1 - w, left));
+    const top = Math.max(y0, Math.min(y1 - hh, parseFloat(el.style.top)));
+    el.style.right = ""; el.style.transform = ""; el.style.left = left + "px"; el.style.top = top + "px";
+  }
+}
+</script>
+</body>
+</html>

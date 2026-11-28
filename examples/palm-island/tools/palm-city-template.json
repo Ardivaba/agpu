@@ -1,0 +1,2431 @@
+{
+  "schema": 1,
+  "name": "Palm City Beach",
+  "camera": {
+    "position": [
+      0,
+      1.7,
+      0
+    ],
+    "target": [
+      10,
+      1.2,
+      0
+    ],
+    "fov": 70,
+    "near": 0.05,
+    "far": 3000
+  },
+  "environment": {
+    "sky_top": [
+      0.12,
+      0.38,
+      0.92
+    ],
+    "sky_horizon": [
+      0.62,
+      0.8,
+      0.97
+    ],
+    "sky_ground": [
+      0.45,
+      0.6,
+      0.72
+    ],
+    "sun": {
+      "direction": [
+        -0.15,
+        -0.85,
+        -0.5
+      ],
+      "color": [
+        1,
+        0.93,
+        0.8
+      ],
+      "intensity": 4.5,
+      "size": 0.8,
+      "shadows": true
+    },
+    "ambient": [
+      0.33,
+      0.42,
+      0.56
+    ],
+    "exposure": 0.95,
+    "tonemap": "agx",
+    "tonemapSaturation": 1.25,
+    "autoExposure": {
+      "enabled": true,
+      "key": 0.36,
+      "minEv": -1.5,
+      "maxEv": 1.5,
+      "speedUp": 1.5,
+      "speedDown": 2.5,
+      "darkAdapt": 0.4
+    },
+    "fog": {
+      "color": [
+        0.72,
+        0.86,
+        0.98
+      ],
+      "density": 0.0035,
+      "start": 30,
+      "heightFalloff": 0.02
+    },
+    "shadows": {
+      "distance": 120,
+      "bias": 0.035,
+      "normalBias": 0.05,
+      "softness": 1.1,
+      "strength": 1
+    },
+    "bloom": {
+      "enabled": true,
+      "intensity": 0.08,
+      "threshold": 0.9,
+      "knee": 0.4
+    }
+  },
+  "materials": [],
+  "meshes": [
+    {
+      "name": "quad",
+      "gltf": "models/palmcity/quad.glb"
+    },
+    {
+      "name": "quad_wheel",
+      "gltf": "models/palmcity/quad_wheel.glb"
+    },
+    {
+      "name": "quad_bars",
+      "gltf": "models/palmcity/quad_bars.glb"
+    },
+    {
+      "name": "cart",
+      "gltf": "models/palmcity/cart.glb"
+    },
+    {
+      "name": "cart_wheel",
+      "gltf": "models/palmcity/cart_wheel.glb"
+    },
+    {
+      "name": "cart_steer",
+      "gltf": "models/palmcity/cart_steer.glb"
+    },
+    {
+      "name": "rib",
+      "gltf": "models/palmcity/rib.glb"
+    },
+    {
+      "name": "rib_motor",
+      "gltf": "models/palmcity/rib_motor.glb"
+    },
+    {
+      "name": "rib_prop",
+      "gltf": "models/palmcity/rib_prop.glb"
+    },
+    {
+      "name": "chr_surfer_male_01",
+      "gltf": "models/synty-chr/palmcity.glb",
+      "node": "surfer_male_01"
+    },
+    {
+      "name": "chr_rich_male_01",
+      "gltf": "models/synty-chr/palmcity.glb",
+      "node": "rich_male_01"
+    },
+    {
+      "name": "phone",
+      "gltf": "models/palmcity/phone.glb"
+    }
+  ],
+  "entities": [
+    {
+      "id": 2,
+      "name": "sea",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntySea",
+          "Level": 0
+        }
+      ]
+    },
+    {
+      "id": 154,
+      "name": "quad",
+      "mesh": "quad",
+      "position": [
+        6.9,
+        0.257,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "body": {
+        "type": "dynamic",
+        "shape": "box",
+        "size": [
+          1.1,
+          0.6,
+          2.2
+        ],
+        "center": [
+          0,
+          0.5,
+          0
+        ],
+        "mass": 320,
+        "friction": 0.6,
+        "restitution": 0.1,
+        "linear_damping": 0,
+        "angular_damping": 0.3,
+        "category": 16385
+      },
+      "components": [
+        {
+          "type": "SyntyVehicle",
+          "Id": 1,
+          "MaxHealth": 70,
+          "BurnAt": [
+            0,
+            0.6,
+            0.3
+          ],
+          "Wreck": false
+        }
+      ]
+    },
+    {
+      "id": 155,
+      "name": "quad hull",
+      "mesh": "quad",
+      "position": [
+        6.9,
+        0.257,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 5,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 156,
+      "name": "quad wheel front left",
+      "mesh": "quad_wheel",
+      "position": [
+        6.9,
+        0.557,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 0,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 157,
+      "name": "quad wheel front right",
+      "mesh": "quad_wheel",
+      "position": [
+        6.9,
+        0.557,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 1,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 158,
+      "name": "quad wheel rear left",
+      "mesh": "quad_wheel",
+      "position": [
+        6.9,
+        0.557,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 2,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 159,
+      "name": "quad wheel rear right",
+      "mesh": "quad_wheel",
+      "position": [
+        6.9,
+        0.557,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 3,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 160,
+      "name": "quad handlebars",
+      "mesh": "quad_bars",
+      "position": [
+        6.9,
+        1.107,
+        3
+      ],
+      "rotation": [
+        0,
+        0.984808,
+        0,
+        -0.173648
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 4,
+          "Vehicle": 1
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 1,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 248,
+      "name": "cart",
+      "mesh": "cart",
+      "position": [
+        -12,
+        0.34,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "body": {
+        "type": "dynamic",
+        "shape": "box",
+        "size": [
+          1.3,
+          0.9,
+          2.8
+        ],
+        "center": [
+          0,
+          0.75,
+          0
+        ],
+        "mass": 450,
+        "friction": 0.6,
+        "restitution": 0.05,
+        "linear_damping": 0,
+        "angular_damping": 0.5,
+        "category": 16385
+      },
+      "components": [
+        {
+          "type": "SyntyVehicle",
+          "Id": 6,
+          "MaxHealth": 60,
+          "BurnAt": [
+            0,
+            0.6,
+            -0.8
+          ],
+          "Wreck": false,
+          "BodyCenter": [
+            0,
+            0.75,
+            0
+          ],
+          "TrackHalf": 0.56,
+          "FrontAxle": 1.145,
+          "RearAxle": 0.95,
+          "HubHeight": 0.315,
+          "WheelRadius": 0.315,
+          "Travel": 0.12,
+          "RestFraction": 0.45,
+          "Stiffness": 1,
+          "Damping": 0.6,
+          "AntiRoll": 0.5,
+          "Grip": 1,
+          "DriveTorque": 260,
+          "FrontDrive": 0,
+          "TopSpeed": 8,
+          "ReverseSpeed": 3,
+          "BrakeTorque": 500,
+          "HandbrakeTorque": 800,
+          "AirDrag": 0.5,
+          "MaxSteer": 35,
+          "HighSpeedSteer": 20,
+          "SteerRate": 150,
+          "WheelInertia": 0.6,
+          "MountRange": 2.5,
+          "ChaseDistance": 5.5,
+          "ChaseHeight": 2.2,
+          "ChasePeriod": 0.4,
+          "SeatEye": [
+            0.32,
+            1.45,
+            0.1
+          ],
+          "SeatLean": 0.3,
+          "EnginePitch": 1.2,
+          "EngineSound": 4,
+          "StartSound": -1,
+          "Voice": 16,
+          "BarsPivot": [
+            0.315,
+            1.24,
+            0.2
+          ],
+          "BarsAxis": [
+            0,
+            0.6,
+            -0.8
+          ],
+          "BarsRatio": 4,
+          "HeadlightAt": [
+            0.5,
+            0.72,
+            1.5
+          ],
+          "HeadlightTilt": 5,
+          "HeadIntensity": 8,
+          "HeadRange": 18,
+          "HeadCone": 0.85,
+          "TailAt": [
+            0.5,
+            0.75,
+            -1.5
+          ],
+          "TailIntensity": 1.5,
+          "BrakeIntensity": 4,
+          "ReverseAt": [
+            0.3,
+            0.75,
+            -1.5
+          ],
+          "ReverseIntensity": 0,
+          "IndicatorFrontAt": [
+            0.6,
+            0.7,
+            1.4
+          ],
+          "IndicatorRearAt": [
+            0.6,
+            0.75,
+            -1.5
+          ],
+          "IndicatorIntensity": 0
+        }
+      ]
+    },
+    {
+      "id": 249,
+      "name": "golf cart hull",
+      "mesh": "cart",
+      "position": [
+        -12,
+        0.34,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 5,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 251,
+      "name": "golf cart wheel front left",
+      "mesh": "cart_wheel",
+      "position": [
+        -12,
+        0.655,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 0,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 252,
+      "name": "golf cart wheel front right",
+      "mesh": "cart_wheel",
+      "position": [
+        -12,
+        0.655,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 1,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 253,
+      "name": "golf cart wheel rear left",
+      "mesh": "cart_wheel",
+      "position": [
+        -12,
+        0.655,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 2,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 254,
+      "name": "golf cart wheel rear right",
+      "mesh": "cart_wheel",
+      "position": [
+        -12,
+        0.655,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 3,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 255,
+      "name": "golf cart steering wheel",
+      "mesh": "cart_steer",
+      "position": [
+        -12,
+        1.58,
+        -8
+      ],
+      "rotation": [
+        0,
+        0.707107,
+        0,
+        0.707107
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 4,
+          "Vehicle": 6
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 6,
+          "Craft": 0
+        }
+      ]
+    },
+    {
+      "id": 277,
+      "name": "rib",
+      "mesh": "rib",
+      "position": [
+        26,
+        0.1,
+        31.576
+      ],
+      "rotation": [
+        0,
+        0.069756,
+        0,
+        0.997564
+      ],
+      "castShadows": true,
+      "body": {
+        "type": "dynamic",
+        "shape": "box",
+        "size": [
+          2.4,
+          0.9,
+          4.6
+        ],
+        "center": [
+          0,
+          0.2,
+          0
+        ],
+        "mass": 520,
+        "friction": 0.5,
+        "restitution": 0.1,
+        "linear_damping": 0,
+        "angular_damping": 1.5,
+        "category": 16385
+      },
+      "components": [
+        {
+          "type": "SyntyBoat",
+          "Id": 3,
+          "MaxHealth": 150,
+          "BurnAt": [
+            0,
+            0.8,
+            -2.4
+          ],
+          "BodyCenter": [
+            0,
+            0.2,
+            0
+          ],
+          "Outboard": true,
+          "MotorPivot": [
+            0,
+            0.55,
+            -2.2
+          ],
+          "PropPivot": [
+            0,
+            -0.23,
+            -2.27
+          ],
+          "Stern": [
+            0,
+            -0.2,
+            -2.3
+          ],
+          "Draught": 0.4,
+          "CornerX": 0.9,
+          "CornerZ": 1.7,
+          "Thrust": 9000,
+          "ReverseThrust": 3000,
+          "TopSpeed": 16,
+          "Lean": 8,
+          "Righting": 9000,
+          "RightingDamping": 1400,
+          "YawDamping": 900,
+          "WheelPivot": [
+            0,
+            0.6,
+            0.3
+          ],
+          "WheelAxis": [
+            0,
+            0.4,
+            -0.92
+          ],
+          "SeatEye": [
+            0,
+            1.25,
+            -0.1
+          ],
+          "ChaseDistance": 7,
+          "ChaseHeight": 2.6,
+          "EnginePitch": 0.85,
+          "WakeWidth": 1,
+          "HeadlightAt": [
+            0,
+            0.55,
+            2
+          ],
+          "NavAt": [
+            1,
+            0.55,
+            0.8
+          ]
+        }
+      ]
+    },
+    {
+      "id": 278,
+      "name": "rib hull",
+      "mesh": "rib",
+      "position": [
+        26,
+        0.1,
+        31.576
+      ],
+      "rotation": [
+        0,
+        0.069756,
+        0,
+        0.997564
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 5,
+          "Vehicle": 3,
+          "Craft": 2
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 3,
+          "Craft": 2
+        }
+      ]
+    },
+    {
+      "id": 279,
+      "name": "rib motor",
+      "mesh": "rib_motor",
+      "position": [
+        26,
+        0.65,
+        31.576
+      ],
+      "rotation": [
+        0,
+        0.069756,
+        0,
+        0.997564
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 6,
+          "Vehicle": 3,
+          "Craft": 2
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 3,
+          "Craft": 2
+        }
+      ]
+    },
+    {
+      "id": 280,
+      "name": "rib propeller",
+      "mesh": "rib_prop",
+      "position": [
+        26,
+        -0.13,
+        31.576
+      ],
+      "rotation": [
+        0,
+        0.069756,
+        0,
+        0.997564
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyVehiclePart",
+          "Part": 7,
+          "Vehicle": 3,
+          "Craft": 2
+        },
+        {
+          "type": "SyntyVehicleSoot",
+          "Vehicle": 3,
+          "Craft": 2
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Walker",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "FlatWalker",
+          "Start": [
+            -3.5,
+            0.09,
+            0
+          ],
+          "StartYaw": 90,
+          "StartPitch": 0,
+          "EyeHeight": 1.62,
+          "FieldOfView": 60
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "ambient occlusion",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyAmbientOcclusion"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "water reflections",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyWaterReflections"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "hand light",
+      "mesh": "phone",
+      "castShadows": false,
+      "position": [
+        0,
+        -5,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyFlashlight"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "buoyancy",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyBuoyancy"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "carry",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyCarry"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "effects",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyEffects"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "volumetrics",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyVolumetrics"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "trails",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyTrails",
+          "Surface": 0
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "name": "rider of quad",
+      "mesh": "chr_surfer_male_01",
+      "position": [
+        6.9,
+        0.257,
+        3
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyRider",
+          "Vehicle": 1,
+          "Craft": 0,
+          "Slot": 0,
+          "Seat": [
+            0,
+            0.57,
+            -0.32
+          ],
+          "HandsPart": 4,
+          "HandL": [
+            0.45,
+            0.2,
+            0
+          ],
+          "HandR": [
+            -0.45,
+            0.2,
+            0
+          ],
+          "FootL": [
+            0.32,
+            0.28,
+            0.12
+          ],
+          "FootR": [
+            -0.32,
+            0.28,
+            0.12
+          ],
+          "Lean": 10
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "name": "rider of cart",
+      "mesh": "chr_rich_male_01",
+      "position": [
+        -12,
+        0.34,
+        -8
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyRider",
+          "Vehicle": 6,
+          "Craft": 0,
+          "Slot": 9,
+          "Seat": [
+            0.32,
+            0.7,
+            -0.02
+          ],
+          "HandsPart": 4,
+          "HandL": [
+            0.22,
+            0.06,
+            0.04
+          ],
+          "HandR": [
+            -0.22,
+            0.06,
+            0.04
+          ],
+          "FootL": [
+            0.45,
+            0.35,
+            0.5
+          ],
+          "FootR": [
+            0.19,
+            0.35,
+            0.5
+          ],
+          "Lean": -2
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "name": "rider of rib",
+      "mesh": "chr_surfer_male_01",
+      "position": [
+        26,
+        0.1,
+        31.576
+      ],
+      "castShadows": true,
+      "components": [
+        {
+          "type": "SyntyRider",
+          "Vehicle": 3,
+          "Craft": 2,
+          "Slot": 13,
+          "Seat": [
+            0,
+            0.5,
+            -0.1
+          ],
+          "HandsPart": 4,
+          "HandL": [
+            0.2,
+            0.08,
+            0.02
+          ],
+          "HandR": [
+            -0.2,
+            0.08,
+            0.02
+          ],
+          "FootL": [
+            0.15,
+            0.05,
+            0.35
+          ],
+          "FootR": [
+            -0.15,
+            0.05,
+            0.35
+          ],
+          "Lean": 4
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "shell tracer",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.08,
+            0.12
+          ],
+          "Shape": "Point",
+          "Speed": [
+            0,
+            0
+          ],
+          "Size": [
+            9,
+            8,
+            6,
+            3
+          ],
+          "Sprite": "builtin:spark",
+          "Orientation": "Velocity",
+          "Stretch": 0.025,
+          "Blend": "Additive",
+          "Brightness": 16,
+          "Lighting": 0,
+          "Color0": [
+            1,
+            0.95,
+            0.75,
+            1
+          ],
+          "Color1": [
+            1,
+            0.8,
+            0.45,
+            1
+          ],
+          "Color2": [
+            1,
+            0.55,
+            0.2,
+            0.8
+          ],
+          "Color3": [
+            1,
+            0.3,
+            0.1,
+            0
+          ],
+          "Reserve": 512
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "shell fireball",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.35,
+            0.75
+          ],
+          "Shape": "Sphere",
+          "Radius": 30,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            200,
+            700
+          ],
+          "Drag": 2.5,
+          "Gravity": [
+            0,
+            0,
+            90
+          ],
+          "Turbulence": 250,
+          "TurbulenceSize": 60,
+          "Size": [
+            90,
+            240,
+            330,
+            350
+          ],
+          "SizeRandom": 0.4,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -120,
+            120
+          ],
+          "Blend": "Additive",
+          "Brightness": 5,
+          "Lighting": 0,
+          "Softness": 24,
+          "Color0": [
+            1,
+            0.75,
+            0.4,
+            1
+          ],
+          "Color1": [
+            1,
+            0.45,
+            0.1,
+            0.9
+          ],
+          "Color2": [
+            0.6,
+            0.12,
+            0.02,
+            0.5
+          ],
+          "Color3": [
+            0.2,
+            0.03,
+            0,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.22,
+            0.6,
+            1
+          ],
+          "Reserve": 200
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "shell fireball (small)",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.35,
+            0.75
+          ],
+          "Shape": "Sphere",
+          "Radius": 12,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            120,
+            380
+          ],
+          "Drag": 2.5,
+          "Gravity": [
+            0,
+            0,
+            90
+          ],
+          "Turbulence": 250,
+          "TurbulenceSize": 60,
+          "Size": [
+            40,
+            100,
+            140,
+            150
+          ],
+          "SizeRandom": 0.4,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -120,
+            120
+          ],
+          "Blend": "Additive",
+          "Brightness": 5,
+          "Lighting": 0,
+          "Softness": 24,
+          "Color0": [
+            1,
+            0.75,
+            0.4,
+            1
+          ],
+          "Color1": [
+            1,
+            0.45,
+            0.1,
+            0.9
+          ],
+          "Color2": [
+            0.6,
+            0.12,
+            0.02,
+            0.5
+          ],
+          "Color3": [
+            0.2,
+            0.03,
+            0,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.22,
+            0.6,
+            1
+          ],
+          "Reserve": 100
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "shell smoke",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            4,
+            8
+          ],
+          "Shape": "Sphere",
+          "Radius": 30,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            80,
+            260
+          ],
+          "Drag": 1.3,
+          "Gravity": [
+            0,
+            0,
+            28
+          ],
+          "Turbulence": 140,
+          "TurbulenceSize": 90,
+          "TurbulenceSpeed": 0.7,
+          "Size": [
+            120,
+            280,
+            400,
+            480
+          ],
+          "SizeRandom": 0.3,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -18,
+            18
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 40,
+          "Color0": [
+            0.9,
+            0.45,
+            0.2,
+            0.3
+          ],
+          "Color1": [
+            0.22,
+            0.2,
+            0.18,
+            0.8
+          ],
+          "Color2": [
+            0.36,
+            0.35,
+            0.34,
+            0.55
+          ],
+          "Color3": [
+            0.5,
+            0.5,
+            0.5,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.1,
+            0.5,
+            1
+          ],
+          "Reserve": 160
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "shell smoke (small)",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            2.5,
+            5
+          ],
+          "Shape": "Sphere",
+          "Radius": 12,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            60,
+            180
+          ],
+          "Drag": 1.3,
+          "Gravity": [
+            0,
+            0,
+            28
+          ],
+          "Turbulence": 140,
+          "TurbulenceSize": 90,
+          "TurbulenceSpeed": 0.7,
+          "Size": [
+            50,
+            120,
+            170,
+            200
+          ],
+          "SizeRandom": 0.3,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -18,
+            18
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 40,
+          "Color0": [
+            0.9,
+            0.45,
+            0.2,
+            0.3
+          ],
+          "Color1": [
+            0.22,
+            0.2,
+            0.18,
+            0.8
+          ],
+          "Color2": [
+            0.36,
+            0.35,
+            0.34,
+            0.55
+          ],
+          "Color3": [
+            0.5,
+            0.5,
+            0.5,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.1,
+            0.5,
+            1
+          ],
+          "Reserve": 80
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "shell dust",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            1.6,
+            3.2
+          ],
+          "Shape": "Ring",
+          "Radius": 70,
+          "RingThickness": 0.35,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            500,
+            1000
+          ],
+          "Drag": 2.8,
+          "Gravity": [
+            0,
+            0,
+            -15
+          ],
+          "Size": [
+            80,
+            200,
+            300,
+            320
+          ],
+          "SizeRandom": 0.3,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -30,
+            30
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 30,
+          "Color0": [
+            0.6,
+            0.55,
+            0.45,
+            0.5
+          ],
+          "Color1": [
+            0.58,
+            0.53,
+            0.44,
+            0.55
+          ],
+          "Color2": [
+            0.55,
+            0.52,
+            0.46,
+            0.3
+          ],
+          "Color3": [
+            0.5,
+            0.5,
+            0.48,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.15,
+            0.6,
+            1
+          ],
+          "Reserve": 200
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "name": "shell dust (small)",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            1.2,
+            2.4
+          ],
+          "Shape": "Ring",
+          "Radius": 30,
+          "RingThickness": 0.35,
+          "Direction": [
+            0,
+            0,
+            0
+          ],
+          "Speed": [
+            300,
+            600
+          ],
+          "Drag": 2.8,
+          "Gravity": [
+            0,
+            0,
+            -15
+          ],
+          "Size": [
+            40,
+            100,
+            150,
+            160
+          ],
+          "SizeRandom": 0.3,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -30,
+            30
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 30,
+          "Color0": [
+            0.6,
+            0.55,
+            0.45,
+            0.5
+          ],
+          "Color1": [
+            0.58,
+            0.53,
+            0.44,
+            0.55
+          ],
+          "Color2": [
+            0.55,
+            0.52,
+            0.46,
+            0.3
+          ],
+          "Color3": [
+            0.5,
+            0.5,
+            0.48,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.15,
+            0.6,
+            1
+          ],
+          "Reserve": 100
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "shell sparks",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.5,
+            1.6
+          ],
+          "Shape": "Point",
+          "Direction": [
+            0,
+            0,
+            1
+          ],
+          "ConeAngle": 65,
+          "Speed": [
+            500,
+            2000
+          ],
+          "VelocityRandom": 0.3,
+          "Gravity": [
+            0,
+            0,
+            -386
+          ],
+          "Drag": 0.6,
+          "Size": [
+            3.5,
+            3,
+            2.2,
+            0.6
+          ],
+          "Sprite": "builtin:spark",
+          "Orientation": "Velocity",
+          "Stretch": 0.045,
+          "Blend": "Additive",
+          "Brightness": 12,
+          "Lighting": 0,
+          "Color0": [
+            1,
+            0.9,
+            0.6,
+            1
+          ],
+          "Color1": [
+            1,
+            0.6,
+            0.2,
+            1
+          ],
+          "Color2": [
+            1,
+            0.35,
+            0.1,
+            0.9
+          ],
+          "Color3": [
+            0.7,
+            0.12,
+            0.04,
+            0
+          ],
+          "CollideDepth": true,
+          "Bounce": 0.4,
+          "Friction": 0.3,
+          "CollisionRadius": 1,
+          "Reserve": 640
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "shell debris",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            1.5,
+            3.2
+          ],
+          "Shape": "Point",
+          "Direction": [
+            0,
+            0,
+            1
+          ],
+          "ConeAngle": 55,
+          "Speed": [
+            400,
+            1500
+          ],
+          "Gravity": [
+            0,
+            0,
+            -386
+          ],
+          "Drag": 0.25,
+          "Size": [
+            10,
+            10,
+            9,
+            8
+          ],
+          "SizeRandom": 0.5,
+          "Sprite": "builtin:soft",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -400,
+            400
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Color0": [
+            0.3,
+            0.25,
+            0.18,
+            1
+          ],
+          "Color1": [
+            0.3,
+            0.25,
+            0.18,
+            1
+          ],
+          "Color2": [
+            0.3,
+            0.25,
+            0.18,
+            1
+          ],
+          "Color3": [
+            0.3,
+            0.25,
+            0.18,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.3,
+            0.85,
+            1
+          ],
+          "CollideDepth": true,
+          "Bounce": 0.3,
+          "Friction": 0.5,
+          "CollisionRadius": 2,
+          "Reserve": 240
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "gun smoke",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            1.6,
+            3
+          ],
+          "Shape": "Point",
+          "Direction": [
+            0,
+            0,
+            1
+          ],
+          "ConeAngle": 20,
+          "Speed": [
+            200,
+            700
+          ],
+          "VelocityRandom": 0.3,
+          "Drag": 3.5,
+          "Gravity": [
+            0,
+            0,
+            18
+          ],
+          "Turbulence": 70,
+          "TurbulenceSize": 40,
+          "Size": [
+            36,
+            90,
+            140,
+            170
+          ],
+          "SizeRandom": 0.35,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -40,
+            40
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 20,
+          "Color0": [
+            0.85,
+            0.8,
+            0.72,
+            0.6
+          ],
+          "Color1": [
+            0.75,
+            0.73,
+            0.7,
+            0.45
+          ],
+          "Color2": [
+            0.7,
+            0.7,
+            0.7,
+            0.22
+          ],
+          "Color3": [
+            0.7,
+            0.7,
+            0.7,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.2,
+            0.6,
+            1
+          ],
+          "Reserve": 160
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "barrel wisp",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.9,
+            1.6
+          ],
+          "Shape": "Point",
+          "Speed": [
+            0,
+            0
+          ],
+          "Drag": 1.8,
+          "Gravity": [
+            0,
+            0,
+            22
+          ],
+          "Turbulence": 40,
+          "TurbulenceSize": 30,
+          "Size": [
+            16,
+            40,
+            64,
+            76
+          ],
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -30,
+            30
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Color0": [
+            0.7,
+            0.7,
+            0.7,
+            0.5
+          ],
+          "Color1": [
+            0.7,
+            0.7,
+            0.7,
+            0.4
+          ],
+          "Color2": [
+            0.7,
+            0.7,
+            0.7,
+            0.2
+          ],
+          "Color3": [
+            0.7,
+            0.7,
+            0.7,
+            0
+          ],
+          "Reserve": 320
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "name": "muzzle flash",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.05,
+            0.08
+          ],
+          "Shape": "Point",
+          "Speed": [
+            0,
+            0
+          ],
+          "Size": [
+            20,
+            40,
+            30,
+            10
+          ],
+          "SizeRandom": 0.3,
+          "Sprite": "builtin:soft",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Blend": "Additive",
+          "Brightness": 4,
+          "Lighting": 0,
+          "Color0": [
+            1,
+            0.8,
+            0.45,
+            1
+          ],
+          "Color1": [
+            1,
+            0.6,
+            0.25,
+            1
+          ],
+          "Color2": [
+            1,
+            0.4,
+            0.12,
+            0.7
+          ],
+          "Color3": [
+            0.8,
+            0.2,
+            0.05,
+            0
+          ],
+          "Reserve": 32
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "name": "shell splash",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            1,
+            2.2
+          ],
+          "Shape": "Point",
+          "Direction": [
+            0,
+            0,
+            1
+          ],
+          "ConeAngle": 22,
+          "Speed": [
+            500,
+            1500
+          ],
+          "VelocityRandom": 0.3,
+          "Gravity": [
+            0,
+            0,
+            -386
+          ],
+          "Drag": 0.9,
+          "Size": [
+            18,
+            40,
+            55,
+            45
+          ],
+          "SizeRandom": 0.4,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 16,
+          "Color0": [
+            0.9,
+            0.95,
+            1,
+            0.9
+          ],
+          "Color1": [
+            0.85,
+            0.9,
+            0.95,
+            0.8
+          ],
+          "Color2": [
+            0.8,
+            0.85,
+            0.9,
+            0.4
+          ],
+          "Color3": [
+            0.8,
+            0.85,
+            0.9,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.2,
+            0.7,
+            1
+          ],
+          "Reserve": 200
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "name": "vehicle fire",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            0.35,
+            0.7
+          ],
+          "Shape": "Point",
+          "Speed": [
+            0,
+            0
+          ],
+          "Drag": 1,
+          "Gravity": [
+            0,
+            0,
+            70
+          ],
+          "Turbulence": 90,
+          "TurbulenceSize": 24,
+          "Size": [
+            22,
+            38,
+            30,
+            10
+          ],
+          "SizeRandom": 0.4,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -90,
+            90
+          ],
+          "Blend": "Additive",
+          "Brightness": 4,
+          "Lighting": 0,
+          "Softness": 12,
+          "Color0": [
+            1,
+            0.65,
+            0.2,
+            1
+          ],
+          "Color1": [
+            1,
+            0.4,
+            0.08,
+            0.9
+          ],
+          "Color2": [
+            0.7,
+            0.15,
+            0.02,
+            0.5
+          ],
+          "Color3": [
+            0.3,
+            0.05,
+            0,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.3,
+            0.7,
+            1
+          ],
+          "Reserve": 600
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "name": "vehicle smoke",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter",
+          "Rate": 0,
+          "Lifetime": [
+            2.5,
+            4
+          ],
+          "Shape": "Point",
+          "Speed": [
+            0,
+            0
+          ],
+          "Drag": 0.6,
+          "Gravity": [
+            0,
+            0,
+            40
+          ],
+          "Turbulence": 60,
+          "TurbulenceSize": 50,
+          "Size": [
+            20,
+            55,
+            95,
+            125
+          ],
+          "SizeRandom": 0.35,
+          "Sprite": "builtin:smoke",
+          "StartRotation": [
+            0,
+            360
+          ],
+          "Spin": [
+            -20,
+            20
+          ],
+          "Blend": "Alpha",
+          "Lighting": 1,
+          "Softness": 30,
+          "Color0": [
+            0.08,
+            0.08,
+            0.08,
+            0.45
+          ],
+          "Color1": [
+            0.08,
+            0.08,
+            0.08,
+            0.5
+          ],
+          "Color2": [
+            0.1,
+            0.1,
+            0.1,
+            0.3
+          ],
+          "Color3": [
+            0.14,
+            0.14,
+            0.14,
+            0
+          ],
+          "ColorTimes": [
+            0,
+            0.15,
+            0.6,
+            1
+          ],
+          "Reserve": 500
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "shells",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "components": [
+        {
+          "type": "SyntyShells",
+          "Tracer": 40,
+          "FireballBig": 41,
+          "FireballSmall": 42,
+          "SmokeBig": 43,
+          "SmokeSmall": 44,
+          "Dust": 45,
+          "Sparks": 46,
+          "Debris": 47,
+          "GunSmoke": 48,
+          "BarrelWisp": 49,
+          "Splash": 50,
+          "MuzzleFlash": 52,
+          "DustSmall": 53,
+          "Flames": 54,
+          "BurnSmoke": 55
+        }
+      ]
+    }
+  ]
+}

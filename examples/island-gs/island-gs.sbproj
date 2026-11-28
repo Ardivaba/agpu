@@ -1,0 +1,23 @@
+{
+  "Title": "Tidewatch Landing",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "island_gs",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "SgpuNativeProject": "project.json",
+    "StartupScene": "scenes/island-preview.scene",
+    "TickRate": 60
+  }
+}

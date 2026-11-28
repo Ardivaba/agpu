@@ -1,0 +1,22 @@
+{
+  "Title": "Palm Island",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "palm-island",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "SgpuNativeProject": "project.json",
+    "TickRate": 60
+  }
+}

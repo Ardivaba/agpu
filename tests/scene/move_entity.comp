@@ -1,0 +1,9 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Gameplay-style compute pass: finds entity 42 through the id map and moves it (bindings 16..21 default).
+#include "sgpu_scene.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    uint slot = sgSceneFindEntity(42u);
+    if (slot != SG_NONE) sgSceneSetTransform(slot, vec3(1.5, 0.0, 0.0), sg_instances[slot].rotation);
+}

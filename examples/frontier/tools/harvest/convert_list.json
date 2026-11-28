@@ -1,0 +1,74 @@
+{
+ "whole": [
+  "SM_Wep_Shovel_01",
+  "SM_Wep_Pickaxe_01"
+ ],
+ "parts": {
+  "_Harvester_Body": [
+   "SM_Veh_Harvester_01",
+   [
+    "SM_Veh_Harvester_01",
+    "SM_Veh_Harvester_01_Glass",
+    "SM_Veh_Harvester_01_Battery",
+    "SM_Veh_Harvester_01_Battery_Hatch",
+    "SM_Veh_Harvester_01_Door",
+    "SM_Veh_Harvester_01_Hatch"
+   ],
+   null
+  ],
+  "_Harvester_Spikes": [
+   "SM_Veh_Harvester_01",
+   [
+    "SM_Veh_Harvester_01_Spike_Attachment"
+   ],
+   null
+  ],
+  "_Harvester_Wheels": [
+   "SM_Veh_Harvester_01",
+   [
+    "SM_Veh_Harvester_01_Wheels",
+    "SM_Veh_Harvester_01_Wheel_FL",
+    "SM_Veh_Harvester_01_Wheel_FR",
+    "SM_Veh_Harvester_01_Wheel_ML",
+    "SM_Veh_Harvester_01_Wheel_MR",
+    "SM_Veh_Harvester_01_Wheel_RL",
+    "SM_Veh_Harvester_01_Wheel_RR"
+   ],
+   null
+  ]
+ },
+ "variants": {
+  "SM_Veh_Transport_02_Alt05B": [
+   "SM_Veh_Transport_02",
+   "05_B"
+  ],
+  "SM_Prop_Container_04_Alt04A": [
+   "SM_Prop_Container_04",
+   "04_A"
+  ],
+  "SM_Veh_Harvester_01_Alt01C": [
+   "SM_Veh_Harvester_01",
+   "01_C"
+  ],
+  "SM_Veh_Harvester_01_Body_Alt01C": [
+   "_Harvester_Body",
+   "01_C"
+  ],
+  "SM_Veh_Harvester_01_Spikes_Alt01C": [
+   "_Harvester_Spikes",
+   "01_C"
+  ],
+  "SM_Veh_Harvester_01_Wheels_Alt01C": [
+   "_Harvester_Wheels",
+   "01_C"
+  ],
+  "SM_Veh_Harvester_01_Track_01_Alt01C": [
+   "SM_Veh_Harvester_01_Track_01",
+   "01_C"
+  ],
+  "SM_Prop_Container_04_Insert_01_Ore": [
+   "SM_Prop_Container_04_Insert_01",
+   "slot:Triplanar_Sand_Orange_01"
+  ]
+ }
+}

@@ -1,0 +1,298 @@
+{
+ "id": "lake_camp",
+ "name": "Lake camp",
+ "tier": "site",
+ "biomes": [
+  "Boreal",
+  "Temperate",
+  "Alpine"
+ ],
+ "story": "A trapper's cabin on the shore: the fire is cold, the canoe pulled up, a jetty out to the fishing spot.",
+ "requirements": {
+  "height": [
+   0.7,
+   5
+  ],
+  "slope": 0.12,
+  "shore": true,
+  "weight": 1.4
+ },
+ "footprint": {
+  "clearing": 22,
+  "core": 12,
+  "flatten": 15,
+  "skirt": 12,
+  "maxTerraform": 3
+ },
+ "anchors": {
+  "landing": [
+   0,
+   -40
+  ],
+  "entrances": [
+   [
+    0,
+    -22
+   ]
+  ],
+  "lights": [
+   {
+    "at": [
+     -1,
+     0.4,
+     -1
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 10
+   },
+   {
+    "at": [
+     -9,
+     1.6,
+     -4.5
+    ],
+    "color": [
+     1,
+     0.7,
+     0.4
+    ],
+    "range": 6
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    -1,
+    -1
+   ],
+   "radius": 5
+  },
+  {
+   "type": "path",
+   "from": [
+    -9,
+    -4.5
+   ],
+   "to": [
+    1.5,
+    12
+   ],
+   "width": 1.4
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    -22
+   ],
+   "to": [
+    -1,
+    -4
+   ],
+   "width": 1.6
+  }
+ ],
+ "names": {
+  "feature": [
+   "Camp",
+   "Cabin",
+   "Fishing Camp",
+   "Landing"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_cabin",
+   "at": [
+    -9,
+    0,
+    -8
+   ],
+   "yaw": 160
+  },
+  {
+   "asset": "am_jetty",
+   "at": [
+    1.5,
+    -3.7,
+    14.5
+   ],
+   "yaw": 0,
+   "seat": "sea"
+  },
+  {
+   "asset": "am_jetty",
+   "at": [
+    1.5,
+    -3.7,
+    19.5
+   ],
+   "yaw": 0,
+   "optional": 0.7,
+   "seat": "sea"
+  },
+  {
+   "asset": "am_canoe",
+   "at": [
+    6.2,
+    0,
+    9.5
+   ],
+   "yaw": 72,
+   "tilt": true
+  },
+  {
+   "asset": "am_oar",
+   "at": [
+    7.6,
+    0.03,
+    8.4
+   ],
+   "yaw": 58,
+   "tilt": true
+  },
+  {
+   "asset": "am_campfire",
+   "at": [
+    -1,
+    0,
+    -1
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "am_chair_log",
+   "at": [
+    1.5,
+    0,
+    -2.1
+   ],
+   "yaw": -40
+  },
+  {
+   "asset": "am_bench",
+   "at": [
+    -3.1,
+    0,
+    0.4
+   ],
+   "yaw": 100
+  },
+  {
+   "asset": "am_tent",
+   "at": [
+    5,
+    0,
+    -6.5
+   ],
+   "yaw": -150
+  },
+  {
+   "asset": "am_sleeping_bag",
+   "at": [
+    4.6,
+    0.02,
+    -4.1
+   ],
+   "yaw": -64,
+   "optional": 0.7
+  },
+  {
+   "asset": "am_backpack",
+   "at": [
+    2.3,
+    0,
+    -4.8
+   ],
+   "yaw": 22
+  },
+  {
+   "asset": "am_thermos",
+   "at": [
+    0.7,
+    0,
+    -0.2
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "am_woodpile",
+   "at": [
+    -13.2,
+    0,
+    -4.2
+   ],
+   "yaw": 90
+  },
+  {
+   "asset": "am_fish_rack",
+   "at": [
+    -5,
+    0,
+    5.2
+   ],
+   "yaw": 18
+  },
+  {
+   "asset": "am_rod_stand",
+   "at": [
+    3.3,
+    0,
+    13.4
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "am_rock_03",
+   "at": [
+    -15,
+    -0.4,
+    7
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "am_rock_small",
+   "at": [
+    9,
+    0,
+    3.5
+   ],
+   "yaw": 70
+  },
+  {
+   "asset": "am_branch",
+   "at": [
+    -6.5,
+    0,
+    -2.8
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "am_pine_stump",
+   "at": [
+    10.5,
+    0,
+    -10
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "am_pebbles",
+   "at": [
+    4.5,
+    0,
+    8
+   ],
+   "yaw": 10
+  }
+ ]
+}

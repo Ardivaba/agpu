@@ -1,0 +1,70 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_scatter.comp — per render, one thread per pool slot: a visible particle's draw record at its sorted place (bin
+   offset + rank): size and colour over its life, the scene's light (sun with the shadow map, lights, ambient), fog,
+   flipbook frame, rotation, velocity stretch. */
+#define PT_LIT
+#include "pt_common.glsl"
+#include "pt_frame.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_PARTS) readonly buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(std430, binding = PT_B_KEYS) readonly buffer Keys { uvec2 keys[]; };
+layout(std430, binding = PT_B_BINS) readonly buffer Bins { uint bins[]; };
+layout(std430, binding = PT_B_DRAWS) writeonly buffer Draws { PtDraw draws[]; };
+layout(push_constant) uniform Push { uint capacity; uint emitterCount; float logNear; float logScale; } pc;
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.capacity) return;
+    uvec2 key = keys[i];
+    if (key.x == PT_NONE) return;
+    PtParticle pt = parts[i];
+    uint e = pt.p2.x & 0xFFFFu;
+    if (e >= pc.emitterCount) e = 0u;
+    PtEmitter em = emitters[e];
+    uint ef = floatBitsToUint(em.life.w);
+    float t = clamp(pt.p0.w / pt.p1.w, 0.0, 1.0);
+    float size = ptCurve(em.sizeT, em.sizeV, t) * pt.p3.x;
+    vec4 tint = vec4(unpackHalf2x16(pt.p2.z), unpackHalf2x16(pt.p2.w));
+    vec4 col = ptGradient(em, t) * tint;
+    col.rgb *= em.render.z;
+    vec3 p = pt.p0.xyz;
+    if ((ef & PT_F_LIT) != 0u && em.render.w > 0.0) col.rgb *= mix(vec3(1.0), ptLight(p, em.entity.z), em.render.w);
+    float fog = ptFog(p);
+    bool additive = (ef & PT_F_ADDITIVE) != 0u;
+    col.rgb = additive ? col.rgb * (1.0 - fog) : mix(col.rgb, frame.fogColor.rgb, fog);
+    /* flipbook */
+    uint frames = max(uint(em.render.x), 1u);
+    uint frame0 = pt.p2.x >> 16;
+    uint fr = em.sheet.w > 0.0 ? (frame0 + uint(pt.p0.w * em.sheet.w)) % frames : min(frame0 + uint(t * float(frames)), frames - 1u);
+    float cols = max(em.sheet.y, 1.0), rows = max(em.sheet.z, 1.0);
+    vec2 uvScale = 1.0 / vec2(cols, rows);
+    vec2 uvOff = vec2(float(fr % uint(cols)), float(fr / uint(cols))) * uvScale;
+    uint flags = (additive ? 1u : 0u) | ((ef & PT_F_SOFT) != 0u ? 2u : 0u);
+    /* the quad's axes: camera facing (rotated), along the velocity (a streak trailing the particle), or flat */
+    float h = size * 0.5;
+    vec3 c = p, ax, ay;
+    vec3 right = vec3(frame.view[0][0], frame.view[1][0], frame.view[2][0]);
+    vec3 up = vec3(frame.view[0][1], frame.view[1][1], frame.view[2][1]);
+    vec3 s = (ef & PT_F_VELOCITY) != 0u ? pt.p1.xyz * em.turb.w : vec3(0.0);
+    if (dot(s, s) > 1e-10) {
+        vec3 toCam = normalize(frame.cameraPos.xyz - p);
+        vec3 a = s - toCam * dot(s, toCam);
+        float la = length(a);
+        a = la > 1e-6 ? a / la : up;
+        c = p - a * (la * 0.5);
+        ax = normalize(cross(a, toCam)) * h;
+        ay = a * (h + la * 0.5);
+    } else {
+        float cr = cos(pt.p3.y), sr = sin(pt.p3.y);
+        if ((ef & PT_F_FLAT) != 0u) { ax = vec3(cr, 0.0, sr) * h; ay = vec3(-sr, 0.0, cr) * h; }
+        else { ax = (right * cr + up * sr) * h; ay = (up * cr - right * sr) * h; }
+    }
+    PtDraw d;
+    d.center = vec4(c, (ef & PT_F_SOFT) != 0u ? em.render.y : 0.0);
+    d.ax = vec4(ax, uvScale.x);
+    d.ay = vec4(ay, uvScale.y);
+    d.col = uvec4(packHalf2x16(col.rg), packHalf2x16(col.ba), uint(em.sheet.x) | (flags << 16), packHalf2x16(uvOff));
+    draws[bins[PT_BINS + key.x] + key.y] = d;
+}

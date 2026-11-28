@@ -1,0 +1,6 @@
+Proposed shell change (lead's files), applied by my scratch sync for testing:
+  RoomShow.gs:  /// <summary>Hatches the show wants open besides the tour's (bit f = Room.Faces[f]: 16 floor, 32 ceiling).</summary>
+                [State] public int OpenFaces;
+  Room.gs Opens( int f ), first line:
+                var show = GetComponent<RoomShow>();
+                if ( show.IsValid() && ((show.OpenFaces >> f) & 1) != 0 ) return true;

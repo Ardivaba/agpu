@@ -1,0 +1,14 @@
+{
+  "info": {
+    "name": "GPU# kernels"
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": {
+      "maxBodies": 64
+    }
+  }
+}

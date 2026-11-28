@@ -1,0 +1,12 @@
+{
+  "info": {
+    "name": "GSX",
+    "description": "GSX: GPU# with JSX. A game menu written as React-style components with hooks, flexbox layout and a stylesheet, compiled to shaders: the elements are built, laid out, hit-tested and painted on the GPU every frame."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code"
+  }
+}

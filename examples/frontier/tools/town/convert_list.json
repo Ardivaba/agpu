@@ -1,0 +1,1093 @@
+{
+ "whole": [
+  "SM_Prop_Chair_Stool_01",
+  "SM_Prop_Poster_0?",
+  "SM_Prop_Board_01",
+  "SM_Prop_Board_01_Insert_0?",
+  "SM_Prop_Sign_07",
+  "SM_Prop_Sign_0[135689]",
+  "SM_Prop_Greeble_0[35678]",
+  "SM_Prop_Greeble_1[1367]",
+  "SM_Prop_Greeble_2[0127]",
+  "SM_Prop_Greeble_3[38]",
+  "SM_Prop_Greeble_4[34]",
+  "SM_Prop_Food_Grub_01",
+  "SM_Prop_Trash_Papers_0?",
+  "SM_Prop_Trash_Cables_01",
+  "SM_Prop_Trash_Parts_01",
+  "SM_Bld_Door_Large_0?",
+  "SM_Prop_Bounty_Board_01",
+  "SM_Prop_Market_Screen_01",
+  "SM_Prop_Screen_Insert_0?",
+  "SM_Bld_Alcove_01",
+  "SM_Bld_Rubble_0?",
+  "SM_Prop_Battery_0[2457]",
+  "SM_Bld_Market_Stall_02",
+  "SM_Prop_Food_Dispenser_01",
+  "SM_Prop_Drink_Dispenser_01",
+  "SM_Prop_Lamp_0?"
+ ],
+ "variants": {
+  "SM_Bld_House_01_Alt03A": [
+   "SM_Bld_House_01",
+   "03_H|Brick~0.8,0.44,0.25"
+  ],
+  "SM_Bld_Cantina_01_Alt02B": [
+   "SM_Bld_Cantina_01",
+   "02_T|Brick~1.04,0.79,0.73"
+  ],
+  "SM_Prop_Power_Pole_01_Brown": [
+   "SM_Prop_Power_Pole_01",
+   "01_D"
+  ],
+  "SM_Prop_Power_Pole_02_Brown": [
+   "SM_Prop_Power_Pole_02",
+   "05_D"
+  ],
+  "SM_Prop_Power_Pole_03_Brown": [
+   "SM_Prop_Power_Pole_03",
+   "01_D"
+  ],
+  "SM_Bld_Bar_Table_01_Alt02B": [
+   "SM_Bld_Bar_Table_01",
+   "02_T"
+  ],
+  "SM_Bld_Bar_Table_End_01_Alt02B": [
+   "SM_Bld_Bar_Table_End_01",
+   "02_T"
+  ],
+  "SM_Bld_Bar_Counter_01_Alt02B": [
+   "SM_Bld_Bar_Counter_01",
+   "02_T"
+  ],
+  "SM_Bld_Bar_Center_01_Alt05B": [
+   "SM_Bld_Bar_Center_01",
+   "05_B"
+  ],
+  "SM_Prop_Cantina_Slug_L_01_Roast": [
+   "SM_Prop_Cantina_Slug_L_01",
+   "01_A~0.95,0.8,0.25"
+  ],
+  "SM_Veh_Bike_01_Alt02B": [
+   "SM_Veh_Bike_01",
+   "02_B"
+  ],
+  "SM_Veh_Bike_02_Alt04B": [
+   "SM_Veh_Bike_02",
+   "04_Y|Generic_Glass=Flat_White"
+  ],
+  "SM_Bld_Pod_01_Alt03B": [
+   "SM_Bld_Pod_01",
+   "03_P~1.2,1.1,1.9|Brick~1.15,1.05,1.7"
+  ],
+  "SM_Bld_Pod_01_Insert_01_Alt01B": [
+   "SM_Bld_Pod_01_Insert_01",
+   "01_B"
+  ],
+  "SM_Bld_Tent_02_Insert_02_Alt03C": [
+   "SM_Bld_Tent_02_Insert_02",
+   "03_C"
+  ],
+  "SM_Prop_Crane_01_Raised_Alt02B": [
+   "SM_Prop_Crane_01",
+   "02_T",
+   {
+    "pose": {
+     "SM_Prop_Crane_01_Arm_01": {
+      "pivot": [
+       0,
+       1.42,
+       0
+      ],
+      "rot": [
+       [
+        "x",
+        45
+       ]
+      ]
+     },
+     "SM_Prop_Crane_01_Arm_02": {
+      "pivot": [
+       0,
+       1.42,
+       0
+      ],
+      "rot": [
+       [
+        "x",
+        45
+       ]
+      ],
+      "move": [
+       0,
+       2.121,
+       2.121
+      ]
+     },
+     "SM_Prop_Crane_01_Arm_03": {
+      "pivot": [
+       0,
+       1.42,
+       0
+      ],
+      "rot": [
+       [
+        "x",
+        45
+       ]
+      ],
+      "move": [
+       0,
+       4.101,
+       4.101
+      ]
+     }
+    }
+   }
+  ],
+  "SM_Prop_Crane_Claw_01_Short": [
+   "SM_Prop_Crane_Claw_01",
+   "02_T",
+   {
+    "pose": {
+     "SM_Prop_Crane_Claw_01_Cable_01": {
+      "pivot": [
+       0,
+       0.83,
+       0
+      ],
+      "scale": [
+       1,
+       0.25,
+       1
+      ]
+     }
+    }
+   }
+  ],
+  "SM_Prop_Sign_04_Alt05A": [
+   "SM_Prop_Sign_04",
+   "05_A"
+  ],
+  "SM_Prop_Sign_02_Alt02B": [
+   "SM_Prop_Sign_02",
+   "02_T"
+  ],
+  "SM_Veh_Harvester_01": [
+   "SM_Veh_Harvester_01",
+   "01_W~1.1,1.1,1.1"
+  ],
+  "SM_Prop_Sign_04_Neon": [
+   "SM_Prop_Sign_04",
+   "05_N"
+  ],
+  "SM_Prop_Poster_01_Tex02": [
+   "SM_Prop_Poster_01",
+   "slot:Poster_02"
+  ],
+  "SM_Prop_Poster_01_Tex03": [
+   "SM_Prop_Poster_01",
+   "slot:Poster_03"
+  ],
+  "SM_Prop_Poster_01_Tex04": [
+   "SM_Prop_Poster_01",
+   "slot:Poster_04"
+  ],
+  "SM_Prop_Poster_01_Tex05": [
+   "SM_Prop_Poster_01",
+   "slot:Poster_05"
+  ],
+  "SM_Prop_Poster_01_Tex06": [
+   "SM_Prop_Poster_01",
+   "slot:Poster_06"
+  ],
+  "SM_Prop_Poster_03_Tex05": [
+   "SM_Prop_Poster_03",
+   "slot:Poster_05"
+  ],
+  "SM_Env_Cliff_01": [
+   "SM_Env_Cliff_01",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_02": [
+   "SM_Env_Cliff_02",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_03": [
+   "SM_Env_Cliff_03",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_04": [
+   "SM_Env_Cliff_04",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_05": [
+   "SM_Env_Cliff_05",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_06": [
+   "SM_Env_Cliff_06",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_07": [
+   "SM_Env_Cliff_07",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_Ramp_01": [
+   "SM_Env_Cliff_Ramp_01",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Rock_Pillar_01": [
+   "SM_Env_Rock_Pillar_01",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Rock_Pillar_02": [
+   "SM_Env_Rock_Pillar_02",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Rock_Pillar_03": [
+   "SM_Env_Rock_Pillar_03",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Rock_Pillar_04": [
+   "SM_Env_Rock_Pillar_04",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Rock_Pillar_05": [
+   "SM_Env_Rock_Pillar_05",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_MountainRange_01": [
+   "SM_Env_MountainRange_01",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_MountainRange_02": [
+   "SM_Env_MountainRange_02",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_MountainRange_03": [
+   "SM_Env_MountainRange_03",
+   "slot:Triplanar_Mesa_02"
+  ],
+  "SM_Env_Cliff_Flat_01": [
+   "SM_Env_Cliff_Flat_01",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Cliff_Flat_02": [
+   "SM_Env_Cliff_Flat_02",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Cliff_Flat_03": [
+   "SM_Env_Cliff_Flat_03",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Cliff_Flat_04": [
+   "SM_Env_Cliff_Flat_04",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Cliff_Flat_05": [
+   "SM_Env_Cliff_Flat_05",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Rough_01": [
+   "SM_Env_Rock_Rough_01",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Rough_02": [
+   "SM_Env_Rock_Rough_02",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Rough_03": [
+   "SM_Env_Rock_Rough_03",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Sand_Rock_01": [
+   "SM_Env_Sand_Rock_01",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Sand_Rock_02": [
+   "SM_Env_Sand_Rock_02",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Sand_Rock_03": [
+   "SM_Env_Sand_Rock_03",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Sand_Rock_04": [
+   "SM_Env_Sand_Rock_04",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Flat_01": [
+   "SM_Env_Rock_Flat_01",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Flat_02": [
+   "SM_Env_Rock_Flat_02",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Env_Rock_Flat_03": [
+   "SM_Env_Rock_Flat_03",
+   "slot:Triplanar_Mesa_01~0.87,1.2,1.15"
+  ],
+  "SM_Prop_Canister_01": [
+   "SM_Prop_Fuel_Tank_01",
+   "01_Y",
+   {
+    "cluster": [
+     [
+      0,
+      0,
+      0,
+      0.46,
+      1.0
+     ]
+    ]
+   }
+  ],
+  "SM_Prop_Canister_Cluster_01": [
+   "SM_Prop_Fuel_Tank_01",
+   "01_Y",
+   {
+    "cluster": [
+     [
+      0,
+      0,
+      0,
+      0.46,
+      1.1
+     ],
+     [
+      0.3,
+      0.05,
+      40,
+      0.46,
+      0.75
+     ],
+     [
+      -0.28,
+      0.1,
+      80,
+      0.46,
+      0.85
+     ],
+     [
+      0.12,
+      0.3,
+      15,
+      0.46,
+      0.5
+     ],
+     [
+      -0.15,
+      0.36,
+      120,
+      0.42,
+      0.42
+     ],
+     [
+      0.42,
+      0.33,
+      60,
+      0.42,
+      0.6
+     ],
+     [
+      -0.42,
+      -0.12,
+      200,
+      0.42,
+      0.5
+     ]
+    ]
+   }
+  ],
+  "SM_Prop_Canister_Cluster_02": [
+   "SM_Prop_Fuel_Tank_01",
+   "01_Y",
+   {
+    "cluster": [
+     [
+      0,
+      0,
+      0,
+      0.46,
+      0.95
+     ],
+     [
+      0.29,
+      0.1,
+      70,
+      0.46,
+      0.6
+     ],
+     [
+      -0.2,
+      0.24,
+      130,
+      0.42,
+      0.45
+     ],
+     [
+      0.1,
+      -0.28,
+      30,
+      0.42,
+      0.7
+     ]
+    ]
+   }
+  ],
+  "SM_Prop_Screen_Insert_01_Tex02": [
+   "SM_Prop_Screen_Insert_01",
+   "slot:Screen_02"
+  ],
+  "SM_Prop_Screen_Insert_01_Tex03": [
+   "SM_Prop_Screen_Insert_01",
+   "slot:Screen_03"
+  ],
+  "SM_Prop_Screen_Insert_01_Tex05": [
+   "SM_Prop_Screen_Insert_01",
+   "slot:Screen_05"
+  ],
+  "SM_Prop_Screen_Insert_02_Tex02": [
+   "SM_Prop_Screen_Insert_02",
+   "slot:Screen_02"
+  ],
+  "SM_Prop_Screen_Insert_02_Tex03": [
+   "SM_Prop_Screen_Insert_02",
+   "slot:Screen_03"
+  ],
+  "SM_Prop_Screen_Insert_02_Tex05": [
+   "SM_Prop_Screen_Insert_02",
+   "slot:Screen_05"
+  ],
+  "SM_Bld_House_01_Alt03A_Panels": [
+   "SM_Bld_House_01",
+   "03_H|Brick~0.8,0.44,0.25",
+   {
+    "band": {
+     "slot": "Brick_Bottom_01",
+     "below": 2.6,
+     "to": "Brick_Bottom_01@Panel"
+    }
+   }
+  ],
+  "SM_Bld_Door_Large_01_Panel": [
+   "SM_Bld_Door_Large_01",
+   "01_A~1.25,0.42,0.2"
+  ]
+ },
+ "mixes": {
+  "05_N": {
+   "base": "05_A",
+   "lit": "01_B",
+   "dark": "01_A",
+   "glow": [
+    0.75,
+    1.0,
+    0.35
+   ],
+   "recolor": [
+    [
+     [
+      86,
+      117,
+      54
+     ],
+     [
+      72,
+      118,
+      22
+     ],
+     12
+    ],
+    [
+     [
+      112,
+      152,
+      66
+     ],
+     [
+      94,
+      148,
+      30
+     ],
+     12
+    ],
+    [
+     [
+      120,
+      85,
+      142
+     ],
+     [
+      120,
+      45,
+      105
+     ],
+     12
+    ],
+    [
+     [
+      143,
+      105,
+      169
+     ],
+     [
+      140,
+      58,
+      125
+     ],
+     12
+    ],
+    [
+     [
+      92,
+      68,
+      109
+     ],
+     [
+      92,
+      36,
+      82
+     ],
+     10
+    ],
+    [
+     [
+      54,
+      54,
+      54
+     ],
+     [
+      30,
+      28,
+      34
+     ],
+     6
+    ],
+    [
+     [
+      161,
+      154,
+      138
+     ],
+     [
+      215,
+      105,
+      40
+     ],
+     10
+    ]
+   ]
+  },
+  "03_H": {
+   "base": "03_A",
+   "recolor": [
+    [
+     [
+      146,
+      90,
+      48
+     ],
+     [
+      217,
+      72,
+      40
+     ],
+     16
+    ],
+    [
+     [
+      110,
+      69,
+      40
+     ],
+     [
+      170,
+      62,
+      42
+     ],
+     14
+    ],
+    [
+     [
+      56,
+      80,
+      87
+     ],
+     [
+      95,
+      105,
+      80
+     ],
+     12
+    ]
+   ]
+  },
+  "02_T": {
+   "base": "02_B",
+   "recolor": [
+    [
+     [
+      209,
+      148,
+      50
+     ],
+     [
+      235,
+      138,
+      12
+     ],
+     16
+    ],
+    [
+     [
+      168,
+      115,
+      44
+     ],
+     [
+      196,
+      112,
+      12
+     ],
+     14
+    ]
+   ]
+  },
+  "03_P": {
+   "base": "03_B",
+   "recolor": [
+    [
+     [
+      182,
+      181,
+      171
+     ],
+     [
+      190,
+      186,
+      170
+     ],
+     12
+    ]
+   ]
+  },
+  "01_Y": {
+   "base": "01_A",
+   "recolor": [
+    [
+     [
+      110,
+      100,
+      94
+     ],
+     [
+      185,
+      112,
+      12
+     ],
+     9
+    ],
+    [
+     [
+      137,
+      126,
+      115
+     ],
+     [
+      200,
+      125,
+      15
+     ],
+     9
+    ],
+    [
+     [
+      192,
+      174,
+      151
+     ],
+     [
+      215,
+      138,
+      20
+     ],
+     12
+    ],
+    [
+     [
+      40,
+      40,
+      46
+     ],
+     [
+      135,
+      75,
+      10
+     ],
+     9
+    ],
+    [
+     [
+      53,
+      51,
+      60
+     ],
+     [
+      145,
+      82,
+      12
+     ],
+     6
+    ],
+    [
+     [
+      167,
+      78,
+      39
+     ],
+     [
+      205,
+      128,
+      16
+     ],
+     14
+    ],
+    [
+     [
+      210,
+      99,
+      43
+     ],
+     [
+      215,
+      138,
+      20
+     ],
+     14
+    ]
+   ]
+  },
+  "01_D": {
+   "base": "01_A",
+   "recolor": [
+    [
+     [
+      137,
+      125,
+      115
+     ],
+     [
+      74,
+      42,
+      30
+     ],
+     9
+    ],
+    [
+     [
+      109,
+      101,
+      94
+     ],
+     [
+      62,
+      35,
+      25
+     ],
+     9
+    ],
+    [
+     [
+      193,
+      174,
+      151
+     ],
+     [
+      165,
+      135,
+      105
+     ],
+     12
+    ],
+    [
+     [
+      209,
+      99,
+      42
+     ],
+     [
+      35,
+      22,
+      18
+     ],
+     16
+    ],
+    [
+     [
+      167,
+      78,
+      39
+     ],
+     [
+      35,
+      22,
+      18
+     ],
+     14
+    ],
+    [
+     [
+      53,
+      55,
+      60
+     ],
+     [
+      66,
+      38,
+      28
+     ],
+     6
+    ],
+    [
+     [
+      42,
+      44,
+      47
+     ],
+     [
+      40,
+      25,
+      20
+     ],
+     5
+    ],
+    [
+     [
+      150,
+      142,
+      136
+     ],
+     [
+      90,
+      52,
+      38
+     ],
+     8
+    ]
+   ]
+  },
+  "05_D": {
+   "base": "05_C",
+   "recolor": [
+    [
+     [
+      104,
+      101,
+      97
+     ],
+     [
+      74,
+      42,
+      30
+     ],
+     9
+    ],
+    [
+     [
+      137,
+      126,
+      115
+     ],
+     [
+      66,
+      38,
+      28
+     ],
+     9
+    ],
+    [
+     [
+      52,
+      55,
+      60
+     ],
+     [
+      30,
+      20,
+      17
+     ],
+     8
+    ],
+    [
+     [
+      142,
+      135,
+      129
+     ],
+     [
+      90,
+      52,
+      38
+     ],
+     8
+    ]
+   ]
+  },
+  "01_W": {
+   "base": "01_A",
+   "recolor": [
+    [
+     [
+      193,
+      174,
+      150
+     ],
+     [
+      238,
+      232,
+      216
+     ],
+     12
+    ],
+    [
+     [
+      167,
+      78,
+      39
+     ],
+     [
+      205,
+      84,
+      28
+     ],
+     14
+    ],
+    [
+     [
+      209,
+      99,
+      42
+     ],
+     [
+      235,
+      105,
+      30
+     ],
+     16
+    ],
+    [
+     [
+      137,
+      126,
+      115
+     ],
+     [
+      160,
+      146,
+      130
+     ],
+     9
+    ],
+    [
+     [
+      110,
+      101,
+      94
+     ],
+     [
+      125,
+      114,
+      105
+     ],
+     9
+    ],
+    [
+     [
+      38,
+      39,
+      43
+     ],
+     [
+      44,
+      50,
+      64
+     ],
+     6
+    ],
+    [
+     [
+      53,
+      54,
+      59
+     ],
+     [
+      58,
+      66,
+      82
+     ],
+     6
+    ]
+   ]
+  },
+  "04_Y": {
+   "base": "04_B",
+   "recolor": [
+    [
+     [
+      128,
+      82,
+      152
+     ],
+     [
+      215,
+      150,
+      20
+     ],
+     14
+    ],
+    [
+     [
+      165,
+      103,
+      193
+     ],
+     [
+      235,
+      170,
+      30
+     ],
+     14
+    ],
+    [
+     [
+      80,
+      137,
+      122
+     ],
+     [
+      70,
+      110,
+      140
+     ],
+     12
+    ],
+    [
+     [
+      64,
+      104,
+      94
+     ],
+     [
+      60,
+      90,
+      115
+     ],
+     10
+    ]
+   ]
+  }
+ }
+}

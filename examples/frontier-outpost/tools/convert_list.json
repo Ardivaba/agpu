@@ -1,0 +1,9 @@
+{
+ "whole": ["SM_Prop_Irrigator_Extension_01", "SM_Prop_Drone_0?", "SM_Wep_Blower_01", "SM_Veh_Transport_Trailer_01"],
+ "variants": {
+  "SM_Veh_Bike_01_Alt03B": ["SM_Veh_Bike_01", "03_B"],
+  "SM_Veh_Bike_02_Alt05B": ["SM_Veh_Bike_02", "05_B"],
+  "SM_Veh_Transport_01_Alt03A": ["SM_Veh_Transport_01", "03_A"],
+  "SM_Prop_Container_01_Alt03A": ["SM_Prop_Container_01", "03_A"]
+ }
+}

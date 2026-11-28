@@ -1,0 +1,465 @@
+{
+  "version": 1,
+  "generator": "tools/build-biome-materials.mjs",
+  "license": "CC0-1.0",
+  "sourceLicense": "https://polyhaven.com/license",
+  "resolution": "1k",
+  "tileSize": 1024,
+  "layout": "tile t at x = (t & 1) * 1024, y = (t >> 1) * 1024",
+  "albedoNote": "meanLinearAlbedo: exact sRGB decode of the packed atlas, averaged over the tile; meanRoughness/meanHeight/meanAO in 0..1",
+  "tiles": [
+    {
+      "atlas": "cold",
+      "tile": 0,
+      "rect": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "id": "snow_02",
+      "role": "fresh snow, close up",
+      "name": "Snow 02",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "url": "https://polyhaven.com/a/snow_02",
+      "sizeMeters": [
+        2,
+        2
+      ],
+      "meanLinearAlbedo": [
+        0.3789,
+        0.3785,
+        0.388
+      ],
+      "meanRoughness": 0.8012,
+      "meanHeight": 0.5613,
+      "meanAO": 0.5494
+    },
+    {
+      "atlas": "cold",
+      "tile": 1,
+      "rect": [
+        1024,
+        0,
+        1024,
+        1024
+      ],
+      "id": "snow_field_aerial",
+      "role": "snow field from above: wind texture, thin cover, bare patches",
+      "name": "Snow Field Aerial",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "url": "https://polyhaven.com/a/snow_field_aerial",
+      "sizeMeters": [
+        80,
+        80
+      ],
+      "meanLinearAlbedo": [
+        0.2587,
+        0.2591,
+        0.3172
+      ],
+      "meanRoughness": 0.733,
+      "meanHeight": 0.2478,
+      "meanAO": 0.9747
+    },
+    {
+      "atlas": "cold",
+      "tile": 2,
+      "rect": [
+        0,
+        1024,
+        1024,
+        1024
+      ],
+      "id": "aerial_grass_rock",
+      "role": "tundra: low olive moss over stony ground",
+      "name": "Aerial Grass Rock",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "url": "https://polyhaven.com/a/aerial_grass_rock",
+      "sizeMeters": [
+        15,
+        15
+      ],
+      "meanLinearAlbedo": [
+        0.1705,
+        0.1228,
+        0.0281
+      ],
+      "meanRoughness": 0.8086,
+      "meanHeight": 0.5391,
+      "meanAO": 0.5353
+    },
+    {
+      "atlas": "cold",
+      "tile": 3,
+      "rect": [
+        1024,
+        1024,
+        1024,
+        1024
+      ],
+      "id": "forrest_ground_03",
+      "role": "boreal forest floor: fallen pine needles",
+      "name": "Forest Ground 03",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "url": "https://polyhaven.com/a/forrest_ground_03",
+      "sizeMeters": [
+        2,
+        2
+      ],
+      "meanLinearAlbedo": [
+        0.349,
+        0.2274,
+        0.141
+      ],
+      "meanRoughness": 0.8848,
+      "meanHeight": 0.2706,
+      "meanAO": 0.4508
+    },
+    {
+      "atlas": "dry",
+      "tile": 0,
+      "rect": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "id": "sandy_gravel_02",
+      "role": "warm orange desert sand",
+      "name": "Sandy Gravel 02",
+      "authors": [
+        "Dario Barresi"
+      ],
+      "url": "https://polyhaven.com/a/sandy_gravel_02",
+      "sizeMeters": [
+        2.53,
+        2.53
+      ],
+      "meanLinearAlbedo": [
+        0.3225,
+        0.1709,
+        0.0859
+      ],
+      "meanRoughness": 0.7852,
+      "meanHeight": 0.4971,
+      "meanAO": 0.8427
+    },
+    {
+      "atlas": "dry",
+      "tile": 1,
+      "rect": [
+        1024,
+        0,
+        1024,
+        1024
+      ],
+      "id": "mud_cracked_dry_03",
+      "role": "cracked dry mud",
+      "name": "Mud Cracked Dry 03",
+      "authors": [
+        "Dario Barresi",
+        "Dimitrios Savva"
+      ],
+      "url": "https://polyhaven.com/a/mud_cracked_dry_03",
+      "sizeMeters": [
+        1.5,
+        1.5
+      ],
+      "meanLinearAlbedo": [
+        0.6312,
+        0.3974,
+        0.2233
+      ],
+      "meanRoughness": 0.7558,
+      "meanHeight": 0.5319,
+      "meanAO": 0.7442
+    },
+    {
+      "atlas": "dry",
+      "tile": 2,
+      "rect": [
+        0,
+        1024,
+        1024,
+        1024
+      ],
+      "id": "withered_grass",
+      "role": "dry steppe / savanna grass",
+      "name": "Withered Grass",
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "url": "https://polyhaven.com/a/withered_grass",
+      "sizeMeters": [
+        2,
+        2
+      ],
+      "meanLinearAlbedo": [
+        0.4231,
+        0.3003,
+        0.1997
+      ],
+      "meanRoughness": 0.8082,
+      "meanHeight": 0.3612,
+      "meanAO": 0.8015
+    },
+    {
+      "atlas": "dry",
+      "tile": 3,
+      "rect": [
+        1024,
+        1024,
+        1024,
+        1024
+      ],
+      "id": "red_laterite_soil_stones",
+      "role": "red laterite soil with small stones",
+      "name": "Red Laterite Soil Stones",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "url": "https://polyhaven.com/a/red_laterite_soil_stones",
+      "sizeMeters": [
+        2,
+        2
+      ],
+      "meanLinearAlbedo": [
+        0.1311,
+        0.0486,
+        0.0277
+      ],
+      "meanRoughness": 0.7373,
+      "meanHeight": 0.2893,
+      "meanAO": 0.626
+    }
+  ],
+  "sources": [
+    {
+      "file": "aerial_grass_rock_1k_AO.jpg",
+      "sha256": "4ad3b0c6d03f3a427a2195c115bb3a9c05924383d04309c7f2b1b14086aa4b9d"
+    },
+    {
+      "file": "aerial_grass_rock_1k_Diffuse.jpg",
+      "sha256": "57b8041bfe0d0f01430e4dbaad45e7ddddf0a9fc97317f90dbc51f7b0d9e1b5d"
+    },
+    {
+      "file": "aerial_grass_rock_1k_Displacement.png",
+      "sha256": "f8600ff2054d11c57d32ec5634b3b6b6ba3f5f1bc68366a981f0be1fe4736908"
+    },
+    {
+      "file": "aerial_grass_rock_1k_Rough.jpg",
+      "sha256": "b9f3f76aba74007f708333c0dbe73c52eb83ea0c4187a13e2e994f888a25114a"
+    },
+    {
+      "file": "aerial_grass_rock_1k_nor_gl.png",
+      "sha256": "23bf3adc3f0d2a59eac317718377ca681dab9398fe824eb89925f89a2469f62e"
+    },
+    {
+      "file": "forrest_ground_03_1k_AO.jpg",
+      "sha256": "2a97f472f48b2e823e14b6156dfb454e48b9ea5923f8ec96fedba79c135a283f"
+    },
+    {
+      "file": "forrest_ground_03_1k_Diffuse.jpg",
+      "sha256": "69c3ae8a40c70eecbb312c2ca1044b5dea4f48d37f2a6f84ca7ed56b95f04a7b"
+    },
+    {
+      "file": "forrest_ground_03_1k_Displacement.png",
+      "sha256": "2d21b134c79d6a7ea1d8ed8059facf54cc7220ab99dfa54e20db3dbebb43801b"
+    },
+    {
+      "file": "forrest_ground_03_1k_Rough.jpg",
+      "sha256": "faa2fc4305cb839a2240ffa84de513dc16671879915a13c88fb319d5e168e926"
+    },
+    {
+      "file": "forrest_ground_03_1k_nor_gl.png",
+      "sha256": "ef72d2cc4cba1f542e45ac262ca0b2c63fd2885e1ca8bd05d02f494662ca3fa1"
+    },
+    {
+      "file": "mud_cracked_dry_03_1k_AO.jpg",
+      "sha256": "45f3733f24c1f43a6a2ed195f3d422687d84a5a58032d34e11be15da7d94b899"
+    },
+    {
+      "file": "mud_cracked_dry_03_1k_Diffuse.jpg",
+      "sha256": "b49e3d76bbb142c30ce938327f42ffdfd465429dd694fb5c2b731de08d7f6310"
+    },
+    {
+      "file": "mud_cracked_dry_03_1k_Displacement.png",
+      "sha256": "94bf67ad8ccdedb47f90a13117fa91e1d4c64e1d7a9b7e97d8969d20443ec9ae"
+    },
+    {
+      "file": "mud_cracked_dry_03_1k_Rough.jpg",
+      "sha256": "1974f1d5eab7f00fafa8dad778ceb60829d87d47c92c12cdff75e272ee651362"
+    },
+    {
+      "file": "mud_cracked_dry_03_1k_nor_gl.png",
+      "sha256": "f827d14f05f23bc1e1aad410e5583fd851678761bd9a5d2d36d80f5d10a7322e"
+    },
+    {
+      "file": "red_laterite_soil_stones_1k_AO.jpg",
+      "sha256": "3eb9ff3c9b2464a675e65e4dc9adbef8b40d97fc34c93818955083421c45173d"
+    },
+    {
+      "file": "red_laterite_soil_stones_1k_Diffuse.jpg",
+      "sha256": "949cd648409b30e2267d89066965605d22dba4ce73d601673e155046c41e1219"
+    },
+    {
+      "file": "red_laterite_soil_stones_1k_Displacement.png",
+      "sha256": "525a0b0d8de227188ff9a83a5581c7744d342373c29d54d5b8e6b30c02c6c738"
+    },
+    {
+      "file": "red_laterite_soil_stones_1k_Rough.jpg",
+      "sha256": "caa50edfe98d3104bae1d03416f37f34ec90f537cf0d81d1cbe3812b379190f3"
+    },
+    {
+      "file": "red_laterite_soil_stones_1k_nor_gl.png",
+      "sha256": "7cc7f835a3242574e085bfd948234d025fe81714cfda110d57456a914bae66a9"
+    },
+    {
+      "file": "sandy_gravel_02_1k_AO.jpg",
+      "sha256": "668c6e02f0f45dc9aebe4a4355d08a36c5e600a7c86d8eb23b0686bcd6163363"
+    },
+    {
+      "file": "sandy_gravel_02_1k_Diffuse.jpg",
+      "sha256": "c9d143db07db9a6be2eba285fae961d868520422ee5fa4d38d55da24f9968d51"
+    },
+    {
+      "file": "sandy_gravel_02_1k_Displacement.png",
+      "sha256": "696da728c842718e3e2885ff26e1dcff7f82895831e59d9cd062e6450ef52eea"
+    },
+    {
+      "file": "sandy_gravel_02_1k_Rough.jpg",
+      "sha256": "a215a6cee823f170a5b2e51f8a30ff8ca49e00c72f73d9dbee1a9c0ec2d56ed1"
+    },
+    {
+      "file": "sandy_gravel_02_1k_nor_gl.png",
+      "sha256": "63e9d88fb9f445a23de7bc1ff58a56c2db9af9114d7e3c0b37bf0d997273a6e8"
+    },
+    {
+      "file": "snow_02_1k_AO.jpg",
+      "sha256": "1be6441229c6db11ca39068e46eb4275e33d9c99f8e15d7a5b53d95c47e10ff6"
+    },
+    {
+      "file": "snow_02_1k_Diffuse.jpg",
+      "sha256": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a"
+    },
+    {
+      "file": "snow_02_1k_Displacement.png",
+      "sha256": "7ea857f5b1f4c3f4cf99471fbd9e4b5885d25e5e79296a9d9aedd39bbf7035c4"
+    },
+    {
+      "file": "snow_02_1k_Rough.jpg",
+      "sha256": "b6dea8039ac2a5beaed6fd41834fb55540cc76b492edd1d48ba2da2f30f1cb75"
+    },
+    {
+      "file": "snow_02_1k_nor_gl.png",
+      "sha256": "110f8f0b4668c780412480a459d1276a52633f2d0af6c3eb30fd7ef90c6426fa"
+    },
+    {
+      "file": "snow_field_aerial_1k_AO.jpg",
+      "sha256": "741b7df10565cf762c424381460dc357b3b45ecffef629977ed54fa066533fa8"
+    },
+    {
+      "file": "snow_field_aerial_1k_Diffuse.jpg",
+      "sha256": "902e1fef8f1bcc2f158fbb118239e29159978fd7b8e241d2d0f404b8dbecf718"
+    },
+    {
+      "file": "snow_field_aerial_1k_Displacement.png",
+      "sha256": "fe489e57790ad2ee779344c690c51da096cca8c3d3f8e134e8cbf707ba90eaec"
+    },
+    {
+      "file": "snow_field_aerial_1k_Rough.jpg",
+      "sha256": "f791ddb130aa9342afd91e4b988382674e58b180e403f25a34cf67c1fa78ee92"
+    },
+    {
+      "file": "snow_field_aerial_1k_nor_gl.png",
+      "sha256": "b03502fba6b996eb90c5167907e35da29cdbf316bee8ace9167f2b009132b2f4"
+    },
+    {
+      "file": "withered_grass_1k_AO.jpg",
+      "sha256": "ca155891bdfe490aa925e4751e4e5645c70c88f5b16b19e3b0639155a2f6ee91"
+    },
+    {
+      "file": "withered_grass_1k_Diffuse.jpg",
+      "sha256": "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee"
+    },
+    {
+      "file": "withered_grass_1k_Displacement.png",
+      "sha256": "681c1d5af85df99d5f27cde8fdac40ecce51dbbe7cfc567daeb0e59cb448bd1d"
+    },
+    {
+      "file": "withered_grass_1k_Rough.jpg",
+      "sha256": "81057bab0a684eed0ea2189ee522d4a982f65eec5a40b4b8762a28d217c1ac75"
+    },
+    {
+      "file": "withered_grass_1k_nor_gl.png",
+      "sha256": "96a6c76dc4e98824bea0e091b749d13b87fbab53b85c5bc95779111b1b0301f4"
+    }
+  ],
+  "outputs": [
+    {
+      "file": "textures/planet/biome-cold-albedo.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "sRGB R",
+        "sRGB G",
+        "sRGB B",
+        "roughness"
+      ],
+      "rawRgbaSha256": "8140632bd512193766f0f406742e8a6262dd4f2d7320d6d44efa1a683ae46342",
+      "fileSha256": "9a71199c5dfb78fbcb34d8f4a86624ae28e5c341afa0e0d497f0b646795324fa",
+      "bytes": 10706283
+    },
+    {
+      "file": "textures/planet/biome-cold-normal.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "normal X",
+        "normal Y",
+        "height",
+        "AO"
+      ],
+      "rawRgbaSha256": "e6c5fee024257bbb26c88af76d1548ca8fa29c5970f22aec3ea876fa579ea6dc",
+      "fileSha256": "f895ba614ec4107bd6873a324d07708a2dd1610ebc407af40173d9aa055323c8",
+      "bytes": 11999596
+    },
+    {
+      "file": "textures/planet/biome-dry-albedo.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "sRGB R",
+        "sRGB G",
+        "sRGB B",
+        "roughness"
+      ],
+      "rawRgbaSha256": "b5c4e194ff8b6c81df2a19c4c5c6869e181a470acf58ff97447562725e4350e8",
+      "fileSha256": "b2f33f95a7fe3be5ffc9735d8ddbc8eafac7d53d7789aeffc3c08d3bce41fcbe",
+      "bytes": 10715956
+    },
+    {
+      "file": "textures/planet/biome-dry-normal.png",
+      "width": 2048,
+      "height": 2048,
+      "channels": [
+        "normal X",
+        "normal Y",
+        "height",
+        "AO"
+      ],
+      "rawRgbaSha256": "613cb27390085115e6a2475b1b61871afece3c84a69d3ed6fa56fc8ab24b235e",
+      "fileSha256": "46a6b53ca9a5c6b19b49e3439e09c0aeee6073dd9adb0bb124708866c1310061",
+      "bytes": 13625794
+    }
+  ]
+}

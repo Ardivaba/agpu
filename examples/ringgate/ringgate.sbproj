@@ -1,0 +1,22 @@
+{
+  "Title": "Ringgate",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "ringgate",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "StartupScene": "scenes/ringgate.scene",
+    "TickRate": 60
+  }
+}

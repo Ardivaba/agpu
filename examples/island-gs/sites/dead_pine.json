@@ -1,0 +1,74 @@
+{
+ "id": "dead_pine",
+ "name": "dead_pine",
+ "tier": "formation",
+ "biomes": [
+  "Boreal",
+  "Tundra"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.2,
+  "weight": 0.6
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "am_pine_dead",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_branch",
+   "at": [
+    1.8,
+    0,
+    1
+   ],
+   "yaw": 40,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_branch",
+   "at": [
+    -1.4,
+    0,
+    1.6
+   ],
+   "yaw": 200,
+   "optional": 0.7
+  },
+  {
+   "asset": "am_pine_stump",
+   "at": [
+    3,
+    0,
+    -2
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  }
+ ]
+}

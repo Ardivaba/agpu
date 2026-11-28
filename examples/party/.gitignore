@@ -1,0 +1,8 @@
+.sgpu/
+scene-shot.json
+project-shot.json
+models/kit/.cache/
+.shot-code/
+scene-save.json
+project-save.json
+sounds/music/musicoffice.flac

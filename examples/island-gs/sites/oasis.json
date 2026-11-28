@@ -1,0 +1,248 @@
+{
+ "id": "oasis",
+ "name": "Oasis",
+ "tier": "site",
+ "biomes": [
+  "Oasis",
+  "Desert",
+  "Savanna"
+ ],
+ "story": "A ring of palms around a spring pool, papyrus at the water, a tent and baskets under the shade, a field of wheat.",
+ "requirements": {
+  "height": [
+   1.5,
+   40
+  ],
+  "slope": 0.08,
+  "weight": 1.2
+ },
+ "footprint": {
+  "clearing": 20,
+  "core": 10,
+  "flatten": 16,
+  "skirt": 12,
+  "maxTerraform": 3
+ },
+ "anchors": {
+  "landing": [
+   0,
+   36
+  ],
+  "lights": [
+   {
+    "at": [
+     8,
+     0.5,
+     4
+    ],
+    "color": [
+     1,
+     0.6,
+     0.3
+    ],
+    "range": 7
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    8,
+    4
+   ],
+   "radius": 4
+  },
+  {
+   "type": "path",
+   "from": [
+    8,
+    4
+   ],
+   "to": [
+    0,
+    32
+   ],
+   "width": 1.4
+  }
+ ],
+ "names": {
+  "feature": [
+   "Oasis",
+   "Spring",
+   "Wells",
+   "Palms"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_pool",
+   "at": [
+    0,
+    0.04,
+    0
+   ],
+   "yaw": 0,
+   "scale": 2.4
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    -5,
+    0,
+    -4
+   ],
+   "yaw": 0,
+   "scale": 0.75,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    4.5,
+    0,
+    -5.5
+   ],
+   "yaw": 61,
+   "scale": 0.85,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    -6.5,
+    0,
+    3
+   ],
+   "yaw": 122,
+   "scale": 0.95,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    5.5,
+    0,
+    5.5
+   ],
+   "yaw": 183,
+   "scale": 0.75,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    0,
+    0,
+    -8
+   ],
+   "yaw": 244,
+   "scale": 0.85,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_palm",
+   "at": [
+    -2,
+    0,
+    8
+   ],
+   "yaw": 305,
+   "scale": 0.95,
+   "optional": 0.9
+  },
+  {
+   "asset": "eg_papyrus",
+   "at": [
+    -3.6,
+    0,
+    -1.5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "eg_papyrus",
+   "at": [
+    3.4,
+    0,
+    -2.2
+   ],
+   "yaw": 70
+  },
+  {
+   "asset": "eg_papyrus",
+   "at": [
+    -2.5,
+    0,
+    3.2
+   ],
+   "yaw": 140
+  },
+  {
+   "asset": "eg_papyrus",
+   "at": [
+    2.8,
+    0,
+    3.1
+   ],
+   "yaw": 210
+  },
+  {
+   "asset": "eg_papyrus",
+   "at": [
+    0.4,
+    0,
+    -3.8
+   ],
+   "yaw": 280
+  },
+  {
+   "asset": "eg_tent_01",
+   "at": [
+    9,
+    0,
+    6
+   ],
+   "yaw": -120
+  },
+  {
+   "asset": "eg_basket_pile",
+   "at": [
+    6.5,
+    0,
+    8.5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "eg_jar_pile",
+   "at": [
+    10.5,
+    0,
+    2
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "eg_crop_wheat",
+   "at": [
+    -12,
+    0,
+    2
+   ],
+   "yaw": 0,
+   "scale": 0.8
+  },
+  {
+   "asset": "eg_crop_wheat",
+   "at": [
+    -14,
+    0,
+    2
+   ],
+   "yaw": 0,
+   "scale": 0.8,
+   "optional": 0.8
+  }
+ ]
+}

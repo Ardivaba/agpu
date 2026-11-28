@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "camera": {
+    "position": [
+      0,
+      2,
+      6
+    ],
+    "target": [
+      1,
+      0.5,
+      0
+    ],
+    "fov": 60
+  },
+  "environment": {
+    "sun": {
+      "direction": [
+        -0.3,
+        -1,
+        -0.2
+      ],
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 2
+    },
+    "ambient": [
+      0.2,
+      0.2,
+      0.2
+    ]
+  },
+  "materials": [
+    {
+      "name": "white",
+      "color": [
+        0.8,
+        0.8,
+        0.8,
+        1
+      ],
+      "roughness": 0.8
+    }
+  ],
+  "meshes": [
+    {
+      "name": "floor",
+      "primitive": "box",
+      "size": [
+        10,
+        0.2,
+        10
+      ]
+    },
+    {
+      "name": "ball",
+      "primitive": "sphere",
+      "radius": 0.25
+    },
+    {
+      "name": "pin",
+      "primitive": "box",
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": 1,
+      "name": "Floor",
+      "mesh": "floor",
+      "material": "white",
+      "position": [
+        0,
+        -0.1,
+        0
+      ],
+      "body": {
+        "type": "static",
+        "shape": "box",
+        "size": [
+          10,
+          0.2,
+          10
+        ]
+      },
+      "components": [
+        {
+          "type": "Floor"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Ball",
+      "mesh": "ball",
+      "material": "white",
+      "position": [
+        0,
+        2.25,
+        0
+      ],
+      "body": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "radius": 0.25,
+        "restitution": 0
+      },
+      "components": [
+        {
+          "type": "Thud"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bouncer",
+      "mesh": "ball",
+      "material": "white",
+      "position": [
+        2,
+        1.25,
+        0
+      ],
+      "body": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "radius": 0.25,
+        "restitution": 0.7
+      },
+      "components": [
+        {
+          "type": "Thud"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "PinLow",
+      "mesh": "pin",
+      "material": "white",
+      "position": [
+        -2,
+        0.2,
+        0
+      ],
+      "body": {
+        "type": "dynamic",
+        "shape": "box",
+        "size": [
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "components": [
+        {
+          "type": "Thud"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "PinHigh",
+      "mesh": "pin",
+      "material": "white",
+      "position": [
+        -2,
+        1.4,
+        0
+      ],
+      "body": {
+        "type": "dynamic",
+        "shape": "box",
+        "size": [
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "components": [
+        {
+          "type": "Thud"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Dice",
+      "components": [
+        {
+          "type": "Dice"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" data-layout="desktop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#252526">
+<title>A&amp;GPU playground</title>
+<meta name="description" content="Edit GPU, CPU and mixed components of a running A&amp;GPU game in the browser and see what each is compiled to.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231e1e1e'/%3E%3Cpath d='M4 5h8M4 8h5M4 11h7' stroke='%23ffb454' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+<!--PLAYGROUND_CONFIG-->
+</head>
+<body class="booting">
+
+<header id="bar">
+  <div class="brand" title="A&amp;GPU playground">A&amp;GPU <span>playground</span></div>
+  <button id="btn-code" class="tool" aria-pressed="false" aria-controls="code" title="Open or close the code panel">Code <kbd class="mod">E</kbd></button>
+  <button id="btn-lessons" class="tool" aria-pressed="false" aria-controls="dock">Lessons</button>
+  <button id="btn-scene" class="tool" aria-pressed="false" aria-controls="dock">Scene</button>
+  <button id="btn-usage" class="tool" aria-pressed="false" aria-controls="dock" hidden>Usage</button>
+  <span class="grow"></span>
+  <span id="run-state" aria-live="polite"></span>
+  <button id="btn-pause" class="tool" aria-pressed="false" title="Pause or resume the game">Pause</button>
+  <button id="btn-reset" class="tool" title="Start every object of the scene over">Reset scene</button>
+  <button id="btn-ref" class="tool">Reference</button>
+  <button id="btn-about" class="tool">About</button>
+  <button id="bar-state" class="tool" hidden aria-label="Status of the open script"></button>
+  <div class="menu">
+    <button id="btn-project" class="tool" aria-haspopup="menu" aria-expanded="false"><span class="lbl-wide">Project &#9662;</span><span class="lbl-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></span></button>
+    <div id="menu-project" class="menu-list" role="menu" hidden>
+      <!-- on phones and upright tablets the bar's own buttons live here (src/layout.js presses the real ones) -->
+      <button role="menuitem" class="mi-more" id="mi-pause" data-press="btn-pause">Pause</button>
+      <button role="menuitem" class="mi-more" id="mi-reset" data-press="btn-reset">Reset scene</button>
+      <button role="menuitem" class="mi-more" id="mi-ref" data-press="btn-ref">Reference</button>
+      <button role="menuitem" class="mi-more" id="mi-about" data-press="btn-about">About</button>
+      <hr class="mi-more">
+      <button role="menuitem" id="mi-export-zip">Export as .zip</button>
+      <button role="menuitem" id="mi-export-json">Export as one .json file</button>
+      <button role="menuitem" id="mi-import">Import a .zip or .json...</button>
+      <hr>
+      <button role="menuitem" id="mi-demo"></button>
+      <hr>
+      <button role="menuitem" id="mi-startover" class="danger">Start over (original project)</button>
+    </div>
+  </div>
+</header>
+
+<!-- phones: the one panel under (or beside) the game is picked here; a bar at the bottom, a rail on the left when the phone lies on its side -->
+<nav id="tabbar" aria-label="Panels">
+  <button id="nav-lessons" data-panel="lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg><span>Lessons</span></button>
+  <button id="nav-code" data-panel="code"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 7.5-4.5 4.5L9 16.5M15 7.5l4.5 4.5-4.5 4.5"/></svg><span>Code</span><i class="badge" hidden></i></button>
+  <button id="nav-output" data-panel="output"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/></svg><span>Output</span></button>
+  <button id="nav-scene" data-panel="scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 4.5 7.75v8.5L12 20.5l7.5-4.25v-8.5zM4.5 7.75 12 12l7.5-4.25M12 12v8.5"/></svg><span>Scene</span></button>
+  <button id="nav-usage" data-panel="usage" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M10.5 20V5M16 20v-6M21 20H3"/></svg><span>Usage</span></button>
+</nav>
+
+<main id="stage">
+  <div id="game">
+    <canvas id="canvas" tabindex="0" aria-label="The running game. Click to walk around with W A S D and the mouse; Escape releases the mouse."></canvas>
+    <div id="game-hint"><span class="for-keys">Click the game to walk: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + mouse &middot; <kbd>Esc</kbd> releases</span><span class="for-touch">Stick: walk &middot; drag: look</span></div>
+    <!-- touch: an on-screen stick (src/touch.js); dragging the canvas looks around -->
+    <div id="stick" hidden aria-hidden="true"><i></i></div>
+    <button id="btn-game" class="icon" aria-expanded="true" aria-controls="canvas" aria-label="Hide the game" title="Hide or show the game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14.5 6-6 6 6"/></svg><span>Show the game</span></button>
+    <div id="game-error" role="alert" hidden></div>
+  </div>
+
+  <section id="code" aria-label="Code panel" inert>
+    <div id="compiler-note" role="status" hidden></div>
+    <div id="tabs-row">
+      <div id="tabs" role="tablist" aria-label="Scripts"></div>
+      <button id="btn-new-script" class="small" title="Create a new script from a template" aria-label="New script">+<span class="lbl"> New script</span></button>
+    </div>
+    <div id="tools-row">
+      <div id="switch" role="group" aria-label="Where this component runs"></div>
+      <span class="grow"></span>
+      <span id="file-state" aria-live="polite"></span>
+      <button id="btn-flip" class="small" aria-pressed="false" title="Show the generated code instead of the source">Generated</button>
+      <button id="btn-save" class="small primary" title="Save: the engine reloads the file">Save <kbd class="mod">S</kbd></button>
+    </div>
+    <div id="switch-hint" hidden></div>
+    <div id="panes">
+      <div id="src" class="pane"></div>
+      <div id="out" class="pane" aria-label="What the engine made of this file">
+        <div id="out-head">
+          <span id="out-title"></span>
+          <span class="grow"></span>
+          <div id="out-tabs" role="tablist" aria-label="Generated code"></div>
+        </div>
+        <div id="out-note" hidden></div>
+        <div id="out-body" tabindex="0"></div>
+      </div>
+    </div>
+    <div id="edit-row" role="toolbar" aria-label="Editing keys" hidden></div>
+    <div id="problems" role="alert" hidden></div>
+    <div id="log" role="log" aria-label="Engine messages" tabindex="0"></div>
+  </section>
+
+  <aside id="dock" aria-label="Lessons and scene" hidden>
+    <div id="dock-head">
+      <div role="tablist" aria-label="Side panel">
+        <button role="tab" id="tab-lessons" aria-selected="true" aria-controls="dock-lessons">Lessons</button>
+        <button role="tab" id="tab-scene" aria-selected="false" aria-controls="dock-scene">Scene</button>
+        <button role="tab" id="tab-usage" aria-selected="false" aria-controls="dock-usage" hidden>Usage</button>
+      </div>
+      <span class="grow"></span>
+      <button id="btn-dock-close" class="icon" aria-label="Close the side panel" title="Close">&times;</button>
+    </div>
+    <div id="dock-lessons" class="dock-body" role="tabpanel" aria-labelledby="tab-lessons" tabindex="0"></div>
+    <div id="dock-scene" class="dock-body" role="tabpanel" aria-labelledby="tab-scene" tabindex="0" hidden>
+      <div class="row">
+        <button id="btn-new-object" class="small primary">+ New object</button>
+        <button id="btn-reset2" class="small">Reset scene</button>
+        <span class="grow"></span>
+        <span class="dim" id="scene-count"></span>
+      </div>
+      <div id="objects"></div>
+    </div>
+    <div id="dock-usage" class="dock-body" role="tabpanel" aria-labelledby="tab-usage" tabindex="0" hidden></div>
+  </aside>
+</main>
+
+<div id="loading" role="status" aria-live="polite">
+  <div class="card">
+    <h1>A&amp;GPU <span>playground</span></h1>
+    <p class="dim">A running game whose code you can change: GPU, CPU and mixed components.</p>
+    <ol id="stages">
+      <li data-stage="compiler"><b>Compiler</b><span>the GPU# compiler (.NET in WebAssembly)</span><i></i></li>
+      <li data-stage="engine"><b>Engine</b><span>the A&amp;GPU runtime (WebAssembly)</span><i></i></li>
+      <li data-stage="download"><b>Project</b><span>the demo's files</span><i></i></li>
+      <li data-stage="shaders"><b>Pipelines</b><span>the browser compiles the shaders for your GPU</span><i></i></li>
+    </ol>
+    <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+    <p id="loading-text" class="dim">Starting</p>
+  </div>
+</div>
+
+<div id="blocked" hidden>
+  <div class="card">
+    <h1 id="blocked-title"></h1>
+    <div id="blocked-text"></div>
+  </div>
+</div>
+
+<dialog id="dlg-script" aria-labelledby="dlg-script-title">
+  <form method="dialog">
+    <h2 id="dlg-script-title">New script</h2>
+    <div id="templates" role="radiogroup" aria-label="Template"></div>
+    <label for="script-name">Class name (the file becomes <code>Code/&lt;Name&gt;.gs</code>)</label>
+    <input id="script-name" autocomplete="off" spellcheck="false" maxlength="40">
+    <p id="script-error" class="error" role="alert"></p>
+    <div class="buttons"><button type="button" value="cancel" class="small" data-close>Cancel</button><button type="submit" id="script-create" class="small primary">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-object" aria-labelledby="dlg-object-title">
+  <form method="dialog">
+    <h2 id="dlg-object-title">New object</h2>
+    <fieldset><legend>Shape</legend><div id="shapes" class="choices"></div></fieldset>
+    <fieldset><legend>Colour</legend><div class="choices"><input type="color" id="object-color" value="#34c759" aria-label="Colour"><span id="swatches"></span></div></fieldset>
+    <fieldset><legend>Position (metres: X right, Y up, Z towards the camera)</legend>
+      <div class="choices xyz"><label>X <input type="number" id="object-x" step="0.5" value="0"></label><label>Y <input type="number" id="object-y" step="0.5" value="1"></label><label>Z <input type="number" id="object-z" step="0.5" value="2"></label></div></fieldset>
+    <label for="object-component">Component</label>
+    <select id="object-component"></select>
+    <p id="object-note" class="dim"></p>
+    <div class="buttons"><button type="button" class="small" data-close>Cancel</button><button type="submit" id="object-create" class="small primary">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-text" class="wide" aria-label="Reference">
+  <div id="dlg-text-body" tabindex="0"></div>
+  <div class="buttons"><button type="button" class="small primary" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dlg-confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="buttons"><button type="button" class="small" data-close>Cancel</button><button type="submit" id="confirm-ok" class="small primary"></button></div>
+  </form>
+</dialog>
+
+<input type="file" id="file-import" accept=".zip,.json,application/zip,application/json" hidden>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

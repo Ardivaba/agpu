@@ -1,0 +1,9 @@
+/* The supply drop's mark (Events.gsx): what it holds, the gun's share of the work above the dead's. */
+.ev-mark { position: absolute; width: 140px; align-items: center; gap: 4px; pointer-events: none; font-family: "Anton-Regular"; }
+.ev-head { align-items: center; gap: 6px; height: 32px; }
+.ev-worth { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #f6c12c; white-space: nowrap; font-family: "Anton-Regular"; }
+.ev-lost { color: #d5402b; }
+.ev-bar { width: 124px; height: 10px; border-radius: 2px; background: rgba(8, 14, 26, 0.75); border: 2px solid #14233a; overflow: hidden; }
+.ev-fill { height: 6px; }
+.ev-mine { background: #f6c12c; }
+.ev-theirs { background: #d5402b; }

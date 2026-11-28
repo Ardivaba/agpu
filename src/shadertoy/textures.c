@@ -1,0 +1,308 @@
+/* textures.c — channel textures (see textures.h). */
+#include "shadertoy/textures.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "stb_image.h"
+
+void st_noise_rgba(uint8_t* data, int size, bool gray)
+{
+    uint32_t state = 0x9E3779B9u ^ (uint32_t)size ^ (gray ? 0x51ED27u : 0u);
+#define NEXT_BYTE() (state ^= state << 13, state ^= state >> 17, state ^= state << 5, (uint8_t)(state >> 24))
+    for (int i = 0; i < size * size; i++) {
+        int o = i * 4;
+        if (gray) {
+            uint8_t v = NEXT_BYTE();
+            data[o] = v; data[o + 1] = v; data[o + 2] = v; data[o + 3] = 255;
+        } else {
+            data[o] = NEXT_BYTE();
+            data[o + 1] = 0;
+            data[o + 2] = NEXT_BYTE();
+            data[o + 3] = 0;
+        }
+    }
+    if (!gray) {
+        /* green(p) = red(p - (37, 17)), alpha(p) = blue(p - (37, 17)), wrapping (iq's 3D value noise relies on it) */
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++) {
+                int sx = ((x - 37) % size + size) % size;
+                int sy = ((y - 17) % size + size) % size;
+                int o = (y * size + x) * 4, s = (sy * size + sx) * 4;
+                data[o + 1] = data[s];
+                data[o + 3] = data[s + 2];
+            }
+    }
+}
+
+void st_noise_volume(uint8_t* data, int size, bool gray)
+{
+    uint32_t state = 0x2545F491u ^ (uint32_t)size ^ (gray ? 0x51ED27u : 0u);
+    size_t n = (size_t)size * size * size * 4;
+    for (size_t i = 0; i < n; i += 4) {
+        for (int c = 0; c < 4; c++) data[i + c] = NEXT_BYTE();
+        if (gray) { data[i + 1] = data[i]; data[i + 2] = data[i]; data[i + 3] = 255; }
+    }
+#undef NEXT_BYTE
+}
+
+bool st_texture_never_flipped(const char* path)
+{
+    return path && (_strnicmp(path, "noise:", 6) == 0 || _strnicmp(path, "data:", 5) == 0 || _strnicmp(path, "noise3d:", 8) == 0);
+}
+
+static sg_result make_image(sg_context* ctx, sg_image* img, uint32_t w, uint32_t h, uint32_t d, uint32_t layers,
+                            VkFormat format, VkImageViewType vt, uint32_t mips, const void* data, size_t bytes)
+{
+    sg_image_desc desc = { .width = w, .height = h, .depth = d, .mips = mips, .layers = layers, .format = format, .view_type = vt };
+    sg_result r = sg_image_create(ctx, &desc, img);
+    if (r) return r;
+    r = sg_immediate_image_upload(ctx, img, data, bytes, mips != 1);
+    if (r) sg_image_destroy(ctx, img);
+    return r;
+}
+
+sg_image* st_texture_black(sg_context* ctx, st_texture_cache* c, st_source kind)
+{
+    if (!c->blacks_ready) {
+        uint8_t px[6 * 4];
+        for (int i = 0; i < 6; i++) { px[i * 4] = 0; px[i * 4 + 1] = 0; px[i * 4 + 2] = 0; px[i * 4 + 3] = 255; }
+        make_image(ctx, &c->black2d, 1, 1, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 1, px, 4);
+        make_image(ctx, &c->black_cube, 1, 1, 1, 6, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_CUBE, 1, px, 24);
+        make_image(ctx, &c->black3d, 1, 1, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_3D, 1, px, 4);
+        c->blacks_ready = true;
+    }
+    if (kind == ST_CH_CUBEMAP) return &c->black_cube;
+    if (kind == ST_CH_VOLUME) return &c->black3d;
+    return &c->black2d;
+}
+
+static sg_result load_data_texture(sg_context* ctx, const char* file, sg_image* img, sg_str* diag, const char* shown)
+{
+    size_t size = 0;
+    char* bytes = sg_read_file(file, &size);
+    if (!bytes) { sg_str_appendf(diag, "%s:0: warning: data texture \"%s\" wasn't found (black)\n", shown, file); return SG_ERROR_IO; }
+    int32_t w = 0, h = 0;
+    if (size >= 8) { memcpy(&w, bytes, 4); memcpy(&h, bytes + 4, 4); }
+    size_t length = (size_t)(w > 0 ? w : 0) * (size_t)(h > 0 ? h : 0) * 16;
+    if (size < 8 || w < 1 || h < 1 || w > 16384 || h > 16384 || size < 8 + length) {
+        sg_str_appendf(diag, "%s:0: warning: data texture \"%s\" isn't width, height and RGBA floats (black)\n", shown, file);
+        free(bytes);
+        return SG_ERROR_IO;
+    }
+    sg_result r = make_image(ctx, img, (uint32_t)w, (uint32_t)h, 1, 1, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_VIEW_TYPE_2D, 1, bytes + 8, length);
+    free(bytes);
+    return r;
+}
+
+/* Shadertoy cubemaps: the path is face 0 (+X); faces 1..5 (-X, +Y, -Y, +Z, -Z) are the same name with _1 .. _5
+   before the extension ("/media/a/xyz.jpg", "/media/a/xyz_1.jpg", ...). All faces square and the same size. */
+static sg_result load_cubemap(sg_context* ctx, const st_project* p, const char* path, bool flip, sg_image* img, sg_str* diag, const char* shown)
+{
+    uint8_t* faces[6] = { 0 };
+    int size = 0;
+    sg_result r = SG_OK;
+    for (int f = 0; f < 6 && r == SG_OK; f++) {
+        char name[ST_PATH], file[ST_PATH];
+        if (f == 0) snprintf(name, sizeof name, "%s", path);
+        else {
+            const char* dot = strrchr(path, '.');
+            const char* slash = strrchr(path, '/');
+            if (!dot || (slash && dot < slash)) dot = path + strlen(path);
+            snprintf(name, sizeof name, "%.*s_%d%s", (int)(dot - path), path, f, dot);
+        }
+        if (!p || !st_resolve_path(p, name, file, sizeof file)) snprintf(file, sizeof file, "%s", name);
+        size_t bytes = 0;
+        char* data = sg_read_file(file, &bytes);
+        int w = 0, h = 0, n = 0;
+        stbi_uc* px = data ? stbi_load_from_memory((const stbi_uc*)data, (int)bytes, &w, &h, &n, 4) : NULL;
+        free(data);
+        if (!px || w != h || (f > 0 && w != size)) {
+            sg_str_appendf(diag, "%s:0: warning: cubemap face \"%s\" %s (black cubemap)\n", shown, file,
+                           !px ? "wasn't found or isn't an image" : "isn't square or doesn't match face 0");
+            if (px) stbi_image_free(px);
+            r = SG_ERROR_IO;
+            break;
+        }
+        size = w;
+        if (flip) {
+            size_t row = (size_t)w * 4;
+            uint8_t* tmp = malloc(row);
+            for (int y = 0; y < h / 2; y++) {
+                memcpy(tmp, px + (size_t)y * row, row);
+                memcpy(px + (size_t)y * row, px + (size_t)(h - 1 - y) * row, row);
+                memcpy(px + (size_t)(h - 1 - y) * row, tmp, row);
+            }
+            free(tmp);
+        }
+        faces[f] = px;
+    }
+    if (r == SG_OK) {
+        size_t face = (size_t)size * size * 4;
+        uint8_t* all = malloc(face * 6);
+        for (int f = 0; f < 6; f++) memcpy(all + face * f, faces[f], face);
+        r = make_image(ctx, img, (uint32_t)size, (uint32_t)size, 1, 6, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_CUBE, 0, all, face * 6);
+        free(all);
+    }
+    for (int f = 0; f < 6; f++) if (faces[f]) stbi_image_free(faces[f]);
+    return r;
+}
+
+static sg_result load_image_file(sg_context* ctx, const char* file, bool flip, sg_image* img, sg_str* diag, const char* shown)
+{
+    size_t size = 0;
+    char* bytes = sg_read_file(file, &size);
+    if (!bytes) { sg_str_appendf(diag, "%s:0: warning: texture \"%s\" wasn't found (black)\n", shown, file); return SG_ERROR_IO; }
+    int w = 0, h = 0, n = 0;
+    stbi_set_flip_vertically_on_load_thread(0);
+    stbi_uc* px = stbi_load_from_memory((const stbi_uc*)bytes, (int)size, &w, &h, &n, 4);
+    free(bytes);
+    if (!px) {
+        sg_str_appendf(diag, "%s:0: warning: can't decode \"%s\": %s (black)\n", shown, file, stbi_failure_reason());
+        return SG_ERROR_IO;
+    }
+    /* Shadertoy's vflip: GL textures have v = 0 at the bottom, so images are uploaded upside down. Our textures use
+       the same convention (row 0 = v 0), so flip when the channel asks for it. */
+    if (flip) {
+        size_t row = (size_t)w * 4;
+        uint8_t* tmp = malloc(row);
+        for (int y = 0; y < h / 2; y++) {
+            memcpy(tmp, px + (size_t)y * row, row);
+            memcpy(px + (size_t)y * row, px + (size_t)(h - 1 - y) * row, row);
+            memcpy(px + (size_t)(h - 1 - y) * row, tmp, row);
+        }
+        free(tmp);
+    }
+    sg_result r = make_image(ctx, img, (uint32_t)w, (uint32_t)h, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 0, px, (size_t)w * h * 4);
+    stbi_image_free(px);
+    return r;
+}
+
+/* A .dds of one BC1 (DXT1) level: stays compressed on the GPU, an eighth of RGBA8 and no mips. For big flipbook
+   sheets (a tutorial film), which are only ever magnified. */
+static sg_result load_dds_file(sg_context* ctx, const char* file, sg_image* img, sg_str* diag, const char* shown)
+{
+    size_t size = 0;
+    char* bytes = sg_read_file(file, &size);
+    if (!bytes) { sg_str_appendf(diag, "%s:0: warning: texture \"%s\" wasn't found (black)\n", shown, file); return SG_ERROR_IO; }
+    uint32_t h = 0, w = 0;
+    if (size >= 128) { memcpy(&h, bytes + 12, 4); memcpy(&w, bytes + 16, 4); }
+    size_t length = (size_t)((w + 3) / 4) * ((h + 3) / 4) * 8;
+    if (size < 128 || memcmp(bytes, "DDS ", 4) != 0 || memcmp(bytes + 84, "DXT1", 4) != 0 || w < 1 || h < 1 || w > 16384 || h > 16384 || size < 128 + length) {
+        sg_str_appendf(diag, "%s:0: warning: \"%s\" isn't a BC1 (DXT1) .dds (black)\n", shown, file);
+        free(bytes);
+        return SG_ERROR_IO;
+    }
+    sg_result r = make_image(ctx, img, w, h, 1, 1, VK_FORMAT_BC1_RGB_UNORM_BLOCK, VK_IMAGE_VIEW_TYPE_2D, 1, bytes + 128, length);
+    free(bytes);
+    return r;
+}
+
+static int parse_size(const char* path, int def, int max)
+{
+    /* "noise:rgba:256" → 256 */
+    const char* a = strchr(path, ':');
+    const char* b = a ? strchr(a + 1, ':') : NULL;
+    int v = b ? atoi(b + 1) : 0;
+    if (v < 1) v = def;
+    return v > max ? max : v;
+}
+
+static bool cache_add(st_texture_cache* c, const char* key, const sg_image* img)
+{
+    if (c->count == c->cap) {
+        uint32_t cap = c->cap ? c->cap * 2 : 8;
+        st_texture** items = realloc(c->items, cap * sizeof *items);
+        if (!items) return false;
+        c->items = items;
+        c->cap = cap;
+    }
+    st_texture* t = calloc(1, sizeof *t);
+    if (!t) return false;
+    snprintf(t->key, sizeof t->key, "%s", key);
+    t->image = *img;
+    c->items[c->count++] = t;
+    return true;
+}
+
+sg_image* st_texture_get(sg_context* ctx, st_texture_cache* c, const st_project* p, const st_channel* ch, sg_str* diag)
+{
+    if (ch->source == ST_CH_CUBEMAP) {
+        /* shadertoy.com media can't be fetched: black (the s&box runtime shows its sky instead) */
+        if (!ch->path[0] || ch->path[0] == '/') return st_texture_black(ctx, c, ST_CH_CUBEMAP);
+        char key[ST_PATH + 16];
+        snprintf(key, sizeof key, "cube:%s|%d", ch->path, ch->vflip ? 1 : 0);
+        for (uint32_t i = 0; i < c->count; i++)
+            if (strcmp(c->items[i]->key, key) == 0) return &c->items[i]->image;
+        const char* shown = p ? (strrchr(p->path, '/') ? strrchr(p->path, '/') + 1 : p->path) : "project";
+        sg_image img = { 0 };
+        if (load_cubemap(ctx, p, ch->path, ch->vflip, &img, diag, shown) != SG_OK) return st_texture_black(ctx, c, ST_CH_CUBEMAP);
+        return cache_add(c, key, &img) ? &c->items[c->count - 1]->image : (sg_image_destroy(ctx, &img), st_texture_black(ctx, c, ST_CH_CUBEMAP));
+    }
+    const char* path = ch->path[0] ? ch->path : (ch->source == ST_CH_VOLUME ? "noise3d:rgba:32" : "noise:rgba:256");
+    if (ch->source == ST_CH_VOLUME && _strnicmp(path, "noise3d:", 8) != 0) path = "noise3d:rgba:32";
+    /* shadertoy.com media can't be fetched; noise is what people sample most */
+    if (_strnicmp(path, "/media/", 7) == 0 || _strnicmp(path, "/presets/", 9) == 0) path = "noise:rgba:256";
+    bool flip = ch->vflip && !st_texture_never_flipped(path);
+    char key[ST_PATH + 16];
+    snprintf(key, sizeof key, "%s|%d", path, flip ? 1 : 0);
+    for (uint32_t i = 0; i < c->count; i++)
+        if (strcmp(c->items[i]->key, key) == 0) return &c->items[i]->image;
+
+    const char* shown = p ? (strrchr(p->path, '/') ? strrchr(p->path, '/') + 1 : p->path) : "project";
+    sg_image img = { 0 };
+    sg_result r = SG_ERROR;
+    if (_strnicmp(path, "noise3d:", 8) == 0) {
+        bool gray = _strnicmp(path + 8, "gray", 4) == 0;
+        int size = parse_size(path, 32, 256);
+        size_t bytes = (size_t)size * size * size * 4;
+        uint8_t* data = malloc(bytes);
+        st_noise_volume(data, size, gray);
+        r = make_image(ctx, &img, (uint32_t)size, (uint32_t)size, (uint32_t)size, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_3D, 1, data, bytes);
+        free(data);
+    } else if (_strnicmp(path, "noise:", 6) == 0) {
+        bool gray = _strnicmp(path + 6, "gray", 4) == 0;
+        int size = parse_size(path, 256, 4096);
+        size_t bytes = (size_t)size * size * 4;
+        uint8_t* data = malloc(bytes);
+        st_noise_rgba(data, size, gray);
+        r = make_image(ctx, &img, (uint32_t)size, (uint32_t)size, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 0, data, bytes);
+        free(data);
+    } else if (_strnicmp(path, "data:", 5) == 0) {
+        char file[ST_PATH];
+        if (!p || !st_resolve_path(p, path + 5, file, sizeof file)) snprintf(file, sizeof file, "%s", path + 5);
+        r = load_data_texture(ctx, file, &img, diag, shown);
+    } else {
+        char file[ST_PATH];
+        if (!p || !st_resolve_path(p, path, file, sizeof file)) snprintf(file, sizeof file, "%s", path);
+        size_t len = strlen(file);
+        r = len > 4 && _stricmp(file + len - 4, ".dds") == 0 ? load_dds_file(ctx, file, &img, diag, shown) : load_image_file(ctx, file, flip, &img, diag, shown);
+    }
+    if (r != SG_OK) return st_texture_black(ctx, c, ch->source);
+    if (c->count == c->cap) {
+        c->cap = c->cap ? c->cap * 2 : 8;
+        st_texture** items = realloc(c->items, c->cap * sizeof *items);
+        if (!items) { sg_image_destroy(ctx, &img); return st_texture_black(ctx, c, ch->source); }
+        c->items = items;
+    }
+    st_texture* t = calloc(1, sizeof *t);
+    c->items[c->count++] = t;
+    snprintf(t->key, sizeof t->key, "%s", key);
+    t->image = img;
+    return &t->image;
+}
+
+void st_texture_cache_clear(sg_context* ctx, st_texture_cache* c, bool keep_blacks)
+{
+    for (uint32_t i = 0; i < c->count; i++) { sg_image_destroy(ctx, &c->items[i]->image); free(c->items[i]); }
+    free(c->items);
+    c->items = NULL;
+    c->count = c->cap = 0;
+    if (!keep_blacks && c->blacks_ready) {
+        sg_image_destroy(ctx, &c->black2d);
+        sg_image_destroy(ctx, &c->black_cube);
+        sg_image_destroy(ctx, &c->black3d);
+        c->blacks_ready = false;
+    }
+}

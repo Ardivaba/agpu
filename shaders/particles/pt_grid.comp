@@ -1,0 +1,77 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_grid.comp — collider grid passes (push mode): 0 clear, 1 count, 2 scan (one workgroup), 3 fill. */
+#include "pt_common.glsl"
+#include "pt_grid_common.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_BODIES) readonly buffer Bodies { PtBody bodies[]; };
+layout(std430, binding = PT_B_PHYSCNT) readonly buffer PhysCounters { uint physCounters[]; };
+layout(std430, binding = PT_B_GRID) buffer Grid { uint grid[]; };
+layout(push_constant) uniform Push { uint mode; uint cells; uint entryCap; float cellSize; uint bodyCap; uint hwmWord; } pc;
+
+shared uint sums[256];
+
+void visit(uint i, bool fill)
+{
+    uint n = min(physCounters[pc.hwmWord], pc.bodyCap);
+    if (i >= n) return;
+    PtBody b = bodies[i];
+    if (b.posType.w < 0.0) return;
+    float r = ptBodyRadius(b);
+    if (r <= 0.0) return;
+    vec3 c = b.posType.xyz;
+    ivec3 lo = ivec3(floor((c - r) / pc.cellSize)), hi = ivec3(floor((c + r) / pc.cellSize));
+    if (any(greaterThan(hi - lo, ivec3(PT_G_CELL_SPAN - 1)))) {
+        if (!fill) {
+            uint k = atomicAdd(grid[PT_G_LARGE], 1u);
+            if (k < PT_G_LARGE_MAX) grid[PT_G_LARGE_BASE + k] = i;
+        }
+        return;
+    }
+    for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+            for (int x = lo.x; x <= hi.x; x++) {
+                uint h = ptCellHash(ivec3(x, y, z), pc.cells);
+                if (!fill) atomicAdd(grid[PT_G_COUNTS + h], 1u);
+                else {
+                    uint at = atomicAdd(grid[PT_G_COUNTS + h], 1u);
+                    if (at < pc.entryCap) grid[PT_G_COUNTS + 2u * pc.cells + at] = i;
+                }
+            }
+}
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (pc.mode == 0u) {
+        if (i < pc.cells) grid[PT_G_COUNTS + i] = 0u;
+        if (i == 0u) { grid[PT_G_ENTRIES] = 0u; grid[PT_G_LARGE] = 0u; }
+    } else if (pc.mode == 1u) {
+        visit(i, false);
+    } else if (pc.mode == 3u) {
+        visit(i, true);
+    } else {
+        /* exclusive scan of the counts in one workgroup: each thread sums a contiguous run */
+        uint t = gl_LocalInvocationID.x;
+        uint per = (pc.cells + 255u) / 256u;
+        uint first = t * per, last = min(first + per, pc.cells);
+        uint s = 0u;
+        for (uint c = first; c < last; c++) s += grid[PT_G_COUNTS + c];
+        sums[t] = s;
+        barrier();
+        for (uint off = 1u; off < 256u; off <<= 1) {
+            uint v = t >= off ? sums[t - off] : 0u;
+            barrier();
+            sums[t] += v;
+            barrier();
+        }
+        uint run = sums[t] - s;
+        for (uint c = first; c < last; c++) {
+            uint k = grid[PT_G_COUNTS + c];
+            grid[PT_G_COUNTS + pc.cells + c] = run;   /* start */
+            grid[PT_G_COUNTS + c] = run;              /* fill cursor (the end once filled) */
+            run += k;
+        }
+        if (t == 255u) grid[PT_G_ENTRIES] = sums[255];
+    }
+}

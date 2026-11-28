@@ -1,0 +1,20 @@
+{
+  "info": { "name": "Extension Demo", "description": "A&GPU extensions: a fixed 60 Hz tick clock, a compute gameplay pass moving a dot with the arrow keys in the persistent sg_state SSBO, a fixed-size tick-rate buffer, GPU events (Space) and HUD text." },
+  "sgpu": {
+    "tickRate": 60,
+    "state": { "bytes": 4096 },
+    "events": { "capacity": 64 }
+  },
+  "renderpass": [
+    { "type": "common", "file": "common.glsl" },
+    { "type": "compute", "name": "Gameplay", "file": "gameplay.glsl",
+      "inputs": [{ "channel": 1, "type": "keyboard" }],
+      "sgpu": { "rate": "tick", "dispatch": [1, 1, 1], "local": [1, 1, 1] } },
+    { "type": "buffer", "name": "Buffer A", "file": "history.glsl",
+      "inputs":  [{ "channel": 0, "type": "buffer", "id": "4dXGR8", "sampler": { "filter": "nearest", "wrap": "clamp" } }],
+      "outputs": [{ "id": "4dXGR8", "channel": 0 }],
+      "sgpu": { "size": [64, 8], "rate": "tick", "format": "rgba32f" } },
+    { "type": "image", "name": "Image", "file": "image.glsl",
+      "inputs": [{ "channel": 0, "type": "buffer", "id": "4dXGR8", "sampler": { "filter": "nearest", "wrap": "clamp" } }] }
+  ]
+}

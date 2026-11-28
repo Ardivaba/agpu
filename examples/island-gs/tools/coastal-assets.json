@@ -1,0 +1,112 @@
+{
+  "creator": "Quaternius",
+  "sources": [
+    {
+      "id": "VYslw9DEi6",
+      "title": "Palm Trees",
+      "source": "https://poly.pizza/m/VYslw9DEi6",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "88fb0209-5e1e-4cb0-9d11-112e6140ab13",
+      "sha256": "70275b7159f1790e2997113ce1373a6abc93dd609a2fa778e6edd5c0d4ba2904"
+    },
+    {
+      "id": "Eko3cjAMW9",
+      "title": "Barrel",
+      "source": "https://poly.pizza/m/Eko3cjAMW9",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "bb7f786f-2204-4dac-afe8-4d47243a3ac2",
+      "sha256": "56c23f93dbab96234d7d77a5bd39234dc56fe7cca4632ecc6ca5d7ae00a3b997"
+    },
+    {
+      "id": "AngpV0HxD8",
+      "title": "Chest Closed",
+      "source": "https://poly.pizza/m/AngpV0HxD8",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "0ae3f497-8628-4864-b5d4-e81ab14704f8",
+      "sha256": "1e018baab333027683c867357180b25f4228b878116ce5a69220161543a2a057"
+    },
+    {
+      "id": "L4E32Wee6C",
+      "title": "Wood Log",
+      "source": "https://poly.pizza/m/L4E32Wee6C",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "89d5c7b9-0735-4640-913d-87261dfecd32",
+      "sha256": "7c3489a6d7f39025dc86278f17ba005a62466061067a385fec88a61f79d03844"
+    },
+    {
+      "id": "ejWQny9Gcz",
+      "title": "Anchor",
+      "source": "https://poly.pizza/m/ejWQny9Gcz",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "c98455e8-6458-44c3-93c5-53f4244497fd",
+      "sha256": "313b9a8e77950b447053d0711f807661ce4682ff1a13b2120243bef768072283"
+    },
+    {
+      "id": "jnuIFJsXZJ",
+      "title": "Post",
+      "source": "https://poly.pizza/m/jnuIFJsXZJ",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "49cda8ae-d734-4bc3-9a2f-7ddfa92fb824",
+      "sha256": "7d00f3ada1a5fe1b3daa62e52f7d8d87fbdf6c19d8024d0311f2b4c7d8be6801"
+    },
+    {
+      "id": "MBZUZAOWew",
+      "title": "Dock",
+      "source": "https://poly.pizza/m/MBZUZAOWew",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "37a007c2-8b27-4092-8b57-4817636d763f",
+      "sha256": "0b54ded9b88e9b5d5a858f1a26fc9da8c7285378022f316d8bb3c4df573b3af5"
+    },
+    {
+      "id": "1Ve8ZBLSB0",
+      "title": "Dock Broken",
+      "source": "https://poly.pizza/m/1Ve8ZBLSB0",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "dfa05722-1ede-438a-b578-0b3d97fbebc3",
+      "sha256": "b5207b091b690cde27503df22c4f6eec058a1cc410fa110531c1915b6886ce9a"
+    },
+    {
+      "id": "5Q7qIrfDxA",
+      "title": "Tent",
+      "source": "https://poly.pizza/m/5Q7qIrfDxA",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "fc8d560d-91b5-439c-88bf-4cbddb7eadbb",
+      "sha256": "2f3519156ebbd28ab47a3d8600cecfcbbea63cc25eba044effa154b280d87d48"
+    },
+    {
+      "id": "k1e0cOzi8A",
+      "title": "Bonfire",
+      "source": "https://poly.pizza/m/k1e0cOzi8A",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "98f86943-7855-434a-a1b2-81a16f2e4b40",
+      "sha256": "2d14eb6c59776a0f43fb3e3158793e2fad59b1360c150fc138e6f8216947462c"
+    },
+    {
+      "id": "Hgf0R8s4Uo",
+      "title": "Raft",
+      "source": "https://poly.pizza/m/Hgf0R8s4Uo",
+      "creator": "Quaternius",
+      "licence": "CC0 1.0",
+      "resource": "9c276a46-9174-48ee-9624-3944d5b0d3ef",
+      "sha256": "722c09e839edb2a300208cccb324a11f4d93f8946f7270e2daed54df306cc77d"
+    }
+  ],
+  "officialPacks": [
+    "https://quaternius.com/packs/ultimatestylizednature.html",
+    "https://quaternius.com/packs/piratekit.html"
+  ],
+  "licence": "Creator's own Poly Pizza uploads explicitly identify CC0 1.0. Official pack pages also state CC0. This preparation uses only those individual CC0 uploads, preserving their metadata in src. The creator's separate general license page currently states QAL v1.0; it does not match the individual upload labels.",
+  "conversion": "Five authored textured palms split into individual meshes. Node transforms baked, root pivot from the bottom 5% of solid trunk vertices. Other props use their bottom contact footprint. Material factors applied in linear light; normal RG, roughness B, AO A (default 1); material slot in U + 1000 * slot; original COLOR_0 retained. Leaf BLEND is converted to alpha-tested coverage at 0.35 for the opaque island renderer.",
+  "assets": 15,
+  "textureSets": 6
+}

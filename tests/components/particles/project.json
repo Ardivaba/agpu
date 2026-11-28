@@ -1,0 +1,5 @@
+{
+  "info": { "name": "Particles test" },
+  "renderpass": [],
+  "sgpu": { "tickRate": 60, "scene": "scene.json", "components": "Code", "physics": { "maxBodies": 64 } }
+}

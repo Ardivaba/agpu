@@ -1,0 +1,77 @@
+/* The tech tree (TechTree.gsx): the whole screen while it is open, in the stronghold interface's palette. The root
+   has no size; the backdrop under everything takes the pointer, so the world behind is not built on by a click. */
+.tt-root { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #14233a; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.tt-back { position: absolute; left: 0px; top: 0px; height: 1080px; background: #efe1bd; }
+.tt-under { position: absolute; pointer-events: none; }
+.tt-sub { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; white-space: nowrap; font-family: "Anton-Regular"; }
+.tt-close-hot { transform: translateY(-3px); }
+.tt-key { position: absolute; width: 34px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; padding: 0 0 0 2px; background: #f4e7c6; border: 2px solid #14233a; pointer-events: none; }
+.tt-key-text { font-size: 24px; font-weight: 400; color: #14233a; font-family: "Anton-Regular"; letter-spacing: 2px; line-height: 1; }
+.tt-paid { position: absolute; width: 120px; justify-content: center; font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #d5402b; pointer-events: none; font-family: "Anton-Regular"; }
+.tt-nolab-icon { width: 150px; height: 150px; align-items: center; justify-content: center; }
+.tt-amber { color: #25608f; }
+.tt-short { color: #ff9c86; }
+.tt-title { position: absolute; top: 54px; height: 84px; align-items: center; gap: 18px; pointer-events: none; }
+.tt-title-text { font-family: "Anton-Regular"; font-size: 64px; letter-spacing: 3px; color: #14233a; white-space: nowrap; font-weight: 400; }
+.tt-mark { position: absolute; top: 52px; width: 92px; height: 88px; align-items: center; justify-content: center; pointer-events: none; }
+.tt-rule { position: absolute; top: 154px; height: 4px; background: #14233a; pointer-events: none; }
+.tt-scrap { position: absolute; top: 56px; width: 300px; height: 84px; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+.tt-scrap-text { font-family: "Anton-Regular"; font-size: 44px; letter-spacing: 2px; color: #14233a; font-weight: 400; }
+.tt-art { width: 572px; height: 270px; align-items: center; justify-content: center; }
+.tt-card-head { align-items: center; gap: 12px; }
+.tt-chip { height: 34px; padding: 0 14px; align-items: center; justify-content: center; background: #14233a; border-radius: 4px; }
+.tt-chip-blue { background: #2c6a99; }
+.tt-chip-text { font-family: "Anton-Regular"; font-weight: 400; font-size: 18px; letter-spacing: 1px; color: #f4e7c6; white-space: nowrap; }
+.tt-name { font-family: "Anton-Regular"; font-size: 64px; letter-spacing: 3px; line-height: 1.05; color: #14233a; font-weight: 400; }
+.tt-effect { font-family: "Anton-Regular"; font-weight: 400; font-size: 24px; letter-spacing: 2px; line-height: 1.25; color: #4a5a70; }
+.tt-value { font-family: "Anton-Regular"; font-size: 44px; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-weight: 400; }
+.tt-card-needs { align-items: center; gap: 10px; }
+.tt-needs { font-family: "Anton-Regular"; font-weight: 400; font-size: 24px; letter-spacing: 2px; color: #d5402b; white-space: nowrap; }
+.tt-buy-text { font-family: "Anton-Regular"; font-size: 44px; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-weight: 400; }
+.tt-key-buy { right: 52px; top: 31px; }
+.tt-nolab { position: absolute; width: 520px; height: 300px; align-items: center; justify-content: center; gap: 22px; padding: 10px 0 0 0; pointer-events: none; }
+.pv-points { font-family: "Anton-Regular"; font-weight: 400; font-size: 24px; letter-spacing: 2px; color: #14233a; }
+.tt-close { position: absolute; top: 56px; width: 200px; height: 84px; flex-direction: row; align-items: center; justify-content: flex-start; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.tt-close-text { font-size: 32px; color: #14233a; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.tt-key-close { right: 14px; top: 27px; }
+.tt-path { position: absolute; width: 372px; height: 74px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 0 0 26px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.tt-path-name { flex: 1; font-size: 24px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.tt-path-count { font-size: 18px; color: #b9c7d8; white-space: nowrap; margin: 0 52px 0 0; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.tt-lane { position: absolute; left: 0px; top: 0px; width: 340px; height: 74px; pointer-events: none; }
+.tt-divide { position: absolute; top: 184px; width: 4px; height: 840px; background: #14233a; pointer-events: none; }
+.tt-node-name { max-width: 132px; font-size: 18px; line-height: 1.05; color: #f4e7c6; text-align: center; pointer-events: none; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.tt-card { position: absolute; flex-direction: column; align-items: flex-start; gap: 16px; pointer-events: none; }
+.tt-buy { width: 572px; height: 92px; margin: 14px 0 0 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; padding: 0 0 0 44px; }
+.tt-rank { position: absolute; width: 340px; flex-direction: column; gap: 14px; padding: 0 0 0 4px; }
+.tt-rank-row { align-items: center; gap: 16px; pointer-events: none; }
+.tt-rank-num { font-size: 64px; color: #14233a; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 3px; }
+.tt-rank-of { font-size: 24px; color: #4a5a70; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.tt-go { width: 340px; height: 84px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 0 0 36px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.1s; }
+.tt-go-text { font-size: 32px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 2px; }
+.tt-rank-wave { font-family: "Anton-Regular"; font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; }
+.tt-node { position: absolute; width: 150px; height: 112px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 2px 6px 0 6px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.tt-pips { height: 10px; gap: 3px; align-items: center; justify-content: center; pointer-events: none; }
+.tt-pip { width: 9px; height: 9px; border-radius: 2px; background: rgba(244, 231, 198, 0.28); }
+.tt-pip-on { background: #f6c12c; }
+.tt-pip-dark { background: #14233a; }
+.tt-pip-faint { background: rgba(20, 35, 58, 0.25); }
+.tt-levels { width: 572px; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tt-step { height: 48px; padding: 0 12px; align-items: center; justify-content: center; border: 3px solid #14233a; border-radius: 4px; }
+.tt-step-on { background: #14233a; }
+.tt-step-next { background: #f6c12c; }
+.tt-step-text { font-family: "Anton-Regular"; font-weight: 400; font-size: 24px; letter-spacing: 2px; color: #14233a; white-space: nowrap; }
+.tt-bigpip { width: 30px; height: 30px; border: 3px solid #14233a; border-radius: 4px; }
+.tt-bigpip-on { background: #14233a; }
+.tt-bigpip-next { background: #f6c12c; }
+.tt-lane-head { position: absolute; top: 184px; width: 600px; height: 52px; align-items: center; gap: 14px; pointer-events: none; }
+.tt-lane-title { flex: 1; font-family: "Anton-Regular"; font-weight: 400; font-size: 44px; letter-spacing: 2px; color: #14233a; white-space: nowrap; }
+.tt-lane-rule { position: absolute; top: 240px; width: 600px; height: 6px; background: rgba(20, 35, 58, 0.2); pointer-events: none; }
+.tt-lane-fill { height: 6px; background: #14233a; }
+.tt-line { position: absolute; pointer-events: none; background: #d8cba6; border-radius: 2px; }
+.tt-line-lit { background: #14233a; }
+.tt-dawn { position: absolute; height: 1080px; background: #fff6dc; pointer-events: none; }
+.tt-dark { color: #14233a; }
+.tt-gold { color: #f6c12c; }
+.tt-red { color: #b3301c; }
+.tt-faint { color: #d3d8de; }
+.tt-cream { color: #f4e7c6; }

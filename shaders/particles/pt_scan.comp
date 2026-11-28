@@ -1,0 +1,50 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_scan.comp — per render: bin offsets (exclusive scan of the histogram) and the indirect draw, in three passes over
+   blocks of 1024 bins (push mode): 0 block sums (one workgroup per block), 1 scan of the block sums + draw arguments
+   (one workgroup), 2 each block's scan plus its block offset. Block sums live after the offsets (bins[2 * PT_BINS..]). */
+#include "pt_common.glsl"
+layout(local_size_x = 1024) in;
+layout(std430, binding = PT_B_BINS) buffer Bins { uint bins[]; };
+layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
+layout(push_constant) uniform Push { uint mode; } pc;
+shared uint sums[1024];
+#define BLOCKS (PT_BINS / 1024u)
+
+uint scanShared(uint t, uint v)   /* inclusive scan of v over the workgroup */
+{
+    sums[t] = v;
+    barrier();
+    for (uint off = 1u; off < 1024u; off <<= 1) {
+        uint x = t >= off ? sums[t - off] : 0u;
+        barrier();
+        sums[t] += x;
+        barrier();
+    }
+    return sums[t];
+}
+
+void main()
+{
+    uint t = gl_LocalInvocationID.x, g = gl_WorkGroupID.x;
+    if (pc.mode == 0u) {
+        uint v = bins[g * 1024u + t];
+        uint s = scanShared(t, v);
+        if (t == 1023u) bins[2u * PT_BINS + g] = s;
+    } else if (pc.mode == 1u) {
+        uint v = t < BLOCKS ? bins[2u * PT_BINS + t] : 0u;
+        uint s = scanShared(t, v);
+        if (t < BLOCKS) bins[2u * PT_BINS + BLOCKS + t] = s - v;
+        if (t == 1023u) {
+            counters[PT_C_DRAWN] = s;
+            counters[PT_C_DRAW_ARGS + 0u] = s * 3u;
+            counters[PT_C_DRAW_ARGS + 1u] = 1u;
+            counters[PT_C_DRAW_ARGS + 2u] = 0u;
+            counters[PT_C_DRAW_ARGS + 3u] = 0u;
+        }
+    } else {
+        uint v = bins[g * 1024u + t];
+        uint s = scanShared(t, v);
+        bins[PT_BINS + g * 1024u + t] = bins[2u * PT_BINS + BLOCKS + g] + s - v;
+    }
+}

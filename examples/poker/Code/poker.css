@@ -1,0 +1,173 @@
+/* The poker table. Lengths are UI units: the screen is 1080 tall (1920 wide at 16:9). */
+
+.room {
+	width: 100%;
+	height: 100%;
+	background: linear-gradient(#0b1220, #05070c);
+	color: #f2f5f7;
+	font-size: 22px;
+	accent-color: #f4c95d;
+}
+
+/* ---- the table: a wooden rim, the felt, the light over it */
+.rim {
+	position: absolute;
+	left: 270px; top: 236px; width: 1380px; height: 548px;
+	padding: 26px;
+	border-radius: 274px;
+	background: linear-gradient(#7a4a22, #3a2110);
+	border: 2px solid rgba(255, 214, 150, 0.25);
+	box-shadow: 0 34px 80px rgba(0, 0, 0, 0.75);
+}
+.felt {
+	flex-grow: 1;
+	border-radius: 248px;
+	background: linear-gradient(#13804f, #0a5234);
+	border: 3px solid rgba(0, 0, 0, 0.35);
+	overflow: hidden;
+	align-items: center;
+	justify-content: center;
+}
+.light { position: absolute; left: 164px; top: -150px; width: 1000px; height: 800px; opacity: 0.38; }
+.line { position: absolute; inset: 22px; border-radius: 226px; border: 2px solid rgba(255, 230, 160, 0.22); }
+.mark { font-size: 54px; font-weight: bold; letter-spacing: 22px; color: rgba(255, 255, 255, 0.07); margin-top: 228px; }
+
+.top { position: absolute; left: 48px; top: 30px; gap: 4px; }
+h1 { font-size: 34px; letter-spacing: 7px; color: #f4c95d; text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7); }
+.info { font-size: 19px; color: #8fa3b8; }
+
+/* ---- the middle of the table */
+.pot {
+	position: absolute; left: 810px; top: 352px; width: 300px;
+	flex-direction: row; justify-content: center; align-items: center; gap: 12px;
+}
+.pot-label { font-size: 17px; letter-spacing: 4px; color: rgba(255, 255, 255, 0.55); }
+.pot-value { font-size: 30px; font-weight: bold; color: #ffe9a8; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.board { position: absolute; left: 696px; top: 410px; width: 528px; flex-direction: row; gap: 14px; }
+.slot {
+	width: 94px; height: 132px;
+	border-radius: 11px;
+	border: 2px solid rgba(255, 255, 255, 0.10);
+	background: rgba(0, 0, 0, 0.10);
+}
+
+/* ---- cards */
+.card {
+	width: 94px; height: 132px;
+	border-radius: 11px;
+	box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55);
+}
+.face { background: linear-gradient(#ffffff, #dfe5ec); border: 1px solid rgba(0, 0, 0, 0.25); padding: 7px 8px; }
+.back { background: linear-gradient(#2a4fc0, #162a73); border: 1px solid rgba(255, 255, 255, 0.30); padding: 6px; }
+.lit { border: 3px solid #f4c95d; box-shadow: 0 0 34px rgba(244, 201, 93, 0.85); }
+.corner { align-items: center; width: 30px; gap: 1px; }
+.rank { font-size: 31px; font-weight: bold; line-height: 1; letter-spacing: -1px; }
+.suit { width: 21px; height: 21px; }
+.middle { flex-grow: 1; align-items: flex-end; justify-content: flex-end; }
+.pip { width: 58px; height: 58px; }
+.back-frame { flex-grow: 1; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.45); overflow: hidden; }
+.back-pattern { flex-grow: 1; opacity: 0.55; }
+
+/* ---- seats */
+.seat { position: absolute; width: 300px; align-items: center; gap: 10px; }
+.hole { flex-direction: row; gap: 8px; height: 132px; }
+.plate {
+	flex-direction: row; align-items: center; gap: 12px;
+	width: 250px; height: 68px;
+	padding: 0 14px 0 8px;
+	border-radius: 34px;
+	background: linear-gradient(rgba(34, 44, 62, 0.97), rgba(17, 23, 35, 0.97));
+	border: 2px solid rgba(255, 255, 255, 0.10);
+	box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+	transition: 0.2s;
+}
+.acting { border: 2px solid #f4c95d; box-shadow: 0 0 30px rgba(244, 201, 93, 0.55); }
+.won { border: 2px solid #7bd389; box-shadow: 0 0 36px rgba(123, 211, 137, 0.7); }
+.folded { opacity: 0.45; }
+.avatar {
+	width: 52px; height: 52px; border-radius: 26px;
+	align-items: center; justify-content: center;
+	border: 2px solid rgba(255, 255, 255, 0.55);
+	color: #10161f; font-size: 26px; font-weight: bold;
+}
+.who { flex-grow: 1; gap: 1px; }
+.name { font-size: 20px; font-weight: 600; }
+.stack { font-size: 19px; color: #ffe9a8; }
+.dealer {
+	width: 34px; height: 34px; border-radius: 17px;
+	align-items: center; justify-content: center;
+	background: linear-gradient(#ffffff, #cfd6de);
+	color: #10161f; font-size: 18px; font-weight: bold;
+	box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+.clock { width: 220px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
+.clock-fill { height: 6px; border-radius: 3px; background: #f4c95d; }
+.say {
+	position: absolute; left: 80px; top: 100px; width: 140px;
+	height: 40px; border-radius: 20px;
+	align-items: center; justify-content: center;
+	background: rgba(12, 17, 26, 0.94);
+	border: 2px solid rgba(255, 255, 255, 0.25);
+	font-size: 20px; font-weight: 600;
+	box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+	z-index: 2;
+}
+.say-fold { color: #9aa7b5; }
+.holding {
+	position: absolute; left: 284px; top: 158px; width: 220px; height: 36px;
+	align-items: flex-start; justify-content: center;
+	font-size: 20px; font-weight: 600; color: #7bd389;
+	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+.say-raise { border-color: #f4c95d; color: #ffe9a8; }
+
+/* ---- chips on the felt */
+.wager { position: absolute; width: 200px; align-items: center; }
+.chips {
+	flex-direction: row; align-items: center; gap: 8px;
+	height: 40px; padding: 0 14px 0 5px; border-radius: 20px;
+	background: rgba(0, 0, 0, 0.42);
+}
+.chip { width: 32px; height: 32px; }
+.chip-amount { font-size: 20px; font-weight: 600; color: #ffffff; }
+
+/* ---- the result */
+.banner {
+	position: absolute; left: 660px; top: 272px; width: 600px;
+	padding: 18px 30px; gap: 4px;
+	align-items: center;
+	border-radius: 22px;
+	background: linear-gradient(rgba(20, 27, 40, 0.96), rgba(9, 13, 20, 0.96));
+	border: 2px solid #f4c95d;
+	box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+	z-index: 3;
+}
+.banner-title { font-size: 34px; font-weight: bold; color: #ffe9a8; }
+.banner-hand { font-size: 21px; color: #b9c6d4; }
+
+/* ---- your move */
+.dock { position: absolute; left: 480px; top: 902px; width: 960px; z-index: 4; }
+.controls {
+	padding: 16px 20px; gap: 14px;
+	border-radius: 22px;
+	background: linear-gradient(rgba(28, 37, 54, 0.97), rgba(13, 18, 28, 0.97));
+	border: 2px solid rgba(255, 255, 255, 0.10);
+	box-shadow: 0 16px 44px rgba(0, 0, 0, 0.7);
+}
+.bet-row { flex-direction: row; align-items: center; gap: 10px; }
+.move-row { flex-direction: row; gap: 12px; }
+.bet-value { width: 130px; font-size: 24px; font-weight: bold; color: #ffe9a8; justify-content: flex-end; }
+
+button { border-radius: 12px; font-weight: 600; transition: 0.12s; }
+button:hover { transform: translateY(-2px); }
+button:active { transform: translateY(1px) scale(0.98); }
+button:disabled { opacity: 0.3; }
+.chip-button { height: 40px; padding: 0 16px; font-size: 18px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
+.chip-button:hover { background: rgba(255, 255, 255, 0.17); }
+.move { flex-grow: 1; flex-basis: 0; height: 60px; font-size: 24px; }
+.fold { background: linear-gradient(#5d2733, #3d1820); border: 2px solid rgba(255, 130, 150, 0.35); }
+.fold:hover { background: linear-gradient(#7c3344, #50202b); }
+.call { background: linear-gradient(#1f5d86, #143c58); border: 2px solid rgba(130, 200, 255, 0.35); }
+.call:hover { background: linear-gradient(#2a78ab, #1a4d70); }
+.raise { background: linear-gradient(#f4c95d, #c9932f); border: 2px solid rgba(255, 240, 190, 0.6); color: #1a1407; }
+.raise:hover { background: linear-gradient(#ffdc7e, #dba640); }

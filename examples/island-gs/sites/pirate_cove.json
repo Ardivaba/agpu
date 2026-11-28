@@ -1,0 +1,170 @@
+{
+ "id": "pirate_cove",
+ "name": "Pirate cove",
+ "tier": "site",
+ "biomes": [
+  "Beach",
+  "Tropical"
+ ],
+ "story": "A wreck thrown up on the beach; the survivors' camp beside it: a tent, a fire, the chest dragged ashore, a skull on a crate.",
+ "requirements": {
+  "height": [
+   0.6,
+   4
+  ],
+  "slope": 0.14,
+  "shore": true,
+  "weight": 1.1
+ },
+ "footprint": {
+  "clearing": 28,
+  "core": 16,
+  "flatten": 0,
+  "skirt": 0,
+  "maxTerraform": 2
+ },
+ "anchors": {
+  "landing": [
+   0,
+   -42
+  ],
+  "lights": [
+   {
+    "at": [
+     -8,
+     0.4,
+     -6
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 9
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    -8,
+    -6
+   ],
+   "radius": 5
+  }
+ ],
+ "names": {
+  "feature": [
+   "Cove",
+   "Wreck",
+   "Bay",
+   "Strand"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "rl_wreck_front",
+   "at": [
+    6,
+    -2.5,
+    12
+   ],
+   "yaw": 35,
+   "tilt": true
+  },
+  {
+   "asset": "rl_wreck_rowboat",
+   "at": [
+    -2,
+    0,
+    5
+   ],
+   "yaw": 110,
+   "tilt": true
+  },
+  {
+   "asset": "pi_tent",
+   "at": [
+    -12,
+    0,
+    -9
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "rl_campfire",
+   "at": [
+    -8,
+    0,
+    -6
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "rl_chest",
+   "at": [
+    -5.5,
+    0,
+    -3.5
+   ],
+   "yaw": 60
+  },
+  {
+   "asset": "rl_crate",
+   "at": [
+    -10.5,
+    0,
+    -3.8
+   ],
+   "yaw": 20
+  },
+  {
+   "asset": "rl_skull",
+   "at": [
+    -10.5,
+    0.52,
+    -3.8
+   ],
+   "yaw": 50
+  },
+  {
+   "asset": "rl_barrel",
+   "at": [
+    -13.5,
+    0,
+    -5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "rl_barrel",
+   "at": [
+    -14.3,
+    0,
+    -6.1
+   ],
+   "yaw": 30,
+   "optional": 0.7
+  },
+  {
+   "asset": "sw_log",
+   "at": [
+    -3,
+    0,
+    -9
+   ],
+   "yaw": 80,
+   "optional": 0.8
+  },
+  {
+   "asset": "ad_rock_small",
+   "at": [
+    12,
+    0,
+    -2
+   ],
+   "yaw": 20
+  }
+ ]
+}

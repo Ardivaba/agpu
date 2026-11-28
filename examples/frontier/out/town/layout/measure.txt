@@ -1,0 +1,15 @@
+Shop                 ours     6   119   566   599   drawn     0   197   562   575   diff   +6  -78   +4  +24
+Neon sign            ours   273    17   476   266   drawn   270    15   480   262   diff   +3   +2   -4   +4
+Tower                ours   737    22   940   405   drawn   735    10   930   403   diff   +2  +12  +10   +2
+Rusty Airlock sign   ours   756   237   870   321   drawn   760   240   880   305   diff   -4   -3  -10  +16
+Hut                  ours   874   293   997   436   drawn   885   290  1000   430   diff  -11   +3   -3   +6
+Crane                ours   976   171  1177   357   drawn   982   165  1165   358   diff   -6   +6  +12   -1
+Harvester            ours   990   351  1413   543   drawn   995   365  1300   532   diff   -5  -14 +113  +11
+Motorbike            ours   580   545   786   650   drawn   580   538   786   652   diff   -0   +7   +0   -2
+Hover bike           ours   655   407   781   459   drawn   660   410   765   468   diff   -5   -3  +16   -9
+Crate                ours    88   554   294   692   drawn   125   562   278   692   diff  -37   -8  +16   -0
+Bin                  ours   266   586   416   713   drawn   278   590   402   702   diff  -12   -4  +14  +11
+Floodlight           ours  1194   293  1278   393   drawn  1195   290  1276   392   diff   -1   +3   +2   +1
+Gate                 ours   595   331   656   448   drawn   597   331   653   446   diff   -2   -0   +3   +2
+Stall counter        ours   409   469   548   550   drawn   333   483   550   568   diff  +76  -14   -2  -18
+Stall canopy         ours   343   395   547   452   drawn   348   403   548   457   diff   -5   -8   -1   -5

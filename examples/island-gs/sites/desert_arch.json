@@ -1,0 +1,63 @@
+{
+ "id": "desert_arch",
+ "name": "Arch",
+ "tier": "natural",
+ "biomes": [
+  "Desert",
+  "Badlands",
+  "Savanna"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Arch",
+   "Gate",
+   "Bridge"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_arch",
+   "at": [
+    0,
+    -1.2,
+    0
+   ],
+   "yaw": 0,
+   "scale": 2.6
+  },
+  {
+   "asset": "ad_rock_09",
+   "at": [
+    22,
+    0,
+    8
+   ],
+   "yaw": 40,
+   "scale": 1.5
+  },
+  {
+   "asset": "ad_rock_04",
+   "at": [
+    -20,
+    0,
+    -6
+   ],
+   "yaw": 0,
+   "scale": 1.6
+  }
+ ]
+}

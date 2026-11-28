@@ -1,0 +1,445 @@
+{
+  "schema": 1,
+  "camera": {
+    "position": [
+      0,
+      4.572,
+      7.62
+    ],
+    "rotation": [
+      -0.21644,
+      0,
+      0,
+      0.976296
+    ],
+    "fov": 70,
+    "near": 0.1,
+    "far": 1000
+  },
+  "environment": {
+    "sky_top": [
+      0.2,
+      0.38,
+      0.75
+    ],
+    "sky_horizon": [
+      0.68,
+      0.78,
+      0.9
+    ],
+    "sun": {
+      "direction": [
+        -0.368688,
+        -0.766044,
+        -0.526541
+      ],
+      "color": [
+        1,
+        0.94,
+        0.84
+      ],
+      "intensity": 3
+    },
+    "ambient": [
+      0.24,
+      0.27,
+      0.32
+    ]
+  },
+  "materials": [
+    {
+      "name": "dev",
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "roughness": 0.6
+    }
+  ],
+  "meshes": [
+    {
+      "name": "box",
+      "primitive": "box",
+      "size": [
+        1.27,
+        1.27,
+        1.27
+      ]
+    },
+    {
+      "name": "sphere",
+      "primitive": "sphere",
+      "radius": 0.4064
+    },
+    {
+      "name": "plane",
+      "primitive": "plane",
+      "size": [
+        2.54,
+        2.54
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": 1,
+      "name": "Ground",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        24,
+        1,
+        24
+      ],
+      "mesh": "plane",
+      "material": "dev",
+      "tint": [
+        0.32,
+        0.36,
+        0.3,
+        1
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Player",
+      "position": [
+        0,
+        0.635,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.95,
+        0.55,
+        0.1,
+        1
+      ],
+      "components": [
+        {
+          "type": "CubeController",
+          "enabled": true,
+          "Speed": 300,
+          "JumpSpeed": 380,
+          "Gravity": 800
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Spinner A",
+      "position": [
+        -6.604,
+        1.016,
+        -10.668
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        2.4
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.15,
+        0.55,
+        0.9,
+        1
+      ],
+      "components": [
+        {
+          "type": "Spinner",
+          "enabled": true,
+          "Speed": 90
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Spinner B",
+      "position": [
+        6.604,
+        1.016,
+        -10.668
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        2.4
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.15,
+        0.55,
+        0.9,
+        1
+      ],
+      "components": [
+        {
+          "type": "Spinner",
+          "enabled": true,
+          "Speed": -140
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Spinner C",
+      "position": [
+        0,
+        2.286,
+        9.652
+      ],
+      "rotation": [
+        -0.707107,
+        0,
+        0,
+        0.707107
+      ],
+      "scale": [
+        0.4,
+        2.8,
+        0.4
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.85,
+        0.2,
+        0.3,
+        1
+      ],
+      "components": [
+        {
+          "type": "Spinner",
+          "enabled": true,
+          "Speed": 60,
+          "Axis": [
+            1,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Bobber",
+      "position": [
+        0,
+        2.032,
+        -6.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.6,
+        1.6,
+        1.6
+      ],
+      "mesh": "sphere",
+      "material": "dev",
+      "tint": [
+        0.2,
+        0.8,
+        0.6,
+        1
+      ],
+      "components": [
+        {
+          "type": "Bobber",
+          "enabled": true,
+          "Amplitude": 30,
+          "Frequency": 0.4
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Crate 1",
+      "position": [
+        -3.048,
+        0.635,
+        -16.51
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.6,
+        0.45,
+        0.3,
+        1
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Crate 2",
+      "position": [
+        -4.445,
+        0.635,
+        -16.51
+      ],
+      "rotation": [
+        0,
+        0.173648,
+        0,
+        0.984808
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.6,
+        0.45,
+        0.3,
+        1
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Crate 3",
+      "position": [
+        -3.81,
+        1.905,
+        -16.51
+      ],
+      "rotation": [
+        0,
+        -0.087156,
+        0,
+        0.996195
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.6,
+        0.45,
+        0.3,
+        1
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Pillar",
+      "position": [
+        10.668,
+        2.54,
+        5.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        0.8,
+        4,
+        0.8
+      ],
+      "mesh": "box",
+      "material": "dev",
+      "tint": [
+        0.7,
+        0.7,
+        0.72,
+        1
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Main Camera",
+      "position": [
+        0,
+        4.572,
+        7.62
+      ],
+      "rotation": [
+        -0.21644,
+        0,
+        0,
+        0.976296
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "components": [
+        {
+          "type": "FollowCamera",
+          "enabled": true,
+          "Target": 2,
+          "Offset": [
+            -300,
+            0,
+            180
+          ],
+          "FieldOfView": 70,
+          "Smoothing": 5
+        }
+      ]
+    }
+  ],
+  "lights": []
+}

@@ -1,0 +1,5 @@
+#!/bin/sh
+# usage: run.sh [out.png] [w h]  -> renders the stand-in project out/harvest/skytest (its image.glsl is the pass being worked on)
+AGPU="$(cd "$(dirname "$0")/../../../.." && pwd)"   # the repository root
+D=$AGPU/examples/frontier/out/harvest
+$AGPU/build/sgpu-player $D/skytest --headless --frames 5 --width ${2:-1288} --height ${3:-724} --screenshot "${1:-$D/test.png}" 2>&1 | grep -v "physics" | grep -i "error\|warn\|SGPU_RESULT" | head -20

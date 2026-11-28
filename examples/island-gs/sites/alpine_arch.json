@@ -1,0 +1,54 @@
+{
+ "id": "alpine_arch",
+ "name": "Ice arch",
+ "tier": "natural",
+ "biomes": [
+  "Alpine",
+  "Tundra",
+  "Ice",
+  "Boreal"
+ ],
+ "requirements": {
+  "height": [
+   4,
+   115
+  ],
+  "slope": 0.3,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Arch",
+   "Gate",
+   "Window"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_arch",
+   "at": [
+    0,
+    -1.5,
+    0
+   ],
+   "yaw": 0,
+   "scale": 2.6
+  },
+  {
+   "asset": "am_cliff_05",
+   "at": [
+    24,
+    -1,
+    -6
+   ],
+   "yaw": 90,
+   "scale": 1.8
+  }
+ ]
+}

@@ -1,0 +1,6342 @@
+{
+  "__guid": "fc59d507-c631-484b-a1d8-a4a546e64a75",
+  "GameObjects": [
+    {
+      "__guid": "c583a00d-9e67-4da2-af52-cd7ed5da837b",
+      "Flags": 0,
+      "Name": "Sun",
+      "Rotation": "-0.2,0.41,0.33,0.83",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "a327f975-1091-40c1-ae65-977381c19bef",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "1,0.95,0.85,1",
+          "Shadows": true,
+          "SkyColor": "0.18,0.32,0.62,1"
+        }
+      ]
+    },
+    {
+      "__guid": "ab817673-c055-4933-aa01-20fb22efc396",
+      "Flags": 0,
+      "Name": "Centre Light",
+      "Position": "0,0,236.22",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "06767474-35e9-4fe1-a81e-150afd461c06",
+          "LightColor": "1,0.6,0.3,1",
+          "Radius": 708.66,
+          "Shadows": false
+        }
+      ]
+    },
+    {
+      "__guid": "1bef0a46-fb35-42c3-ad9b-2f05afda9833",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-1181.1,0,551.18",
+      "Rotation": "0,0.21644,0,0.976296",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "6612558d-5a1c-45e9-a97a-6f66d088e3b5",
+          "BackgroundColor": "0.33333,0.46275,0.52157,1",
+          "ClearFlags": "All",
+          "FieldOfView": 70,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 40000,
+          "ZNear": 4
+        }
+      ]
+    },
+    {
+      "__guid": "62ebb7c7-a459-4484-a910-8b95249400f7",
+      "Flags": 0,
+      "Name": "Game",
+      "Position": "0,0,0",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "248a5552-9cd0-4c29-ab31-0e4241de997d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverRound"
+        }
+      ]
+    },
+    {
+      "__guid": "fe1305cd-9e9b-4231-a33b-1b07e6b843f3",
+      "Flags": 0,
+      "Name": "Box Spawner",
+      "Position": "0,0,700",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b38de4fa-1a72-45a0-a67a-e0d9a1322509",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "BoxSpawner",
+          "Rate": 10
+        }
+      ]
+    },
+    {
+      "__guid": "64a3316f-6a08-44e5-aaab-643b621d0b81",
+      "Flags": 0,
+      "Name": "Platform",
+      "Position": "0,0,-19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "31.496,31.496,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8f26984c-5414-419e-a99e-05bbefedb243",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.36,0.38,0.42,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ad33312a-84c9-4e9f-a6a0-3904f59e724a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "d277e317-d76a-4c09-a2d6-fb64527d9fa5",
+      "Flags": 0,
+      "Name": "Curb North",
+      "Position": "777.5575,0,9.8425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.3937,31.496,0.3937",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "bede7461-187d-4533-a1c7-9b29ccd759eb",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "533c9268-1e0f-4d77-a391-0a00d91f94b0",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "40c1e2ef-b05a-4c4e-afae-2e3d99021666",
+      "Flags": 0,
+      "Name": "Curb South",
+      "Position": "-777.5575,0,9.8425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.3937,31.496,0.3937",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4570452e-65e6-47d0-a7a6-166c2a68b5a8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ce6dd1a6-5c05-488e-a5c3-e6338d332f04",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "bbba2e17-fd53-466e-ac01-2c77a8fbf148",
+      "Flags": 0,
+      "Name": "Ramp East",
+      "Position": "0,-236.22,35.433",
+      "Rotation": "0.104528,0,0,0.994522",
+      "Scale": "3.937,6.2992,0.31496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "16a187fc-c7ce-43b3-a60e-6bc2dfc38277",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "456deb42-5a67-4aef-a32f-6ddbaae8dcf9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "c5ede1de-dfc7-4be8-a53f-15c3fbdd944a",
+      "Flags": 0,
+      "Name": "Ramp West",
+      "Position": "0,236.22,35.433",
+      "Rotation": "-0.104528,0,0,0.994522",
+      "Scale": "3.937,6.2992,0.31496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "39589f35-6179-4d67-abed-f369ef5449d1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d9c92d89-431e-4114-a8b1-07fd12a8c49c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "54058704-0a19-4695-a022-4eb5237a8770",
+      "Flags": 0,
+      "Name": "Pillar -12 -12",
+      "Position": "-472.44,-472.44,78.74",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.1811,1.1811,3.1496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "84e4b43f-035d-4bc2-ab04-3f2672cf037c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.2,0.22,0.26,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9543a098-1c00-4efc-ad32-c188790f0b0f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "303198af-43f8-4284-aa40-d0f3d2693901",
+      "Flags": 0,
+      "Name": "Pillar 12 -12",
+      "Position": "472.44,-472.44,78.74",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.1811,1.1811,3.1496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "90a8e333-8d3c-4145-a8ea-d71074b3e464",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.2,0.22,0.26,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0b50e2bc-a167-48a3-ae58-2d6a98b4dfff",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "450d193c-2130-44ee-aeb0-fc32cc6e09fc",
+      "Flags": 0,
+      "Name": "Pillar -12 12",
+      "Position": "-472.44,472.44,78.74",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.1811,1.1811,3.1496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "fe7e184c-0799-4198-ab46-e5c8d416cf14",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.2,0.22,0.26,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d4533098-b6a6-4b9d-aa5a-8718326c0c0e",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "65b960ee-2804-4df3-a77a-1453f4722ef1",
+      "Flags": 0,
+      "Name": "Pillar 12 12",
+      "Position": "472.44,472.44,78.74",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.1811,1.1811,3.1496",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9a7ccdb8-ec26-4f43-aa0e-d44183874723",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.2,0.22,0.26,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "60880940-fd8c-41b5-a819-81e99e5d4d3d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "53b710d8-bb66-41f3-a3f7-70f7271b097d",
+      "Flags": 0,
+      "Name": "Crate 0",
+      "Position": "393.7,-82.677,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3304cbd1-5ac2-4f6f-ac20-8c2da042a29b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "2f1560e7-dd00-4939-a73d-376fb71ee31a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1f2810d2-880e-4c33-adc5-5aa71e52cdd1",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "43efb0f3-4bd9-41d2-a507-7347f134df16",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "33160e19-53f1-487a-ac3a-db422306ebf5",
+      "Flags": 0,
+      "Name": "Crate 1",
+      "Position": "393.7,-41.3385,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5c7e205a-5365-4bf8-ad2b-6a43ce0d40d1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1e33a27a-8d11-4cc5-aa70-53ea482f8de8",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d0bf3811-ec7e-4c97-ae17-b00cb4e3ef61",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e27729da-96fb-4bb2-a3f8-eca6cda24725",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1993a462-5a83-4c6f-a3e4-bcf59a1a0b63",
+      "Flags": 0,
+      "Name": "Crate 2",
+      "Position": "393.7,0,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3fed60d2-5659-4653-aee9-832c5434f75d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5908d360-1152-4738-af46-ecb71e70c72d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "7e7d104f-9059-4de3-a4a6-8d8ff44889b0",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c09792d5-6cab-48b2-a3b8-042a21e54bab",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1cde9f22-3c4d-4c6b-a0ef-06d5c67ba06e",
+      "Flags": 0,
+      "Name": "Crate 3",
+      "Position": "393.7,41.3385,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "f9a92d87-8c6e-4041-a928-12b2e2c94d2f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ffdfcb95-9d6f-4335-ae61-12bdecfd6074",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6a4d88a9-854c-4bef-a117-2f4d95a48fb6",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cd0fddc1-db54-4963-a48c-e74c9c832f9d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "25507abd-e5f7-4eb3-abfb-f3d5afd5beff",
+      "Flags": 0,
+      "Name": "Crate 4",
+      "Position": "393.7,82.677,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6e1e08f2-8510-4a0d-aedb-fe2623e6e76f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "754369cb-f58f-40a6-aa41-b7e8118de04f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cd4b36aa-6f9c-4206-a9ae-e5ebb3cc9f1a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a0a8da7a-b099-4ff5-aeca-5fd63f4835d4",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4f057d22-4eac-4e42-afbe-b9596cc68e50",
+      "Flags": 0,
+      "Name": "Crate 5",
+      "Position": "393.7,-62.00775,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2de29e84-7784-496d-a4dc-befa3bed08f3",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "cba3cee1-b86e-45d2-a690-cf935d3dc85d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "5e8562ab-7e35-483d-abf3-484ccd4e92ff",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1dcc3b6e-4743-472f-a897-94c60b43c011",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "98c4f5a5-ff5c-469b-adee-347ce79af6d6",
+      "Flags": 0,
+      "Name": "Crate 6",
+      "Position": "393.7,-20.66925,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d03dd277-3710-4771-a320-77db42a447e6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "771ecfad-f2d5-4805-a5e4-4bc72145ec17",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d79061bf-5d31-4d15-a485-f37e7010818c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "23ae561f-f073-4017-a19c-9d1c1b0c3760",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "554fee9d-b1a3-4f3f-a77d-a4a39e52cf45",
+      "Flags": 0,
+      "Name": "Crate 7",
+      "Position": "393.7,20.66925,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a7750bdf-23af-4937-a503-5fd0a2024c12",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0a9fc205-5905-45a2-ada6-5d8b503c1d6c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4e81cd4b-e49a-4ccf-a273-31d0cd71bf0f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "83a41236-9ca4-4d24-a299-88f2920b0f09",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "d301d082-a680-4a9e-a5d5-d6f7aa7e0ed1",
+      "Flags": 0,
+      "Name": "Crate 8",
+      "Position": "393.7,62.00775,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "496de8cf-dd8c-4c32-a718-ae0edf550a3a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ca1e5bf0-6b66-4448-a971-27150594195f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "7fb6c6f9-4907-4d40-ab4f-26792d4e62c6",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4e855686-7099-413d-a7d7-fa6c9fd9ca7c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "31562440-65a2-4fd8-ad60-3d856705a1aa",
+      "Flags": 0,
+      "Name": "Crate 9",
+      "Position": "393.7,-41.3385,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "dd33da15-f649-43cf-ae56-ebbc7200abbb",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a1008957-1e3b-4b8c-a88f-b67e06106062",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a19a4d80-dbcd-4a85-ae7e-6fb84577b830",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4f3c763f-cecb-41ba-ac63-410c4a85431c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1deeeecd-823b-4ede-ab77-ff37c721ce82",
+      "Flags": 0,
+      "Name": "Crate 10",
+      "Position": "393.7,0,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "7d732bc5-1d4e-4e29-acd9-573772db38be",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "fb189b7a-57b6-4cc7-a151-91ba35405d7b",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "35cce52e-596e-4db2-a5e5-05ecc8088943",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "87e0baa7-bd14-4e0d-ad13-69e85ec97adc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "e456eacb-7815-425a-a219-3bbe40d0dec3",
+      "Flags": 0,
+      "Name": "Crate 11",
+      "Position": "393.7,41.3385,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "71b22955-8975-49dc-a4d7-0904eb7b8977",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d57cad5b-58a3-475e-aca6-167f0da8e6ed",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "b958c642-2ce9-4a16-a278-7d88f608a0db",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b5cf3fa3-1455-4dcf-a1d9-6a3b27c9abb8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "05dadee9-32b4-4b2b-acf6-8ae2e9f9bf57",
+      "Flags": 0,
+      "Name": "Crate 12",
+      "Position": "393.7,-20.66925,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4a7ffb6c-959a-44a2-a74a-092ff6820075",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "05e48566-17e3-4c68-a373-3997e2898d69",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "10fc5324-d199-44b3-a063-3bb85a98d368",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "35d0cfe7-0a9a-4149-a4fa-720ffd2dbda5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "7da8378d-2af8-4194-ac50-bfacbe2a68ee",
+      "Flags": 0,
+      "Name": "Crate 13",
+      "Position": "393.7,20.66925,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5467f1b2-f2fc-4e40-aea8-cee73c4ff995",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "13c8176b-4dd5-471a-a633-3357814c1421",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "95ac270a-7a11-420a-a4d7-64aa60e25bd7",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4cc92da6-127f-4e14-a788-0d28f6d910a7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "36ade25e-6762-4f9a-a703-35ddc447fa38",
+      "Flags": 0,
+      "Name": "Crate 14",
+      "Position": "393.7,0,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4dcc3f3f-57e0-4caa-a9c7-d51d8f4b180b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b530ecbb-cf31-4e63-a76f-509085814073",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "aef67dd1-713c-4cf9-a405-aa2c8830847c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ea79bca3-786f-4256-ad1e-c1800952bc84",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "bee7bb83-9978-4d4c-aedf-95e4ebd0800e",
+      "Flags": 0,
+      "Name": "Crate 15",
+      "Position": "-393.7,-82.677,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "51628cb0-ff80-4873-aaa7-bc2b7eb8425c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "04f78673-8e75-439d-a418-bbd27b15d439",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "270222c2-fa94-4cd4-a4e6-cf0271bccb83",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "67e9f618-b580-4a2d-a96b-cd873dd6bf60",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "828954bd-111f-4106-ab8f-8dbf2c55ee55",
+      "Flags": 0,
+      "Name": "Crate 16",
+      "Position": "-393.7,-41.3385,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0b10c8fb-0a04-44af-a0a1-ce426772b806",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d180c827-3662-413c-a789-1d99251d5c05",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c827c91a-defd-4186-aea4-773f4669d283",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fa768521-1edf-4d4b-aac9-5c393d561566",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "fc656000-6990-41c2-a640-7186a041670a",
+      "Flags": 0,
+      "Name": "Crate 17",
+      "Position": "-393.7,0,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "af92b580-0500-49a5-a1c9-7564678daf9b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b6c611f2-9f8f-42ef-a0c9-1b4096dcdedf",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9bdf5e5e-2af4-4431-a9f9-945beca1beca",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "59f92d9a-8d27-4ab1-a728-159151d40c41",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "8e1ecf59-8ccd-4659-ac45-904bae07c289",
+      "Flags": 0,
+      "Name": "Crate 18",
+      "Position": "-393.7,41.3385,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0e3edbe3-4452-48ef-a2be-e6248b6b2337",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "33c24f0a-3507-473b-a01f-e7b5b325e602",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "0c2b25e5-d5ca-4d90-a83d-983691edc66b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "333aa5b0-0855-490b-a97e-c026d4fb9e68",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "975c5c34-be2e-4522-aa1f-0ebed99c509f",
+      "Flags": 0,
+      "Name": "Crate 19",
+      "Position": "-393.7,82.677,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9bf8f52b-a56c-4c32-a589-082689bfaa2a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "fafa6108-724e-480c-a693-0249bd810b1d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6878fcd3-fb0f-4c8b-af6f-377623dd412c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c81e96b6-3f76-443f-a1fe-6676324b5194",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "66eb8dd1-38d9-4ee3-ae2d-313b88f98a5c",
+      "Flags": 0,
+      "Name": "Crate 20",
+      "Position": "-393.7,-62.00775,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c125e895-8c4a-4215-aba4-528b1c02190c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9f1a47c3-e463-46fb-a4a5-e6408c15a170",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "f5856a51-602b-4c18-ab95-6f01c97d8d83",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "dc61be69-075d-4504-a962-71812331a547",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "8142eef0-d51a-4333-a8b4-947eedd6ae2d",
+      "Flags": 0,
+      "Name": "Crate 21",
+      "Position": "-393.7,-20.66925,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "418bab4b-a459-4bb4-a67a-9d233df9f96e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d569e45b-3489-412f-a388-ade36470fc9d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6337395c-a867-4deb-a79c-1ec9005c40ae",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "40ecacdf-4985-4195-ac0c-b90dd910a713",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "83fa159e-bce6-40a6-a685-3a2d1d0ee552",
+      "Flags": 0,
+      "Name": "Crate 22",
+      "Position": "-393.7,20.66925,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "15f4cc07-fa11-4334-a06a-07caf13c0d15",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "2771bbf9-af2b-422b-ad3a-9bdad4cc4197",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8ea20ff5-fb41-4175-ad36-94a85574f80f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a474d9cc-2800-416d-a3cd-11e8bc1e4c94",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "434955e8-4998-4090-a1af-de8c73455472",
+      "Flags": 0,
+      "Name": "Crate 23",
+      "Position": "-393.7,62.00775,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "09dc7ec3-7cd9-4ecb-a9b8-7e53273efb4c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "2785c050-fdd2-498d-a261-f72297013038",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "54e576f3-84ad-4759-ab4e-29b4c3913950",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "dd01d397-d4f0-42d5-ad59-8f9050456952",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "7f2e494a-9e6a-419a-a3e1-c47d89a99f9e",
+      "Flags": 0,
+      "Name": "Crate 24",
+      "Position": "-393.7,-41.3385,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "533a020c-b48a-4ccd-aa21-5f94179c19d5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4af961bb-6375-46cc-ad82-9ce35eb255e8",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "96d1f129-556f-4b45-af56-544be9079766",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f457f100-455b-4a16-a19b-e4a41eb7991a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "0fc05cb5-43af-42b3-a442-ba69883f3365",
+      "Flags": 0,
+      "Name": "Crate 25",
+      "Position": "-393.7,0,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0303a48e-a6ab-40d5-a095-b34706eaccca",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9bdcacee-6067-4fae-a8af-2da7ed86739f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "83259627-9cd0-4c22-a77e-a15593df9140",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b7a30444-94c0-4561-abac-9814641eabf3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "6927c92a-2790-4947-aed8-a5b8da40c271",
+      "Flags": 0,
+      "Name": "Crate 26",
+      "Position": "-393.7,41.3385,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "66f98b2b-970c-4c64-adb9-82b70bfd9bc4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3a1d83e0-3181-4ea5-a912-5e6057a8021c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3601aca0-f08a-469b-ae39-56d489374d9e",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f9589379-351f-4802-ad75-bcedf4d41d2b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "c5f7762d-295c-49f7-af67-e8dd7cd80916",
+      "Flags": 0,
+      "Name": "Crate 27",
+      "Position": "-393.7,-20.66925,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "94a1c45f-7b51-4a0e-a86b-67f70d09669f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f33577f2-515b-43c0-ae00-a793679bde59",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "77b9df2f-39e2-4764-adde-2951dc3b80e6",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1b43e8c0-2f95-4501-ad53-ddc37fd59e5d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "94d68513-e8f5-4e68-a8fa-eefc8234d4cb",
+      "Flags": 0,
+      "Name": "Crate 28",
+      "Position": "-393.7,20.66925,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "24d62b88-0c65-4a4b-a998-1f13608b84c1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c8cc8699-a214-404c-ac43-240a2ba3144f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4530138b-d8ff-4715-abdb-024e2c0762f9",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "017b419e-b72f-4cf5-a7ef-72b3a80737e2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "862824ba-00c3-42d8-a4f6-e12baf92188d",
+      "Flags": 0,
+      "Name": "Crate 29",
+      "Position": "-393.7,0,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "672846c6-f852-43b1-ad4d-749e48007d00",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1198ef60-1ed7-4718-a41e-d6de7c000309",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "71b390a9-3f01-40f7-a6eb-b2c5a45b0117",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "57a4eff7-13e8-450c-ae08-23d21640b1f8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "b521e7cc-54a1-4eb9-a85e-f6faaf10a141",
+      "Flags": 0,
+      "Name": "Crate 30",
+      "Position": "-82.677,551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b19026d3-e1e6-472e-aff8-91e9ed31c7e0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5190581f-f5b4-4f31-a7e8-d20d69a0fb5f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "dd9cfcc2-64a5-48a6-a70d-2992b4d66a96",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "367c05db-7c1b-48cf-a477-ab304a1a7944",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "0c937d27-71b0-48e5-af61-9b9648ae1cc7",
+      "Flags": 0,
+      "Name": "Crate 31",
+      "Position": "-41.3385,551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a337b7f8-cd19-4b80-a343-dcd05c84aaa9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "e327eec6-5dd2-4bb5-a24a-113b1fd9c551",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "5b8dd3d9-8a7b-4f98-a19a-9c25cbaaa69d",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e91b48ed-9eba-4802-afb3-0354741a8dc8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "dd2f50d8-9434-4dc1-a191-9d7115b822c7",
+      "Flags": 0,
+      "Name": "Crate 32",
+      "Position": "0,551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6d9695d0-53e9-4aaf-a504-22af01c7d1b1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "860785cc-6753-4d33-a089-4c5a36d2f5a9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c6678148-4308-4331-aa2f-7e61c8d8ec4d",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "624363f7-3761-4d90-a549-162e73dab974",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "6a55f6bd-b5d0-4d3f-aa28-1625d07e8916",
+      "Flags": 0,
+      "Name": "Crate 33",
+      "Position": "41.3385,551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "adf7b399-e460-4eba-a61f-c871ee6ccb11",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a60c2811-5ef8-4614-a525-896c2c5ae6d7",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cf845eba-ae82-4bd7-ae32-8a3ac2bbd3b4",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "991e0fe3-a3ac-4b3d-aacf-5e675c5da1e3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "526c534b-a669-4b2c-a65c-edd6dfae1b79",
+      "Flags": 0,
+      "Name": "Crate 34",
+      "Position": "82.677,551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d2594ca2-2914-42c9-ab50-7a6f2b50da55",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "60292298-7509-452d-a3c4-49f5ccaece01",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c81f410c-15a5-4211-a8d0-79df6d87a728",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "14357304-d9b3-49fa-abab-2b853c74a922",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "13bb49c5-1e17-4dd8-a2ef-afcb30577a5f",
+      "Flags": 0,
+      "Name": "Crate 35",
+      "Position": "-62.00775,551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d7da4a44-082c-4d72-a6d9-d2d148da8af8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b0841f6a-4a27-4077-a45c-c6d157121752",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cc79c6aa-aaac-40d4-ae56-a7d73cffd2f6",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "08ba6b29-842a-4e2e-a748-50b13f4e675b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "70451635-5afc-480e-a8a3-f17cab96012a",
+      "Flags": 0,
+      "Name": "Crate 36",
+      "Position": "-20.66925,551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8a8fd55b-80d3-432f-ac36-bf3b68565fc1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d68cc3dd-6cf2-460d-ad0f-80ba2c91d3d5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4536a6aa-fda0-4ec0-a83e-19c99d2b1584",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "174e6fe3-dc7a-48ba-aa23-4c8fe095c9a1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "09c89ff3-f4bd-4c23-aebc-b35e40c352ae",
+      "Flags": 0,
+      "Name": "Crate 37",
+      "Position": "20.66925,551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "10ad58af-83b8-47ae-a3c4-f74576998f30",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f644286a-fab6-4a3f-ac12-1017c0482fb9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "43c09daf-86ba-46a4-afc6-e8e5e12dbb2b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e417608c-aaf6-48b0-aaaf-2b9e8b5e69b5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "ca441792-8f12-4182-ab46-5e9b9c66bfcc",
+      "Flags": 0,
+      "Name": "Crate 38",
+      "Position": "62.00775,551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e4065244-2054-469f-abfc-ff898307e718",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "846704c2-7752-4c5c-afe8-da96685bb1a9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c9e27ee3-2996-4633-a0aa-f1813a4980f1",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "07d5f856-7380-4593-a5f9-cedb9acc76e3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "86cf2ec4-ed39-490b-a7e7-70dc6de28975",
+      "Flags": 0,
+      "Name": "Crate 39",
+      "Position": "-41.3385,551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d6a514cf-373b-47d0-a8f1-decad6561cd9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "060d8496-b07a-4578-a51a-a5f631d0f877",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "792fcbe9-e0a2-40da-aaf0-1d7c6b51441f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "18bcf6f8-ab3c-405c-adad-f831be977e45",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "8f033d7b-d7cf-4466-a32e-b6e6ebd205c3",
+      "Flags": 0,
+      "Name": "Crate 40",
+      "Position": "0,551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c9c5a8b6-e1ab-40b4-a5e3-d3c3cb3aecc2",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9c22f6dd-8e9f-4140-abfe-f0116f3ab179",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "982ee452-3fa3-4565-a5c1-88ebdeb7c794",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "03e3bb40-fa9a-4964-ac50-00eda0bb810c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "a50d4a3f-3361-4b56-a203-8560e827fa8b",
+      "Flags": 0,
+      "Name": "Crate 41",
+      "Position": "41.3385,551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a9cc7b7b-adeb-4ad9-a99f-18249fd6e3d8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a599252e-c630-4bd1-a213-c97d75e8d9a5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ec1ad1d2-71f9-43e7-acd9-47efb6aabebb",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "df479291-e2b2-421f-aaa4-8725e6dc2d25",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "ec6c8ac3-de26-45d4-af57-7ed12dce1c59",
+      "Flags": 0,
+      "Name": "Crate 42",
+      "Position": "-20.66925,551.18,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4e282f53-9b7c-4e86-a9ed-adfc2d9d2437",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "37c13feb-ebe8-4ce7-a61a-f9e7bf26b7d1",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3f898f53-f357-477b-a12a-6670a0edf086",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fa5abde1-3b19-4cea-a5f6-d792879daaa9",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "5813b97e-328b-4151-ab2b-ea8bde53619b",
+      "Flags": 0,
+      "Name": "Crate 43",
+      "Position": "20.66925,551.18,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4758857e-2e59-46bd-aa17-f435be0d5d80",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bf0ea53a-8d32-4b51-aaf6-497837ec1b73",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a56ae9e7-7246-4c24-a411-8c26e9038815",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "55f4c576-9de7-4ee7-a136-af7288cec2a1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "c57abfea-45a1-4089-a262-c414a8ef4f4a",
+      "Flags": 0,
+      "Name": "Crate 44",
+      "Position": "0,551.18,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "160dcf90-ded3-4e84-a782-51febb4548bd",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0d9ce43d-3b13-4971-a2ba-7be978debb4a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4fa45de3-5257-4645-aa87-2ac34fc51e2d",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "af044774-46e3-4213-a7be-c0ab73dd643a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "badac412-b23d-4a6f-ac9c-1ee928fcec7a",
+      "Flags": 0,
+      "Name": "Crate 45",
+      "Position": "-82.677,-551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d73a9ec1-051f-4620-abd4-e275b6b98c43",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "fd341270-8595-45cd-a1ad-e9d1e39314b3",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6d821a4d-358b-45e5-ae47-652964a2eedb",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c8787d59-6d0d-4790-a313-0a931163b791",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "21e16282-0745-4963-af0f-6afd1ff971b8",
+      "Flags": 0,
+      "Name": "Crate 46",
+      "Position": "-41.3385,-551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e9a47684-abf8-437d-a829-7b146b1ef73d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "10ec8fde-3670-42d8-acef-58882ffcfcbf",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d3cb5a78-a520-4f38-a6b5-19a7b9310626",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "591678b3-cd71-4e4a-a877-c9b5fb0fca97",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "71c1a7b9-fe9a-4c5d-a435-5976ae3c5a01",
+      "Flags": 0,
+      "Name": "Crate 47",
+      "Position": "0,-551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "11311de6-4b42-48d0-a683-1dc6f9b138f3",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9c0cce3c-7466-441e-a9ea-73dca4410751",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c299fa93-9933-45c0-af79-73bbaec79b06",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "11496c78-13a0-4c64-a128-b54cedf0f9d7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "80163e34-abd8-47bc-aa18-486ed03cac70",
+      "Flags": 0,
+      "Name": "Crate 48",
+      "Position": "41.3385,-551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5c52abcf-2b87-40db-ae38-b65e6eb2b5c6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a8e34029-1eb7-49fc-a8df-325fefc262f2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "105b80cb-3fc2-4ddc-a904-8589c4da39b7",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f5039f44-598c-4d4c-a441-877f8dd2af7a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "c56dda6f-4424-4241-a8d9-c3179454c913",
+      "Flags": 0,
+      "Name": "Crate 49",
+      "Position": "82.677,-551.18,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c34e6342-0fa3-4e30-abae-cf54dbc93530",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "22fc1b50-c16e-40d1-a32c-d8d46d73bac6",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "761faa1e-f0aa-48ee-ab8d-45fb1e108396",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bd94fed3-9010-4fdf-afec-6c43683486a8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "25f46a09-1bff-47c9-a84b-823309ec1d54",
+      "Flags": 0,
+      "Name": "Crate 50",
+      "Position": "-62.00775,-551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "59423b90-e275-485e-a817-bd05c97daed5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a0018a49-f2ec-455d-a411-95b427700142",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "582a3e58-60cf-4278-aefe-b314a5c7fced",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6d3ddcd8-ae08-4383-a38f-d1885bf8dd5f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "32e54d8b-a38f-4121-a98a-9f094cbb7fd3",
+      "Flags": 0,
+      "Name": "Crate 51",
+      "Position": "-20.66925,-551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "efe5aaf3-77bd-4b52-a83a-82ad0b645037",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "95df3dae-39e5-4996-a5e9-4081e667b4c6",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "253441e0-20a4-4343-a59d-b692a02cbefb",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7421d6ff-fd67-4df4-aa62-711966a53255",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4846495e-1f75-48a7-a593-d99c70408224",
+      "Flags": 0,
+      "Name": "Crate 52",
+      "Position": "20.66925,-551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6f89855e-b4cd-4cac-ad3c-be0ab7491e52",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "877de08f-aa0f-43b2-af0b-43b52f517ba8",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "09a74dfa-7dfc-4aa1-a8c0-f46f924cf066",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "da609aa0-41fc-4eb3-a7f2-e109227d441c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "d22844c3-8fad-4ffd-ae98-c556cd06c836",
+      "Flags": 0,
+      "Name": "Crate 53",
+      "Position": "62.00775,-551.18,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "bb1812cd-b09e-4461-a917-9736055e23a4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "42b6892e-fe06-4876-aa72-987c67cbd0fe",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ffbef084-b024-4649-a126-9f2a1f4bee00",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "45929022-0a2e-4764-a43a-7134ad5104cb",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "38cab259-2937-4f2e-a5ac-c2c6f9288a6a",
+      "Flags": 0,
+      "Name": "Crate 54",
+      "Position": "-41.3385,-551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b5b12b91-fb38-41c4-a35e-c51697d404d9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c8b19d74-bf5c-4c62-a608-5f4391fbb3b8",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e86eef18-3385-4085-a055-7998ff58ccf8",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "14283b95-111e-4407-a2d6-e1e63267559f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "5bc5e255-a360-4a45-a424-37c1b0c17457",
+      "Flags": 0,
+      "Name": "Crate 55",
+      "Position": "0,-551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e26d8b25-41d2-4de0-a9a2-deac83ed6ee0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f24ce7da-0416-4ffe-a5cd-2825fc656544",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e54c313e-1eb6-449b-a7b4-454e6f5a3563",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "04b1fa11-4b65-4afe-a3d8-2079c7c05bbf",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "59886bc0-a529-4107-a2d2-3f0c8476082f",
+      "Flags": 0,
+      "Name": "Crate 56",
+      "Position": "41.3385,-551.18,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "01b7e0e8-4c53-485a-a8d3-621c0946c952",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7b759548-fafe-422a-a6f8-d75a53783d89",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "742f295d-4cb5-46e6-a4f6-c92d9dbd3050",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bc8ea7d2-a025-4fe4-a928-c8a20b4b89a2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "cbc0dfa5-c7b9-4287-a452-86ac46356ce3",
+      "Flags": 0,
+      "Name": "Crate 57",
+      "Position": "-20.66925,-551.18,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9b1210a9-e5b8-4b9a-a03d-32053fe18866",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "630ede51-da29-4e90-abe6-0e5ab1f9baf5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cc09cd89-53e3-4362-add1-9288c5b46c17",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "78709781-02ee-4236-a022-977bd910ba06",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "5e7bcd1d-f445-4bea-ae23-d7e24aa2c16d",
+      "Flags": 0,
+      "Name": "Crate 58",
+      "Position": "20.66925,-551.18,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "caa717bb-ac9b-451f-a4ba-01fd39ccead6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "aad8ff0a-43c7-4b8a-a40e-a5b821aa5203",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "624ecf0d-d100-4e5a-aaa5-62c8826db80f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fc5ee9a8-6292-449b-a5d4-63cd08bb5234",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1b9987dd-6310-4a81-a91c-615d87296fbb",
+      "Flags": 0,
+      "Name": "Crate 59",
+      "Position": "0,-551.18,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "307179fb-a0cb-4258-a4a7-198d91f1dbe3",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b65a95e9-092a-4112-abd7-c14712ad15a2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "7c922026-25e5-4d19-ae59-9bc932b5358a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0cdd68bf-d3fa-4382-ad15-bb32dd1eca87",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "f941a63e-6f37-40d1-a5ac-6ee17ae9852a",
+      "Flags": 0,
+      "Name": "Crate 60",
+      "Position": "-236.22,-236.22,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ce760dc6-bae2-43b2-a89a-4d440e2374bc",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "52cb3ce6-b87a-4078-a3d2-43e4c55fe8cf",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "250d24b7-5a5c-44bc-a04d-5445d7bbd467",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a823ea96-fad5-4c22-a68e-a219da8eba9a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "cd6743ff-49a9-466e-a2da-4b87b615ada5",
+      "Flags": 0,
+      "Name": "Crate 61",
+      "Position": "-236.22,-236.22,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "fe5121ba-a352-4595-aeb4-0b0a1c5c68e7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6335be4e-4c82-4d10-aa3e-ae259f6b1fba",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "42fa6bd3-83b0-44da-ac7a-cc7e168b7346",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1a7128b2-db6d-487d-aded-0e54db14427c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "567e2e65-58d4-471c-a08a-c3e43f3a6c5d",
+      "Flags": 0,
+      "Name": "Crate 62",
+      "Position": "-236.22,-236.22,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e51d2cde-5817-4026-aaf4-b8d440dafd80",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "42e852e6-e5c8-4dc8-ae2f-4b9dd26a039a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d0b66127-aba3-4bc9-a98b-c2f6729f88e4",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d4409d7d-f217-4657-a809-63f5cc474e25",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "54726487-7ca1-432b-a035-f5c706c4df3e",
+      "Flags": 0,
+      "Name": "Crate 63",
+      "Position": "-236.22,-236.22,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "63ade4d5-3312-4412-acc5-547f949de855",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4c49836c-0e6e-459b-ad88-ace362bf9cf0",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8ee0f068-552a-4178-a65c-0481b636d9d4",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e44f5518-5efa-41e7-ad4e-257ee331a288",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "0ceeec65-6afc-4fd8-a949-ebc0d7c8bd48",
+      "Flags": 0,
+      "Name": "Crate 64",
+      "Position": "-236.22,-236.22,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1c8eb6d8-4011-4a3d-a1e2-c832f00e9000",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "47cd8627-8a11-473f-a4a9-632be739f7a1",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "0dd216fd-d2f7-4b24-a6e4-c1f3af7f1fe0",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a8d423ee-6e96-454c-aea6-757cd90ee3f5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "e7759885-8f5e-48b4-a77f-5e8a5e9ba65b",
+      "Flags": 0,
+      "Name": "Crate 65",
+      "Position": "-236.22,-236.22,216.535",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "840a3aee-7e2b-45b3-ade4-47f38be12a7d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b11b4a1e-afa3-467b-aa6c-55e3b666ab1c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ecc3c325-53ba-4d66-a55e-ad684e04899e",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ba56b3df-f6ab-4a25-a2e3-beca3dbcb5f2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4b26f3b1-3942-4a6e-af0e-523f2f0efb86",
+      "Flags": 0,
+      "Name": "Crate 66",
+      "Position": "236.22,236.22,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9e9441df-f64c-4b75-a879-ca290b6b1c64",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7d74304d-78c8-4a81-ae6e-a08bc33074a5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "38008e46-6746-4e04-ae8f-852ca6c8a0d3",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8426a9ba-63a8-42e4-a648-7fd762e1996c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "80fd6926-31ba-4a2d-aabe-41ccf4acc74f",
+      "Flags": 0,
+      "Name": "Crate 67",
+      "Position": "236.22,236.22,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0509f1d7-b7ec-4c23-aa16-317a9ee7d0e7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "33c24510-7488-4b21-ab7f-2d183fa228b2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "f072ff2d-7512-429f-ab90-cc0c80c0859c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f505bca4-8a72-4736-a793-71f63c540150",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "647834a6-5eba-4ef8-aced-4532616ecd34",
+      "Flags": 0,
+      "Name": "Crate 68",
+      "Position": "236.22,236.22,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0de15568-e134-49de-a2b4-ea00c0b5caa6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b10c6c19-77d2-41b0-a02d-6185d6872671",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2c1db154-80c6-4573-a3f5-123a444a8d36",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "58f166b3-c3ff-4db5-a026-a52af7adb425",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "ac9c8ad0-5b14-4482-a836-466b77f5d51b",
+      "Flags": 0,
+      "Name": "Crate 69",
+      "Position": "236.22,236.22,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "99469ff7-4883-4d64-a687-2eaeb7702913",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "19575836-2898-4e08-a07c-ab065684ae1f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "dafffbb0-4095-4f19-ac32-b47c99dccbec",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bd607d07-dbcf-4797-a97e-145fbd9bc714",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "c2fea4f3-fe5e-41dd-a7bd-de44966a21f0",
+      "Flags": 0,
+      "Name": "Crate 70",
+      "Position": "236.22,236.22,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "7273a1da-3d05-4c66-a140-50b7ded29b81",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a986e7a2-7e92-46ed-ae09-2f6271016fbc",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c5f000d7-2c56-4df5-ad86-1fa8ec61d306",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f4a1eadf-e01a-4b21-a0da-0074a9462eef",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "508edcdd-b423-4bc9-a623-121e95f135be",
+      "Flags": 0,
+      "Name": "Crate 71",
+      "Position": "236.22,236.22,216.535",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e24b1e94-af45-4fe1-a25a-db66b81d047e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bfaaf910-126a-4e59-a45f-654fd7a056d2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2dd7a0eb-9cba-4f98-a57a-836e18ec962b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b8e3a2af-a596-41a7-ad60-5f415db97b4a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "f824de24-0d1a-4a83-a496-a5e530108836",
+      "Flags": 0,
+      "Name": "Crate 72",
+      "Position": "-236.22,236.22,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9d489cf3-5749-448e-abda-6fa2b3a0266a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1cf029fc-8130-41b5-a146-285b5c0f06de",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "08bc64b3-642f-49bd-a0ff-66c55718dfe8",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "5af3d6cd-04ef-4d55-aed4-25fefabb7ac9",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "08ebcd05-f996-4c88-af8a-a0028e690388",
+      "Flags": 0,
+      "Name": "Crate 73",
+      "Position": "-236.22,236.22,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "639db62b-f66c-4aed-aad5-fec9b3b878d7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "63f322c0-63bb-4441-a203-c8fb663b2942",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "969ccd71-746a-46c7-ad73-006ec1101ba5",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f59a45df-60b9-4f8d-ad8f-b6501cf26aaa",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "027da1c4-5741-4a13-ae02-23c1a75fa169",
+      "Flags": 0,
+      "Name": "Crate 74",
+      "Position": "-236.22,236.22,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "993f9352-b3f3-44bf-a8a4-51d2cd3bf24a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1746dd38-b9bf-49c3-a53a-1dd5c1c4f0fb",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9b94dd7a-9715-4494-af26-e09cb3725d0b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6db3370f-d8d0-466b-ace2-124464394799",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "7af8f382-2675-4c0a-a992-c34e61c20be3",
+      "Flags": 0,
+      "Name": "Crate 75",
+      "Position": "-236.22,236.22,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4511a6da-dca6-407d-a58e-8271b4bf273b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "77d61bc9-6554-45a1-ab3c-efc6c25e69b3",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "91fc4284-a972-4b3f-a49a-537dcaab3dac",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8ce250c6-75f3-466b-a7c8-0a382754b863",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "252dc79f-bef1-46d0-a3f7-3c94f37e26a4",
+      "Flags": 0,
+      "Name": "Crate 76",
+      "Position": "-236.22,236.22,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "fe81da82-968b-4555-a6b6-c1a5a373aea4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "39e900dd-8d8f-4abe-a072-0f74a30f4d3b",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1529e326-3b69-4ddb-afb2-4af2b5f68f04",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "de240503-2541-4d96-a62c-455119d94a52",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "00338c4c-6b5b-4d4d-a832-22bf79c22503",
+      "Flags": 0,
+      "Name": "Crate 77",
+      "Position": "-236.22,236.22,216.535",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "fa681e89-fa0d-4a79-aa2c-79ca1e6fa6c9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0c6554c3-bbe4-4933-ace3-7069a4c557ec",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d5eddde9-796d-4eb2-a297-cbe77bfcd619",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4abe01f8-667a-425d-a28c-f16c5117a7bf",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "fae33486-379f-43f8-a993-ac63951620ef",
+      "Flags": 0,
+      "Name": "Crate 78",
+      "Position": "236.22,-236.22,19.685",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8231e89e-b697-42ec-ac10-78f380e94c62",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ad3443a5-7303-4213-a610-cbcbefbeb3e7",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "f38d18d9-4637-4195-adfb-0d94704ca3c1",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "74e0aec4-8cb3-40ac-a900-bd3578a38266",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "63ea1791-d0f9-461c-ae30-9d058c2f211c",
+      "Flags": 0,
+      "Name": "Crate 79",
+      "Position": "236.22,-236.22,59.055",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "680a2f69-a081-4648-af6f-a9890bb76627",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "84d83ee9-05e4-43fd-ae54-611eda816001",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a41f0798-e17e-4425-aead-7b248adc7d1c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b8076b7f-220d-4b10-af59-91c0055ea877",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "b956d950-ff71-4e7c-a54a-af5959589e6b",
+      "Flags": 0,
+      "Name": "Crate 80",
+      "Position": "236.22,-236.22,98.425",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "7b4e62e1-b21a-41ee-aa3a-94c472e3347e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6e3d4e24-526e-4423-a936-3a5ac7ef0a0c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8ed6400d-e9de-4880-a977-872ea6b4a9dc",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "469f996d-766d-4081-a9bc-30d7d34fc5d2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1d6ab530-998c-4641-ad23-48d7e048faec",
+      "Flags": 0,
+      "Name": "Crate 81",
+      "Position": "236.22,-236.22,137.795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "28593e1e-bf65-48de-a027-e72f338aefb0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3623639a-9db2-48b8-ab50-f764edb48ca1",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8172f250-efd2-4126-a34f-1e0c6d4eb870",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "275f900a-1397-4130-a8d9-b350dda79fd4",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "d28578bd-ec6a-4b5f-ad3c-e536deb4848f",
+      "Flags": 0,
+      "Name": "Crate 82",
+      "Position": "236.22,-236.22,177.165",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d48504c7-cde1-418f-a329-bee3e1174104",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "512e1814-5430-451e-ac5b-35b81f92f08d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "61f9d751-6a58-4ce5-a13a-88fb92871c7a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cc56cd5f-4f9b-48e7-ad56-0cc7785c3b3a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "be11e3e9-3cda-4795-a16e-95e18b260e95",
+      "Flags": 0,
+      "Name": "Crate 83",
+      "Position": "236.22,-236.22,216.535",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.7874,0.7874,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8458522f-9e6c-44a0-a0a0-65b5b5e92771",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c0cdf421-63d4-48be-a9ec-2eb3b573d7d5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ebe70f38-7eda-42f8-a195-72999bca7a4a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "008c5adc-663b-4d8a-ab50-40a202fcdd8d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "92db0b9b-179e-4460-a29a-f52d73b128b5",
+      "Flags": 0,
+      "Name": "Crate 84",
+      "Position": "157.48,0,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c9182fc7-ded4-4b1c-a20a-fcd4d97f6661",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3e9205f7-c43c-41e9-ab24-ae1a4b692e6e",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "41a5f232-a35c-4d30-a1b7-32c25d9a4d69",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "061ef786-c214-4514-ae2e-ad4509c3bc6e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "56ea253d-5695-419c-a490-9bdebd72991c",
+      "Flags": 0,
+      "Name": "Crate 85",
+      "Position": "-153.859672,140.948977,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "76bbb214-b04a-4664-a821-69e72df11034",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7a1d3426-1531-45b4-ab76-60bd1d511868",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1a13b568-6275-453b-ad42-6adb83b639d8",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0ba547ff-6823-49ad-a4d0-2bdbb6aa0efd",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "fc9b55e2-66c3-436a-a5fd-a80d4d34fe8b",
+      "Flags": 0,
+      "Name": "Crate 86",
+      "Position": "22.715203,-258.847222,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8c1ebd50-7726-4e25-a856-f645376c3f52",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "35c925a9-3eca-4efb-a192-ba8f1fa57b5c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4fe30235-4f5b-4879-ae72-c27ad0a0cdc9",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1873c2a7-597e-4f96-ac99-28f3511a6182",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "c3274ba2-6e5e-4fec-abfa-a44ead1a6e11",
+      "Flags": 0,
+      "Name": "Crate 87",
+      "Position": "189.240871,246.826253,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "61b41a88-e4bd-40cb-a20a-b713530ea6dd",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a9bebcb8-d79d-41ee-afaf-deaf202a18a4",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "288e7550-2d1f-4ec8-aa1d-785d282688f0",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "384e1b16-1efb-4cd4-a3ae-f9a8b85e2297",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "3d0b0363-25bf-4d24-a6b7-51a35427e500",
+      "Flags": 0,
+      "Name": "Crate 88",
+      "Position": "-356.667978,-63.084791,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2c2ef329-f9a5-4908-a614-3b921782ace3",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a2849e5a-4d51-43bd-a86e-7df4ae513860",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ea8d785d-9ae5-42b7-a4bf-36e6ffe83e5b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "91a4d8d1-7bea-4b81-a0b2-c3ea66714ec7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "d818caf8-08c5-417c-a125-4c6c0e705d5b",
+      "Flags": 0,
+      "Name": "Crate 89",
+      "Position": "348.7922,-221.880959,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "aff60d26-754a-4b2f-a6fa-fd44c911caec",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4998de3d-c4cb-4dd9-aeca-fe6bc6173f49",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9e79d709-121b-4ef2-af9f-0874e7d25c1a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b3e816da-41d0-4c69-a568-91fa998391ed",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "9e1b351c-f360-4e49-a4f8-0c0df2221577",
+      "Flags": 0,
+      "Name": "Crate 90",
+      "Position": "-120.59464,448.640726,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "24cd6ff6-d90d-4e9f-a7b9-aaaebc2d89d1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f44ab494-f3e9-464c-afe4-ddb292e2627b",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d8c23b1f-7285-49b2-af65-0267b086a28a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9cdc6610-2677-45e0-a862-91b159cf04ad",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "a91bff29-aa21-4f07-a08e-4663ba7b88fc",
+      "Flags": 0,
+      "Name": "Crate 91",
+      "Position": "-237.721763,-457.693491,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0162736a-7b9e-4477-a8b9-efebb593634f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "56edd472-cf50-4ad8-a572-d8e7b378c9c1",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "37656f36-50d4-4d59-aec3-3d7a58b9beef",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "46fa6908-f5b2-486f-a321-de8f0318e488",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "50c4598e-9d91-415b-ada3-f974e12931fd",
+      "Flags": 0,
+      "Name": "Crate 92",
+      "Position": "532.532569,194.464446,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "7b0de0f7-3e62-416e-a1b7-6525ed6cfbae",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "13298690-b2fa-495e-a0a9-fdb75c3288b5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ad4969ec-017e-41a3-a8c8-b621346a5d6c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ebb278f5-35a2-4af5-aa77-0626d6e848fe",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "b0eea7dd-4a1b-44f6-a256-25c0232c64ca",
+      "Flags": 0,
+      "Name": "Crate 93",
+      "Position": "-571.339452,235.860058,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a0bcb70e-1802-4aee-ad35-157c76183e3e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "08d49295-f225-49a7-adbf-f4f2cc8a0ee9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3b33d6d8-d000-4df3-a8c5-778016a94ae1",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bffaadc1-793e-4c8a-acfa-747824810b63",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "6c56bf52-4b24-48c5-abc6-882bf85d9267",
+      "Flags": 0,
+      "Name": "Crate 94",
+      "Position": "66.742661,-142.637189,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "cd6cdf85-a5c9-45da-ada0-66aec10ffe38",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "21bda806-fa64-4563-ad66-62d5974a277c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d3abad36-e3ce-492b-a2fd-abfeceebf749",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "32de74dc-109d-4fb4-a365-3cfc7ecfb01e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "273674d8-14fb-4441-a6fe-a0d341290c88",
+      "Flags": 0,
+      "Name": "Crate 95",
+      "Position": "62.455944,199.094621,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a33fb42d-efe6-4615-ac33-ed9b293962c8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "633b7301-c1b7-4beb-ade9-e1fafbd129f6",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "b2854e4a-df1e-4831-adca-93dd3160ca60",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9a3b6969-c98d-4630-af81-c67d211cae0e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "63748347-f3c8-4b83-aa4c-13f6d97ae307",
+      "Flags": 0,
+      "Name": "Crate 96",
+      "Position": "-224.82326,-130.278035,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "eb436443-f1b6-4512-a198-c452af2da4de",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "31fbab91-8c71-40b4-a540-33e27bc06b0d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c79a0b67-32b2-41dc-a8aa-93eb1c0ef402",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1498585c-a826-4af4-a2a0-3b00e26972c5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "913abb18-860e-4e9a-a492-d18c0d439db9",
+      "Flags": 0,
+      "Name": "Crate 97",
+      "Position": "303.765825,-66.795435,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "10090246-3b1e-4a6e-aa80-848e102459d9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "856f061c-92de-4b88-a7c0-2c6d8ea3af0a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "137a0c34-19a7-485c-a476-63f5db2fc6a9",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7a6c175e-ec86-4f18-a4aa-566f94f79c6e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "9a32153c-6bc6-43cc-a2f5-5747eb30b9c3",
+      "Flags": 0,
+      "Name": "Crate 98",
+      "Position": "-208.300782,296.314903,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c09081dd-5aa0-470b-ade8-993c4ffe03a2",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a271d984-b543-428d-af50-fe90765be9d6",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "39039149-736a-4e4f-a330-4aa6f09f21aa",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b38fd818-317d-4c06-a8fb-000856eb6823",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "70998848-0683-4de3-aad1-7b73ba57343f",
+      "Flags": 0,
+      "Name": "Crate 99",
+      "Position": "-53.144252,-409.954689,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2be17714-2eb2-4f93-a0af-7421598d1e13",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4f3d448c-f9e5-454b-aad1-debea6403bea",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "753f32b8-b39d-4233-aede-498a3d35117d",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0a0e5df6-5a6d-4c27-aa57-a288285325d6",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "34ae7fe5-ee93-45f3-a624-6c7962ec70aa",
+      "Flags": 0,
+      "Name": "Crate 100",
+      "Position": "355.245396,299.3698,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "78de58a8-8303-40f3-a565-8422ddc619c5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "88a2fd61-1eae-49a7-a6a0-4ba99bcf3589",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "51371849-39a6-4c5d-a490-517e7f0d498c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "546c66b9-929b-489e-a408-f536fa2e8b8f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "75917df2-830c-4f85-a740-8866bf2f2a7d",
+      "Flags": 0,
+      "Name": "Crate 101",
+      "Position": "-515.305409,21.337838,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "cbad2671-05c5-40ff-a674-ccec672649e0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "8b00cf90-911b-4d24-a5a9-7f8c47443bab",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3bbf8501-f291-40bb-aca7-13db53e58f4a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3a56fd49-0106-4391-af06-7e85b5eec564",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "be94d6a2-5a3b-4e49-a9b7-467f9c31bf18",
+      "Flags": 0,
+      "Name": "Crate 102",
+      "Position": "401.831993,-399.923001,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b5bebd7e-2bf1-4907-ae58-3fa4caf16d7f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "97bcb141-0ea0-4a18-acf3-fb7819e0f425",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e7cb318e-7848-4cc9-ab57-5c894cbc7504",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d03b3c42-21bb-4467-abe4-b729a9dae52f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "071dbc8e-679b-4ff5-a6a8-4f7364f5b538",
+      "Flags": 0,
+      "Name": "Crate 103",
+      "Position": "-28.513459,617.450985,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "67f326cf-580c-4430-a48e-b80fc8e8c2af",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "284d7f0a-9cbc-4fbc-afda-44e8473b0e24",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e694603c-7d53-4d17-ad05-f5d26f3cb680",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a895b978-6542-4d6f-ad19-bfd4c6f79448",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "e3441686-6d9f-4ab4-ad2a-f4c4b5460148",
+      "Flags": 0,
+      "Name": "Crate 104",
+      "Position": "-100.906686,-120.904057,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5a95203a-0979-41e1-a276-2da8ac03dd2b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9f5a1dae-eb32-478f-aad9-c48ef65c253a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e6be73a4-7d6a-4e52-a6c1-79edfb91f634",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "aed0c3eb-d01e-4f5c-a132-3e97826e28b1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "1ac3aa05-b3f8-4a76-af6b-7f69313f61eb",
+      "Flags": 0,
+      "Name": "Crate 105",
+      "Position": "206.799421,27.81029,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "eb563948-7aec-4fae-ac6b-3e3e854c1482",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "8b926c0a-9472-49d1-a062-b3eb9ed9b545",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d01f2f80-a1fc-44d1-a9b2-5f51440fc562",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4bddfa17-5d91-4434-acf4-3ba1b582df39",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "bf0b9de2-dec7-4595-ad47-30697276df88",
+      "Flags": 0,
+      "Name": "Crate 106",
+      "Position": "-213.282927,148.419197,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "08e2f455-e6cb-45d0-a0e9-c76ac85ad84a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1c85f08c-c081-49ac-a343-9f9ba496bebe",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1fbc4e1d-b34d-4147-a823-f65d1a90789f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0cda949d-8cfa-4af0-ac7f-6beacc04c132",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "0d45dba0-38a5-4f4a-ab6d-df65ea93276f",
+      "Flags": 0,
+      "Name": "Crate 107",
+      "Position": "68.241213,-303.4443,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "f3d08836-4efc-4b0e-a2fe-c11d6956c868",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4059ddeb-bea7-4283-a79d-8e7289a1cd6d",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e953a4b1-437e-4047-a004-9e2a6a72f96c",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7ec5af2d-d672-40c6-a521-1f3114f3acd5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "8468492f-51b1-4134-a095-f86e0c39368a",
+      "Flags": 0,
+      "Name": "Crate 108",
+      "Position": "180.105261,314.251225,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "53460b98-305d-432d-aac2-bb59d0b2d354",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c04d4b41-c3cf-4123-a658-d941db97dee7",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e6042b48-4843-4767-af40-45a7d7cdd8f1",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9ac9515a-2b0c-4936-a625-6b2de1fb7ef2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4ca65a52-5d6c-48ac-a243-e16678a5d7b0",
+      "Flags": 0,
+      "Name": "Crate 109",
+      "Position": "-393.839047,-125.610362,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6faae53a-a1d0-4d4b-aed7-ca1e3b99a568",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5eba388e-6e0f-4c20-a059-93c7062580d1",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4681948b-7edd-41fc-ab04-c6e0969a9f57",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ff85355e-c8b9-468f-a31a-4a570aa3449d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "cb0bec43-f768-4ffe-a3d1-f84ba15d42f3",
+      "Flags": 0,
+      "Name": "Crate 110",
+      "Position": "421.712532,-194.88486,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "898334cd-f27f-4bb3-a8c0-fc4676bc6665",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "8418ac0a-0293-4b0c-a1e3-00176599d1dc",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2eaea32f-7882-431d-ac32-b3aae2274d54",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ce573d2d-deef-4336-afd9-16783a806045",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "102f6219-28a7-4c6f-a66b-5d3f08888ed2",
+      "Flags": 0,
+      "Name": "Crate 111",
+      "Position": "-199.068356,475.780157,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1e959bf7-4b5f-4106-a22d-6c15dedeeaa9",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "834f9776-3c41-4604-a44b-45d42cb299da",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e22c59e0-9c0a-401c-a98e-da4e851e198d",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "5b791bc3-0fd3-456a-aca7-a28d3e6f814e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "abac1881-a824-40a8-a200-14f3d197cd26",
+      "Flags": 0,
+      "Name": "Crate 112",
+      "Position": "-191.926316,-533.452572,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e553787a-b89d-4710-aeea-111ff3ddb953",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3ca751d6-812c-4a7a-ac8c-675df842258c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ba66a361-3a71-485c-abc6-181129a3faa9",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a25cc9e1-3ab1-47b8-adba-5765e3c5d13b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4f223d57-dec5-4bbe-a2b5-ede82acaa145",
+      "Flags": 0,
+      "Name": "Crate 113",
+      "Position": "547.170489,287.512072,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4c096288-6560-486d-ad09-9798371595fe",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1c73a5a1-e461-4108-a890-b960ec68c73a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "30cf975c-d366-413b-ab1d-1d7a5b88c8fb",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "01531f15-8393-46d3-a265-3a5227243870",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "9c64e5c9-aace-47a1-a3a3-9a5fd0ea7008",
+      "Flags": 0,
+      "Name": "Crate 114",
+      "Position": "-152.274546,40.154861,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5bc79817-ca26-41c1-aa38-448a1437a0df",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "02d407f9-1d0d-4a44-a342-27790fc3ea38",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "dabdf7cf-341b-427e-a23d-6da6c93bc00b",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d7c80e6b-50a1-48d6-acaf-3fe10072bb4e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "339e6bfd-9016-4619-a92d-bfa21f0027fa",
+      "Flags": 0,
+      "Name": "Crate 115",
+      "Position": "112.83417,-175.521688,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "e5b60579-59f2-4d26-a9fd-8f22072d1ca5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a09fa4de-ae07-4f77-af6c-77dcb5510888",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2fd7b42e-54d0-47eb-a1b5-c8ffd539f181",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1df1e105-301c-4bf9-aee3-a86e5b490d84",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "24be995b-c22e-4cbd-afa0-ccd6e7e9ba7c",
+      "Flags": 0,
+      "Name": "Crate 116",
+      "Position": "44.03751,256.083117,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0ddf3320-e160-46b4-afb3-5b42cdc774f8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "40f1877d-dfd3-44b1-a786-0dea9cf2d576",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "bd7cc0b1-8660-4a8f-a0a0-775100f4f395",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a2c010e6-a893-4b56-a6ab-0fdbaa135ddf",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "27425aca-689f-4ad8-adfc-ce2a4b276a9c",
+      "Flags": 0,
+      "Name": "Crate 117",
+      "Position": "-245.922288,-190.414114,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "afa7b4d3-5fe6-4464-a4db-da7a52973462",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9d8c18b4-d51d-4669-a54e-1398c24484eb",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a89f94d7-4124-47d7-a313-92698a3bd10f",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "64535fdb-7b93-414d-a030-8e0c9835b16d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "4c372a83-31db-4f29-af3d-fef716cc3f32",
+      "Flags": 0,
+      "Name": "Crate 118",
+      "Position": "360.964032,-29.945042,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "761dea4c-0e9e-44df-a406-525c6a168d23",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5a9263f0-ed32-49c5-a7ac-0146973b7388",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2f254ac9-9bd2-405c-a47c-5e4eb4ef781a",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8ec2d187-c4c1-46dc-a00f-6f0eea8bf622",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "819bc3b3-9fdc-429f-a463-ae0e1f795e9d",
+      "Flags": 0,
+      "Name": "Crate 119",
+      "Position": "-280.686912,303.483139,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "21cadbda-6164-4ddb-a89e-823e05fcf114",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "25e78404-abd6-4bc5-adad-c18f8438f5d2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "26c0919b-2a76-4918-a443-2f3e7a843694",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ccc2b1fb-f8a4-4a84-aac9-b96eecda7f4d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "87fa7adb-d340-4143-ae9a-670eeb9cc3be",
+      "Flags": 0,
+      "Name": "Crate 120",
+      "Position": "2.212267,-464.560733,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b2c68081-2e11-4bb5-a384-4fb5cd567a20",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9bbaaaa6-e80d-41bc-ac5b-47e5317efc2f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "b5403279-a491-4fd2-a0de-35b58da76e89",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3358a2ba-7cb7-4e8e-aa58-f995b7ff7a82",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "25481e83-f307-41db-ac0a-bc229454561d",
+      "Flags": 0,
+      "Name": "Crate 121",
+      "Position": "346.568405,381.949354,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2c33eb2d-cd19-4c44-a639-339acf6a7000",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "e2f5da36-70c3-4b61-a00b-1c7e37cdeb4f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e7402bd9-c888-425c-a74d-a842554e3dac",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3df3e82e-3037-45da-ac3d-6c09542275a3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "6fa767b3-c517-4f3c-a0df-4db46d44c81f",
+      "Flags": 0,
+      "Name": "Crate 122",
+      "Position": "-564.515165,-52.249262,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "b02c8d07-2194-40f2-afc5-017b398e8e65",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7411491f-310c-48a4-afa5-618c276099b2",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "45f80d50-c63a-4cb0-ac1b-c93c8cfa8f06",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e2378df0-9a13-45a1-a64c-40f550a3e5e7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "5236fdc1-f83b-4d3d-ad8e-5be1e4e26111",
+      "Flags": 0,
+      "Name": "Crate 123",
+      "Position": "492.313487,-373.746126,13.7795",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.55118,0.55118,0.55118",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3b8a2481-0de6-4f43-af91-82095226e887",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a4c39bbd-32a5-452e-aa01-91e0a5821a18",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "92062711-b704-4a50-a7c3-bf574289e935",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "75a92978-44fa-4669-a3b5-50c6017d3de2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverCrate"
+        }
+      ]
+    },
+    {
+      "__guid": "8419a33c-0453-4a73-ab4c-ca82fc3a4df9",
+      "Flags": 0,
+      "Name": "Player 1",
+      "Position": "-280,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "43890401-a696-4ada-a925-8cb2c9d0d338",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "7817f834-0efc-417d-a62b-d4bcce640eb7",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "931a0e1d-e277-4d68-a817-ecbedb22b326",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "20a03310-b2b9-45ae-ad02-8b4337acbbab",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 0
+        }
+      ]
+    },
+    {
+      "__guid": "73eaf264-c6ce-4c39-a3eb-e4297a3f6575",
+      "Flags": 0,
+      "Name": "Player 2",
+      "Position": "-200,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "201c02dc-f9c6-4216-a2b7-8b72ff1bd7c5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "91395c46-e3fe-42c8-a0cf-a6235a4bad3c",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "f0daaecb-c6d0-40d7-adc1-9c931aaf06f4",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8e664474-21e2-41e6-a845-00ddbee22db2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 1
+        }
+      ]
+    },
+    {
+      "__guid": "33d7885f-426d-464a-ae7e-a0eddef03282",
+      "Flags": 0,
+      "Name": "Player 3",
+      "Position": "-120,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1432e557-cca8-4916-a130-71a325cd90b1",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "0b3436cf-d7c9-4758-a159-bebb921c74f3",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d2345b5a-4f90-4f70-a060-cba9224f73a5",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cab7b159-0745-4bab-af16-0bcc70dd33cc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 2
+        }
+      ]
+    },
+    {
+      "__guid": "2a112857-23ba-49a9-a5cc-8983894b769d",
+      "Flags": 0,
+      "Name": "Player 4",
+      "Position": "-40,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "35837b76-9828-4de0-a872-d1d3ec272ede",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "54a76d38-6224-4b66-abfa-567218470afb",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4ec0d395-cfa4-4352-a5a0-765d045b6287",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3a12134f-6068-4d50-a2ed-06d71fc103ab",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 3
+        }
+      ]
+    },
+    {
+      "__guid": "d0e053fd-225c-407c-a1c2-718c5eb31d65",
+      "Flags": 0,
+      "Name": "Player 5",
+      "Position": "40,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "686612d1-e548-43fe-add0-dd210da4414c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "966bd23b-f0f2-4687-ade0-39158354f66d",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "0bd9b458-3382-44ff-a003-cb8d01facea6",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6554b933-bc6b-451d-a2c6-d17d7889a848",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 4
+        }
+      ]
+    },
+    {
+      "__guid": "859c4cab-1424-4235-aa8c-2811e02d4b63",
+      "Flags": 0,
+      "Name": "Player 6",
+      "Position": "120,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9d3a8758-e17c-48dd-a8ef-e9e767fbf700",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "6ed3d2d2-a7e6-4343-af8e-d184fc8e12d5",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2c80a7c1-b714-4074-ada3-2fc353376068",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "28b9ded2-8548-474b-a1cf-f0ac13050ffb",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 5
+        }
+      ]
+    },
+    {
+      "__guid": "0c773a37-9440-49bd-ace6-987c86c216c9",
+      "Flags": 0,
+      "Name": "Player 7",
+      "Position": "200,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "069952f5-2ec5-4809-ac0c-0c667bc1d0f6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "0e6a3317-a1f1-4ff8-a766-488e10f796d5",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "5cf0ea03-3e72-4b4d-a160-5d27d72986d4",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "db90f36a-992d-4a99-ab3d-9cca60b918bf",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 6
+        }
+      ]
+    },
+    {
+      "__guid": "fb76601e-c8ea-4b5e-ace8-6cc1b603dcc7",
+      "Flags": 0,
+      "Name": "Player 8",
+      "Position": "280,0,-2000",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.63,0.63,1.42",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "696c365a-6bdc-412d-a42d-fd3c525ec854",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.9,0.9,0.95,1"
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "dfc9a9d5-4751-4015-a554-a46350e67180",
+          "Start": "0,0,-12.6",
+          "End": "0,0,12.6",
+          "Radius": 25,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ca9002bc-edd7-483f-a434-307b35098d76",
+          "Gravity": true,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "de94bfb8-01c8-4ff1-aeac-5e597ed8edda",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "PushoverPlayer",
+          "Slot": 7
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 60,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true,
+    "NavMesh": {
+      "Enabled": false
+    }
+  },
+  "Title": "pushover",
+  "Description": "Shove crates off a floating platform with a force gun.",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

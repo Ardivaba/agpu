@@ -1,0 +1,22 @@
+{
+  "Title": "The Cube",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "cube",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "StartupScene": "scenes/cube.scene",
+    "TickRate": 60
+  }
+}

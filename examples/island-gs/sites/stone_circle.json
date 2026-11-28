@@ -1,0 +1,121 @@
+{
+ "id": "stone_circle",
+ "name": "Stones",
+ "tier": "natural",
+ "biomes": [
+  "Grassland",
+  "Temperate",
+  "Boreal"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Stones",
+   "Ring",
+   "Henge",
+   "Barrow"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "adv_hill_01",
+   "at": [
+    0,
+    -0.5,
+    0
+   ],
+   "yaw": 0,
+   "scale": 3
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    9,
+    11.5,
+    0
+   ],
+   "yaw": 0,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    5.611393447318228,
+    11.5,
+    7.036495120398652
+   ],
+   "yaw": 50,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    -2.002725239865345,
+    11.5,
+    8.77434280237593
+   ],
+   "yaw": 100,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    -8.108744400153611,
+    11.5,
+    3.9049025919960467
+   ],
+   "yaw": 150,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    -8.108687025245844,
+    11.5,
+    -3.905021731899799
+   ],
+   "yaw": 200,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    -2.002596319806139,
+    11.5,
+    -8.774372227111117
+   ],
+   "yaw": 250,
+   "scale": 1.9,
+   "optional": 0.9
+  },
+  {
+   "asset": "adv_rock_02",
+   "at": [
+    5.611496832671679,
+    11.5,
+    -7.036412672442949
+   ],
+   "yaw": 300,
+   "scale": 1.9,
+   "optional": 0.9
+  }
+ ]
+}

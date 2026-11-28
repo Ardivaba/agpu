@@ -1,0 +1,290 @@
+{
+ "id": "hilltop_temple",
+ "name": "Hilltop temple",
+ "tier": "major",
+ "biomes": [
+  "Mediterranean",
+  "Temperate",
+  "Grassland"
+ ],
+ "story": "A roofless colonnade on a crown of the hills, columns fallen into the grass, cypresses standing guard; dark at night.",
+ "requirements": {
+  "height": [
+   8,
+   110
+  ],
+  "slope": 0.22,
+  "ridge": true,
+  "weight": 1.5
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 16,
+  "flatten": 20,
+  "skirt": 18,
+  "maxTerraform": 5
+ },
+ "anchors": {
+  "landing": [
+   0,
+   48
+  ],
+  "entrances": [
+   [
+    0,
+    20
+   ]
+  ],
+  "lights": []
+ },
+ "paint": [
+  {
+   "type": "flagstone",
+   "from": [
+    0,
+    -10
+   ],
+   "to": [
+    0,
+    10
+   ],
+   "width": 9
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    10
+   ],
+   "to": [
+    0,
+    44
+   ],
+   "width": 1.8
+  }
+ ],
+ "names": {
+  "feature": [
+   "Temple",
+   "Sanctuary",
+   "Colonnade",
+   "Shrine"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -6,
+    0,
+    -8
+   ],
+   "yaw": -42,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    6,
+    0,
+    -8
+   ],
+   "yaw": 42,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -6,
+    0,
+    -2.7
+   ],
+   "yaw": -5,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    6,
+    0,
+    -2.7
+   ],
+   "yaw": 79
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -6,
+    0,
+    2.5999999999999996
+   ],
+   "yaw": 32,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    6,
+    0,
+    2.5999999999999996
+   ],
+   "yaw": 116,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -6,
+    0,
+    7.899999999999999
+   ],
+   "yaw": 69,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    6,
+    0,
+    7.899999999999999
+   ],
+   "yaw": 153,
+   "optional": 0.85
+  },
+  {
+   "asset": "em_plinth",
+   "at": [
+    0,
+    0,
+    -10
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "em_fountain",
+   "at": [
+    0,
+    0.24,
+    -10
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "em_marble_pile",
+   "at": [
+    9,
+    0,
+    6
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "em_marble_pile",
+   "at": [
+    -10,
+    0,
+    -12
+   ],
+   "yaw": 110,
+   "optional": 0.8
+  },
+  {
+   "asset": "em_rubble",
+   "at": [
+    3,
+    0,
+    3
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "em_rubble",
+   "at": [
+    -4,
+    0,
+    8
+   ],
+   "yaw": 70
+  },
+  {
+   "asset": "em_rubble",
+   "at": [
+    7.5,
+    0,
+    0.5
+   ],
+   "yaw": 130,
+   "optional": 0.7
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    10.5,
+    0.7,
+    1
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    -14,
+    0,
+    -6
+   ],
+   "yaw": 0,
+   "scale": 1.3
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    -13,
+    0,
+    6
+   ],
+   "yaw": 47,
+   "scale": 1.45
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    14,
+    0,
+    -9
+   ],
+   "yaw": 94,
+   "scale": 1.6
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    13.5,
+    0,
+    10
+   ],
+   "yaw": 141,
+   "scale": 1.3
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    -9,
+    0,
+    16
+   ],
+   "yaw": 188,
+   "scale": 1.45
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    9,
+    0,
+    17
+   ],
+   "yaw": 235,
+   "scale": 1.6
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+  "Title": "Hypercube",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "hypercube",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "StartupScene": "scenes/hypercube.scene",
+    "TickRate": 60
+  }
+}

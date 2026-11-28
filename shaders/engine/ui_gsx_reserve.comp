@@ -1,0 +1,4 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define SG_GSX_PASS 1
+#include "ui_gsx.glsl"

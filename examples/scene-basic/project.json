@@ -1,0 +1,8 @@
+{
+  "info": { "name": "Scene Basic" },
+  "renderpass": [
+    { "type": "image", "name": "Image", "file": "image.glsl",
+      "inputs": [ { "channel": 0, "type": "scene" }, { "channel": 1, "type": "scene_depth" } ] }
+  ],
+  "sgpu": { "scene": "scene.json" }
+}

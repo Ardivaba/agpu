@@ -1,0 +1,62 @@
+{
+ "id": "dead_tree",
+ "name": "dead_tree",
+ "tier": "formation",
+ "biomes": [
+  "Desert",
+  "Savanna",
+  "Badlands",
+  "Volcanic"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.2,
+  "weight": 0.7
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "ad_tree_dead",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_bramble",
+   "at": [
+    2.5,
+    0,
+    1
+   ],
+   "yaw": 30,
+   "optional": 0.8
+  },
+  {
+   "asset": "ad_bones_01",
+   "at": [
+    -2,
+    0,
+    2
+   ],
+   "yaw": 60,
+   "optional": 0.3
+  }
+ ]
+}

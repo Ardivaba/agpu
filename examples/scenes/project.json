@@ -1,0 +1,11 @@
+{
+  "info": { "name": "Scenes", "description": "Two scenes in one project: Space loads the other one. Each has a box falling under physics and a component that counts, so a switch shows as a clean start." },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scenes": { "red": "red.json", "blue": "blue.json" },
+    "scene": "red",
+    "components": "Code",
+    "physics": { "maxBodies": 256 }
+  }
+}

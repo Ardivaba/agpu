@@ -1,0 +1,2 @@
+{ "info": { "name": "GPU# field" }, "renderpass": [],
+  "sgpu": { "tickRate": 60, "scene": "scene.json", "components": "Code", "physics": { "maxBodies": 64 } } }

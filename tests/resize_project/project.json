@@ -1,0 +1,8 @@
+{
+  "info": {
+    "name": "Resize",
+    "description": "Resize test (tests/run.mjs resize): two ray traced components, so OnRenderPixel accumulates per pixel in a buffer sized to the view, rendered while the view is resized through odd sizes."
+  },
+  "renderpass": [],
+  "sgpu": { "tickRate": 60, "scene": "scene.json", "components": "Code" }
+}

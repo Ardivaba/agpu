@@ -1,0 +1,813 @@
+{
+ "CHR_Mech_Carrier": {
+  "what": "heavy red and white robot standing, both forearms forward under a dark bin of ore",
+  "ref": "the big red robot carrying the ore tray, left foreground",
+  "scale_note": "the art's robot is about 1.35x this size: scale the entity 1.35. At that scale the bin is 0.90 wide x 0.28 deep x 1.40 m long, rim 1.40 m up, from 0.11 m behind the origin (inside the torso) to 1.29 m ahead of it",
+  "fbx": "PolygonSciFiFrontier_BRCharacters",
+  "body": [
+   "SM_Chr_Robot_01",
+   "SM_Chr_Attach_Robot_Arm_01_Rigged"
+  ],
+  "atlas": "03_B",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Robot_Gun_01",
+    "bone": "Shoulder_R",
+    "atlas": "01_A"
+   },
+   {
+    "fbx": "SM_Prop_Container_04",
+    "bone": "Root",
+    "atlas": "04_A",
+    "scale": [
+     0.244,
+     0.128,
+     0.324
+    ],
+    "offset": [
+     0,
+     0.83,
+     0.44
+    ]
+   },
+   {
+    "fbx": "SM_Prop_Container_04_Insert_01",
+    "bone": "Root",
+    "material": "Triplanar_Sand_Orange_01",
+    "scale": [
+     0.2196,
+     0.41,
+     0.2916
+    ],
+    "offset": [
+     0,
+     0.5204639999999998,
+     0.44
+    ]
+   },
+   {
+    "box": [
+     0.09,
+     0.04,
+     0.13
+    ],
+    "material": "Flat_Green",
+    "bone": "Root",
+    "offset": [
+     -0.3,
+     1.051664,
+     0.03999999999999998
+    ]
+   },
+   {
+    "box": [
+     0.09,
+     0.04,
+     0.13
+    ],
+    "material": "Flat_Green",
+    "bone": "Root",
+    "offset": [
+     -0.3,
+     1.051664,
+     0.8400000000000001
+    ]
+   },
+   {
+    "box": [
+     0.09,
+     0.04,
+     0.13
+    ],
+    "material": "Flat_Green",
+    "bone": "Root",
+    "offset": [
+     0.3,
+     1.051664,
+     0.03999999999999998
+    ]
+   },
+   {
+    "box": [
+     0.09,
+     0.04,
+     0.13
+    ],
+    "material": "Flat_Green",
+    "bone": "Root",
+    "offset": [
+     0.3,
+     1.051664,
+     0.8400000000000001
+    ]
+   }
+  ],
+  "pose": {
+   "Spine_02": [
+    [
+     "x",
+     3
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -82
+    ],
+    [
+     "x",
+     4
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -80
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     82
+    ],
+    [
+     "x",
+     4
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     80
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     4
+    ],
+    [
+     "x",
+     -5
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -4
+    ],
+    [
+     "x",
+     4
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -25
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     25
+    ]
+   ]
+  },
+  "view": {
+   "yaw": 102,
+   "crop": [
+    170,
+    580,
+    720,
+    1280
+   ],
+   "frame": 1.12,
+   "centre": 0.52,
+   "shift": 0.3,
+   "sun": [
+    -0.7,
+    -0.5,
+    0.2
+   ]
+  },
+  "atlases": {
+   "SM_Chr_Attach_Robot_Arm_01_Rigged": "01_C"
+  },
+  "slim": [
+   {
+    "mesh": "SM_Chr_Attach_Robot_Arm_01_Rigged",
+    "axis": [
+     1.39,
+     0.03
+    ],
+    "from": 0.24,
+    "full": 0.32,
+    "until": 0.46,
+    "fade": 0.56,
+    "factor": 1.3
+   },
+   {
+    "mesh": "SM_Chr_Attach_Robot_Arm_01_Rigged",
+    "axis": [
+     1.39,
+     0.03
+    ],
+    "from": 0.5,
+    "full": 0.6,
+    "factor": 0.8
+   }
+  ],
+  "recolor": [
+   {
+    "mesh": "SM_Chr_Attach_Robot_Arm_01_Rigged",
+    "from": 0.0,
+    "to": 0.3,
+    "atlas": "03_B"
+   },
+   {
+    "mesh": "SM_Chr_Attach_Robot_Arm_01_Rigged",
+    "from": 0.3,
+    "to": 0.5,
+    "material": "Flat_Dark"
+   },
+   {
+    "mesh": "SM_Chr_Attach_Robot_Arm_01_Rigged",
+    "from": 0.72,
+    "to": 0.86,
+    "material": "Flat_Dark"
+   }
+  ]
+ },
+ "CHR_Scout_Rock": {
+  "what": "woman with a mohawk, goggles and gas mask standing, right arm out to the side with a rock held at head height",
+  "ref": "the woman beside the red robot",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Female_04",
+  "atlas": "01_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Goggles_01",
+    "bone": "Head"
+   },
+   {
+    "fbx": "SM_Chr_Attach_Mask_01",
+    "bone": "Head"
+   },
+   {
+    "fbx": "SM_Chr_Attach_Hair_05",
+    "bone": "Head",
+    "suffix": "_HairDark",
+    "scale": 1.12
+   },
+   {
+    "fbx": "SM_Env_Sand_Rock_03",
+    "bone": "Hand_R",
+    "scale": 0.5,
+    "offset": [
+     -0.12,
+     0.05,
+     0.02
+    ]
+   }
+  ],
+  "pose": {
+   "Head": [
+    [
+     "y",
+     -22
+    ],
+    [
+     "z",
+     6
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     -14
+    ],
+    [
+     "y",
+     8
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "z",
+     -40
+    ]
+   ],
+   "Hand_R": [
+    [
+     "z",
+     -20
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -80
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -8
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     5
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -5
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -30
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     40
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -8,
+   "crop": [
+    600,
+    700,
+    900,
+    1240
+   ],
+   "frame": 1.3,
+   "centre": 0.52,
+   "shift": -0.25,
+   "sun": [
+    -0.5,
+    -0.6,
+    -0.5
+   ]
+  }
+ },
+ "CHR_Digger_Shovel": {
+  "what": "helmeted settler bent forward in a wide stance, digging with a shovel held in both hands",
+  "ref": "the settler digging in the centre",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Male_03",
+  "atlas": "03_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Space_Helmet_05",
+    "bone": "Head",
+    "atlas": "01_A"
+   },
+   {
+    "fbx": "SM_Wep_Shovel_01",
+    "bone": "Root",
+    "atlas": "01_A",
+    "offset": [
+     -0.25,
+     0.68,
+     0.0
+    ],
+    "rot": [
+     [
+      "x",
+      -52
+     ]
+    ]
+   }
+  ],
+  "pose": {
+   "Hips": [
+    [
+     "x",
+     18
+    ]
+   ],
+   "Spine_01": [
+    [
+     "x",
+     34
+    ]
+   ],
+   "Spine_02": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "Spine_03": [
+    [
+     "x",
+     12
+    ]
+   ],
+   "Neck": [
+    [
+     "x",
+     0
+    ]
+   ],
+   "Head": [
+    [
+     "x",
+     -4
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     10
+    ],
+    [
+     "x",
+     -38
+    ]
+   ],
+   "LowerLeg_L": [
+    [
+     "x",
+     34
+    ]
+   ],
+   "Ankle_L": [
+    [
+     "x",
+     -8
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -10
+    ],
+    [
+     "x",
+     6
+    ]
+   ],
+   "LowerLeg_R": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "Ankle_R": [
+    [
+     "x",
+     -40
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     78
+    ],
+    [
+     "x",
+     -24
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     25
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "y",
+     -118
+    ],
+    [
+     "x",
+     20
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -10
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -55
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     55
+    ]
+   ]
+  },
+  "view": {
+   "yaw": 55,
+   "crop": [
+    1100,
+    830,
+    1400,
+    1190
+   ],
+   "frame": 1.45,
+   "centre": 0.42,
+   "shift": 0.3,
+   "sun": [
+    -0.5,
+    -0.6,
+    -0.4
+   ]
+  }
+ },
+ "CHR_Robot_Blower": {
+  "what": "thin skeletal robot standing with its legs apart, holding the blower low across its hips in both hands",
+  "ref": "the thin robot with the big tool, right of centre",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Robot_04",
+  "atlas": "02_C",
+  "attach": [
+   {
+    "fbx": "SM_Wep_Blower_01",
+    "bone": "Root",
+    "atlas": "01_A",
+    "offset": [
+     0.12,
+     0.92,
+     0.3
+    ],
+    "rot": [
+     [
+      "y",
+      78
+     ],
+     [
+      "z",
+      -6
+     ]
+    ]
+   }
+  ],
+  "pose": {
+   "Head": [
+    [
+     "y",
+     12
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     9
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -9
+    ]
+   ],
+   "Ankle_L": [
+    [
+     "z",
+     -9
+    ]
+   ],
+   "Ankle_R": [
+    [
+     "z",
+     9
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     58
+    ],
+    [
+     "x",
+     12
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     78
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -66
+    ],
+    [
+     "x",
+     -18
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -62
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -45
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     45
+    ]
+   ]
+  },
+  "view": {
+   "yaw": 12,
+   "crop": [
+    1700,
+    770,
+    1960,
+    1070
+   ],
+   "frame": 1.3,
+   "centre": 0.5,
+   "shift": 0.15,
+   "sun": [
+    0.2,
+    -0.6,
+    -0.7
+   ]
+  }
+ },
+ "CHR_Alien_Crouch": {
+  "what": "crested alien in a deep wide squat, leaning forward, head up, both long arms down in front with the knuckles on the ground",
+  "ref": "the crouching alien, right foreground",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Alien_Female_01",
+  "atlas": "01_A",
+  "skin": "_SkinLight",
+  "pose": {
+   "Spine_01": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "Spine_02": [
+    [
+     "x",
+     16
+    ]
+   ],
+   "Spine_03": [
+    [
+     "x",
+     8
+    ]
+   ],
+   "Neck": [
+    [
+     "x",
+     -14
+    ]
+   ],
+   "Head": [
+    [
+     "x",
+     -16
+    ],
+    [
+     "s",
+     1.28
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     32
+    ],
+    [
+     "x",
+     -112
+    ]
+   ],
+   "LowerLeg_L": [
+    [
+     "x",
+     128
+    ]
+   ],
+   "Ankle_L": [
+    [
+     "x",
+     -16
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -36
+    ],
+    [
+     "x",
+     -96
+    ]
+   ],
+   "LowerLeg_R": [
+    [
+     "x",
+     138
+    ]
+   ],
+   "Ankle_R": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -76
+    ],
+    [
+     "x",
+     -52
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -2
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     52
+    ],
+    [
+     "x",
+     -50
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     4
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -55
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     55
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -55,
+   "crop": [
+    1990,
+    910,
+    2280,
+    1210
+   ],
+   "frame": 1.5,
+   "centre": 0.5,
+   "sun": [
+    0.3,
+    -0.6,
+    -0.6
+   ]
+  },
+  "recolor": [
+   {
+    "mesh": "SM_Chr_Alien_Female_01",
+    "ymin": 0.3,
+    "ymax": 0.93,
+    "material": "Flat_Tan"
+   }
+  ]
+ }
+}

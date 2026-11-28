@@ -1,0 +1,133 @@
+{
+ "gpu": {
+  "pieces": 1920,
+  "bodies": 1934,
+  "standing": {
+   "samples": 9,
+   "fps": 39.92,
+   "frameMs": 25.07,
+   "gpuMs": 11.07,
+   "gpuTickMs": 7.58,
+   "cpuMs": 0,
+   "awake": 0,
+   "pairs": 0
+  },
+  "collapsing": {
+   "samples": 12,
+   "fps": 24.58,
+   "frameMs": 42.79,
+   "gpuMs": 7.98,
+   "gpuTickMs": 8.71,
+   "cpuMs": 0,
+   "awake": 1814.67,
+   "pairs": 4342.75
+  }
+ },
+ "cpu": {
+  "pieces": 1920,
+  "bodies": 1934,
+  "standing": {
+   "samples": 3,
+   "fps": 37.05,
+   "frameMs": 27.03,
+   "gpuMs": 10.13,
+   "gpuTickMs": 8.21,
+   "cpuMs": 0.47,
+   "awake": 0,
+   "pairs": 0
+  },
+  "collapsing": {
+   "samples": 15,
+   "fps": 16.94,
+   "frameMs": 66.04,
+   "gpuMs": 10.37,
+   "gpuTickMs": 8.11,
+   "cpuMs": 1.37,
+   "awake": 1836.33,
+   "pairs": 4481.67
+  }
+ },
+ "mixed": {
+  "pieces": 1920,
+  "bodies": 1934,
+  "standing": {
+   "samples": 3,
+   "fps": 20.3,
+   "frameMs": 49.79,
+   "gpuMs": 10.31,
+   "gpuTickMs": 8.29,
+   "cpuMs": 0.85,
+   "awake": 0,
+   "pairs": 0
+  },
+  "collapsing": {
+   "samples": 14,
+   "fps": 16.31,
+   "frameMs": 64.53,
+   "gpuMs": 16.32,
+   "gpuTickMs": 9.05,
+   "cpuMs": 1.6,
+   "awake": 1857.79,
+   "pairs": 4582.07
+  }
+ },
+ "adapter": "{\"vendor\":\"apple\",\"architecture\":\"metal-3\",\"device\":\"\",\"description\":\"\",\"fallback\":false,\"maxBufferMB\":4096}",
+ "table": [
+  {
+   "key": "0|1|gpu|standing",
+   "seconds": 15,
+   "frameMs": 25.61,
+   "gpuMs": 11.29,
+   "gpuTickMs": 8.07,
+   "cpuMs": 0
+  },
+  {
+   "key": "0|1|gpu|collapsing",
+   "seconds": 11,
+   "frameMs": 41.62,
+   "gpuMs": 8.06,
+   "gpuTickMs": 8.56,
+   "cpuMs": 0
+  },
+  {
+   "key": "0|1|cpu|standing",
+   "seconds": 4,
+   "frameMs": 26.84,
+   "gpuMs": 10.6,
+   "gpuTickMs": 7.94,
+   "cpuMs": 0.46
+  },
+  {
+   "key": "0|1|cpu|collapsing",
+   "seconds": 15,
+   "frameMs": 66.04,
+   "gpuMs": 10.37,
+   "gpuTickMs": 8.11,
+   "cpuMs": 1.37
+  },
+  {
+   "key": "0|1|mixed|standing",
+   "seconds": 2,
+   "frameMs": 44.55,
+   "gpuMs": 11.6,
+   "gpuTickMs": 7.11,
+   "cpuMs": 0.72
+  },
+  {
+   "key": "0|1|mixed|collapsing",
+   "seconds": 14,
+   "frameMs": 64.53,
+   "gpuMs": 16.32,
+   "gpuTickMs": 9.05,
+   "cpuMs": 1.6
+  },
+  {
+   "key": "2|1|gpu|standing",
+   "seconds": 1,
+   "frameMs": 38.43,
+   "gpuMs": 10.7,
+   "gpuTickMs": 7.67,
+   "cpuMs": 0
+  }
+ ]
+}

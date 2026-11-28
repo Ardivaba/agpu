@@ -1,0 +1,13 @@
+{
+  "info": { "name": "Top-down", "description": "A small top-down world to run around in: WASD or the arrow keys, Shift to run. The world is a function (islands, water, trees, rocks), the player lives in sg_state and is moved by a compute pass at a fixed 60 Hz tick, and the Image pass draws both." },
+  "sgpu": {
+    "tickRate": 60,
+    "state": { "bytes": 256 }
+  },
+  "renderpass": [
+    { "type": "common", "file": "common.glsl" },
+    { "type": "compute", "name": "Gameplay", "file": "gameplay.glsl",
+      "sgpu": { "rate": "tick", "dispatch": [1, 1, 1], "local": [1, 1, 1] } },
+    { "type": "image", "name": "Image", "file": "image.glsl" }
+  ]
+}

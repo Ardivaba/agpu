@@ -1,0 +1,430 @@
+{
+ "id": "island_landing",
+ "name": "Landing",
+ "tier": "site",
+ "about": "The home island's Tidewatch landing (pier, stairs, beached boat, camp under canvas), exported from scene.json by tools/site-export.mjs: the island is not special, its set pieces are a template like any other.",
+ "biomes": [
+  "Tropical",
+  "Beach",
+  "Savanna"
+ ],
+ "requirements": {
+  "height": [
+   0.7,
+   4
+  ],
+  "slope": 0.14,
+  "shore": true,
+  "weight": 1.2
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 18,
+  "flatten": 0,
+  "skirt": 0,
+  "maxTerraform": 2
+ },
+ "anchors": {
+  "landing": "auto",
+  "lights": [
+   {
+    "at": [
+     -4,
+     2.4,
+     14.2
+    ],
+    "color": [
+     1,
+     0.62,
+     0.3
+    ],
+    "range": 9
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    -14,
+    -13
+   ],
+   "radius": 7
+  },
+  {
+   "type": "path",
+   "from": [
+    -14,
+    -13
+   ],
+   "to": [
+    -6,
+    8
+   ],
+   "width": 1.6
+  }
+ ],
+ "names": {
+  "feature": [
+   "Landing",
+   "Moorings",
+   "Jetty",
+   "Cove"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "harbor_pier_section",
+   "at": [
+    8,
+    1.8,
+    12
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Tidewatch pier"
+  },
+  {
+   "asset": "harbor_pier_section",
+   "at": [
+    8,
+    1.8,
+    16
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Tidewatch pier"
+  },
+  {
+   "asset": "harbor_pier_section",
+   "at": [
+    8,
+    1.8,
+    20
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Tidewatch pier"
+  },
+  {
+   "asset": "harbor_pier_section",
+   "at": [
+    8,
+    1.8,
+    24
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Tidewatch pier"
+  },
+  {
+   "asset": "harbor_stairs",
+   "at": [
+    8,
+    1.8,
+    8.5
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Landing steps"
+  },
+  {
+   "asset": "harbor_bollard",
+   "at": [
+    6.95,
+    1.8,
+    24.8
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Mooring cleat"
+  },
+  {
+   "asset": "harbor_bollard",
+   "at": [
+    9.05,
+    1.8,
+    24.8
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Mooring cleat"
+  },
+  {
+   "asset": "realm_barrel_03",
+   "at": [
+    6.95,
+    1.8,
+    11.2
+   ],
+   "yaw": -78,
+   "scale": 1.008,
+   "seat": "sea",
+   "note": "Fresh water for arriving boats"
+  },
+  {
+   "asset": "harbor_waypost",
+   "at": [
+    2.5,
+    -0.035,
+    7
+   ],
+   "yaw": -236.7,
+   "scale": 1,
+   "note": "Camp and lookout trail marker"
+  },
+  {
+   "asset": "harbor_canvas_shelter",
+   "at": [
+    -15.5,
+    -0.035,
+    -15
+   ],
+   "yaw": 90,
+   "scale": 1,
+   "note": "Tidewatch canvas shelter"
+  },
+  {
+   "asset": "harbor_bench",
+   "at": [
+    -14.8,
+    -0.025,
+    -14.3
+   ],
+   "yaw": 90,
+   "scale": 1,
+   "note": "Lookout crew bench"
+  },
+  {
+   "asset": "realm_chest_02",
+   "at": [
+    -15.4,
+    -0.025,
+    -16.6
+   ],
+   "yaw": -135,
+   "scale": 1.185,
+   "note": "Chart and supply chest"
+  },
+  {
+   "asset": "realm_barrel_01",
+   "at": [
+    -14.7,
+    -0.025,
+    -11.8
+   ],
+   "yaw": -72,
+   "scale": 0.926,
+   "note": "Rainwater barrel"
+  },
+  {
+   "asset": "realm_barrel_02",
+   "at": [
+    -16,
+    -0.025,
+    -11.3
+   ],
+   "yaw": -115,
+   "scale": 0.69,
+   "note": "Spare supplies"
+  },
+  {
+   "asset": "harbor_driftwood",
+   "at": [
+    -11.7,
+    -0.045,
+    -7.5
+   ],
+   "yaw": -45,
+   "scale": 0.85,
+   "note": "Driftwood seat beside the camp"
+  },
+  {
+   "asset": "harbor_branch_log",
+   "at": [
+    -10,
+    -0.045,
+    8
+   ],
+   "yaw": -30,
+   "scale": 1.05,
+   "note": "Storm-washed forked timber"
+  },
+  {
+   "asset": "harbor_driftwood",
+   "at": [
+    -21,
+    -0.04,
+    2
+   ],
+   "yaw": -50,
+   "scale": 0.78,
+   "note": "Weathered log at the high-tide line"
+  },
+  {
+   "asset": "harbor_driftwood",
+   "at": [
+    35,
+    -0.035,
+    19
+   ],
+   "yaw": -60,
+   "scale": 0.95,
+   "note": "Northern beach driftwood"
+  },
+  {
+   "asset": "realm_rowboat",
+   "at": [
+    -4,
+    -0.065,
+    8
+   ],
+   "yaw": -68,
+   "scale": 1,
+   "note": "Tidewatch fishing boat hauled ashore"
+  },
+  {
+   "asset": "realm_oar",
+   "at": [
+    -4,
+    -0.015,
+    9.4
+   ],
+   "yaw": -158,
+   "scale": 0.85,
+   "note": "Oar beside the beached boat"
+  },
+  {
+   "asset": "realm_anchor_laid",
+   "at": [
+    -7.8,
+    -0.025,
+    11
+   ],
+   "yaw": -108,
+   "scale": 0.65,
+   "note": "Recovered anchor beside the wrack"
+  },
+  {
+   "asset": "realm_ropes",
+   "at": [
+    -6.7,
+    0,
+    10.1
+   ],
+   "yaw": -75,
+   "scale": 1,
+   "note": "Boat's coiled mooring line"
+  },
+  {
+   "asset": "pirate_wood_plank",
+   "at": [
+    7,
+    1.8,
+    16.5
+   ],
+   "yaw": 0,
+   "scale": 0.35,
+   "seat": "sea",
+   "note": "Replacement planks drying on the pier"
+  },
+  {
+   "asset": "pirate_fishing_crate",
+   "at": [
+    -1.5,
+    -0.025,
+    6
+   ],
+   "yaw": -68,
+   "scale": 1,
+   "note": "Fishing supplies ready to load"
+  },
+  {
+   "asset": "isles_harpoon_crate",
+   "at": [
+    -3.5,
+    -0.055,
+    2.5
+   ],
+   "yaw": -158,
+   "scale": 0.8,
+   "note": "Spare harpoons for the fishing crew"
+  },
+  {
+   "asset": "realm_crate_03",
+   "at": [
+    6.95,
+    1.8,
+    14
+   ],
+   "yaw": -90,
+   "scale": 1,
+   "seat": "sea",
+   "note": "Cargo awaiting collection"
+  },
+  {
+   "asset": "realm_lantern",
+   "at": [
+    6.95,
+    2.308,
+    14.15
+   ],
+   "yaw": -70,
+   "scale": 0.7,
+   "seat": "sea",
+   "note": "Landing lantern resting on cargo"
+  },
+  {
+   "asset": "realm_ropes",
+   "at": [
+    7,
+    1.805,
+    22.8
+   ],
+   "yaw": -105,
+   "scale": 0.9,
+   "seat": "sea",
+   "note": "Spare mooring line on the pier"
+  },
+  {
+   "asset": "realm_crate_04",
+   "at": [
+    -14.8,
+    -0.025,
+    -10.2
+   ],
+   "yaw": -72,
+   "scale": 1,
+   "note": "Dry camp provisions"
+  },
+  {
+   "asset": "isles_vase_02",
+   "at": [
+    -15.2,
+    -0.02,
+    -19.3
+   ],
+   "yaw": -65,
+   "scale": 1.2,
+   "note": "Water jar beside the camp"
+  },
+  {
+   "asset": "isles_message_bottle_laid",
+   "at": [
+    -19.6,
+    -0.008,
+    4
+   ],
+   "yaw": -125,
+   "scale": 1,
+   "note": "A message washed above the tide"
+  }
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "id": "fallen_log",
+ "name": "fallen_log",
+ "tier": "formation",
+ "biomes": [
+  "Temperate",
+  "Boreal",
+  "Wetland"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.18,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "adv_treelog",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "adv_stump",
+   "at": [
+    2.4,
+    0,
+    0.6
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "adv_mushroom",
+   "at": [
+    0.8,
+    0,
+    0.7
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "adv_mushroom",
+   "at": [
+    -0.9,
+    0,
+    -0.6
+   ],
+   "yaw": 90,
+   "optional": 0.6
+  }
+ ]
+}

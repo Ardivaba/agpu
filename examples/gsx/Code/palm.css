@@ -1,0 +1,175 @@
+/* The menu's look. Lengths are UI units: the screen is 1080 tall whatever the window is. */
+
+.screen {
+	width: 100%;
+	height: 100%;
+	padding: 40px 56px;
+	gap: 28px;
+	background: linear-gradient(rgba(6, 22, 31, 0.92), rgba(9, 34, 44, 0.82));
+	color: #eaf6f4;
+	font-size: 24px;
+}
+
+header {
+	flex-direction: row;
+	align-items: center;
+	gap: 28px;
+	height: 72px;
+}
+h1 {
+	font-size: 44px;
+	letter-spacing: 6px;
+	color: #ffd7a1;
+	text-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+}
+nav {
+	flex-direction: row;
+	gap: 8px;
+	flex-grow: 1;
+	margin-left: 32px;
+}
+footer {
+	flex-direction: row;
+	justify-content: center;
+}
+
+button {
+	height: 52px;
+	padding: 0 26px;
+	border-radius: 10px;
+	background: #17404c;
+	font-size: 22px;
+	font-weight: 600;
+	transition: 0.12s;
+}
+button:hover { background: #21596a; transform: translateY(-2px); }
+button:active { background: #123540; transform: translateY(1px) scale(0.98); }
+button:disabled { opacity: 0.35; }
+
+.tab { background: transparent; color: #8fb3b8; }
+.tab:hover { background: rgba(255, 255, 255, 0.07); color: #eaf6f4; }
+.tab-on { background: #f0ae66; color: #0b2530; }
+.tab-on:hover { background: #ffc487; color: #0b2530; }
+
+.primary { background: #f0ae66; color: #0b2530; }
+.primary:hover { background: #ffc487; }
+.primary:active { background: #d8975a; }
+.ghost { background: transparent; border: 2px solid rgba(234, 246, 244, 0.25); }
+.ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(234, 246, 244, 0.6); }
+
+.cash { font-size: 28px; font-weight: bold; color: #64dac0; }
+.muted { color: #8fb3b8; font-size: 20px; }
+
+.page {
+	flex-direction: row;
+	gap: 28px;
+	flex-grow: 1;
+}
+.side { width: 440px; gap: 28px; }
+
+.card {
+	flex-grow: 1;
+	padding: 28px;
+	gap: 18px;
+	border-radius: 18px;
+	background: linear-gradient(rgba(20, 52, 64, 0.96), rgba(13, 38, 48, 0.96));
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+h3 { font-size: 28px; color: #ffd7a1; }
+
+.grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 18px;
+}
+.car {
+	width: 250px;
+	padding: 12px;
+	gap: 10px;
+	border-radius: 14px;
+	background: rgba(255, 255, 255, 0.04);
+	border: 2px solid transparent;
+	transition: 0.15s;
+}
+.car:hover { background: rgba(255, 255, 255, 0.09); transform: scale(1.03); }
+.selected { border-color: #64dac0; background: rgba(100, 218, 192, 0.10); }
+.car-photo {
+	height: 120px;
+	border-radius: 10px;
+	align-items: flex-end;
+	justify-content: flex-end;
+	padding: 8px 12px;
+}
+.car-number { font-size: 40px; font-weight: bold; color: rgba(255, 255, 255, 0.5); }
+.car-name { font-weight: 600; }
+.owned { color: #64dac0; font-size: 18px; letter-spacing: 3px; height: 44px; align-items: center; }
+.buy { height: 44px; font-size: 20px; background: #24505d; }
+
+.stat { gap: 6px; }
+.stat-label { color: #8fb3b8; font-size: 18px; }
+.stat-value { font-size: 34px; font-weight: bold; }
+.bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.10); }
+.bar-fill { height: 8px; border-radius: 4px; background: #64dac0; }
+
+.row {
+	flex-direction: row;
+	align-items: center;
+	gap: 16px;
+	height: 64px;
+	padding: 0 18px;
+	border-radius: 12px;
+	transition: 0.12s;
+}
+.row:hover { background: rgba(255, 255, 255, 0.06); }
+.row-on { background: rgba(100, 218, 192, 0.12); }
+.dot { width: 14px; height: 14px; border-radius: 7px; background: #64dac0; }
+
+p { line-height: 1.4; }
+
+.field {
+	align-items: center;
+	gap: 20px;
+	height: 56px;
+}
+
+.veil {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	align-items: center;
+	justify-content: center;
+	background: rgba(3, 12, 17, 0.72);
+}
+.dialog {
+	width: 520px;
+	padding: 36px;
+	gap: 16px;
+	border-radius: 20px;
+	background: #12313c;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+h2 { font-size: 34px; }
+.buttons { flex-direction: row; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+
+.sign {
+	width: 100%;
+	height: 100%;
+	padding: 28px;
+	gap: 12px;
+	border-radius: 24px;
+	background: linear-gradient(#143440, #0d2630);
+	border: 2px solid rgba(255, 255, 255, 0.12);
+	color: #eaf6f4;
+	font-size: 24px;
+	justify-content: center;
+}
+
+.field { accent-color: #64dac0; }
+
+/* a list taller than its box: the wheel scrolls it */
+.events { height: 180px; overflow: scroll; border-radius: 10px; background: rgba(0, 0, 0, 0.22); }
+.event { flex-direction: row; justify-content: space-between; align-items: center; height: 45px; padding: 0 18px; font-size: 20px; transition: 0.1s; }
+.event:hover { background: rgba(255, 255, 255, 0.07); }
+.event-on { background: rgba(53, 208, 186, 0.22); }

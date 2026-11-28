@@ -1,0 +1,72 @@
+{
+ "id": "ice_shelf",
+ "name": "Glacier",
+ "tier": "natural",
+ "biomes": [
+  "Ice",
+  "Tundra"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Glacier",
+   "Ice Field",
+   "Shelf"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_icesheet",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "scale": 6
+  },
+  {
+   "asset": "am_icesheet",
+   "at": [
+    16,
+    0,
+    6
+   ],
+   "yaw": 70,
+   "scale": 5
+  },
+  {
+   "asset": "am_icesheet",
+   "at": [
+    -12,
+    0,
+    14
+   ],
+   "yaw": 140,
+   "scale": 6.5
+  },
+  {
+   "asset": "am_cliff_05",
+   "at": [
+    4,
+    -1,
+    -20
+   ],
+   "yaw": 0,
+   "scale": 2
+  }
+ ]
+}

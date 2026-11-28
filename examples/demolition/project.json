@@ -1,0 +1,54 @@
+{
+  "info": {
+    "name": "Demolition",
+    "description": "Bring old structures down safely: a brick chimney, a bridge, a tower block and a factory, built from rigid bodies and breakable joints in the GPU physics engine. Pick the charges and the delay, detonate, and the solver does the rest."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scenes": {
+      "chimney": "chimney.json",
+      "bridge": "bridge.json",
+      "tower": "tower.json",
+      "factory": "factory.json",
+      "chimney-big": "chimney-big.json",
+      "bridge-big": "bridge-big.json",
+      "tower-big": "tower-big.json",
+      "factory-big": "factory-big.json"
+    },
+    "scene": "chimney",
+    "components": "Code",
+    "maxInstances": 2560,
+    "physics": {
+      "maxBodies": 2560,
+      "maxJoints": 2048,
+      "maxCommands": 16384,
+      "substeps": 4
+    },
+    "web": {
+      "pointerLock": true,
+      "controls": [
+        [
+          "1 - 6",
+          "arm charges"
+        ],
+        [
+          "- / =",
+          "delay"
+        ],
+        [
+          "Space",
+          "detonate"
+        ],
+        [
+          "W A S D, mouse",
+          "fly"
+        ],
+        [
+          "arrows",
+          "circle"
+        ]
+      ]
+    }
+  }
+}

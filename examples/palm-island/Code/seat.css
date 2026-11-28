@@ -1,0 +1,4 @@
+/* A seat's key (PalmSeat.gsx): over the seat in the room, or at the foot of the view once it is taken. */
+.seat-key { width: 96px; height: 96px; align-items: center; justify-content: center; }
+.seat-key-text { font-size: 54px; font-weight: 900; color: #1b2733; }
+.seat-foot { position: absolute; left: 0px; right: 0px; bottom: 54px; align-items: center; pointer-events: none; }

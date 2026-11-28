@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "about": "Stable GPU component type ids, append-only: keep this file with the sources. Generated shaders address component storage by these ids.",
+  "types": {
+    "BlackHole": 0,
+    "Booster": 1,
+    "Collector": 2,
+    "Hazard": 3,
+    "HealthPack": 4,
+    "Runner": 5,
+    "Sky": 6,
+    "WormholeMouth": 7
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "creator": "Synty Studios",
+  "license": "Synty POLYGON packs owned by the project owner (Pirate Pack, Sci-Fi City); converted data committed by the owner's decision.",
+  "sources": [
+    {
+      "file": "POLYGON_Pirate_Pack_SourceFiles_v5/FBX/SM_Item_Skull_Attachment_01.fbx",
+      "bytes": 37344,
+      "sha256": "89e97a68549e39c8b0b6c819589463b77155c8969eeaa386cd7ffadd6d033c5b"
+    },
+    {
+      "file": "POLYGON_SciFi_City_SourceFiles_v5/Source_Files/FBX/SM_Prop_Chain_01.fbx",
+      "bytes": 27344,
+      "sha256": "170b2b352529bc48eb069b4fb9ec83b7b2191dc45381f0cc38ead6ab94404bc7"
+    }
+  ],
+  "importer": "tools/cockpit-charm.mjs with the ufbx helper of tools/synty-props.mjs; per-triangle palette colour (linear RGB).",
+  "skull": {
+    "scale": 100,
+    "triangles": 300,
+    "nodes": 213,
+    "hang": 0.071,
+    "face": 0.0759,
+    "radius": 0.0949
+  },
+  "link": {
+    "generated": {
+      "straight": 0.0063,
+      "bend": 0.0077,
+      "wire": 0.0036,
+      "bendSegments": 3,
+      "sides": 5
+    },
+    "colourFrom": "Source_Files/FBX/SM_Prop_Chain_01.fbx",
+    "triangles": 80,
+    "nodes": 55,
+    "pitch": 0.0208,
+    "count": 8,
+    "radius": 0.0165
+  },
+  "cup": {
+    "radius": 0.026,
+    "height": 0.026,
+    "triangles": 153
+  },
+  "anchor": [
+    0.2683,
+    1.438,
+    1.6259
+  ],
+  "glassNormal": [
+    -0.4235,
+    -0.8153,
+    -0.395
+  ],
+  "planes": 28,
+  "output": {
+    "file": "Assets/ship/charm.bin",
+    "width": 2048,
+    "height": 2,
+    "bytes": 65544,
+    "sha256": "575f7149acab7be918421f35caf523d6a5cfc9fc32dc780b8e2b7b093bae59ea"
+  }
+}

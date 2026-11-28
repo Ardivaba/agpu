@@ -1,0 +1,137 @@
+{
+ "whole": [
+  "SM_Bld_Wall_End_01",
+  "SM_Bld_Wall_Large_01",
+  "SM_Bld_Wall_Pillar_01",
+  "SM_Bld_Wall_Tower_01",
+  "SM_Bld_Pad_01_Insert_01",
+  "SM_Bld_Stairs_01",
+  "SM_Bld_Plinth_01_Ramp_01",
+  "SM_Bld_Plinth_45_01",
+  "SM_Prop_Cable_??",
+  "SM_Prop_Cable_1?_Alt_01",
+  "SM_Prop_Cable_Group_01",
+  "SM_Prop_Cable_Junction_01",
+  "SM_Prop_Cable_Junction_01_Alt_01"
+ ],
+ "variants": {
+  "SM_Bld_Charging_Station_01_Alt01B": [
+   "SM_Bld_Charging_Station_01",
+   "01_B~1.4,1.2,1.2"
+  ],
+  "SM_Bld_Tower_02_Alt03B_Yellow": [
+   "SM_Bld_Tower_02",
+   "03_B/Yellow~1.25,0.95,1.5"
+  ],
+  "SM_Veh_Tractor_01_Alt03A": [
+   "SM_Veh_Tractor_01",
+   "03_A"
+  ],
+  "SM_Veh_Transport_02_Alt03A": [
+   "SM_Veh_Transport_02",
+   "03_A~1.5,1.2,1.0"
+  ],
+  "SM_Prop_Container_06_Alt01B": [
+   "SM_Prop_Container_06",
+   "01_B"
+  ],
+  "SM_Prop_Container_07_Alt01B": [
+   "SM_Prop_Container_07",
+   "01_B"
+  ],
+  "SM_Bld_Wall_End_01_Plaster": [
+   "SM_Bld_Wall_End_01",
+   "slot:Brick_Bottom_01~1.06,0.88,0.78"
+  ],
+  "SM_Bld_Wall_Pillar_01_Plaster": [
+   "SM_Bld_Wall_Pillar_01",
+   "slot:Brick_Bottom_01~1.06,0.88,0.78"
+  ],
+  "SM_Prop_Container_01_XTop": [
+   "SM_Prop_Container_01",
+   "01_A~1.5,1.36,1.15",
+   {
+    "rot": [
+     [
+      "z",
+      90
+     ]
+    ],
+    "scale": [
+     1,
+     0.5,
+     0.6
+    ],
+    "centre": true
+   }
+  ],
+  "SM_Bld_Wall_01": [
+   "SM_Bld_Wall_01",
+   "~1.06,0.88,0.78"
+  ],
+  "SM_Bld_Wall_02": [
+   "SM_Bld_Wall_02",
+   "~1.06,0.88,0.78"
+  ],
+  "SM_Bld_Wall_Arch_01": [
+   "SM_Bld_Wall_Arch_01",
+   "~1.06,0.88,0.78"
+  ],
+  "SM_Bld_Tent_02": [
+   "SM_Bld_Tent_02",
+   "01_A~0.98,0.66,0.62"
+  ],
+  "SM_Prop_Container_04": [
+   "SM_Prop_Container_04",
+   "01_A~0.98,0.66,0.62"
+  ],
+  "SM_Env_Cliff_Flat_01": [
+   "SM_Env_Cliff_Flat_01",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_Flat_02": [
+   "SM_Env_Cliff_Flat_02",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_Flat_03": [
+   "SM_Env_Cliff_Flat_03",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_Flat_04": [
+   "SM_Env_Cliff_Flat_04",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_Flat_05": [
+   "SM_Env_Cliff_Flat_05",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Rock_Pillar_02": [
+   "SM_Env_Rock_Pillar_02",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Rock_Pillar_05": [
+   "SM_Env_Rock_Pillar_05",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_01": [
+   "SM_Env_Cliff_01",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_02": [
+   "SM_Env_Cliff_02",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_03": [
+   "SM_Env_Cliff_03",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_04": [
+   "SM_Env_Cliff_04",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ],
+  "SM_Env_Cliff_05": [
+   "SM_Env_Cliff_05",
+   "slot:Triplanar_Red_01~0.95,1.9,2.6"
+  ]
+ }
+}

@@ -1,0 +1,5621 @@
+{
+  "__guid": "7b72febc-af00-41d0-a0ce-8aa2e21d3199",
+  "GameObjects": [
+    {
+      "__guid": "ed0a3cc5-f0dc-47ca-a1ae-19a1ce735e01",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-566,-416,-120",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "ac0b052b-e017-431a-ab4e-1c566950645a",
+          "BackgroundColor": "0,0,0,1",
+          "ClearFlags": "All",
+          "FieldOfView": 80,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 20000,
+          "ZNear": 2
+        }
+      ]
+    },
+    {
+      "__guid": "01bf8391-ac7a-4057-a724-a55da388c971",
+      "Flags": 0,
+      "Name": "Room 1",
+      "Position": "-416,-416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "135f1319-b16f-47d2-a883-87162d35d8a2",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "ed10352b-c979-45e3-a354-cb2b3e048fc8",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "52f7d27e-0417-4598-a973-26ed6ec2698e",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "6b3dc300-2262-453a-aa7e-7a86ccc08654",
+          "LightColor": "1,0.62,0.25,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "62d7c565-17de-4b70-a6d0-84bca2d710fd",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 1,
+          "Title": "8340,787403,0,0",
+          "Tint": "1,0.62,0.25,1",
+          "Serial": "540,244,973",
+          "Light": 0,
+          "Next": 1,
+          "Prev": -1,
+          "Soft": true,
+          "Dread": 0.55,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2246801c-132a-4ad6-ab69-2a56e225d47a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Cell"
+        }
+      ]
+    },
+    {
+      "__guid": "9818652f-6837-4ad8-ab19-53de967b237a",
+      "Flags": 0,
+      "Name": "Room 2",
+      "Position": "0,-416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2a980468-0692-4736-a17a-f2d3435284c5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "7b06bc1a-49aa-47f8-ad70-7090a36d85f2",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ce1a60dc-d3bd-42f0-a835-d02b1f3331c5",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "17cd651c-7536-4c7d-a570-525365b905b6",
+          "LightColor": "0.2,0.7,1,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b886f97e-300f-48ff-aa5c-100d66497b4c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 2,
+          "Title": "8340,984486,4,0",
+          "Tint": "0.2,0.7,1,1",
+          "Serial": "124,618,974",
+          "Light": 1,
+          "Next": 1,
+          "Prev": 0,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "69784ce1-da51-4828-a40b-fa190206630a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Flood"
+        }
+      ]
+    },
+    {
+      "__guid": "a06da213-291d-46be-ae48-73f33b34c73b",
+      "Flags": 0,
+      "Name": "Room 3",
+      "Position": "416,-416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4cc20855-4892-44cb-a5e0-c50ad3d560c6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "5693263a-14bf-49a1-a3af-d204ff6d705d",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "63fe8fcd-4969-4632-a946-4443fbd57adb",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "a2ae66da-5932-4f25-a5cf-b250fbfe7bd2",
+          "LightColor": "0.75,1,0.3,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3aa8b526-f5fc-4c37-a3ef-53abfa535905",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 3,
+          "Title": "8340,1154539,13,0",
+          "Tint": "0.75,1,0.3,1",
+          "Serial": "302,628,838",
+          "Light": 2,
+          "Next": 3,
+          "Prev": 0,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "207628b9-6ebf-4227-a401-7447f7ef823e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Swarm"
+        }
+      ]
+    },
+    {
+      "__guid": "fda0f322-6562-423c-a4f6-074dbb9bb0c9",
+      "Flags": 0,
+      "Name": "Room 4",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "46c0fcf2-e569-48d5-a757-39d0bf17c5a3",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "d8c6487b-0a4f-4de3-ad1f-a2814b556976",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "ef23573a-7fc8-4ec2-a05e-3e163956be9a",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "a24dd2a8-52fd-45fc-af45-12f340b522aa",
+          "LightColor": "1,0.3,0.75,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "553fe28c-e445-4686-a7f6-4cde24dab80a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 4,
+          "Title": "8340,613018,174,0",
+          "Tint": "1,0.3,0.75,1",
+          "Serial": "834,908,228",
+          "Light": 3,
+          "Next": 0,
+          "Prev": 2,
+          "Soft": true,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fbdce136-3bc6-41c5-aedb-944f31deaae2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Rewind"
+        }
+      ]
+    },
+    {
+      "__guid": "2450f0f8-65f2-4492-a223-320a8a397bd6",
+      "Flags": 0,
+      "Name": "Room 5",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5e126c37-b960-4340-af89-7cc01abfe85d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "87bca9d0-c86b-4d11-a4b9-14ff7a197de2",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "c525e94e-8806-4526-a199-3210ae74a176",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "625cd98e-159a-4d96-a9ed-74745cd3372a",
+          "LightColor": "1,0.38,0.12,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3da2bcaf-aead-47a3-a175-7eec6f33d97f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 5,
+          "Title": "8340,1281939,29020,0",
+          "Tint": "1,0.38,0.12,1",
+          "Serial": "552,322,687",
+          "Light": 4,
+          "Next": 0,
+          "Prev": 1,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ee4580af-7cbb-4546-a585-c290c2a95ab5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Shatter"
+        }
+      ]
+    },
+    {
+      "__guid": "104990dd-cc54-49cf-a77e-1647171ac45c",
+      "Flags": 0,
+      "Name": "Room 6",
+      "Position": "-416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6fe61f6a-f432-44a1-a677-aa3e43bcb4cb",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "eca28b5a-4332-47e8-afac-56b8ac60d0fe",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4d969d7b-beca-4410-a7be-afd365214744",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "a6fcc534-c0b7-48f2-af1b-90d213897d50",
+          "LightColor": "0.75,0.85,1,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8c2f4964-5241-4edb-addd-6e73033b0928",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 6,
+          "Title": "8340,586169,352374,0",
+          "Tint": "0.75,0.85,1,1",
+          "Serial": "341,983,416",
+          "Light": 5,
+          "Next": 3,
+          "Prev": 1,
+          "Soft": false,
+          "Dread": 0,
+          "Window": 0,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "-200,200,60,130"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "57822a35-8c16-4f32-af78-6d32f31bf886",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Infinite"
+        }
+      ]
+    },
+    {
+      "__guid": "4672197a-8768-46f2-a04a-a7c52123202d",
+      "Flags": 0,
+      "Name": "Room 7",
+      "Position": "-416,416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "90700465-eec0-4742-a4df-f3309aa22e48",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "744bae51-ccec-4b67-ac1a-cce24280942a",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "55f846b8-e72a-42fb-abbd-416496e6a67c",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "3a419e58-7b4a-467a-aa45-f02679ddaa3c",
+          "LightColor": "0.62,0.42,1,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1d551252-64e2-4d33-a726-934e271d0d36",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 7,
+          "Title": "8340,194326,19260,0",
+          "Tint": "0.62,0.42,1,1",
+          "Serial": "196,964,939",
+          "Light": 6,
+          "Next": 1,
+          "Prev": 2,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": true,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b0d0db5f-ea08-4812-ad13-1241692cc1e5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Fractal"
+        }
+      ]
+    },
+    {
+      "__guid": "beaac1aa-29c4-4527-a627-0a45ab595b5a",
+      "Flags": 0,
+      "Name": "Room 8",
+      "Position": "0,416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2e81a091-e0d5-488d-af15-25b7f070f529",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "d5f66ec0-68ac-468b-a1c9-928097861025",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cab21ade-efb3-426d-a621-3ed5b2ed42d4",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "1bf92a79-2db9-4bcb-a77d-b7df643fbb9a",
+          "LightColor": "0.3,1,0.6,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9a73abbf-fe45-4493-a5ed-c5c241c2354c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 8,
+          "Title": "8340,1310969,341658,814",
+          "Tint": "0.3,1,0.6,1",
+          "Serial": "247,931,485",
+          "Light": 7,
+          "Next": 1,
+          "Prev": 0,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "96769c1e-154e-422a-a8c2-08e74d4408ca",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Instrument"
+        }
+      ]
+    },
+    {
+      "__guid": "23bc9f27-abe9-4762-a38a-704d37a58e38",
+      "Flags": 0,
+      "Name": "Room 9",
+      "Position": "416,416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "f32868bd-5c44-4ff3-afc5-cf669021af06",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/hypercube_room.vmdl",
+          "RenderType": "On",
+          "Tint": "0.32,0.33,0.34,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "1bcfe133-ef03-42af-a12c-2ab58908ea5a",
+          "Radius": 3.937008,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": true
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "04af1646-c140-4897-abb2-17a2461fa2dc",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 0
+        },
+        {
+          "__type": "Sandbox.PointLight",
+          "__guid": "5c9317c9-6922-45f5-a78d-14586d5893ba",
+          "LightColor": "1,0.85,0.7,1",
+          "Intensity": 3,
+          "Radius": 300,
+          "Shadows": false
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e7cf5237-53b9-4b71-a971-7da81ad21023",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Room",
+          "Number": 9,
+          "Title": "8340,470779,1154101,40809",
+          "Tint": "1,0.85,0.7,1",
+          "Serial": "130,660,598",
+          "Light": 8,
+          "Next": -1,
+          "Prev": 0,
+          "Soft": false,
+          "Dread": 0,
+          "Window": -1,
+          "WindowView": 0,
+          "Pit": false,
+          "Puzzle": true,
+          "FloorGap": "0,0,0,0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e1ae917a-7204-4f6a-ad48-b0a90021bd32",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Singularity"
+        }
+      ]
+    },
+    {
+      "__guid": "1519e766-45a9-4e86-aa4c-6beb8b110185",
+      "Flags": 0,
+      "Name": "Ball 1.1",
+      "Position": "-376,-456,-183",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "262350ee-f15a-43cb-a041-a11c3549cff7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a81b97df-3a16-4742-a53f-2f87b5a89e07",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "06f01da9-8be6-4c12-adb8-e4ca4a7a10a2",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "2b186ee1-341f-4eb3-a08e-68eea74e3684",
+      "Flags": 0,
+      "Name": "Ball 1.2",
+      "Position": "-340,-456,-139",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "85473680-8e44-49d1-aea5-4dc5ff413a8f",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "f3fc73ef-9379-4649-a5a2-a88dc532681a",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3c5dfe6b-4d67-4364-a975-1ff4061962a6",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "4b4926c5-fe3f-41ac-a62c-8d9226ac45f6",
+      "Flags": 0,
+      "Name": "Ball 1.3",
+      "Position": "-304,-456,-95",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "403c7e33-623c-4a07-acaf-7b1e6bcb0524",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "77f0ac97-ae6b-4fcc-ae6e-b84431550fff",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "978372f7-2aed-4fff-a3fa-7833754a7d54",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "105e4a2e-0a74-4b81-a750-c11abd586f30",
+      "Flags": 0,
+      "Name": "Ball 1.4",
+      "Position": "-268,-456,-181",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "aefbfa4a-839b-4198-a6b7-379a230e44b5",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "4e435938-76eb-40aa-ac5b-e38e867c3ffc",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "58cd516d-5a97-4d23-a169-dca0359817c2",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "6edd27d0-1c53-4b55-aae0-2b2e7f806da2",
+      "Flags": 0,
+      "Name": "Ball 1.5",
+      "Position": "-376,-492,-143",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "256d1709-b138-4ba7-aed0-e741bc275577",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "e3b8f6c6-7695-4256-a0b6-1569389e6d3c",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "7cda9d84-880f-46ea-a425-02ae367a0ef3",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "c56c452a-cce9-4d22-a5fc-1344a14befcf",
+      "Flags": 0,
+      "Name": "Ball 1.6",
+      "Position": "-340,-492,-99",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "607544c5-11ec-4c64-a49c-34d029d99281",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a6b0e4a5-aa7b-4aad-a4f8-057f16f9122a",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9ed7d35f-a83f-40fd-a4e7-b34dd86839c7",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "5b5c6111-f40a-4dcf-a972-88a826190592",
+      "Flags": 0,
+      "Name": "Ball 1.7",
+      "Position": "-304,-492,-175",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a037e5d5-93c2-4f00-a490-6687eb018dc2",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "3d010437-7b50-4d2e-a146-8137f7f81ee5",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6a746277-8391-4dea-a5b9-56210459d198",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "94d9e964-12d4-4b77-a600-887168154134",
+      "Flags": 0,
+      "Name": "Ball 1.8",
+      "Position": "-268,-492,-141",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ef97d999-4bf1-4a3f-a5cd-9084c0c00c65",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "0161234d-40c0-4433-a3fa-8550e8c0061e",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "686bf07f-c1f5-4365-a5a3-cb7b8b057ade",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "15e0cee6-01f3-4930-a4ec-3ef1f90abd4f",
+      "Flags": 0,
+      "Name": "Ball 1.9",
+      "Position": "-376,-528,-103",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1198b6f0-bb63-4d7c-a951-744b5ac4e8f2",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "1406ac64-36e7-4e00-aa2a-a308e40c2e9d",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "edf0b9cc-5017-4362-ab5e-56d8a596f9dd",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "420ff788-dc2f-418a-a039-2e066e4ee2ac",
+      "Flags": 0,
+      "Name": "Ball 1.10",
+      "Position": "-340,-528,-179",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "8b3f8412-9012-4076-adf3-c5bb4907dce0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "3ea86a55-ed0d-4eef-a64f-a0f546e7342d",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "677fd525-8ecb-4a82-a1d9-da22181d88b2",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "4467feb8-ab00-4a48-a001-65a44db5559a",
+      "Flags": 0,
+      "Name": "Ball 1.11",
+      "Position": "-304,-528,-135",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a92db5d5-ba18-4fdb-a1b8-ebbfb244d70e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "4394932c-5739-4e3f-afab-070cc069bf7a",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8f45e862-86e0-4b9f-a5c4-336775576da6",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "c29ce676-a0bb-44d2-a6a9-21fa3c15abe3",
+      "Flags": 0,
+      "Name": "Ball 1.12",
+      "Position": "-268,-528,-101",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "13878dd8-5aa8-44de-a060-742888307a2b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "70ed019c-c140-4b8b-a1c9-520312626cf0",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9d448821-fdc0-4c48-a04f-3ea497222802",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "24a048a0-1fcd-45ae-ab09-9b90b91e8c58",
+      "Flags": 0,
+      "Name": "Ball 1.13",
+      "Position": "-376,-564,-183",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "770ac3cc-880c-4b58-a590-92d85d3548e6",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a62b879b-e311-421f-a6e7-263b3f9b3ec3",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "d99e67d6-3d9c-442e-a5a4-c5bc7fb6ada3",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "f9919405-8a34-4b6e-a0b7-9fc7f7897849",
+      "Flags": 0,
+      "Name": "Ball 1.14",
+      "Position": "-340,-564,-139",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1343ac07-c750-44d0-aac7-67798ce42007",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "8f689d5e-e6db-4a37-a3d4-c26241c0fc95",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "700ecccd-50b6-4f51-a798-c6cd27e5fad4",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "9656fc9a-cdd0-44d7-afb7-a2d94049d8c7",
+      "Flags": 0,
+      "Name": "Ball 1.15",
+      "Position": "-304,-564,-95",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9c8e2b9d-d343-43aa-a54e-c15d8467b864",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "5506b16d-ab9c-405a-a886-be843e16d358",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "41a4d344-77df-439e-a9fe-2b9b44668fc3",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "516418d7-8ef4-4d92-a2ee-cc1700bc2b5c",
+      "Flags": 0,
+      "Name": "Ball 1.16",
+      "Position": "-268,-564,-181",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "dda75275-dc2b-4059-af87-0d84fa88267d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "c8bb9eba-2455-4567-ae0c-e74651b49700",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "cbe79d7e-a5c3-46ea-a8c4-d08d543edd9a",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "9f0aac7a-fb3b-4b52-a50d-59afae58b2c5",
+      "Flags": 0,
+      "Name": "Ball 4.1",
+      "Position": "465.728055,-118.856812,-181",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "620eefb6-db56-4860-ad3f-182550873ba4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "0bb2fb6c-e074-4d19-a389-1af981e46910",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a0ecf498-0e90-477b-ae91-0d897c39b76f",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "4d9b1daa-4c5b-489c-a4e4-71bd44d1db25",
+      "Flags": 0,
+      "Name": "Ball 4.2",
+      "Position": "302.059223,-45.368713,-143",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2961e2fd-b761-4cd1-af3b-ca67efac4d29",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "ba5ccfd6-8180-4656-a3cd-b99a1b932a7f",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6515f97e-2add-40d7-aa7b-5a4e5c88aab8",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "0ad000b3-d1df-44b9-a2ae-878234a12dba",
+      "Flags": 0,
+      "Name": "Ball 4.3",
+      "Position": "529.836355,81.712172,-99",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c72fdae2-898f-41a6-a163-9676d947fe89",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "87722150-3144-414a-ab29-2f72806cc3db",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1601917b-09ff-419e-a168-dd8456f89d05",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "2c3f5974-c4a0-4dce-a08b-6f622775098f",
+      "Flags": 0,
+      "Name": "Ball 4.4",
+      "Position": "502.138196,37.846978,-175",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3dbbf441-da73-4075-ada4-133c2d34646b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "3eff63e4-41f4-4567-a66c-33fa34e9a1a3",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "6acd2fac-9a59-423a-ac78-5e9677c31bbe",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "4d5b50dc-596a-46ca-af04-e40a9c892c93",
+      "Flags": 0,
+      "Name": "Ball 4.5",
+      "Position": "361.602523,98.27073,-141",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "4ef23fd0-5029-4322-a44c-8dca02958ebc",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "3a8dd61c-599e-46d6-a69f-9afb30396198",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e8c1aa55-ab57-4c7e-a80f-e36d87765e15",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "cae91125-fad2-4c16-a61e-65475bcebf22",
+      "Flags": 0,
+      "Name": "Ball 4.6",
+      "Position": "490.484934,-20.663626,-103",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "87f5f7fe-84d6-4597-a766-e6264a671ef7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "632ecaa5-e569-4558-a4b4-fdd8bc86cabe",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "887206dc-dbe9-4ce6-afa4-371da20a9b26",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "a1f89164-e0e4-470e-a032-4d636e425094",
+      "Flags": 0,
+      "Name": "Ball 4.7",
+      "Position": "398.174728,42.124062,-179",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "25df9a4a-b3fa-433e-a234-79d74a896d4d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "9aebf032-6bdc-4153-af5c-f7fae43ad49d",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "beecd4b2-3c15-4ba2-aea2-5bcae6a33e0b",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "1b0aa663-9b57-4cad-a110-9d4d5deb9c97",
+      "Flags": 0,
+      "Name": "Ball 4.8",
+      "Position": "355.26009,75.563593,-135",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "9d5d6dc7-8b60-474e-aa00-249ca2d3e32c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "2abfde85-9fc9-4eec-ad5e-c5aecaa9c4cb",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "68a83763-9c6c-453c-a849-eaf9ef7e58d0",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "c17b2bbc-5fcd-428e-ad4a-8214ba30da98",
+      "Flags": 0,
+      "Name": "Ball 4.9",
+      "Position": "482.907255,-24.685202,-101",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "f1960a7b-3f45-4330-aba7-6797a662c5c4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "aa2ea383-89be-42e0-afe7-e37bf3789aa7",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "caf8bcce-e578-4dfe-ab10-b336c1d3945a",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "2bc740ba-e9b7-44d5-a0af-d1e75cdeb9da",
+      "Flags": 0,
+      "Name": "Ball 4.10",
+      "Position": "483.466116,-32.149889,-183",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d0443664-c28b-40bb-ad43-bd54cdd7cb0d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a5b8295d-7b99-471f-a152-db2779509647",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "190bfe67-630d-4139-ab68-d7ac091eea34",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "81a9123d-5b5e-4a4a-a500-ae9a3ea8eea3",
+      "Flags": 0,
+      "Name": "Ball 4.11",
+      "Position": "358.844255,66.883021,-139",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "0afe63b0-5405-4e52-a4f9-a0eb313f81ea",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "b1577735-c84b-4522-ace4-b342e20b03f9",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1fc4dea0-9cc3-4178-aed5-75836143def8",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "7fe7fcf2-ecf4-4749-ac04-39948417d8b9",
+      "Flags": 0,
+      "Name": "Ball 4.12",
+      "Position": "526.644901,-76.926919,-95",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a3da8df1-557e-4b2e-ae2f-2daf54a36e0d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a021d82a-e90a-4fe5-afb7-c0efe722ef56",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1aae57d2-a0e4-4b86-a4fb-07d4fa9b48e8",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "f348d356-0832-4252-ab09-a583cda3ac78",
+      "Flags": 0,
+      "Name": "Ball 7.1",
+      "Position": "-479.142787,448.677284,-175",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5ee15601-cc6b-44e1-ae04-da7e90fb2a2a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "b84cdaf8-977c-4864-a5da-62c735f4946b",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "56434dc6-ff8e-4342-a0d5-2ffa4186f509",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "bb096144-0e38-47fa-a6c1-6a951a711dfd",
+      "Flags": 0,
+      "Name": "Ball 7.2",
+      "Position": "-441.889959,377.252888,-141",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "306b5684-a1b1-41be-aaa2-24d8ea39b1a7",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "119477c1-a406-47f7-a3da-6b8c138fc654",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "f441aa7a-f8ee-4d5e-a326-b9aa823082ce",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "70e206f4-1b1f-48cd-a771-9792f07eb340",
+      "Flags": 0,
+      "Name": "Ball 7.3",
+      "Position": "-353.399355,477.38462,-103",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "809dc24b-abcf-4ea6-a98a-f527756e780c",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "8c62c441-0dc1-43b9-aa64-74da5c0b5f3c",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "af51c59b-bb1b-430a-ab29-3a621196779d",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "02510c92-1daa-49fb-ad26-841a1c7ebd43",
+      "Flags": 0,
+      "Name": "Ball 7.4",
+      "Position": "-380.18084,355.621181,-179",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "dafc5d20-7522-4869-a1ee-f5eaa17cc6a4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "601722fc-5bab-4507-a46c-29d5b28309d6",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "b6c27a11-a50a-4219-aae3-e04e394cd02e",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "2bef91f3-6ddf-40c1-a431-b0a0d55a6e10",
+      "Flags": 0,
+      "Name": "Ball 7.5",
+      "Position": "-530.323906,380.362969,-135",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5ba3b4c0-d107-4a36-a3c2-94ad0968a5ae",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "b205a97e-efd8-4c93-aede-18aad86dfaef",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "8b245458-2b77-47de-a093-a2f4a37a91d1",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "f84e0627-91f3-4203-a7cd-dce90fb0f52c",
+      "Flags": 0,
+      "Name": "Ball 7.6",
+      "Position": "-494.408361,395.547813,-101",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "05f7bebd-3b39-4e6b-a1af-139ccc19b5f0",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "a48c5af0-a70e-403b-a69f-8ee917f236c6",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "58a59459-67e5-44bf-a9b8-cb5563c4a0cb",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "b30fc577-f6da-413a-a2f3-5883f340b22c",
+      "Flags": 0,
+      "Name": "Ball 7.7",
+      "Position": "-303.829128,506.794004,-183",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.32,0.32,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "db889ed3-b867-4749-acd9-9f2b22ed86d8",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "e3bbc448-297b-4085-a461-0f19712b34b1",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "1b6dd105-4974-4d71-a3bc-54c8bb80c547",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "041cb8fa-3ae2-4468-a6ed-4804262a2b18",
+      "Flags": 0,
+      "Name": "Ball 7.8",
+      "Position": "-396.774783,311.021962,-139",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3feba691-0d55-4f02-a492-9bfd080e9357",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "36dc85ee-397d-4c63-a859-cc473dcd214f",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "fc93a026-e494-4630-a81c-722ce3883632",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "8234a68f-473e-48df-aeb1-4639cdae5fd4",
+      "Flags": 0,
+      "Name": "Ball 7.9",
+      "Position": "-371.161011,433.401302,-95",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.64,0.64,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c724e5ea-5b4b-4579-a201-47becbc62b21",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "0772e9d7-b6a5-45c2-a023-bc94c2d0e51b",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "5fd0e1f5-dff5-4791-a995-07dc657c79da",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "f663578a-231f-413a-a5f2-2557d39fa21d",
+      "Flags": 0,
+      "Name": "Ball 7.10",
+      "Position": "-434.988452,447.46211,-181",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,0.4,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "71db0075-1ea2-4b1d-a552-0140876ffb7d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/sphere.vmdl",
+          "RenderType": "On",
+          "Tint": "0.42,0.36,0.28,1"
+        },
+        {
+          "__type": "Sandbox.SphereCollider",
+          "__guid": "b361606b-9c1d-4d62-af03-af18a89fd3e8",
+          "Radius": 25,
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "4ac0b480-7ed1-41bf-afb8-580c18776032",
+          "Gravity": false,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "9384f29b-4904-4a72-ad17-4e8aa9633ae7",
+      "Flags": 0,
+      "Name": "Flood Float 1",
+      "Position": "60,-456,-170",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "d95a8614-c9ac-492a-a88e-b700cd0a27e4",
+      "Flags": 0,
+      "Name": "Flood Float 2",
+      "Position": "90,-356,-176",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "debfd484-ba08-4111-af82-66a507462799",
+      "Flags": 0,
+      "Name": "Flood Float 3",
+      "Position": "-40,-306,-178",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "2b8f104a-d61a-4020-ace7-9410889bc40f",
+      "Flags": 0,
+      "Name": "Flood Float 4",
+      "Position": "130,-536,-172",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "a7c7ad27-3b23-43af-ae8d-b547e2817b5a",
+      "Flags": 0,
+      "Name": "Flood Bob 1",
+      "Position": "-90,-516,-176",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "170a1488-661a-4105-af1f-6eebffdbb664",
+      "Flags": 0,
+      "Name": "Flood Bob 2",
+      "Position": "20,-276,-178",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "bbf0ed7a-8df4-4437-aa8d-5308014884c9",
+      "Flags": 0,
+      "Name": "Flood Bob 3",
+      "Position": "140,-396,-176",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "663892cf-70db-493f-ada4-8fe3678338a8",
+      "Flags": 0,
+      "Name": "Flood Sink 1",
+      "Position": "-130,-386,-180",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "0d85dc1c-7a33-400c-a5d4-99435dd117d4",
+      "Flags": 0,
+      "Name": "Flood Sink 2",
+      "Position": "40,-556,-180",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "db380f1e-5214-44d0-a7c5-133c02997258",
+      "Flags": 0,
+      "Name": "Flood Crate 1",
+      "Position": "-60,-566,-176",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "c878cf16-e870-4f4e-aaa6-bc2c84e3aa7e",
+      "Flags": 0,
+      "Name": "Flood Crate 2",
+      "Position": "100,-286,-180",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "f49d6652-1759-47c1-a72a-1a15b4579643",
+      "Flags": 0,
+      "Name": "Flood Crate 3",
+      "Position": "-150,-456,-180",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": []
+    },
+    {
+      "__guid": "6ea2d381-b976-4938-a386-cba8fdd588ff",
+      "Flags": 0,
+      "Name": "Infinite Corridor Wall L",
+      "Position": "-548,-124,-136",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1a48a9e9-82d1-4a6c-a3b6-9e347ea7eb5b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "b4268665-3f5f-4bd6-a5f6-e2432eb2408d",
+      "Flags": 0,
+      "Name": "Infinite Corridor Wall R",
+      "Position": "-391,-124,-136",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ed5e4a15-036f-443c-ac6b-6d77cd23243e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "8d4e45b0-3eae-48de-ab33-4b44fdbe1f13",
+      "Flags": 0,
+      "Name": "Infinite Corridor Lintel",
+      "Position": "-466,-124,-90",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0fd04f5e-4285-4817-aaf9-35627d282182",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "d3b23e1c-3389-4bc2-a270-45f2ee19dd98",
+      "Flags": 0,
+      "Name": "Infinite Corridor Roof",
+      "Position": "-473,-156,-84",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4c04662f-1f34-44c3-a86e-7a3562472dab",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 1
+        }
+      ]
+    },
+    {
+      "__guid": "82f331b7-fd24-45b2-aa8e-cf6d7e5ac1a7",
+      "Flags": 0,
+      "Name": "Infinite Corridor End A",
+      "Position": "-342,-160,-140",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "01ad0b68-28ea-4430-a98d-4bbbbbbdbe51",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "View": 1,
+          "Front": "-1,0,0"
+        }
+      ]
+    },
+    {
+      "__guid": "036607bd-e9de-4856-a5be-963d6cca963a",
+      "Flags": 0,
+      "Name": "Infinite Corridor End B",
+      "Position": "-590,-160,-140",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "650befe5-89ee-4ccf-aac6-1bf4316bbfd5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "View": 2,
+          "Front": "1,0,0"
+        }
+      ]
+    },
+    {
+      "__guid": "3446cfcf-c62b-405e-a442-84523eb99b55",
+      "Flags": 0,
+      "Name": "Infinite Door Post L",
+      "Position": "-480,20,-140",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "50e47e56-26f6-4044-a4d3-5e56deed4423",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": false
+        }
+      ]
+    },
+    {
+      "__guid": "66a5ef76-3e56-44f8-a031-2409b9f75451",
+      "Flags": 0,
+      "Name": "Infinite Door Post R",
+      "Position": "-416,20,-140",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b05f52fa-e132-41a8-a91e-34d5bef9553e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": false
+        }
+      ]
+    },
+    {
+      "__guid": "761c3348-de4b-4dfd-aec4-3c4aaeed8803",
+      "Flags": 0,
+      "Name": "Infinite Door Lintel",
+      "Position": "-448,20,-92",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2c5c1568-bd13-4bc6-a9d6-2f2d368fa042",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": false
+        }
+      ]
+    },
+    {
+      "__guid": "fc61448f-1804-40c8-ac62-52f12987aaf9",
+      "Flags": 0,
+      "Name": "Infinite Door High Post L",
+      "Position": "-480,170,110",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "39967e2c-df29-4000-a685-2a26efca538d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": true
+        }
+      ]
+    },
+    {
+      "__guid": "c2597cb1-6c9c-4233-a4f4-512eb1c7b223",
+      "Flags": 0,
+      "Name": "Infinite Door High Post R",
+      "Position": "-416,170,110",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b5ce2fd5-6e7f-4daf-ada4-4b6285cd73b7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": true
+        }
+      ]
+    },
+    {
+      "__guid": "fd968a05-b14b-4ca0-af0f-d6be60b75236",
+      "Flags": 0,
+      "Name": "Infinite Door High Lintel",
+      "Position": "-448,170,158",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2f34b8c0-d83a-42f2-a8e1-87aa757dbc79",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": true
+        }
+      ]
+    },
+    {
+      "__guid": "d6586beb-7b14-4018-aead-dd1f6739e894",
+      "Flags": 0,
+      "Name": "Infinite Door High Sill",
+      "Position": "-448,170,54",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "80e9d692-9ba5-47f0-a62f-a05d821def02",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 2,
+          "Drift": true
+        }
+      ]
+    },
+    {
+      "__guid": "ca8ca8f4-7721-4ecf-a1c0-3c6d64053c4c",
+      "Flags": 0,
+      "Name": "Infinite Door Portal",
+      "Position": "-448,20.75,-144",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "35ce9066-bff2-4892-abf9-a0c9770dcb23",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "View": 3,
+          "Front": "0,-1,0",
+          "Hollow": true
+        }
+      ]
+    },
+    {
+      "__guid": "8a327ca2-2cf0-436a-a0c8-e821cef877c9",
+      "Flags": 0,
+      "Name": "Infinite Door High Portal",
+      "Position": "-448,170.75,106",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b748fda6-926e-4dbb-aa3c-a08478fcf443",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "View": 4,
+          "Front": "0,-1,0",
+          "Hollow": true,
+          "Drift": true
+        }
+      ]
+    },
+    {
+      "__guid": "1b06b325-eb9c-4bb1-ae66-04bf20a36a8c",
+      "Flags": 0,
+      "Name": "Infinite Chasm Rail",
+      "Position": "-416,56,-116",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "043edf77-69b8-460a-aa4d-85212fd2d028",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 4
+        }
+      ]
+    },
+    {
+      "__guid": "89510309-388d-4bd9-a778-0acf2957ab40",
+      "Flags": 0,
+      "Name": "Infinite Twin Track",
+      "Position": "-448,50,191",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "506c1c36-103e-4216-a838-c6fa9e0fa898",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 5,
+          "Front": "0,0,-1"
+        }
+      ]
+    },
+    {
+      "__guid": "6646220c-36f7-4bdd-a77d-5d2a7cf343f3",
+      "Flags": 0,
+      "Name": "Infinite Window Pane",
+      "Position": "-607.1,0,52",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7ae6517c-a738-4c97-a285-651ddfa574a2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "InfiniteBlock",
+          "Room": {
+            "_type": "gameobject",
+            "go": "104990dd-cc54-49cf-a77e-1647171ac45c"
+          },
+          "Style": 3,
+          "Front": "1,0,0"
+        }
+      ]
+    },
+    {
+      "__guid": "7b1d4ce0-e3d6-40fb-a62c-14af726b56c7",
+      "Flags": 0,
+      "Name": "THE FLOOD floor",
+      "Position": "0,-416,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "46c3a37a-72a9-4f66-a6e7-6d029d57385e",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "313b786b-8bfc-4740-a617-8dbcfad340ce",
+      "Flags": 0,
+      "Name": "THE FLOOD ceiling",
+      "Position": "0,-416,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "7eef62b1-8dd5-490d-a4af-168bfc102536",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "860c7886-7c42-441b-a82e-1f8416ed0119",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 0l",
+      "Position": "-204,-548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5fbe1424-a9cf-4e72-a991-1f83394c2d3f",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "27420211-c801-4d6b-a4d9-93a0e7350465",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 0r",
+      "Position": "-204,-284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b4cd23d4-eab2-4ff6-aef7-97d98574b2c1",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "b1b9730d-d7e8-4f49-a2f5-ab4e229ede89",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 0top",
+      "Position": "-204,-416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "609f45c1-a74b-4344-acef-6729d8c0e9b6",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "90f5e567-c9d7-4e81-afda-25581814ed79",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 1l",
+      "Position": "204,-548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "00ed24c4-455e-40e4-ae7e-cd78317e0a31",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "8609283b-13f3-48cb-a22f-c33f6ad84b94",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 1r",
+      "Position": "204,-284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d12a27f1-6a66-4280-ad36-898903a5fb67",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ef4d46d2-de8e-4c04-a938-ac7c77f7761d",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 1top",
+      "Position": "204,-416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b50ec2a5-e392-49d4-a5ea-956d53b5ccb8",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "b39a4bba-4b93-4da0-af48-28739a260337",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 2",
+      "Position": "0,-620,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "42222694-efa0-48ee-a508-95eee899a084",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "c1a5a25f-ee70-491c-a25b-1f6e1390594c",
+      "Flags": 0,
+      "Name": "THE FLOOD wall 3",
+      "Position": "0,-212,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "272fb161-3bb4-4342-a8d3-fd58c977279c",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "f61ab628-4678-488e-afce-14492d64ba10",
+      "Flags": 0,
+      "Name": "THE SWARM floor",
+      "Position": "416,-416,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "071a6cfe-d121-4576-a442-6a18aa7ce3a3",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "dcd22754-7ad5-490c-a18d-8bf57717a90d",
+      "Flags": 0,
+      "Name": "THE SWARM ceiling",
+      "Position": "416,-416,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "89e1ae35-73a2-470c-aa7c-6fd32c5c9987",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "694aaa67-2958-4da1-a836-68f28eb762aa",
+      "Flags": 0,
+      "Name": "THE SWARM wall 0l",
+      "Position": "212,-548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6be13501-29d6-4766-aec1-a7426fa88c4f",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "b7cff063-efaf-4e79-a84c-1c423ba997e9",
+      "Flags": 0,
+      "Name": "THE SWARM wall 0r",
+      "Position": "212,-284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b3e6707c-697a-4d0c-a625-ed6b37902905",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "def8642b-d39d-4bb2-a255-23f572e603de",
+      "Flags": 0,
+      "Name": "THE SWARM wall 0top",
+      "Position": "212,-416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5478ff15-51ec-4819-a817-e653f8fb4877",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "c5092a19-e955-48e1-a79d-c5463b635e08",
+      "Flags": 0,
+      "Name": "THE SWARM wall 1",
+      "Position": "620,-416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "14278d29-89e3-4736-a8ad-0a06ea202179",
+          "Scale": "24,432,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "3d746313-766e-4b44-aab3-c4a5d3e1cc9a",
+      "Flags": 0,
+      "Name": "THE SWARM wall 2",
+      "Position": "416,-620,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0d1384b8-80b9-4e2e-a27d-9d6492127a8b",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "5280e204-52a8-4bb9-a56e-24613384f17b",
+      "Flags": 0,
+      "Name": "THE SWARM wall 3l",
+      "Position": "284,-212,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c4b9cbc4-5585-40d1-a1f9-b8fa3f0940b6",
+          "Scale": "168,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "1fd64a3e-9fd9-4b8d-a807-3d8e074fb420",
+      "Flags": 0,
+      "Name": "THE SWARM wall 3r",
+      "Position": "548,-212,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "74f9a015-145c-443b-ac22-5879ee4afcff",
+          "Scale": "168,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "42464eaf-cb25-47f1-a2a5-b338efd0438b",
+      "Flags": 0,
+      "Name": "THE SWARM wall 3top",
+      "Position": "416,-212,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "dd3a7b28-10dc-4439-ac9d-e100b5de9d0f",
+          "Scale": "96,24,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "bbb2300c-84b4-4326-a630-d34bb91a6f5a",
+      "Flags": 0,
+      "Name": "THE SHATTER floor",
+      "Position": "0,0,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b00f038d-5d19-4ab4-a068-ebee63aea2d6",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "5dae7aa4-7fc5-4eba-ae99-24fd25db0b93",
+      "Flags": 0,
+      "Name": "THE SHATTER ceiling",
+      "Position": "0,0,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "e861b19f-9d26-4866-a45b-83fb0b0a6f79",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "519a6035-abd1-4f81-af2b-b2af2383bd58",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 0l",
+      "Position": "-204,-132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3238d940-576c-4ac4-ac91-6226b4455496",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "99b7d0d0-6211-4f28-a896-16611792fff4",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 0r",
+      "Position": "-204,132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "c91233e2-e897-4069-aafc-847b2a1b471a",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "6662c498-84b1-4008-a784-619992330d0f",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 0top",
+      "Position": "-204,0,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4758e6d6-9650-40ba-a5b1-f4e057681dab",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "f3088eeb-dbfc-455e-ac30-ba9d2fe43535",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 1l",
+      "Position": "204,-132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "dca0fcce-7cc8-4ffc-a131-c26464a744e2",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "3081f118-3950-4e5c-ae10-0ff7844fd5a5",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 1r",
+      "Position": "204,132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "24d0eb87-caf3-4f1d-ad7f-adafc8b465b4",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "50df36af-416f-48a1-a0e7-ac69b9856471",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 1top",
+      "Position": "204,0,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4585d0b3-2f99-494a-a664-d792b72c5ffd",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "f9c594d8-56fc-4706-a8fd-3944ef277339",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 2",
+      "Position": "0,-204,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "36198639-ee3d-4988-a21e-34513be40f9d",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ca988833-b74f-4313-a3cb-1b27595a315a",
+      "Flags": 0,
+      "Name": "THE SHATTER wall 3",
+      "Position": "0,204,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "e615ef6a-239c-475f-adc6-0a97446b1cb0",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ef3d7531-62ad-4f96-a270-6be7d76fbd88",
+      "Flags": 0,
+      "Name": "THE INFINITE floor a",
+      "Position": "-416,-78,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bcd752ac-bd47-46ac-afc3-4fc2b1caa563",
+          "Scale": "432,276,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "caf8fc1b-94d8-4694-a91c-25fa73b9b8fa",
+      "Flags": 0,
+      "Name": "THE INFINITE floor b",
+      "Position": "-416,173,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f9dc95eb-8b37-4ae1-acd7-1fca1af56aef",
+          "Scale": "432,86,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "7a3fa7e9-7d47-4c48-a790-8179f36e87a9",
+      "Flags": 0,
+      "Name": "THE INFINITE ceiling",
+      "Position": "-416,0,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ab92c2ca-bfd0-4133-acc7-96c6d2432cce",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ba0b3fb0-33c2-4221-a23f-b9de87775981",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 0",
+      "Position": "-620,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3665b618-a75a-4fd1-a9cf-f6d817749aa6",
+          "Scale": "24,432,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "e9b81059-8817-4697-ac9b-e9104803a7e5",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 1l",
+      "Position": "-212,-132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bfec642f-4b2d-436b-abe8-46da8528dcce",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "289f77e8-f6e6-4531-ae2a-0d2a907661c8",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 1r",
+      "Position": "-212,132,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d283dcc1-51b5-438e-a341-a16c76f2eb6c",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ca2b030f-1b49-489c-aa81-cd09231d5dc1",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 1top",
+      "Position": "-212,0,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6d1b77c6-3534-48b6-a050-148dcf0882e1",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "a3ecec6f-abe0-4840-aaa2-e32d535043f9",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 2",
+      "Position": "-416,-204,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "014c457e-5078-4104-a4a5-23186d3c7927",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "94b06c70-79e9-46f2-a5ff-659d6403b0c4",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 3l",
+      "Position": "-548,204,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d30d7fde-a38c-43c6-abd1-48446763ff45",
+          "Scale": "168,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "bfcfba9c-37e5-49b9-a07f-03c2073e065c",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 3r",
+      "Position": "-284,204,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ea423a54-0bda-4714-aca9-532048e6d7e7",
+          "Scale": "168,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "f5373804-80b6-466a-af3e-3ade1552c757",
+      "Flags": 0,
+      "Name": "THE INFINITE wall 3top",
+      "Position": "-416,204,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "db0f18a2-9fbd-4461-ac7e-5b7a9de1141b",
+          "Scale": "96,24,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "84dbd9f8-d21a-4173-aff9-4065b0d48d5c",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT floor",
+      "Position": "0,416,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5d72e788-ed2a-4207-a86c-4f70fd42eef6",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "a738514c-21c4-474c-abb8-4c15185f6210",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT ceiling",
+      "Position": "0,416,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "cafaa235-bbc3-429d-a899-109935199869",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "4833553e-9ff4-4145-aa6f-8d063495ea11",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 0l",
+      "Position": "-204,284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "dc4c3ae2-a2ef-4323-a64b-ef5ae6d0311e",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "52f686bc-955e-4386-ac78-11e09a8e2b74",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 0r",
+      "Position": "-204,548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "05c05e2f-bc7d-4624-a32d-209813d8fd2c",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "1a8779f8-20bb-4851-a0b1-cb14d5ed9b09",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 0top",
+      "Position": "-204,416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6f6f424f-cc33-44b4-ad4e-8275ecca988e",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "5654df87-d3a5-49bf-a201-a52beb72dbfd",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 1l",
+      "Position": "204,284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "58b46cc1-ee21-472b-a00d-4327f0bb5277",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "83fbaf8e-9f58-4228-a56a-48d58a4927fe",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 1r",
+      "Position": "204,548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f2f6a1c6-c72e-405b-aca0-21832b090f04",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "6944ef5c-9829-47b7-a320-aab67fe798f0",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 1top",
+      "Position": "204,416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "55ca74ed-93e0-4d29-a64c-0c3897862399",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "b0956ffe-99bb-497a-a750-8fd323b7821e",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 2",
+      "Position": "0,212,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b944b63d-19d3-40ca-af38-1fcf1cd5fc4d",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "65f312ef-8247-4938-ae96-bd26f21cd455",
+      "Flags": 0,
+      "Name": "THE INSTRUMENT wall 3",
+      "Position": "0,620,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "03f039eb-1c12-427b-a5b6-818a53ebad9f",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "1ac11245-f12f-4083-a660-7a84ae445f18",
+      "Flags": 0,
+      "Name": "THE SINGULARITY floor",
+      "Position": "416,416,-204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b025509a-06fc-448a-a345-8c14fdd93327",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "2a4731a1-45d9-474f-a4cd-ed54bf6dd4f3",
+      "Flags": 0,
+      "Name": "THE SINGULARITY ceiling",
+      "Position": "416,416,204",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bb16de0a-e412-4888-af3e-6aad4f7c6610",
+          "Scale": "432,432,24",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "c396d376-7a7b-4651-a701-9bf210348fab",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 0l",
+      "Position": "212,284,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "8a46c883-9576-4762-a983-972069136fae",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "80d4e972-cde6-4016-a610-fbde4d6675bc",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 0r",
+      "Position": "212,548,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "8d89c210-3e14-479b-ada2-6516a19ba54f",
+          "Scale": "24,168,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "37e1ce6d-fcd4-4de2-abaa-53242ed0e9fc",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 0top",
+      "Position": "212,416,60",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "a41715a7-3a66-439e-a40c-b1236ade48f5",
+          "Scale": "24,96,312",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "b18729b8-bf7a-48fe-aaf4-c5f58f3b7773",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 1",
+      "Position": "620,416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "011b25c6-2968-45f5-a52d-6fd333a2f3c0",
+          "Scale": "24,432,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "4bf5a83e-059d-4290-ac87-5938c9f2577a",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 2",
+      "Position": "416,212,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "1939c298-e95f-49e1-a44e-f9ed12070dad",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "ce4791e3-f08c-4ce9-aab8-072499b24352",
+      "Flags": 0,
+      "Name": "THE SINGULARITY wall 3",
+      "Position": "416,620,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "b40fc2ef-4843-4612-a789-b6df4b486cef",
+          "Scale": "432,24,432",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false
+        }
+      ]
+    },
+    {
+      "__guid": "cdb78535-819b-4364-a76d-e9686ed95cff",
+      "Flags": 0,
+      "Name": "Visitor",
+      "Position": "-538,-416,-191",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "104fe169-1a6e-4a40-a3ef-7b33f7d27547",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "e328e1af-c6a0-403c-a339-293d2d90049d",
+          "Start": "0,0,14",
+          "End": "0,0,58",
+          "Radius": 14,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "b29327f4-9dea-4095-a175-6f71f0dae85b",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1df3b612-e89d-4495-ad97-f521e75e66c7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Visitor",
+          "Slot": 0,
+          "Home": {
+            "_type": "gameobject",
+            "go": "01bf8391-ac7a-4057-a724-a55da388c971"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "7c0c0338-7ec5-42b9-ad4e-8f0602591111",
+      "Flags": 0,
+      "Name": "Visitor (player 2)",
+      "Position": "-538,-376,-191",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "5bdefc22-d12f-4bdc-a86a-c66037c68024",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "8e35c488-083c-4399-aeb8-4725c481e781",
+          "Start": "0,0,14",
+          "End": "0,0,58",
+          "Radius": 14,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "766c75c5-b589-4aad-a008-fd62befb72b0",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a4eee18f-26e8-4969-a4e7-73cc5e7283b8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Visitor",
+          "Slot": 1,
+          "Home": {
+            "_type": "gameobject",
+            "go": "01bf8391-ac7a-4057-a724-a55da388c971"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "0a3738ce-66d6-480d-a4c1-3d67df4d2623",
+      "Flags": 0,
+      "Name": "Visitor (player 3)",
+      "Position": "-566,-446,-191",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "770cf072-8614-44c6-aae1-0b4baa01751d",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "9b436034-3a75-4c31-aadc-364fa860b1f0",
+          "Start": "0,0,14",
+          "End": "0,0,58",
+          "Radius": 14,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "bb344881-ec74-441c-a81d-b81418362d24",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8c301a6a-35f3-496c-aaa4-bcecddcf2e24",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Visitor",
+          "Slot": 2,
+          "Home": {
+            "_type": "gameobject",
+            "go": "01bf8391-ac7a-4057-a724-a55da388c971"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "a6b8ddb8-87ad-4566-a037-d4932f661699",
+      "Flags": 0,
+      "Name": "Visitor (player 4)",
+      "Position": "-566,-386,-191",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "911fcafd-5cbe-47f5-a4af-a24c8fd86925",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "b885d4b9-0c72-416a-a86d-69dcc5783826",
+          "Start": "0,0,14",
+          "End": "0,0,58",
+          "Radius": 14,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "0b350f94-6e35-4bf7-ac5f-d184fdb5f6a4",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "09019322-0fa7-4c68-a19e-3d700dcc78c2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Visitor",
+          "Slot": 3,
+          "Home": {
+            "_type": "gameobject",
+            "go": "01bf8391-ac7a-4057-a724-a55da388c971"
+          }
+        }
+      ]
+    },
+    {
+      "__guid": "bae35d5f-b817-4335-a5d8-a17d2cadeafb",
+      "Flags": 0,
+      "Name": "Narrator",
+      "Position": "-416,-416,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ce7bc6ba-da24-4ccb-a363-45ab16066ae6",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "Narrator"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9bf8f359-de66-43ab-a46e-e7a77da7fce1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "NarratorSubtitles0"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f16619a4-7fba-4a3f-a9ca-14de39bf8522",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "NarratorSubtitles1"
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "80bd6000-c617-4dcd-a8f3-15e32d2805f4",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "NarratorSubtitles2"
+        }
+      ]
+    },
+    {
+      "__guid": "0fc32d9d-68d3-49df-ab81-70c509478de8",
+      "Flags": 0,
+      "Name": "Rewind Crew 0",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c81f163f-5dc7-4f3c-a665-a81a1360f65a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 0
+        }
+      ]
+    },
+    {
+      "__guid": "d2d3506c-7328-4ae7-a37b-b9f893e634b9",
+      "Flags": 0,
+      "Name": "Rewind Crew 1",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b6ad2ff6-4bb8-4a2d-af53-629d5f2ffbfc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 1
+        }
+      ]
+    },
+    {
+      "__guid": "66ec4489-595f-4f46-a0d8-e203b3146591",
+      "Flags": 0,
+      "Name": "Rewind Crew 2",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "39d059e6-ad33-4041-ac38-b2636cc5a415",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 2
+        }
+      ]
+    },
+    {
+      "__guid": "93593d97-36ec-4b7b-a8a9-a0a8b57cf30f",
+      "Flags": 0,
+      "Name": "Rewind Crew 3",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8a9c7421-5043-4942-a743-bbdf8bedc95c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 3
+        }
+      ]
+    },
+    {
+      "__guid": "f7510a62-94a7-47dd-ae8e-6984e7020cda",
+      "Flags": 0,
+      "Name": "Rewind Crew 4",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "43ebd51f-054b-4ead-a89c-458ec9c1584b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 4
+        }
+      ]
+    },
+    {
+      "__guid": "d7f48d43-ca19-4096-a45d-c48a3335a4fa",
+      "Flags": 0,
+      "Name": "Rewind Crew 5",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cfd89098-5f7b-4604-aab7-0741e0ec6eae",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 5
+        }
+      ]
+    },
+    {
+      "__guid": "ea2f5bb5-70de-4756-a46e-58958ff7f52e",
+      "Flags": 0,
+      "Name": "Rewind Crew 6",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e59222eb-8fe3-4177-ac2f-5ea068dee834",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 6
+        }
+      ]
+    },
+    {
+      "__guid": "a5b5cc58-b4ac-43d0-aeb7-68d1eba35833",
+      "Flags": 0,
+      "Name": "Rewind Crew 7",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c6e16670-fb14-4722-adba-03f015df2837",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 7
+        }
+      ]
+    },
+    {
+      "__guid": "ab50043b-ec56-4925-a977-1e1ee5e46452",
+      "Flags": 0,
+      "Name": "Rewind Crew 8",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "3d3c4eb8-2c79-4ad1-a147-c9f7f1febd19",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 8
+        }
+      ]
+    },
+    {
+      "__guid": "d3b72c21-bcba-46fe-aebd-18382adfbf67",
+      "Flags": 0,
+      "Name": "Rewind Crew 9",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b6779524-5a50-4b3c-ae59-c01675849f61",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 9
+        }
+      ]
+    },
+    {
+      "__guid": "7960f6e5-09f3-4597-a6c0-640fe5451529",
+      "Flags": 0,
+      "Name": "Rewind Crew 10",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "57dab9e4-c29b-4e88-a5cf-b99e9aabb8ba",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 10
+        }
+      ]
+    },
+    {
+      "__guid": "392a8718-2e66-45c6-a1dc-c02c081898d2",
+      "Flags": 0,
+      "Name": "Rewind Crew 11",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cebc661a-8251-4357-ae3c-72ebb3577255",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 11
+        }
+      ]
+    },
+    {
+      "__guid": "606782bf-932f-4e6d-a2c8-7f06982e7093",
+      "Flags": 0,
+      "Name": "Rewind Crew 12",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "eeb0b6e6-85b0-4dc8-aad6-93d728de623b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 12
+        }
+      ]
+    },
+    {
+      "__guid": "0a53bf36-7e5b-4b38-ae81-af1c39b05db1",
+      "Flags": 0,
+      "Name": "Rewind Crew 13",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "80e18afd-9e76-4994-a65d-01e8ed928bfd",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 13
+        }
+      ]
+    },
+    {
+      "__guid": "f740775e-48c3-417e-aa2c-fb7bbc354c35",
+      "Flags": 0,
+      "Name": "Rewind Crew 14",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "f5173786-1cd1-4e44-a0d6-4659510f84ed",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 14
+        }
+      ]
+    },
+    {
+      "__guid": "3c885bfb-2df5-47fa-a8ef-6a1594c9a0fe",
+      "Flags": 0,
+      "Name": "Rewind Crew 15",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "97f2d129-0891-49b7-ae7b-07aa737c9165",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 15
+        }
+      ]
+    },
+    {
+      "__guid": "ec01d3e5-35e5-4706-a8e8-9f980d245f4c",
+      "Flags": 0,
+      "Name": "Rewind Crew 16",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "76bfb32c-b1e2-4db3-a701-15af67b568fd",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 16
+        }
+      ]
+    },
+    {
+      "__guid": "3fdbaea8-5041-4332-a105-898d00c73c0f",
+      "Flags": 0,
+      "Name": "Rewind Crew 17",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "deee39c7-901e-4326-af7f-0d3dc6810c6b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 17
+        }
+      ]
+    },
+    {
+      "__guid": "bb149e28-528d-4956-ab80-2444f1d6b488",
+      "Flags": 0,
+      "Name": "Rewind Crew 18",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fd416c6c-d58a-43c3-a9d3-78c9ed5ed807",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 18
+        }
+      ]
+    },
+    {
+      "__guid": "90dc3b40-2e28-4e26-a89e-aba3001c775b",
+      "Flags": 0,
+      "Name": "Rewind Crew 19",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0c1a4d3e-db35-4a37-abaf-cb3b011212fe",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 19
+        }
+      ]
+    },
+    {
+      "__guid": "29b6a5fe-c78a-4c10-a63a-35e2fda432cb",
+      "Flags": 0,
+      "Name": "Rewind Crew 20",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ba022f1e-ea46-4c36-a4b7-937bab8e6669",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 20
+        }
+      ]
+    },
+    {
+      "__guid": "35801177-136c-4abb-aeb6-58e06bdc5d55",
+      "Flags": 0,
+      "Name": "Rewind Crew 21",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "49c991ec-e663-48d9-a140-120a5e70ce0c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 21
+        }
+      ]
+    },
+    {
+      "__guid": "b9366562-7f95-4fe8-a28b-f4b7c3224d70",
+      "Flags": 0,
+      "Name": "Rewind Crew 22",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "93b78406-92db-4962-adc4-132913237e44",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 22
+        }
+      ]
+    },
+    {
+      "__guid": "33b6fb89-6fbb-4d79-a6f0-a80433bc5b2d",
+      "Flags": 0,
+      "Name": "Rewind Crew 23",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "14f8e116-ae82-4763-a86d-399e6f2d9c8c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 23
+        }
+      ]
+    },
+    {
+      "__guid": "7298842a-870d-429a-af63-ee0f58cf2202",
+      "Flags": 0,
+      "Name": "Rewind Crew 24",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7e39717b-1949-477b-a877-ffb9a8c7a641",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 24
+        }
+      ]
+    },
+    {
+      "__guid": "6aed5381-fa71-49d2-ae6e-f5f9f68f8018",
+      "Flags": 0,
+      "Name": "Rewind Crew 25",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "10df348e-f4bb-42a2-ac31-f1b359458f53",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 25
+        }
+      ]
+    },
+    {
+      "__guid": "1a1d6c9b-10bc-496d-adf4-f78f2a6a36a9",
+      "Flags": 0,
+      "Name": "Rewind Crew 26",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7b78ec10-8199-49da-a08d-1a9fd1195290",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 26
+        }
+      ]
+    },
+    {
+      "__guid": "ddf685b7-59d4-4228-aa98-1538868128e3",
+      "Flags": 0,
+      "Name": "Rewind Crew 27",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9bed37f7-0584-420b-a7cb-fa997229710e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 27
+        }
+      ]
+    },
+    {
+      "__guid": "14bfc490-683f-43b9-a04a-c4670a94704d",
+      "Flags": 0,
+      "Name": "Rewind Crew 28",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cf4f44ce-6eb8-4dd7-a884-0d3285ef5954",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 28
+        }
+      ]
+    },
+    {
+      "__guid": "acd0e189-d2d4-4df8-aa13-760258a501bb",
+      "Flags": 0,
+      "Name": "Rewind Crew 29",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6ee7d2bd-f02f-4a8c-ac86-63cccd6c8b3c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 29
+        }
+      ]
+    },
+    {
+      "__guid": "580dca48-506d-41a7-a66b-66b0c3acad1a",
+      "Flags": 0,
+      "Name": "Rewind Crew 30",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "86834bab-5b97-48e1-a428-c0065958abc1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 30
+        }
+      ]
+    },
+    {
+      "__guid": "123c36ff-b5c8-4b69-a14a-892f22b0a9bc",
+      "Flags": 0,
+      "Name": "Rewind Crew 31",
+      "Position": "416,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "61077541-7ce0-41be-aafa-9fb6733e8e8d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "RewindCrew",
+          "Index": 31
+        }
+      ]
+    },
+    {
+      "__guid": "61d3e4f7-83ce-4d89-afd3-da71f0576d31",
+      "Flags": 0,
+      "Name": "Shatter Crew 0",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "4f55ce4d-6079-4eb6-a160-aa883ed11e61",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 0
+        }
+      ]
+    },
+    {
+      "__guid": "28151cc0-a138-465b-a6e4-d0e8c9d2fcbe",
+      "Flags": 0,
+      "Name": "Shatter Crew 1",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "62a1285b-f1a8-4c19-accd-da14e60afe5e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 1
+        }
+      ]
+    },
+    {
+      "__guid": "d0b3d547-9286-4c8e-ac84-10764b3f859a",
+      "Flags": 0,
+      "Name": "Shatter Crew 2",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "818c9374-ddb7-4b7d-a710-f5b90347d835",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 2
+        }
+      ]
+    },
+    {
+      "__guid": "7353aaef-5dfb-420d-a0c0-8527e1dbe5ac",
+      "Flags": 0,
+      "Name": "Shatter Crew 3",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a9f02377-6f38-4db9-a542-41fce883afd8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 3
+        }
+      ]
+    },
+    {
+      "__guid": "f4f6ecde-e0a3-4071-afa4-59f2dbd32e7f",
+      "Flags": 0,
+      "Name": "Shatter Crew 4",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d7db4b94-ca57-45fe-a675-cee3a3a230bc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 4
+        }
+      ]
+    },
+    {
+      "__guid": "829e4576-b2e2-4df0-a53f-a2a206d2c25d",
+      "Flags": 0,
+      "Name": "Shatter Crew 5",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ef9ec2e4-c9b3-414b-afb2-b4197b4f334c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 5
+        }
+      ]
+    },
+    {
+      "__guid": "2ff57204-efe7-4c71-a37b-51717ccfb18a",
+      "Flags": 0,
+      "Name": "Shatter Crew 6",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6a65c6c1-4e09-4985-a55c-d0562e009c32",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 6
+        }
+      ]
+    },
+    {
+      "__guid": "491e49a3-e1cc-4a1a-a42d-255a3da2e5a9",
+      "Flags": 0,
+      "Name": "Shatter Crew 7",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "025c3614-b3c4-4f08-a52a-2108ee7f0d19",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 7
+        }
+      ]
+    },
+    {
+      "__guid": "011f8186-b36d-4683-aa7f-90b506a5b48b",
+      "Flags": 0,
+      "Name": "Shatter Crew 8",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9f56c6cd-229a-4277-a34f-b0c874f746bc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 8
+        }
+      ]
+    },
+    {
+      "__guid": "f140b22c-3240-4053-ad8d-6644ee6cb1e1",
+      "Flags": 0,
+      "Name": "Shatter Crew 9",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "73330c4a-e878-401d-acf2-1c865609afb9",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 9
+        }
+      ]
+    },
+    {
+      "__guid": "e5ce2b0a-474a-4236-a818-d501cf992541",
+      "Flags": 0,
+      "Name": "Shatter Crew 10",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "12e60462-320d-41c0-a4a8-b6047c6803fb",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 10
+        }
+      ]
+    },
+    {
+      "__guid": "b8329ca8-d1d3-4fa2-a788-485af73c81a0",
+      "Flags": 0,
+      "Name": "Shatter Crew 11",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2c403d67-bb7e-499d-a1fc-f12f7acefeb5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 11
+        }
+      ]
+    },
+    {
+      "__guid": "ae37c64d-2d4a-4491-a87c-7e37971096d2",
+      "Flags": 0,
+      "Name": "Shatter Crew 12",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fcdf6b89-be38-4fa0-a090-c923092c02e6",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 12
+        }
+      ]
+    },
+    {
+      "__guid": "cd1f84b4-886d-45cd-ac5a-974d8e8b0f07",
+      "Flags": 0,
+      "Name": "Shatter Crew 13",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1c8a4f3b-2349-4bda-a02e-15edc29e35de",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 13
+        }
+      ]
+    },
+    {
+      "__guid": "4e2c48e4-1e8b-4aaa-a1c8-0aad1ae7b0cf",
+      "Flags": 0,
+      "Name": "Shatter Crew 14",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bdbb77fd-ebf9-46b1-a2c3-51c0af61cc1b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 14
+        }
+      ]
+    },
+    {
+      "__guid": "1ece6337-0160-466a-ad5f-24695426499e",
+      "Flags": 0,
+      "Name": "Shatter Crew 15",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "131e87f6-e75f-4152-ad53-c9f991831d83",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 15
+        }
+      ]
+    },
+    {
+      "__guid": "8061b3c3-ae79-4c3e-a30c-87319c212f04",
+      "Flags": 0,
+      "Name": "Shatter Crew 16",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8f114747-a795-4700-a68e-ae1e9383a26a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 16
+        }
+      ]
+    },
+    {
+      "__guid": "4af95de1-2b34-46b5-af86-b2aae4eec516",
+      "Flags": 0,
+      "Name": "Shatter Crew 17",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6c1a9c8f-abbf-4d51-a5d7-2a9d79dafb83",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 17
+        }
+      ]
+    },
+    {
+      "__guid": "05d57be4-0b8a-4cee-a9af-1cf940cf2c89",
+      "Flags": 0,
+      "Name": "Shatter Crew 18",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1ad070fb-843c-4ba4-ae4c-a90a99340571",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 18
+        }
+      ]
+    },
+    {
+      "__guid": "cc9d648a-59df-4929-a0b6-0929e9c76ade",
+      "Flags": 0,
+      "Name": "Shatter Crew 19",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6c862c22-e443-4c41-a522-410e3805d988",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 19
+        }
+      ]
+    },
+    {
+      "__guid": "0e97ffb5-7f50-4db9-aea2-652fdb4ebd58",
+      "Flags": 0,
+      "Name": "Shatter Crew 20",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "1e259719-5e62-4b2c-aae0-7eaeae74a6dc",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 20
+        }
+      ]
+    },
+    {
+      "__guid": "ea1f7225-6046-4aaa-a7b1-03623ed94676",
+      "Flags": 0,
+      "Name": "Shatter Crew 21",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a9ef9059-13c7-44aa-a057-dfe0deeec3ec",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 21
+        }
+      ]
+    },
+    {
+      "__guid": "21bef914-6931-426f-a212-56583b49d714",
+      "Flags": 0,
+      "Name": "Shatter Crew 22",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "626450fa-01f5-4923-a13e-081e4d63517b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 22
+        }
+      ]
+    },
+    {
+      "__guid": "58bab666-8845-4723-ad67-be624e9b03ee",
+      "Flags": 0,
+      "Name": "Shatter Crew 23",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "ca8e761d-c2f4-4a58-aced-5226fe31c32e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 23
+        }
+      ]
+    },
+    {
+      "__guid": "5ab0ec9a-f502-4066-a6d4-3d68e1b21a4d",
+      "Flags": 0,
+      "Name": "Shatter Crew 24",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "154c344f-c1b5-4711-a9b2-d222b2e8041f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 24
+        }
+      ]
+    },
+    {
+      "__guid": "0ff350a1-ff0d-4526-a6e1-6a7237b30568",
+      "Flags": 0,
+      "Name": "Shatter Crew 25",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "074f61e6-2487-4659-ad4e-e606fa43ca53",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 25
+        }
+      ]
+    },
+    {
+      "__guid": "cd4d7442-a825-4fde-ac3c-c7d984e0d661",
+      "Flags": 0,
+      "Name": "Shatter Crew 26",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d9851029-5539-4369-a7ba-1d628a9e8331",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 26
+        }
+      ]
+    },
+    {
+      "__guid": "519b4bf2-60bc-4890-a984-61adf92581be",
+      "Flags": 0,
+      "Name": "Shatter Crew 27",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "82996109-b029-4841-a6fb-d9fae8ced958",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 27
+        }
+      ]
+    },
+    {
+      "__guid": "2ba6b487-9001-4ac5-acbb-3762f5339535",
+      "Flags": 0,
+      "Name": "Shatter Crew 28",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "29255d23-30c5-4bb3-a363-33535052db6d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 28
+        }
+      ]
+    },
+    {
+      "__guid": "00de06ad-f5af-47a1-afd6-bede8fdc5127",
+      "Flags": 0,
+      "Name": "Shatter Crew 29",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "d95d93b4-4dcf-47ca-aef2-a62fcc728a4f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 29
+        }
+      ]
+    },
+    {
+      "__guid": "e94004ae-058a-4c31-ae36-06b61629a2b7",
+      "Flags": 0,
+      "Name": "Shatter Crew 30",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cb03c62a-9af4-43ce-aa20-b1e76023261a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 30
+        }
+      ]
+    },
+    {
+      "__guid": "05c5ac4c-0479-47f2-afb8-1ec0ac30731c",
+      "Flags": 0,
+      "Name": "Shatter Crew 31",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "136e3a04-0134-4c57-a5fc-3ad2ccbd0c5a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 31
+        }
+      ]
+    },
+    {
+      "__guid": "154b0d2d-6278-47d7-ae30-8e1539e6e464",
+      "Flags": 0,
+      "Name": "Shatter Crew 32",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "02699b74-3eff-4e72-afbf-d2ac659782f8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 32
+        }
+      ]
+    },
+    {
+      "__guid": "298faf51-1e58-4ea8-ac66-e787bba8e442",
+      "Flags": 0,
+      "Name": "Shatter Crew 33",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0e58df6f-802f-4567-a445-1dd461d19996",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 33
+        }
+      ]
+    },
+    {
+      "__guid": "0347ad63-bc2d-4c14-aa8d-aa5f70ef51b2",
+      "Flags": 0,
+      "Name": "Shatter Crew 34",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8fc9cea9-7eb5-4f28-a93b-1962c318ee49",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 34
+        }
+      ]
+    },
+    {
+      "__guid": "68fb57d1-5afb-44d3-a52d-4c553ab9a9d4",
+      "Flags": 0,
+      "Name": "Shatter Crew 35",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9acfc480-936f-4a58-af4e-f4be0ea02142",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 35
+        }
+      ]
+    },
+    {
+      "__guid": "14b9741a-3387-48cb-a94c-b39eaf2343d5",
+      "Flags": 0,
+      "Name": "Shatter Crew 36",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "217baba9-e31f-482a-a72b-67c22f6345a5",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 36
+        }
+      ]
+    },
+    {
+      "__guid": "982f05c5-3082-453c-ab4b-347de81dcdac",
+      "Flags": 0,
+      "Name": "Shatter Crew 37",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2b93f765-457d-4359-aecf-20b10b57956d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 37
+        }
+      ]
+    },
+    {
+      "__guid": "8ddcc949-4add-4bf6-aaf5-42462f61c236",
+      "Flags": 0,
+      "Name": "Shatter Crew 38",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "0fd5a530-612e-403a-a884-32a72d81d00e",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 38
+        }
+      ]
+    },
+    {
+      "__guid": "c39bd715-1f7b-4bc4-aba9-e6567ef4f677",
+      "Flags": 0,
+      "Name": "Shatter Crew 39",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "31ba8885-a4ea-4ae7-ad33-bb1c1d4d4974",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 39
+        }
+      ]
+    },
+    {
+      "__guid": "747666b8-7c80-4d85-a5dc-807d8c94ad07",
+      "Flags": 0,
+      "Name": "Shatter Crew 40",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fb727ecc-b5f5-439e-a24e-e408862c2266",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 40
+        }
+      ]
+    },
+    {
+      "__guid": "338ff222-7ba6-42b0-a951-ca34aa26b91f",
+      "Flags": 0,
+      "Name": "Shatter Crew 41",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "00027510-07e9-49e9-a4a2-954f637da1d8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 41
+        }
+      ]
+    },
+    {
+      "__guid": "fdb9ece6-b0ba-4387-a437-2d004e77273f",
+      "Flags": 0,
+      "Name": "Shatter Crew 42",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "a1fbc069-c328-494d-ad1c-c4244a8ca23b",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 42
+        }
+      ]
+    },
+    {
+      "__guid": "ba2576d1-6fb7-431b-a389-1a40397ae99f",
+      "Flags": 0,
+      "Name": "Shatter Crew 43",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8e6494ca-9dcf-4bf8-af01-9c9ab5716e20",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 43
+        }
+      ]
+    },
+    {
+      "__guid": "6312b2ec-4eed-4342-a2a8-b638f8eb9699",
+      "Flags": 0,
+      "Name": "Shatter Crew 44",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "219ac2d4-c4c1-428c-a96d-6d2cd8c50bc3",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 44
+        }
+      ]
+    },
+    {
+      "__guid": "75df51a4-c7fc-4d01-a072-9f66a5f83140",
+      "Flags": 0,
+      "Name": "Shatter Crew 45",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "aaa597b0-f5a2-48f3-aae1-0f3197fe660d",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 45
+        }
+      ]
+    },
+    {
+      "__guid": "9fe4bd96-ce07-48ed-aab5-3af1c89b9d54",
+      "Flags": 0,
+      "Name": "Shatter Crew 46",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "27fb14b4-cfab-4565-afda-23a890c66e7f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 46
+        }
+      ]
+    },
+    {
+      "__guid": "eba7fb3a-0ccc-452d-a1c0-7d27e7df5929",
+      "Flags": 0,
+      "Name": "Shatter Crew 47",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "c5d03596-dab5-4e75-a8e7-2ec6e4aecf81",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 47
+        }
+      ]
+    },
+    {
+      "__guid": "aa02aad8-caf0-4cdf-aa32-772ebef31b9d",
+      "Flags": 0,
+      "Name": "Shatter Crew 48",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "fbd2ad39-6b05-4296-ae9f-ed753eede063",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 48
+        }
+      ]
+    },
+    {
+      "__guid": "2bb2b9e8-eb68-4438-a6e0-6915b6a153f6",
+      "Flags": 0,
+      "Name": "Shatter Crew 49",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "20da3c26-dfd5-40ed-a298-b4095022d8f8",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 49
+        }
+      ]
+    },
+    {
+      "__guid": "a5c9f9d3-0a8e-43fa-a23d-98f45becb951",
+      "Flags": 0,
+      "Name": "Shatter Crew 50",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "af7e0800-d517-4f16-a6bb-c67ad24db593",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 50
+        }
+      ]
+    },
+    {
+      "__guid": "7dc5619e-502c-4699-a5aa-b57c54980e5f",
+      "Flags": 0,
+      "Name": "Shatter Crew 51",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "473b0213-1d82-4187-ae20-3bde474b5f03",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 51
+        }
+      ]
+    },
+    {
+      "__guid": "6e994c73-21b5-47b1-afe2-2c831246bd01",
+      "Flags": 0,
+      "Name": "Shatter Crew 52",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "9bfacb3f-7e13-4db8-a65a-ed38abfd3202",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 52
+        }
+      ]
+    },
+    {
+      "__guid": "1b0f3edf-5d39-413b-ac3c-105a5d40b33f",
+      "Flags": 0,
+      "Name": "Shatter Crew 53",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "6df24544-a723-4d92-add9-4634957100f2",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 53
+        }
+      ]
+    },
+    {
+      "__guid": "72d0da54-2880-480e-aac8-bfcded12b578",
+      "Flags": 0,
+      "Name": "Shatter Crew 54",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2ece17b3-e283-48bb-a701-6089453d1104",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 54
+        }
+      ]
+    },
+    {
+      "__guid": "dd2bd993-6bf1-4e60-a2c5-cf84f8985952",
+      "Flags": 0,
+      "Name": "Shatter Crew 55",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "b1d094e5-4c52-4ac7-a7f6-35cb779972d1",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 55
+        }
+      ]
+    },
+    {
+      "__guid": "99a11a9c-f16f-4b1d-a317-23cd9807be79",
+      "Flags": 0,
+      "Name": "Shatter Crew 56",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "2687b87b-73e0-4a34-adee-d650fae78b54",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 56
+        }
+      ]
+    },
+    {
+      "__guid": "e19e4b2f-98c1-42d1-a885-4ef3cc66aa34",
+      "Flags": 0,
+      "Name": "Shatter Crew 57",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "df426660-3a0c-4acc-a948-351a81676eaf",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 57
+        }
+      ]
+    },
+    {
+      "__guid": "0f091744-0ae2-41e3-a158-7f4cbffcfc10",
+      "Flags": 0,
+      "Name": "Shatter Crew 58",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "5b5f58aa-7102-4c9a-a2f8-20e0c1bc9ef6",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 58
+        }
+      ]
+    },
+    {
+      "__guid": "eececdc5-c2e3-4991-ad2f-55cd1d598855",
+      "Flags": 0,
+      "Name": "Shatter Crew 59",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "cfd67aa7-edcb-49e8-ae97-f406b0988c4c",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 59
+        }
+      ]
+    },
+    {
+      "__guid": "a733381f-fd0e-43b2-af9f-fed601674a31",
+      "Flags": 0,
+      "Name": "Shatter Crew 60",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "770a542e-0c0e-41dc-a7f7-249785a30d40",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 60
+        }
+      ]
+    },
+    {
+      "__guid": "ec41ff68-0259-4e02-a16a-7757ba57dc11",
+      "Flags": 0,
+      "Name": "Shatter Crew 61",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "bdeee657-1a58-4a7d-a953-e2d174650087",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 61
+        }
+      ]
+    },
+    {
+      "__guid": "4e02a47b-78db-4d69-ad0b-52cc5b922111",
+      "Flags": 0,
+      "Name": "Shatter Crew 62",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "eade528e-53b8-4686-afdd-613616b325b7",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 62
+        }
+      ]
+    },
+    {
+      "__guid": "efe1f193-217b-4060-ac85-dba15bb8b898",
+      "Flags": 0,
+      "Name": "Shatter Crew 63",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "98c2b1ef-56eb-4126-aede-4daaaac55a5a",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "ShatterCrew",
+          "Index": 63
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 60,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true,
+    "NavMesh": {
+      "Enabled": false
+    }
+  },
+  "Title": "hypercube",
+  "Description": "Hypercube: nine GPU showcase rooms in a 3 x 3 grid, walked through hatches.",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

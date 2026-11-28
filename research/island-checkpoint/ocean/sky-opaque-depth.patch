@@ -1,0 +1,13 @@
+diff --git a/native/examples/island-gs/Code/Sky.gs b/native/examples/island-gs/Code/Sky.gs
+index a054d2799..030b6b5f5 100644
+--- a/native/examples/island-gs/Code/Sky.gs
++++ b/native/examples/island-gs/Code/Sky.gs
+@@ -146,7 +146,7 @@ public sealed class Sky : GpuComponent
+ 	[Draw]
+ 	bool DrawSky( in Ray ray, ref float hitT, ref Vector3 color )
+ 	{
+-		if ( hitT < 1e29f ) return false;
++		if ( hitT < 1e29f || Render.OpaqueDistance < 1e29f ) return false;
+ 		var e = Weather.Read();
+ 		var rd = Isl.DirFromSbox( ray.Forward );
+ 		Vector3 eye, f, r, u;

@@ -1,0 +1,24 @@
+{
+  "info": {
+    "name": "Citizen",
+    "description": "Third-person citizens on the GPU: walk, run, crouch, jump and ragdoll, animated with the citizen's own clips. 1-4 players."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": ".sgpu/play/scene.json",
+    "components": "Code",
+    "physics": {
+      "maxBodies": 4096
+    },
+    "net": {
+      "replicate": [
+        "components",
+        "physics"
+      ],
+      "rate": 20,
+      "port": 27016
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+ "id": "outcrop_badlands",
+ "name": "outcrop_badlands",
+ "tier": "formation",
+ "biomes": [
+  "Badlands",
+  "Volcanic"
+ ],
+ "outcrop": true,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.3,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "ad_spikey",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "scale": 1.4,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_spikey",
+   "at": [
+    2.8,
+    0,
+    1.5
+   ],
+   "yaw": 70,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_rock_small",
+   "at": [
+    -2.4,
+    0,
+    -1
+   ],
+   "yaw": 20,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_pebbles",
+   "at": [
+    1,
+    0,
+    -2.2
+   ],
+   "yaw": 0
+  }
+ ]
+}

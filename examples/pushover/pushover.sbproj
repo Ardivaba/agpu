@@ -1,0 +1,22 @@
+{
+  "Title": "Pushover",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "pushover",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "StartupScene": "scenes/pushover.scene",
+    "TickRate": 60
+  }
+}

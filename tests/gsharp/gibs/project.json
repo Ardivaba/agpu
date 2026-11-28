@@ -1,0 +1,2 @@
+{ "info": { "name": "GPU# gibs" }, "renderpass": [],
+  "sgpu": { "tickRate": 60, "scene": "scene.json", "components": "Code", "physics": { "maxBodies": 64, "gravity": [0, -9.81, 0] } } }

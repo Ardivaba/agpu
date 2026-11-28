@@ -1,0 +1,195 @@
+{
+  "__guid": "bb073eb9-c543-46c1-a845-83eaaa315b6b",
+  "GameObjects": [
+    {
+      "__guid": "0b8fe5ee-82f7-40ee-afc1-4b4b33acf207",
+      "Flags": 0,
+      "Name": "Sun",
+      "Position": "0,0,0",
+      "Rotation": "-0.2,0.41,0.33,0.83",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "1a6fd4e3-8314-4b63-a4bc-c026cc209849",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "1,0.95,0.85,1",
+          "Shadows": true,
+          "SkyColor": "0.16,0.3,0.6,1"
+        }
+      ]
+    },
+    {
+      "__guid": "9d928a3b-0a8f-49b4-af2f-e600f7f50745",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-2047.24,-1496.06,1181.1",
+      "Rotation": "-0.037689,0.115453,0.308032,0.943592",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "acd5f843-fb9d-4b01-a2e9-1e6988185e05",
+          "BackgroundColor": "0.33333,0.46275,0.52157,1",
+          "ClearFlags": "All",
+          "FieldOfView": 75,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 60000,
+          "ZNear": 4
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "22910a58-e443-4af5-ae2f-62311b2517bd",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "FlyCamera"
+        }
+      ]
+    },
+    {
+      "__guid": "ec84396d-950d-4e9d-ad85-1ccb60d6dba0",
+      "Flags": 0,
+      "Name": "Slope",
+      "Position": "0,0,787.4",
+      "Rotation": "0.382683,0,0,0.92388",
+      "Scale": "18.8976,47.244,0.7874",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3ba994cc-65c5-4686-a8d6-edfc17c574c4",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.55,0.57,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "cc3181f6-e9ae-417a-a322-2311fbbb979f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.5,
+          "Elasticity": 0.1
+        }
+      ]
+    },
+    {
+      "__guid": "8dd70dce-1a04-4845-a87b-ee15cfdf6a2f",
+      "Flags": 0,
+      "Name": "Rail Left",
+      "Position": "482.2825,-125.274573,912.674573",
+      "Rotation": "0.382683,0,0,0.92388",
+      "Scale": "0.3937,47.244,6.2992",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1bbd4756-5fc5-45b7-a4d6-7741b442fc84",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0d14d9ae-6c1d-4e4f-a381-a204064b4c5e",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.5,
+          "Elasticity": 0.1
+        }
+      ]
+    },
+    {
+      "__guid": "721343ed-d4bf-4ba8-a693-eabcb333d271",
+      "Flags": 0,
+      "Name": "Rail Right",
+      "Position": "-482.2825,-125.274573,912.674573",
+      "Rotation": "0.382683,0,0,0.92388",
+      "Scale": "0.3937,47.244,6.2992",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "2a455f36-278a-439f-afa5-51e313251272",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "52d2f394-6002-4f89-a638-1dfeaa5abad7",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.5,
+          "Elasticity": 0.1
+        }
+      ]
+    },
+    {
+      "__guid": "4f8a5990-55d2-44c6-af76-b67397e4c673",
+      "Flags": 0,
+      "Name": "Backstop",
+      "Position": "0,885.825,1850.39",
+      "Rotation": "0,0,0,1",
+      "Scale": "19.2913,0.7874,11.0236",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ebdcffab-21ec-4938-ae12-e3146e2c2dca",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.3,0.32,0.36,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "d5cd295f-3a95-4880-ad52-15722a65214f",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.5,
+          "Elasticity": 0.1
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 60,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true,
+    "NavMesh": {
+      "Enabled": false
+    }
+  },
+  "Title": "landslide",
+  "Description": "10,000 GPU physics bodies down a 45 degree slope.",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

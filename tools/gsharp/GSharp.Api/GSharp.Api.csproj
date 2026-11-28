@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The GPU# API surface: C# declarations (no real bodies) of everything a .gs component can use. The GPU# compiler
+    (GSharp.Compiler) resolves .gs code against this assembly with Roslyn and maps each symbol to GLSL through its
+    [Glsl] template; IDEs reference it for completion. Nothing here ever runs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Sandbox</RootNamespace>
+    <AssemblyName>GSharp.Api</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>1591;8618;0626;IDE1006</NoWarn>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+</Project>

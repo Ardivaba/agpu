@@ -1,0 +1,1679 @@
+[
+  {
+    "Log": "tests\\out\\solar-system-work\\ground-visual.stderr.log",
+    "CapturedUtc": "2026-11-02T17:19:06.9163372Z",
+    "LogLastWriteUtc": "2026-11-02T16:15:02.1198491Z",
+    "Errors": [
+      "[error] module components: Code/PlanetGeography.gs:10: error: '' :  syntax error, unexpected LEFT_PAREN, expecting COMMA or SEMICOLON"
+    ],
+    "PipelineCount": 83,
+    "SumPipelineMilliseconds": 1309546.9989999998,
+    "Pipelines": [
+      {
+        "Pipeline": "BioTide.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 9407.34
+      },
+      {
+        "Pipeline": "BioTide.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 10065.657
+      },
+      {
+        "Pipeline": "BioTide.Step",
+        "Mode": "compute",
+        "Milliseconds": 8565.321
+      },
+      {
+        "Pipeline": "CaveShelter.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 28.507
+      },
+      {
+        "Pipeline": "CaveShelter.BakeRenderProfile",
+        "Mode": "compute",
+        "Milliseconds": 20.277
+      },
+      {
+        "Pipeline": "CoastalOcclusion.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21.507
+      },
+      {
+        "Pipeline": "CoastalOcclusion.Bake",
+        "Mode": "compute",
+        "Milliseconds": 49.68
+      },
+      {
+        "Pipeline": "Grass.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 268.456
+      },
+      {
+        "Pipeline": "Grass.CacheTerrainVisibility",
+        "Mode": "compute",
+        "Milliseconds": 821.174
+      },
+      {
+        "Pipeline": "Grass.SunVisibility",
+        "Mode": "compute",
+        "Milliseconds": 809.694
+      },
+      {
+        "Pipeline": "Grass.BuildBlades",
+        "Mode": "compute",
+        "Milliseconds": 325.995
+      },
+      {
+        "Pipeline": "IslandPlanet.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 747.345
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 411.383
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpAt",
+        "Mode": "compute",
+        "Milliseconds": 156.009
+      },
+      {
+        "Pipeline": "IslandPlayer.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21497.849
+      },
+      {
+        "Pipeline": "IslandPlayer.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 9410.858
+      },
+      {
+        "Pipeline": "IslandShip.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 41047.669
+      },
+      {
+        "Pipeline": "IslandShip.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 942.985
+      },
+      {
+        "Pipeline": "IslandShip.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 17410.311
+      },
+      {
+        "Pipeline": "IslandShip.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 12.775
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 57.228
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 343.883
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 12195.738
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 2181.722
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 2647.348
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 1638.839
+      },
+      {
+        "Pipeline": "NuclearWarhead.Screen",
+        "Mode": "screen",
+        "Milliseconds": 8721.059
+      },
+      {
+        "Pipeline": "NuclearWarhead.MarchVolume",
+        "Mode": "compute",
+        "Milliseconds": 206.514
+      },
+      {
+        "Pipeline": "NuclearWarhead.SampleSurface",
+        "Mode": "compute",
+        "Milliseconds": 1006.232
+      },
+      {
+        "Pipeline": "NuclearWarhead.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 490.216
+      },
+      {
+        "Pipeline": "Ocean.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 25.045
+      },
+      {
+        "Pipeline": "Ocean.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 54.953
+      },
+      {
+        "Pipeline": "Ocean.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 31587.283
+      },
+      {
+        "Pipeline": "Ocean.StepSwell",
+        "Mode": "compute",
+        "Milliseconds": 114.114
+      },
+      {
+        "Pipeline": "Ocean.StepChop",
+        "Mode": "compute",
+        "Milliseconds": 128.613
+      },
+      {
+        "Pipeline": "Ocean.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 11.608
+      },
+      {
+        "Pipeline": "Palms.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 129.079
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 19907.141
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 12.371
+      },
+      {
+        "Pipeline": "PlanetBody.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 137.209
+      },
+      {
+        "Pipeline": "PlanetBody.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 22.372
+      },
+      {
+        "Pipeline": "PlanetGeography.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 104.202
+      },
+      {
+        "Pipeline": "PlanetGeography.Bake",
+        "Mode": "compute",
+        "Milliseconds": 117.273
+      },
+      {
+        "Pipeline": "PlanetGeography.BoundSlopes",
+        "Mode": "compute",
+        "Milliseconds": 510.489
+      },
+      {
+        "Pipeline": "PlanetTerrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 159021.355
+      },
+      {
+        "Pipeline": "PlanetTerrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 11.443
+      },
+      {
+        "Pipeline": "Prop.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 193.979
+      },
+      {
+        "Pipeline": "Prop.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 187.784
+      },
+      {
+        "Pipeline": "Sand.Step",
+        "Mode": "compute",
+        "Milliseconds": 667.728
+      },
+      {
+        "Pipeline": "Sky.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 49.346
+      },
+      {
+        "Pipeline": "Sky.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 14336.226
+      },
+      {
+        "Pipeline": "Sky.Resolve",
+        "Mode": "opaque",
+        "Milliseconds": 19.718
+      },
+      {
+        "Pipeline": "Sky.BakeCloudShade",
+        "Mode": "compute",
+        "Milliseconds": 342.933
+      },
+      {
+        "Pipeline": "Sky.March",
+        "Mode": "compute",
+        "Milliseconds": 635.73
+      },
+      {
+        "Pipeline": "Sky.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 501.869
+      },
+      {
+        "Pipeline": "SolarSystem.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 166.251
+      },
+      {
+        "Pipeline": "Terrain.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 20.467
+      },
+      {
+        "Pipeline": "Terrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 315318.171
+      },
+      {
+        "Pipeline": "Terrain.BakeHeights",
+        "Mode": "compute",
+        "Milliseconds": 752.131
+      },
+      {
+        "Pipeline": "Terrain.BakeBiome",
+        "Mode": "compute",
+        "Milliseconds": 1370.544
+      },
+      {
+        "Pipeline": "Terrain.BakeNoise",
+        "Mode": "compute",
+        "Milliseconds": 14.123
+      },
+      {
+        "Pipeline": "Terrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 12.107
+      },
+      {
+        "Pipeline": "Weather.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 65.227
+      },
+      {
+        "Pipeline": "Weather.Screen",
+        "Mode": "screen",
+        "Milliseconds": 153.937
+      },
+      {
+        "Pipeline": "Weather.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 11.367
+      },
+      {
+        "Pipeline": "Grass.DrawClaim0",
+        "Mode": "compute",
+        "Milliseconds": 9.603
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-forward",
+        "Milliseconds": 34978.478
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 39783.587
+      },
+      {
+        "Pipeline": "Ocean.DrawClaim1",
+        "Mode": "compute",
+        "Milliseconds": 9.471
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-forward",
+        "Milliseconds": 352941.76
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 8195.481
+      },
+      {
+        "Pipeline": "Palms.DrawClaim2",
+        "Mode": "compute",
+        "Milliseconds": 10.93
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-forward",
+        "Milliseconds": 3419.585
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 633.357
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.DrawClaim3",
+        "Mode": "compute",
+        "Milliseconds": 10.288
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-forward",
+        "Milliseconds": 129201.572
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 5876.217
+      },
+      {
+        "Pipeline": "Prop.DrawClaim4",
+        "Mode": "compute",
+        "Milliseconds": 11.278
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-forward",
+        "Milliseconds": 34356.029
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 1335.095
+      },
+      {
+        "Pipeline": "RemoteVegetation.DrawClaim5",
+        "Mode": "compute",
+        "Milliseconds": 8.844
+      },
+      {
+        "Pipeline": "components.DrawGateArgs",
+        "Mode": "compute",
+        "Milliseconds": 540.971
+      },
+      {
+        "Pipeline": "components.KernelArgs",
+        "Mode": "compute",
+        "Milliseconds": 0.694
+      }
+    ]
+  },
+  {
+    "Log": "tests\\out\\solar-system-work\\standalone-fixed.stderr.log",
+    "CapturedUtc": "2026-11-02T17:19:06.9515342Z",
+    "LogLastWriteUtc": "2026-11-02T16:20:39.6679132Z",
+    "Errors": [],
+    "PipelineCount": 89,
+    "SumPipelineMilliseconds": 32781.232,
+    "Pipelines": [
+      {
+        "Pipeline": "BioTide.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 5.577
+      },
+      {
+        "Pipeline": "BioTide.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 5.821
+      },
+      {
+        "Pipeline": "BioTide.Step",
+        "Mode": "compute",
+        "Milliseconds": 4.628
+      },
+      {
+        "Pipeline": "CaveShelter.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.318
+      },
+      {
+        "Pipeline": "CaveShelter.BakeRenderProfile",
+        "Mode": "compute",
+        "Milliseconds": 534.784
+      },
+      {
+        "Pipeline": "CoastalOcclusion.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.296
+      },
+      {
+        "Pipeline": "CoastalOcclusion.Bake",
+        "Mode": "compute",
+        "Milliseconds": 0.379
+      },
+      {
+        "Pipeline": "Grass.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.663
+      },
+      {
+        "Pipeline": "Grass.CacheTerrainVisibility",
+        "Mode": "compute",
+        "Milliseconds": 1.733
+      },
+      {
+        "Pipeline": "Grass.SunVisibility",
+        "Mode": "compute",
+        "Milliseconds": 0.831
+      },
+      {
+        "Pipeline": "Grass.BuildBlades",
+        "Mode": "compute",
+        "Milliseconds": 0.902
+      },
+      {
+        "Pipeline": "IslandPlanet.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 535.87
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.757
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpAt",
+        "Mode": "compute",
+        "Milliseconds": 0.45
+      },
+      {
+        "Pipeline": "IslandPlayer.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 6.167
+      },
+      {
+        "Pipeline": "IslandPlayer.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 3.239
+      },
+      {
+        "Pipeline": "IslandShip.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 7.841
+      },
+      {
+        "Pipeline": "IslandShip.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 1.673
+      },
+      {
+        "Pipeline": "IslandShip.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 537.877
+      },
+      {
+        "Pipeline": "IslandShip.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.586
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.424
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.727
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 3.647
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 1.472
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 1.788
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 534.605
+      },
+      {
+        "Pipeline": "NuclearWarhead.Screen",
+        "Mode": "screen",
+        "Milliseconds": 2.032
+      },
+      {
+        "Pipeline": "NuclearWarhead.MarchVolume",
+        "Mode": "compute",
+        "Milliseconds": 0.579
+      },
+      {
+        "Pipeline": "NuclearWarhead.SampleSurface",
+        "Mode": "compute",
+        "Milliseconds": 1.296
+      },
+      {
+        "Pipeline": "NuclearWarhead.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.291
+      },
+      {
+        "Pipeline": "Ocean.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.294
+      },
+      {
+        "Pipeline": "Ocean.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 532.249
+      },
+      {
+        "Pipeline": "Ocean.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 4.312
+      },
+      {
+        "Pipeline": "Ocean.StepSwell",
+        "Mode": "compute",
+        "Milliseconds": 0.412
+      },
+      {
+        "Pipeline": "Ocean.StepChop",
+        "Mode": "compute",
+        "Milliseconds": 0.534
+      },
+      {
+        "Pipeline": "Ocean.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.247
+      },
+      {
+        "Pipeline": "Palms.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.418
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 3.795
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 533.101
+      },
+      {
+        "Pipeline": "PlanetBody.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.541
+      },
+      {
+        "Pipeline": "PlanetBody.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.321
+      },
+      {
+        "Pipeline": "PlanetGeography.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.39
+      },
+      {
+        "Pipeline": "PlanetGeography.Bake",
+        "Mode": "compute",
+        "Milliseconds": 0.441
+      },
+      {
+        "Pipeline": "PlanetGeography.BoundSlopes",
+        "Mode": "compute",
+        "Milliseconds": 0.322
+      },
+      {
+        "Pipeline": "PlanetTerrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 9.401
+      },
+      {
+        "Pipeline": "PlanetTerrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.245
+      },
+      {
+        "Pipeline": "Prop.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 533.282
+      },
+      {
+        "Pipeline": "Prop.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.481
+      },
+      {
+        "Pipeline": "RemoteVegetation.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 1996.921
+      },
+      {
+        "Pipeline": "RemoteVegetation.Place",
+        "Mode": "compute",
+        "Milliseconds": 17414.794
+      },
+      {
+        "Pipeline": "RemoteVegetation.ProjectRoots",
+        "Mode": "compute",
+        "Milliseconds": 298.859
+      },
+      {
+        "Pipeline": "Sand.Step",
+        "Mode": "compute",
+        "Milliseconds": 0.562
+      },
+      {
+        "Pipeline": "Sky.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.401
+      },
+      {
+        "Pipeline": "Sky.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 2.152
+      },
+      {
+        "Pipeline": "Sky.Resolve",
+        "Mode": "opaque",
+        "Milliseconds": 0.34
+      },
+      {
+        "Pipeline": "Sky.BakeCloudShade",
+        "Mode": "compute",
+        "Milliseconds": 0.561
+      },
+      {
+        "Pipeline": "Sky.March",
+        "Mode": "compute",
+        "Milliseconds": 537.739
+      },
+      {
+        "Pipeline": "Sky.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.328
+      },
+      {
+        "Pipeline": "SolarSystem.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.543
+      },
+      {
+        "Pipeline": "Terrain.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.272
+      },
+      {
+        "Pipeline": "Terrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 9.845
+      },
+      {
+        "Pipeline": "Terrain.BakeHeights",
+        "Mode": "compute",
+        "Milliseconds": 0.8
+      },
+      {
+        "Pipeline": "Terrain.BakeBiome",
+        "Mode": "compute",
+        "Milliseconds": 1.176
+      },
+      {
+        "Pipeline": "Terrain.BakeNoise",
+        "Mode": "compute",
+        "Milliseconds": 537.866
+      },
+      {
+        "Pipeline": "Terrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.267
+      },
+      {
+        "Pipeline": "Weather.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 0.398
+      },
+      {
+        "Pipeline": "Weather.Screen",
+        "Mode": "screen",
+        "Milliseconds": 0.586
+      },
+      {
+        "Pipeline": "Weather.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 0.268
+      },
+      {
+        "Pipeline": "Grass.DrawClaim0",
+        "Mode": "compute",
+        "Milliseconds": 0.297
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-forward",
+        "Milliseconds": 542.386
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 3.635
+      },
+      {
+        "Pipeline": "Ocean.DrawClaim1",
+        "Mode": "compute",
+        "Milliseconds": 0.285
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-forward",
+        "Milliseconds": 16.659
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 3.159
+      },
+      {
+        "Pipeline": "Palms.DrawClaim2",
+        "Mode": "compute",
+        "Milliseconds": 0.278
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-forward",
+        "Milliseconds": 541.404
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 1.244
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.DrawClaim3",
+        "Mode": "compute",
+        "Milliseconds": 0.25
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-forward",
+        "Milliseconds": 11.047
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 2.967
+      },
+      {
+        "Pipeline": "Prop.DrawClaim4",
+        "Mode": "compute",
+        "Milliseconds": 0.272
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-forward",
+        "Milliseconds": 544.083
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 1.88
+      },
+      {
+        "Pipeline": "RemoteVegetation.DrawClaim5",
+        "Mode": "compute",
+        "Milliseconds": 7.628
+      },
+      {
+        "Pipeline": "RemoteVegetation.Draw5",
+        "Mode": "mesh-forward",
+        "Milliseconds": 5109.098
+      },
+      {
+        "Pipeline": "RemoteVegetation.Draw5",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 832.137
+      },
+      {
+        "Pipeline": "components.DrawGateArgs",
+        "Mode": "compute",
+        "Milliseconds": 0.3
+      },
+      {
+        "Pipeline": "components.KernelArgs",
+        "Mode": "compute",
+        "Milliseconds": 0.299
+      },
+      {
+        "Pipeline": "components.Copy",
+        "Mode": "fullscreen",
+        "Milliseconds": 539.207
+      }
+    ]
+  },
+  {
+    "Log": "tests\\out\\solar-system-work\\standalone-hud.stderr.log",
+    "CapturedUtc": "2026-11-02T17:19:06.9598031Z",
+    "LogLastWriteUtc": "2026-11-02T16:50:39.6337442Z",
+    "Errors": [],
+    "PipelineCount": 63,
+    "SumPipelineMilliseconds": 400326.6920000001,
+    "Pipelines": [
+      {
+        "Pipeline": "BioTide.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 9453.139
+      },
+      {
+        "Pipeline": "BioTide.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 10149.972
+      },
+      {
+        "Pipeline": "BioTide.Step",
+        "Mode": "compute",
+        "Milliseconds": 8959.973
+      },
+      {
+        "Pipeline": "CaveShelter.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 25.579
+      },
+      {
+        "Pipeline": "CaveShelter.BakeRenderProfile",
+        "Mode": "compute",
+        "Milliseconds": 15.319
+      },
+      {
+        "Pipeline": "CoastalOcclusion.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 19.99
+      },
+      {
+        "Pipeline": "CoastalOcclusion.Bake",
+        "Mode": "compute",
+        "Milliseconds": 43.852
+      },
+      {
+        "Pipeline": "Grass.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 268.977
+      },
+      {
+        "Pipeline": "Grass.CacheTerrainVisibility",
+        "Mode": "compute",
+        "Milliseconds": 359.087
+      },
+      {
+        "Pipeline": "Grass.SunVisibility",
+        "Mode": "compute",
+        "Milliseconds": 718.071
+      },
+      {
+        "Pipeline": "Grass.BuildBlades",
+        "Mode": "compute",
+        "Milliseconds": 880.338
+      },
+      {
+        "Pipeline": "IslandPlanet.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 330.509
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 458.868
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpAt",
+        "Mode": "compute",
+        "Milliseconds": 154.823
+      },
+      {
+        "Pipeline": "IslandPlayer.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21898.916
+      },
+      {
+        "Pipeline": "IslandPlayer.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 9485.209
+      },
+      {
+        "Pipeline": "IslandShip.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 41624.732
+      },
+      {
+        "Pipeline": "IslandShip.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 1030.185
+      },
+      {
+        "Pipeline": "IslandShip.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 18374.603
+      },
+      {
+        "Pipeline": "IslandShip.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.41
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 55.024
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 332.13
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 12441.167
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 1736.604
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 2589.774
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 1601.016
+      },
+      {
+        "Pipeline": "NuclearWarhead.Screen",
+        "Mode": "screen",
+        "Milliseconds": 8860.461
+      },
+      {
+        "Pipeline": "NuclearWarhead.MarchVolume",
+        "Mode": "compute",
+        "Milliseconds": 200.473
+      },
+      {
+        "Pipeline": "NuclearWarhead.SampleSurface",
+        "Mode": "compute",
+        "Milliseconds": 1018.725
+      },
+      {
+        "Pipeline": "NuclearWarhead.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 11.316
+      },
+      {
+        "Pipeline": "Ocean.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21.745
+      },
+      {
+        "Pipeline": "Ocean.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 47.829
+      },
+      {
+        "Pipeline": "Ocean.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 33255.797
+      },
+      {
+        "Pipeline": "Ocean.StepSwell",
+        "Mode": "compute",
+        "Milliseconds": 114.791
+      },
+      {
+        "Pipeline": "Ocean.StepChop",
+        "Mode": "compute",
+        "Milliseconds": 107.746
+      },
+      {
+        "Pipeline": "Ocean.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.721
+      },
+      {
+        "Pipeline": "Palms.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 128.261
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 19735.578
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.705
+      },
+      {
+        "Pipeline": "PlanetBody.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 124.293
+      },
+      {
+        "Pipeline": "PlanetBody.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21.059
+      },
+      {
+        "Pipeline": "PlanetGeography.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 102.94
+      },
+      {
+        "Pipeline": "PlanetGeography.Bake",
+        "Mode": "compute",
+        "Milliseconds": 108.33
+      },
+      {
+        "Pipeline": "PlanetGeography.BoundSlopes",
+        "Mode": "compute",
+        "Milliseconds": 31.995
+      },
+      {
+        "Pipeline": "PlanetTerrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 156211.738
+      },
+      {
+        "Pipeline": "PlanetTerrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.826
+      },
+      {
+        "Pipeline": "Prop.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 179.701
+      },
+      {
+        "Pipeline": "Prop.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 181.874
+      },
+      {
+        "Pipeline": "RemoteVegetation.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 2065.232
+      },
+      {
+        "Pipeline": "RemoteVegetation.Place",
+        "Mode": "compute",
+        "Milliseconds": 17814.027
+      },
+      {
+        "Pipeline": "RemoteVegetation.ProjectRoots",
+        "Mode": "compute",
+        "Milliseconds": 303.294
+      },
+      {
+        "Pipeline": "Sand.Step",
+        "Mode": "compute",
+        "Milliseconds": 180.355
+      },
+      {
+        "Pipeline": "Sky.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 43.32
+      },
+      {
+        "Pipeline": "Sky.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 14372.649
+      },
+      {
+        "Pipeline": "Sky.Resolve",
+        "Mode": "opaque",
+        "Milliseconds": 18.068
+      },
+      {
+        "Pipeline": "Sky.BakeCloudShade",
+        "Mode": "compute",
+        "Milliseconds": 312.517
+      },
+      {
+        "Pipeline": "Sky.March",
+        "Mode": "compute",
+        "Milliseconds": 613.94
+      },
+      {
+        "Pipeline": "Sky.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.412
+      },
+      {
+        "Pipeline": "SolarHud.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 190.15
+      },
+      {
+        "Pipeline": "SolarHud.Screen",
+        "Mode": "screen",
+        "Milliseconds": 120.814
+      },
+      {
+        "Pipeline": "SolarHud.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 595.177
+      },
+      {
+        "Pipeline": "SolarSystem.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 158.094
+      },
+      {
+        "Pipeline": "Terrain.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 17.472
+      }
+    ]
+  },
+  {
+    "Log": "tests\\out\\solar-system-work\\standalone-hud-stable.stderr.log",
+    "CapturedUtc": "2026-11-02T17:19:06.9712310Z",
+    "LogLastWriteUtc": "2026-11-02T17:18:06.5522878Z",
+    "Errors": [],
+    "PipelineCount": 92,
+    "SumPipelineMilliseconds": 1324504.2999999996,
+    "Pipelines": [
+      {
+        "Pipeline": "BioTide.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 9530.026
+      },
+      {
+        "Pipeline": "BioTide.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 10482.186
+      },
+      {
+        "Pipeline": "BioTide.Step",
+        "Mode": "compute",
+        "Milliseconds": 8922.953
+      },
+      {
+        "Pipeline": "CaveShelter.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 25.048
+      },
+      {
+        "Pipeline": "CaveShelter.BakeRenderProfile",
+        "Mode": "compute",
+        "Milliseconds": 17.651
+      },
+      {
+        "Pipeline": "CoastalOcclusion.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 19.155
+      },
+      {
+        "Pipeline": "CoastalOcclusion.Bake",
+        "Mode": "compute",
+        "Milliseconds": 46.495
+      },
+      {
+        "Pipeline": "Grass.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 258.601
+      },
+      {
+        "Pipeline": "Grass.CacheTerrainVisibility",
+        "Mode": "compute",
+        "Milliseconds": 954.582
+      },
+      {
+        "Pipeline": "Grass.SunVisibility",
+        "Mode": "compute",
+        "Milliseconds": 763.43
+      },
+      {
+        "Pipeline": "Grass.BuildBlades",
+        "Mode": "compute",
+        "Milliseconds": 320.869
+      },
+      {
+        "Pipeline": "IslandPlanet.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 885.068
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 423.926
+      },
+      {
+        "Pipeline": "IslandPlanet.OnUpAt",
+        "Mode": "compute",
+        "Milliseconds": 149.37
+      },
+      {
+        "Pipeline": "IslandPlayer.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 21597.017
+      },
+      {
+        "Pipeline": "IslandPlayer.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 10066.338
+      },
+      {
+        "Pipeline": "IslandShip.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 41654.425
+      },
+      {
+        "Pipeline": "IslandShip.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 922.198
+      },
+      {
+        "Pipeline": "IslandShip.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 17403.501
+      },
+      {
+        "Pipeline": "IslandShip.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.684
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 55.985
+      },
+      {
+        "Pipeline": "NuclearArsenal.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 339.282
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 12623.419
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 2467.674
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 2625.801
+      },
+      {
+        "Pipeline": "NuclearWarhead.OnParticle",
+        "Mode": "compute",
+        "Milliseconds": 1.997
+      },
+      {
+        "Pipeline": "NuclearWarhead.Screen",
+        "Mode": "screen",
+        "Milliseconds": 8690.968
+      },
+      {
+        "Pipeline": "NuclearWarhead.MarchVolume",
+        "Mode": "compute",
+        "Milliseconds": 206.244
+      },
+      {
+        "Pipeline": "NuclearWarhead.SampleSurface",
+        "Mode": "compute",
+        "Milliseconds": 987.486
+      },
+      {
+        "Pipeline": "NuclearWarhead.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 622.468
+      },
+      {
+        "Pipeline": "Ocean.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 22.17
+      },
+      {
+        "Pipeline": "Ocean.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 51.585
+      },
+      {
+        "Pipeline": "Ocean.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 31687.271
+      },
+      {
+        "Pipeline": "Ocean.StepSwell",
+        "Mode": "compute",
+        "Milliseconds": 111.901
+      },
+      {
+        "Pipeline": "Ocean.StepChop",
+        "Mode": "compute",
+        "Milliseconds": 108.426
+      },
+      {
+        "Pipeline": "Ocean.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.767
+      },
+      {
+        "Pipeline": "Palms.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 125.207
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 19844.483
+      },
+      {
+        "Pipeline": "PlanetBodiesDraw.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.393
+      },
+      {
+        "Pipeline": "PlanetBody.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 125.459
+      },
+      {
+        "Pipeline": "PlanetBody.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 20.711
+      },
+      {
+        "Pipeline": "PlanetGeography.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 102.03
+      },
+      {
+        "Pipeline": "PlanetGeography.Bake",
+        "Mode": "compute",
+        "Milliseconds": 104.385
+      },
+      {
+        "Pipeline": "PlanetGeography.BoundSlopes",
+        "Mode": "compute",
+        "Milliseconds": 29.866
+      },
+      {
+        "Pipeline": "PlanetTerrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 156943.073
+      },
+      {
+        "Pipeline": "PlanetTerrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 9.609
+      },
+      {
+        "Pipeline": "Prop.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 209.455
+      },
+      {
+        "Pipeline": "Prop.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 197.817
+      },
+      {
+        "Pipeline": "RemoteVegetation.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 2149.683
+      },
+      {
+        "Pipeline": "RemoteVegetation.Place",
+        "Mode": "compute",
+        "Milliseconds": 17155.658
+      },
+      {
+        "Pipeline": "RemoteVegetation.ProjectRoots",
+        "Mode": "compute",
+        "Milliseconds": 305.064
+      },
+      {
+        "Pipeline": "Sand.Step",
+        "Mode": "compute",
+        "Milliseconds": 172.437
+      },
+      {
+        "Pipeline": "Sky.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 43.954
+      },
+      {
+        "Pipeline": "Sky.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 14657.471
+      },
+      {
+        "Pipeline": "Sky.Resolve",
+        "Mode": "opaque",
+        "Milliseconds": 17.076
+      },
+      {
+        "Pipeline": "Sky.BakeCloudShade",
+        "Mode": "compute",
+        "Milliseconds": 295.965
+      },
+      {
+        "Pipeline": "Sky.March",
+        "Mode": "compute",
+        "Milliseconds": 597.53
+      },
+      {
+        "Pipeline": "Sky.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.656
+      },
+      {
+        "Pipeline": "SolarSystem.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 782.825
+      },
+      {
+        "Pipeline": "Terrain.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 19.059
+      },
+      {
+        "Pipeline": "Terrain.OnRenderPixel",
+        "Mode": "accumulator",
+        "Milliseconds": 305351.705
+      },
+      {
+        "Pipeline": "Terrain.BakeHeights",
+        "Mode": "compute",
+        "Milliseconds": 755.18
+      },
+      {
+        "Pipeline": "Terrain.BakeBiome",
+        "Mode": "compute",
+        "Milliseconds": 1454.712
+      },
+      {
+        "Pipeline": "Terrain.BakeNoise",
+        "Mode": "compute",
+        "Milliseconds": 17.913
+      },
+      {
+        "Pipeline": "Terrain.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.914
+      },
+      {
+        "Pipeline": "Weather.OnFixedUpdate",
+        "Mode": "compute",
+        "Milliseconds": 57.157
+      },
+      {
+        "Pipeline": "Weather.Screen",
+        "Mode": "screen",
+        "Milliseconds": 142.989
+      },
+      {
+        "Pipeline": "Weather.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 10.644
+      },
+      {
+        "Pipeline": "WorldNavigationHud.OnUpdate",
+        "Mode": "compute",
+        "Milliseconds": 828.619
+      },
+      {
+        "Pipeline": "WorldNavigationHud.Screen",
+        "Mode": "screen",
+        "Milliseconds": 136.845
+      },
+      {
+        "Pipeline": "WorldNavigationHud.DrawGate",
+        "Mode": "compute",
+        "Milliseconds": 11.813
+      },
+      {
+        "Pipeline": "Grass.DrawClaim0",
+        "Mode": "compute",
+        "Milliseconds": 7.955
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-forward",
+        "Milliseconds": 34639.681
+      },
+      {
+        "Pipeline": "Grass.Draw0",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 39690.406
+      },
+      {
+        "Pipeline": "Ocean.DrawClaim1",
+        "Mode": "compute",
+        "Milliseconds": 8.465
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-forward",
+        "Milliseconds": 349942.266
+      },
+      {
+        "Pipeline": "Ocean.Draw1",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 8382.42
+      },
+      {
+        "Pipeline": "Palms.DrawClaim2",
+        "Mode": "compute",
+        "Milliseconds": 7.65
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-forward",
+        "Milliseconds": 3541.956
+      },
+      {
+        "Pipeline": "Palms.Draw2",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 630.38
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.DrawClaim3",
+        "Mode": "compute",
+        "Milliseconds": 7.538
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-forward",
+        "Milliseconds": 130721.037
+      },
+      {
+        "Pipeline": "PlanetTerrainPatch.Draw3",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 5952.034
+      },
+      {
+        "Pipeline": "Prop.DrawClaim4",
+        "Mode": "compute",
+        "Milliseconds": 9.532
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-forward",
+        "Milliseconds": 34921.093
+      },
+      {
+        "Pipeline": "Prop.Draw4",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 1278.246
+      },
+      {
+        "Pipeline": "RemoteVegetation.DrawClaim5",
+        "Mode": "compute",
+        "Milliseconds": 7.417
+      },
+      {
+        "Pipeline": "RemoteVegetation.Draw5",
+        "Mode": "mesh-forward",
+        "Milliseconds": 5484.509
+      },
+      {
+        "Pipeline": "RemoteVegetation.Draw5",
+        "Mode": "mesh-shadow",
+        "Milliseconds": 815.461
+      },
+      {
+        "Pipeline": "components.DrawGateArgs",
+        "Mode": "compute",
+        "Milliseconds": 10.955
+      },
+      {
+        "Pipeline": "components.KernelArgs",
+        "Mode": "compute",
+        "Milliseconds": 0.299
+      },
+      {
+        "Pipeline": "components.Copy",
+        "Mode": "fullscreen",
+        "Milliseconds": 670.676
+      }
+    ]
+  }
+]

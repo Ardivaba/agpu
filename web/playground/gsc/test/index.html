@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>gsc.web test</title>
+<link rel="icon" href="data:,">
+<body>
+<script type="module">
+  // test/run.mjs drives this page: window.gscLoad() then window.gsc.compileSync(files)
+  import { loadCompiler } from "../gsc.js";
+  window.gscLoad = async (options = {}) => {
+    const progress = [];
+    const t0 = performance.now();
+    window.gsc = await loadCompiler({ ...options, onProgress: (l, t) => progress.push([l, t]) });
+    return { ms: performance.now() - t0, timings: window.gsc.timings, version: window.gsc.version, progress: progress.length,
+             last: progress[progress.length - 1], isolated: self.crossOriginIsolated, sab: typeof SharedArrayBuffer };
+  };
+  window.gscReady = true;
+</script>

@@ -1,0 +1,22 @@
+{
+  "Title": "Palm City Beach (Synty)",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "synty",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "Runtime": "sgpu",
+    "SgpuNativeProject": "project.json",
+    "TickRate": 60
+  }
+}

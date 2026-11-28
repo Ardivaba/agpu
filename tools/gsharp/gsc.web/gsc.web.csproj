@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    gsc in a web page: the GPU# compiler (GSharp.Compiler, shared with the native gsc) as a .NET WebAssembly module with one
+    synchronous export, GscWeb.Compile( filesJson ) -> resultJson. Needs no wasm workload (interpreter, no relinking).
+    Built and copied into web/playground/gsc/_framework by web/playground/gsc/build.mjs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>gsc.web</AssemblyName>
+    <RootNamespace>GSharp.Web</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <!-- nothing here depends on a culture (the compiler formats with the invariant one): no ICU data to download -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- stable file names (the loader and the hosting's cache rules name them); the host compresses, not the build -->
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <CompressionEnabled>false</CompressionEnabled>
+    <DebuggerSupport>false</DebuggerSupport>
+    <WasmDebugLevel>0</WasmDebugLevel>
+    <DebugType>none</DebugType>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <!--
+      IL trimming: the framework is trimmed fully; Roslyn and the compiler are trimmed too unless GscTrimRoslyn=false
+      (they are then kept whole). build.mjs picks; test/run.mjs checks the output against the native gsc either way.
+    -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <GscTrimRoslyn Condition="'$(GscTrimRoslyn)' == ''">true</GscTrimRoslyn>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <NoWarn>$(NoWarn);IL2026;IL2104;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GSharp.Compiler\GSharp.Compiler.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(GscTrimRoslyn)' != 'true'">
+    <TrimmerRootAssembly Include="Microsoft.CodeAnalysis" />
+    <TrimmerRootAssembly Include="Microsoft.CodeAnalysis.CSharp" />
+    <TrimmerRootAssembly Include="GSharp.Compiler" />
+  </ItemGroup>
+
+  <!--
+    What GPU# code is bound against, as bytes (there are no assembly files in a browser): the .NET reference assemblies
+    GsCompiler.IsReferencedFramework names and the stub API. Native gsc reads the same set from disk.
+  -->
+  <Target Name="GscEmbedReferences" BeforeTargets="AssignTargetPaths;SplitResourcesByCulture" DependsOnTargets="ResolveReferences">
+    <PropertyGroup>
+      <GscRefDir>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Ref/$(BundledNETCoreAppPackageVersion)/ref/net10.0</GscRefDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <GscRef Include="$(GscRefDir)/System.Runtime.dll;$(GscRefDir)/System.Collections.dll;$(GscRefDir)/netstandard.dll;$(GscRefDir)/System.Linq.dll;$(GscRefDir)/System.Runtime.Extensions.dll;$(GscRefDir)/System.Console.dll" />
+      <GscRef Include="@(ReferencePath)" Condition="'%(Filename)' == 'GSharp.Api'" />
+      <EmbeddedResource Include="@(GscRef)" LogicalName="ref/%(Filename)%(Extension)" Type="Non-Resx" WithCulture="false" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(GscRefDir)/System.Runtime.dll')" Text="gsc.web: no .NET reference pack at $(GscRefDir)" />
+  </Target>
+
+</Project>

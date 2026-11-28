@@ -1,0 +1,33 @@
+{
+ "groups": [
+  [
+   "characters",
+   [
+    "CHR_"
+   ]
+  ],
+  [
+   "crawler",
+   [
+    "SM_Veh_Harvester"
+   ]
+  ],
+  [
+   "vehicles_props",
+   [
+    "SM_"
+   ]
+  ]
+ ],
+ "lineup": [
+  "SM_Wep_Shovel_01",
+  "CHR_Alien_Crouch",
+  "CHR_Digger_Shovel",
+  "CHR_Scout_Rock",
+  "CHR_Robot_Blower",
+  "CHR_Mech_Carrier",
+  "SM_Prop_Container_04_Alt04A",
+  "SM_Veh_Transport_02_Alt05B",
+  "SM_Veh_Harvester_01_Alt01C"
+ ]
+}

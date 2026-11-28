@@ -1,0 +1,216 @@
+/* The match's HUD (Hud.gsx): the lift's display, the round's bar, a lift button per seat, and on the street the finale's ladder, card and headline. */
+.hd-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #fff4dc; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; pointer-events: none; }
+.hd-img { position: absolute; pointer-events: none; }
+.hd-lift { position: absolute; width: 150px; height: 196px; flex-direction: column; align-items: center; padding: 10px 0 0 0; gap: 4px; background: #15102b; border: 4px solid #fff4dc; border-radius: 16px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-lift-arrow { width: 38px; height: 38px; }
+.hd-lift-window { width: 114px; height: 82px; align-items: center; justify-content: center; overflow: hidden; background: #0b0a14; border-radius: 8px; }
+.hd-lift-number { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 3px; }
+.hd-lift-name { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1.2; padding: 0 0 0 2px; }
+.hd-timer { position: absolute; top: 44px; width: 660px; height: 30px; flex-direction: row; align-items: center; padding: 0 0 0 4px; background: #15102b; border: 4px solid #fff4dc; border-radius: 15px; box-shadow: 6px 6px 0px #e840c2; pointer-events: none; }
+.hd-timer-fill { height: 14px; border-radius: 7px; overflow: hidden; }
+.hd-last { position: absolute; top: 112px; width: 120px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-last-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 4px 4px 0px #e840c2; }
+.hd-slam { position: absolute; top: 448px; width: 880px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-slam-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.hd-count { position: absolute; width: 120px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-count-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 4px 4px 0px #e840c2; }
+.hd-badge { position: absolute; width: 96px; height: 124px; pointer-events: none; }
+.hd-score { position: absolute; left: 16px; top: 86px; width: 64px; height: 36px; align-items: center; justify-content: center; background: #15102b; border: 3px solid #fff4dc; border-radius: 18px; }
+.hd-score-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-won { position: absolute; left: 8px; top: 126px; width: 80px; height: 32px; align-items: center; justify-content: center; }
+.hd-won-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #ffc208; font-family: "Anton-Regular"; line-height: 1; }
+.hd-carry { position: absolute; width: 88px; height: 88px; align-items: center; justify-content: center; background: #15102b; border: 4px solid #6f6a8c; border-radius: 18px; box-shadow: 6px 6px 0px #0b0a14; pointer-events: none; }
+.hd-carry-full { border: 4px solid #fff4dc; box-shadow: 6px 6px 0px #e840c2; }
+.hd-carry-icon { width: 58px; height: 58px; }
+.hd-rung { position: absolute; width: 272px; height: 64px; pointer-events: none; }
+.hd-card { position: absolute; width: 336px; height: 124px; pointer-events: none; }
+.hd-lamp { position: absolute; left: 24px; top: 10px; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 22px; background: #15102b; border: 3px solid #fff4dc; pointer-events: none; }
+.hd-lamp-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-chip { position: absolute; left: 86px; top: 2px; width: 60px; height: 60px; pointer-events: none; }
+.hd-lamp-one { left: 28px; top: 38px; width: 48px; height: 48px; border-radius: 24px; }
+.hd-chip-big { left: 96px; top: 16px; width: 96px; height: 96px; }
+.hd-chip-head { left: 44px; top: 30px; width: 120px; height: 120px; }
+.hd-tally { position: absolute; left: 156px; top: 12px; width: 92px; height: 40px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-tally-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-total { position: absolute; left: 208px; top: 30px; width: 110px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-total-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 3px; }
+.hd-head { position: absolute; width: 760px; height: 180px; pointer-events: none; }
+.hd-head-word { position: absolute; left: 190px; top: 58px; width: 540px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-head-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 3px; }
+.hd-ink { color: #15102b; }
+.hd-kit { position: absolute; left: -8px; width: 112px; flex-direction: column; padding: 5px 0 0 6px; gap: 3px; background: #15102b; border: 3px solid #fff4dc; border-radius: 10px; pointer-events: none; }
+.hd-kit-row { flex-direction: row; align-items: center; height: 15px; gap: 2px; }
+.hd-kit-bomb { width: 14px; height: 14px; }
+.hd-kit-flame { width: 13px; height: 14px; margin: 0 2px 0 0; }
+.hd-kit-cell { width: 7px; height: 12px; border-radius: 2px; }
+.hd-kit-step { width: 12px; height: 13px; }
+.hd-kit-boot { width: 15px; height: 15px; margin: 0 0 0 4px; }
+.hd-mine { position: absolute; height: 108px; flex-direction: column; justify-content: center; padding: 0 0 0 14px; gap: 8px; background: #15102b; border: 4px solid #fff4dc; border-radius: 18px; box-shadow: 6px 6px 0px #e840c2; pointer-events: none; }
+.hd-mine-row { flex-direction: row; align-items: center; height: 38px; gap: 3px; }
+.hd-mine-bomb { width: 36px; height: 36px; }
+.hd-mine-flame { width: 30px; height: 32px; margin: 0 6px 0 2px; }
+.hd-mine-cell { width: 18px; height: 28px; border-radius: 5px; }
+.hd-lift-low { background: #06050c; border: 2px solid #b0661c; box-shadow: 0px 0px 0px #06050c; }
+.hd-timer-low { background: #06050c; border: 2px solid #b0661c; box-shadow: 0px 0px 0px #06050c; }
+.hd-score-low { background: #06050c; border: 2px solid #b0661c; }
+.hd-pitch { background: #020203; }
+.hd-amber { color: #ff9a2e; }
+.hd-held { position: absolute; left: 6px; top: -32px; width: 84px; height: 14px; flex-direction: row; align-items: center; padding: 0 0 0 2px; background: #15102b; border: 2px solid #fff4dc; border-radius: 7px; pointer-events: none; }
+.hd-held-low { background: #06050c; border: 2px solid #b0661c; }
+.hd-held-fill { height: 6px; border-radius: 3px; }
+.hd-feed { position: absolute; height: 64px; pointer-events: none; }
+.hd-feed-chip { position: absolute; top: 6px; width: 52px; height: 52px; pointer-events: none; }
+.hd-bulb { position: absolute; width: 10px; height: 10px; border-radius: 5px; pointer-events: none; }
+.hd-bulb-small { position: absolute; width: 8px; height: 8px; border-radius: 4px; pointer-events: none; }
+.hd-bulb-big { position: absolute; width: 18px; height: 18px; border-radius: 9px; pointer-events: none; }
+.hd-marquee { position: absolute; top: 20px; width: 708px; height: 78px; border-radius: 30px; background: linear-gradient(#f6f8fc, #7c8399); border: 3px solid #0b0a14; box-shadow: 7px 7px 0px #e840c2; pointer-events: none; }
+.hd-marquee-in { position: absolute; top: 28px; width: 692px; height: 62px; border-radius: 24px; background: #15102b; pointer-events: none; }
+.hd-timer-pin { box-shadow: 0px 0px 0px #15102b; }
+.hd-lift-pin { border: 4px solid #d9deea; }
+.hd-trough { position: absolute; top: 40px; width: 246px; height: 38px; border-radius: 19px; background: #15102b; border: 3px solid #d9deea; box-shadow: 5px 5px 0px #e840c2; pointer-events: none; }
+.hd-socket { position: absolute; top: 5px; width: 22px; height: 22px; border-radius: 11px; background: #0b0a14; pointer-events: none; }
+.hd-pad { position: absolute; width: 124px; height: 124px; background: #15102b; border: 4px solid #fff4dc; border-radius: 26px; box-shadow: 6px 6px 0px #e840c2; pointer-events: none; }
+.hd-apron { position: absolute; height: 166px; background: #241848; border: 4px solid #d9deea; border-radius: 26px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-stripe { position: absolute; left: 24px; top: 150px; height: 4px; border-radius: 2px; pointer-events: none; }
+.hd-pad-off { border: 4px solid #6f6a8c; box-shadow: 6px 6px 0px #0b0a14; }
+.hd-lift-war { border: 4px solid #c4b05a; box-shadow: 8px 8px 0px #4b5320; }
+.hd-timer-war { box-shadow: 6px 6px 0px #4b5320; }
+.hd-stencil { position: absolute; background: #15102b; pointer-events: none; }
+.hd-rank { position: absolute; left: 10px; width: 76px; height: 54px; background: #2a2f17; border: 3px solid #c4b05a; border-radius: 8px; pointer-events: none; }
+.hd-rank-out { background: #1a1a14; border: 3px solid #5c5a40; }
+.hd-rank-bar { position: absolute; left: 6px; top: 38px; width: 58px; height: 6px; background: #15102b; border-radius: 3px; overflow: hidden; }
+.hd-rank-fill { height: 6px; border-radius: 3px; }
+.hd-rank-pip { position: absolute; left: 57px; top: 4px; width: 9px; height: 9px; border-radius: 4px; }
+.hd-corps { position: absolute; width: 240px; height: 124px; background: #2a2f17; border: 4px solid #c4b05a; border-radius: 14px; box-shadow: 6px 6px 0px #4b5320; pointer-events: none; }
+.hd-corps-peril { background: #5a1410; border: 4px solid #ff4236; box-shadow: 6px 6px 0px #ff4236; }
+.hd-gauge { position: absolute; left: 44px; top: 95px; width: 178px; height: 12px; background: #15102b; border-radius: 6px; overflow: hidden; }
+.hd-gauge-fill { height: 12px; border-radius: 6px; }
+.hd-raid { position: absolute; top: 48px; height: 22px; background: #4a1512; border-radius: 11px; overflow: hidden; pointer-events: none; }
+.hd-dot { position: absolute; width: 12px; height: 12px; border-radius: 6px; pointer-events: none; }
+.hd-place { position: absolute; width: 190px; height: 196px; flex-direction: column; align-items: center; padding: 30px 0 0 0; gap: 26px; background: #15102b; border: 4px solid #fff4dc; border-radius: 16px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-place-word { width: 120px; height: 64px; align-items: center; justify-content: center; }
+.hd-place-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 3px; }
+.hd-lap { flex-direction: row; align-items: center; justify-content: center; height: 40px; gap: 12px; }
+.hd-lap-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-flag { width: 44px; height: 33px; background: #fff4dc; border-radius: 4px; overflow: hidden; }
+.hd-flag-cell { position: absolute; width: 11px; height: 11px; background: #15102b; pointer-events: none; }
+.hd-item { position: absolute; width: 112px; height: 112px; align-items: center; justify-content: center; overflow: hidden; background: #15102b; border: 4px solid #6f6a8c; border-radius: 22px; box-shadow: 6px 6px 0px #0b0a14; pointer-events: none; }
+.hd-item-full { border: 4px solid #fff4dc; box-shadow: 6px 6px 0px #e840c2; }
+.hd-item-icon { width: 76px; height: 76px; }
+.hd-signal { position: absolute; width: 418px; height: 140px; background: #15102b; border: 4px solid #fff4dc; border-radius: 30px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-signal-lamp { position: absolute; top: 20px; width: 92px; height: 92px; border-radius: 46px; border: 4px solid #0b0a14; pointer-events: none; }
+.hd-go { position: absolute; width: 400px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-go-text { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #3df07a; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 4px 4px 0px #e840c2; }
+.hd-score-wide { left: -4px; width: 104px; }
+.hd-sk-stake { position: absolute; width: 300px; height: 48px; flex-direction: row; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.hd-sk-half { position: absolute; width: 150px; height: 48px; overflow: hidden; pointer-events: none; }
+.hd-sk-n24 { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; }
+.hd-sk-n44 { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 3px 3px 0px #e840c2; }
+.hd-sk-n64 { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 3px; }
+.hd-sk-panel { position: absolute; width: 280px; height: 196px; flex-direction: column; align-items: center; padding: 22px 0 0 0; gap: 20px; background: #15102b; border: 4px solid #fff4dc; border-radius: 16px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-sk-line { flex-direction: row; align-items: center; justify-content: center; width: 260px; height: 64px; }
+.hd-sk-line-low { height: 44px; }
+.hd-sk-rank { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-sk-x { position: absolute; width: 112px; height: 112px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-sk-x-text { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 6px 0 0; }
+.hd-sk-feed { position: absolute; width: 1200px; height: 44px; flex-direction: row; align-items: center; justify-content: center; gap: 12px; pointer-events: none; }
+.hd-sk-word { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 3px 3px 0px #e840c2; }
+.hd-sk-bank { position: absolute; width: 300px; height: 18px; flex-direction: row; align-items: center; padding: 0 0 0 3px; background: #15102b; border: 3px solid #fff4dc; border-radius: 9px; pointer-events: none; }
+.hd-sk-bank-fill { height: 6px; border-radius: 3px; }
+.hd-sk-mint { color: #3dffb0; }
+.hd-sk-red { color: #ff4236; }
+.hd-gold { color: #ffc208; }
+.hd-silver { color: #d3dbe8; }
+.hd-bronze { color: #e58a4b; }
+.hd-cream { color: #fff4dc; }
+.hd-beat { position: absolute; width: 190px; height: 196px; background: #15102b; border: 4px solid #fff4dc; border-radius: 16px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-drum { position: absolute; left: 43px; top: 12px; width: 96px; height: 96px; border-radius: 48px; background: #0b0a14; border: 4px solid #fff4dc; pointer-events: none; }
+.hd-drum-fill { position: absolute; left: 6px; top: 6px; width: 76px; height: 76px; border-radius: 38px; pointer-events: none; }
+.hd-flawless { position: absolute; width: 210px; height: 60px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-flawless-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-perf { position: absolute; left: 82px; top: 143px; width: 70px; height: 40px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-rig { position: absolute; width: 240px; height: 124px; background: #15102b; border: 4px solid #fff4dc; border-radius: 26px; box-shadow: 6px 6px 0px #e840c2; pointer-events: none; }
+.hd-rig-peril { background: #5a1410; border: 4px solid #ff4236; box-shadow: 6px 6px 0px #ff4236; }
+.hd-rig-hook { position: absolute; left: 124px; top: 10px; width: 98px; height: 96px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b0a14; border: 3px solid #6f6a8c; border-radius: 16px; pointer-events: none; }
+.hd-rig-hook-full { border: 3px solid #fff4dc; }
+.hd-rig-name { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 1px; }
+.hd-rig-worth { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-pink { color: #ff5cc0; }
+.hd-feed-worth { position: absolute; top: 12px; width: 64px; height: 40px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-feed-worth-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #15102b; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.hd-mx { position: absolute; left: -32px; top: -86px; width: 160px; height: 68px; background: #15102b; border: 3px solid #fff4dc; border-radius: 12px; box-shadow: 5px 5px 0px #e840c2; pointer-events: none; }
+.hd-mx-hot { border: 3px solid #ff4236; box-shadow: 5px 5px 0px #ff4236; }
+.hd-mx-cold { border: 3px solid #33e6db; box-shadow: 5px 5px 0px #33e6db; }
+.hd-mx-cell { position: absolute; top: 8px; width: 11px; height: 20px; border-radius: 3px; pointer-events: none; }
+.hd-mx-bar { position: absolute; left: 40px; top: 41px; width: 110px; height: 12px; flex-direction: row; align-items: center; padding: 0 0 0 2px; background: #0b0a14; border-radius: 6px; overflow: hidden; pointer-events: none; }
+.hd-mx-fill { height: 8px; border-radius: 4px; }
+.hd-mx-tick { position: absolute; top: 0px; width: 3px; height: 12px; background: #fff4dc; pointer-events: none; }
+.hd-mx-line { position: absolute; top: 93px; width: 660px; height: 12px; background: #15102b; border: 3px solid #fff4dc; border-radius: 6px; box-shadow: 4px 4px 0px #e840c2; pointer-events: none; }
+.hd-mx-end { position: absolute; top: 84px; width: 6px; height: 30px; background: #fff4dc; border-radius: 3px; pointer-events: none; }
+.hd-mx-mark { position: absolute; width: 46px; height: 46px; pointer-events: none; }
+.hd-lv { position: absolute; width: 190px; height: 196px; background: #15102b; border: 4px solid #fff4dc; border-radius: 16px; box-shadow: 8px 8px 0px #e840c2; pointer-events: none; }
+.hd-lv-near { background: #5a1410; border: 4px solid #ff4236; box-shadow: 8px 8px 0px #ff4236; }
+.hd-lv-tube { position: absolute; left: 16px; top: 14px; width: 34px; height: 160px; background: #0b0a14; border: 3px solid #fff4dc; border-radius: 8px; overflow: hidden; pointer-events: none; }
+.hd-lv-fill { position: absolute; left: 0px; width: 28px; background: linear-gradient(#ffd23a, #ff3b1a); pointer-events: none; }
+.hd-lv-soon { position: absolute; left: 0px; width: 28px; background: #8a2414; pointer-events: none; }
+.hd-lv-peak { position: absolute; left: 8px; width: 50px; height: 4px; background: #fff4dc; border-radius: 2px; pointer-events: none; }
+.hd-lv-me { position: absolute; left: 58px; width: 32px; height: 32px; pointer-events: none; }
+.hd-lv-count { position: absolute; left: 92px; top: 34px; width: 86px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-lv-pip { position: absolute; width: 14px; height: 14px; border-radius: 7px; pointer-events: none; }
+.hd-lv-at { position: absolute; left: 12px; width: 46px; height: 6px; border: 1px solid #15102b; border-radius: 3px; pointer-events: none; }
+.hd-dn { position: absolute; top: -86px; width: 80px; height: 68px; background: #fff4dc; border: 3px solid #15102b; border-radius: 12px; box-shadow: 4px 4px 0px #0b0a14; pointer-events: none; }
+.hd-dn-last { border: 3px solid #ff5a3c; box-shadow: 4px 4px 0px #ff5a3c; }
+.hd-dn-whole { border: 3px solid #ffc208; box-shadow: 4px 4px 0px #ffc208; }
+.hd-dn-slice { position: absolute; border-radius: 2px; pointer-events: none; }
+.hd-dn-bun { border-radius: 4px; }
+.hd-dn-top { border-radius: 7px; }
+.hd-dn-thief { position: absolute; left: 56px; top: -18px; width: 34px; height: 34px; pointer-events: none; }
+.hd-tt { position: absolute; top: 127px; width: 96px; height: 22px; background: #15102b; border: 2px solid #fff4dc; border-radius: 7px; pointer-events: none; }
+.hd-tt-four { border: 2px solid #ff4236; box-shadow: 2px 2px 0px #ff4236; }
+.hd-tt-whole { border: 2px solid #ffc208; box-shadow: 2px 2px 0px #ffc208; }
+.hd-tt-fill { position: absolute; left: 0px; top: 0px; height: 18px; border-radius: 5px; pointer-events: none; }
+.hd-tt-pip { position: absolute; width: 14px; height: 12px; border-radius: 3px; pointer-events: none; }
+.hd-sc-pop { position: absolute; left: -12px; width: 120px; height: 64px; align-items: center; justify-content: center; pointer-events: none; }
+.hd-sc-up { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; text-shadow: 3px 3px 0px #e840c2; }
+.hd-sc-down { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ff4236; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 4px #fff4dc; text-shadow: 4px 4px 0px #0b0a14; }
+.hd-sc-own { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #b45cff; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 4px #fff4dc; text-shadow: 4px 4px 0px #0b0a14; }
+.hd-lf-count { position: absolute; top: 88px; height: 38px; background: #15102b; border: 3px solid #fff4dc; border-radius: 19px; box-shadow: 4px 4px 0px #e840c2; pointer-events: none; }
+.hd-lf-pip { position: absolute; width: 22px; height: 22px; border-radius: 11px; pointer-events: none; }
+.hd-lf-pip-on { border: 3px solid #fff4dc; }
+.hd-lf-pip-held { border: 3px solid #fff4dc; }
+.hd-lf-pip-none { border: 3px solid #ff2a1f; }
+.hd-lf-dot { position: absolute; left: 5px; top: 5px; width: 6px; height: 6px; border-radius: 3px; background: #15102b; pointer-events: none; }
+.hd-lf-stand { position: absolute; top: 125px; width: 24px; height: 24px; border-radius: 12px; border: 3px solid #fff4dc; box-shadow: 2px 2px 0px #0b0a14; pointer-events: none; }
+.hd-lf-hole { position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 5px; background: #15102b; pointer-events: none; }
+.hd-lf-stand-none { border: 3px solid #ff2a1f; }
+.hd-bl { position: absolute; top: 127px; width: 64px; height: 18px; background: #15102b; border: 2px solid #fff4dc; border-radius: 6px; box-shadow: 2px 2px 0px #0b0a14; pointer-events: none; }
+.hd-bl-full { border: 2px solid #ffc208; box-shadow: 2px 2px 0px #ffc208; }
+.hd-bl-rest { border: 2px solid #6f6a8c; }
+.hd-bl-snap { border: 2px solid #ff2a1f; box-shadow: 2px 2px 0px #ff2a1f; }
+.hd-bl-fill { position: absolute; left: 2px; top: 2px; height: 10px; border-radius: 3px; pointer-events: none; }
+.hd-bl-flash { position: absolute; left: 0px; top: 0px; width: 60px; height: 14px; border-radius: 4px; background: #ffffff; pointer-events: none; }
+.hd-bl-crack { position: absolute; width: 5px; height: 7px; background: #fff4dc; pointer-events: none; }
+.hd-bl-pip { position: absolute; width: 12px; height: 12px; border-radius: 6px; border: 2px solid #fff4dc; pointer-events: none; }
+.hd-bl-floor { position: absolute; top: 88px; width: 214px; height: 30px; background: #15102b; border: 3px solid #fff4dc; border-radius: 15px; box-shadow: 4px 4px 0px #e840c2; pointer-events: none; }
+.hd-bl-plank { position: absolute; width: 18px; height: 14px; border-radius: 3px; pointer-events: none; }
+.hd-bl-hub { width: 14px; border-radius: 7px; }
+.hd-cr { position: absolute; top: 88px; height: 36px; background: #15102b; border: 3px solid #fff4dc; border-radius: 18px; box-shadow: 4px 4px 0px #e840c2; pointer-events: none; }
+.hd-cr-notch { position: absolute; width: 12px; border-radius: 2px; pointer-events: none; }
+.hd-cr-rule { position: absolute; top: 5px; width: 2px; height: 20px; background: #4a4374; pointer-events: none; }
+.hd-cr-bar { position: absolute; top: 19px; width: 18px; height: 7px; border-radius: 2px; pointer-events: none; }
+.hd-cr-post { position: absolute; top: 4px; width: 6px; height: 22px; border-radius: 2px; pointer-events: none; }
+.hd-ct { position: absolute; top: 86px; width: 660px; height: 52px; background: #15102b; border: 3px solid #fff4dc; border-radius: 16px; box-shadow: 4px 4px 0px #e840c2; pointer-events: none; }
+.hd-ct-ball { position: absolute; top: 13px; width: 20px; height: 20px; border-radius: 10px; border: 2px solid #fff4dc; pointer-events: none; }
+.hd-ct-rule { position: absolute; left: 98px; top: 8px; width: 2px; height: 30px; background: #4a4374; pointer-events: none; }
+.hd-ct-track { position: absolute; left: 110px; top: 10px; width: 384px; height: 26px; border-radius: 5px; background: #0b0a14; pointer-events: none; }
+.hd-ct-fill { position: absolute; left: 113px; top: 13px; height: 20px; border-radius: 3px; pointer-events: none; }
+.hd-ct-tick { position: absolute; top: 10px; width: 2px; height: 26px; background: #15102b; pointer-events: none; }
+.hd-ct-peak { position: absolute; top: 5px; width: 4px; height: 36px; border-radius: 2px; background: #ffc208; pointer-events: none; }
+.hd-ct-read { position: absolute; left: 500px; top: 0px; width: 92px; height: 46px; flex-direction: row; align-items: center; justify-content: flex-end; pointer-events: none; }
+.hd-ct-n { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.hd-ct-unit-box { position: absolute; left: 598px; top: 20px; width: 50px; height: 20px; flex-direction: row; align-items: center; pointer-events: none; }
+.hd-ct-unit { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #8f8ab0; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.hd-ct-life { position: absolute; top: 128px; width: 16px; height: 16px; border-radius: 8px; border: 2px solid #fff4dc; pointer-events: none; }
+.hd-ct-best { position: absolute; left: 50px; top: 126px; width: 50px; height: 20px; flex-direction: row; align-items: center; justify-content: flex-end; pointer-events: none; }
+.hd-ct-best-n { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; text-stroke: 3px #15102b; }
+.hd-ct-gold { color: #ffc208; }

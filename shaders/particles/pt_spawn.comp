@@ -1,0 +1,147 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_spawn.comp — one workgroup per spawn request and chunk of 256 of its particles (emitter rate / bursts, gameplay emits, collision sub-emitters):
+   take free slots and start the particles from the emitter's rules or the request's values. */
+#include "pt_common.glsl"
+#define SG_PARTICLES_BINDING PT_B_QUEUE
+#include "sgpu_particles.glsl"
+layout(local_size_x = 256) in;
+shared int sBase, sGot;
+layout(std430, binding = PT_B_PARTS) buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_DEAD) readonly buffer Dead { uint dead[]; };
+layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(push_constant) uniform Push { float dt; float time; uint emitterCount; uint instanceCount; uint first; uint seed; } pc;
+
+vec3 shapePoint(PtEmitter em, uint type, inout uint s, out vec3 radial)
+{
+    float r = em.shape.y;
+    bool surface = (floatBitsToUint(em.life.w) & PT_F_SURFACE) != 0u;
+    radial = vec3(0.0);
+    if (type == PT_SHAPE_SPHERE) {
+        vec3 d = ptRandDir(s);
+        radial = d;
+        return d * (surface ? r : r * pow(ptRand(s), 1.0 / 3.0));
+    }
+    if (type == PT_SHAPE_BOX) {
+        vec3 q = vec3(ptRand(s), ptRand(s), ptRand(s)) * 2.0 - 1.0;
+        if (surface) {
+            uint ax = uint(ptRand(s) * 3.0) % 3u;
+            q[ax] = q[ax] < 0.0 ? -1.0 : 1.0;
+        }
+        return q * em.box.xyz;
+    }
+    if (type == PT_SHAPE_CONE || type == PT_SHAPE_RING) {
+        vec3 t, b;
+        vec3 n = length(em.dir.xyz) > 1e-5 ? normalize(em.dir.xyz) : vec3(0, 1, 0);
+        ptBasis(n, t, b);
+        float a = ptRand(s) * 6.28318530718;
+        float rr = type == PT_SHAPE_RING ? r * (1.0 - em.shape.w * ptRand(s)) : (surface ? r : r * sqrt(ptRand(s)));
+        radial = t * cos(a) + b * sin(a);
+        return radial * rr;
+    }
+    return vec3(0.0);
+}
+
+void main()
+{
+    uint q = gl_WorkGroupID.x;
+    uint b = sg_pq[SG_PQ_REQ_BASE] + q * SG_PQ_REQ_WORDS;
+    uint e = sg_pq[b + 0u], count = sg_pq[b + 1u], flags = sg_pq[b + 2u], rseed = sg_pq[b + 3u];
+    uint first = gl_WorkGroupID.y * 256u;
+    if (e >= pc.emitterCount || first >= count) return;   /* uniform per workgroup */
+    uint n = min(count - first, 256u);
+    /* one reservation of n free slots for the workgroup: the stack top drops by n; a short stack gives fewer */
+    if (gl_LocalInvocationID.x == 0u) {
+        int old = int(atomicAdd(counters[PT_C_DEAD], uint(-int(n))));
+        int got = clamp(old, 0, int(n));
+        if (got < int(n)) { atomicAdd(counters[PT_C_DEAD], uint(int(n) - got)); atomicAdd(counters[PT_C_STARVED], uint(int(n) - got)); }
+        sBase = old - got;   /* slots dead[sBase .. sBase + got) */
+        if (got > 0) atomicAdd(counters[PT_C_SPAWNED], uint(got));
+        sGot = got;
+    }
+    barrier();
+    PtEmitter em = emitters[e];
+    uint ef = floatBitsToUint(em.life.w);
+    uint sb = sg_pq[SG_PQ_STATE_BASE] + e * SG_PQ_STATE_WORDS;
+    vec3 epos = vec3(uintBitsToFloat(sg_pq[sb + 0u]), uintBitsToFloat(sg_pq[sb + 1u]), uintBitsToFloat(sg_pq[sb + 2u]));
+    vec4 erot = vec4(uintBitsToFloat(sg_pq[sb + 4u]), uintBitsToFloat(sg_pq[sb + 5u]), uintBitsToFloat(sg_pq[sb + 6u]), uintBitsToFloat(sg_pq[sb + 7u]));
+    vec3 eprev = vec3(uintBitsToFloat(sg_pq[sb + 8u]), uintBitsToFloat(sg_pq[sb + 9u]), uintBitsToFloat(sg_pq[sb + 10u]));
+    if (dot(erot, erot) < 0.5) erot = vec4(0, 0, 0, 1);
+    vec4 tint = unpackUnorm4x8(sg_pq[sb + SG_PE_S_TINT]);
+    vec3 rpos = vec3(uintBitsToFloat(sg_pq[b + 4u]), uintBitsToFloat(sg_pq[b + 5u]), uintBitsToFloat(sg_pq[b + 6u]));
+    vec3 rvel = vec3(uintBitsToFloat(sg_pq[b + 8u]), uintBitsToFloat(sg_pq[b + 9u]), uintBitsToFloat(sg_pq[b + 10u]));
+    float rsize = uintBitsToFloat(sg_pq[b + 7u]), rlife = uintBitsToFloat(sg_pq[b + 11u]);
+    vec4 rcol = vec4(unpackHalf2x16(sg_pq[b + 12u]), unpackHalf2x16(sg_pq[b + 13u]));
+    bool local = (ef & PT_F_LOCAL_DIR) != 0u;
+    vec3 evel = pc.dt > 0.0 && pc.first == 0u ? (epos - eprev) / pc.dt : vec3(0.0);
+    /* the direction axis: the request's (world), else the emitter's (local: turned with its GameObject) */
+    vec3 axis = (flags & SG_PQ_F_DIR) != 0u ? rvel : (local ? ptQuatRotate(erot, em.dir.xyz) : em.dir.xyz);
+    bool hasAxis = dot(axis, axis) > 1e-8;
+    if (hasAxis) axis = normalize(axis);
+    uint type = floatBitsToUint(em.shape.x);
+    float spread = em.shape.z;
+    uint k = first + gl_LocalInvocationID.x;
+    if (int(gl_LocalInvocationID.x) < sGot) {
+        uint slot = dead[sBase + int(gl_LocalInvocationID.x)];
+        uint s = ptHash(rseed ^ ptHash(k * 0x9e3779b9u + pc.seed) ^ (q * 0x85ebca6bu));
+        uint pseed = ptHash(s);
+        /* position */
+        vec3 radial;
+        vec3 lp = shapePoint(em, type, s, radial);
+        vec3 p;
+        if ((flags & SG_PQ_F_POS) != 0u) {
+            /* a point given by the request: the shape is laid around it, turned to its axis when it has one */
+            vec3 off = lp;
+            if ((flags & SG_PQ_F_DIR) != 0u && hasAxis && length(em.dir.xyz) > 1e-5) {
+                vec3 from = normalize(em.dir.xyz), c = cross(from, axis);
+                float cs = dot(from, axis);
+                off = cs < -0.9999 ? -off : off * cs + cross(c, off) + c * (dot(c, off) / (1.0 + cs));
+                radial = cs < -0.9999 ? -radial : radial * cs + cross(c, radial) + c * (dot(c, radial) / (1.0 + cs));
+            } else if (local) {
+                off = ptQuatRotate(erot, off);
+                radial = ptQuatRotate(erot, radial);
+            }
+            p = rpos + off;
+        } else {
+            vec3 base = epos;
+            if ((ef & PT_F_ALONG_PATH) != 0u) base = mix(eprev, epos, ptRand(s));
+            p = base + (local ? ptQuatRotate(erot, lp) : lp);
+            if (local) radial = ptQuatRotate(erot, radial);
+        }
+        /* velocity */
+        vec3 v;
+        if ((flags & SG_PQ_F_VEL) != 0u) {
+            v = rvel;
+        } else {
+            vec3 d;
+            if (hasAxis) {
+                /* uniform inside the cone of half angle `spread` around the axis */
+                float cz = mix(1.0, cos(clamp(spread, 0.0, 3.14159265)), ptRand(s));
+                float sz = sqrt(max(1.0 - cz * cz, 0.0)), a = ptRand(s) * 6.28318530718;
+                vec3 t, bb;
+                ptBasis(axis, t, bb);
+                d = axis * cz + (t * cos(a) + bb * sin(a)) * sz;
+                if (type == PT_SHAPE_RING || type == PT_SHAPE_CONE) d = normalize(d + radial * sin(clamp(spread, 0.0, 1.5)));
+            } else {
+                d = dot(radial, radial) > 1e-8 ? radial : ptRandDir(s);
+            }
+            v = d * mix(em.dir.w, em.speed.x, ptRand(s));
+            if (em.speed.y > 0.0) v += ptRandDir(s) * (em.speed.y * ptRand(s));
+            v += evel * em.box.w;
+        }
+        float life = (flags & SG_PQ_F_LIFE) != 0u ? rlife : mix(em.life.x, em.life.y, ptRand(s));
+        vec4 col = ((flags & SG_PQ_F_COLOR) != 0u ? rcol : vec4(1.0)) * tint * mix(vec4(1.0), em.colorAlt, ptRand(s));
+        float size = ((flags & SG_PQ_F_SIZE) != 0u ? rsize : 1.0) * max(1.0 + em.turb.z * (ptRand(s) * 2.0 - 1.0), 0.05);
+        float rot0 = mix(em.rot.x, em.rot.y, ptRand(s));
+        float spin = mix(em.rot.z, em.rot.w, ptRand(s));
+        uint frames = max(uint(em.render.x), 1u);
+        uint frame0 = (ef & PT_F_RANDOM_FRAME) != 0u ? min(uint(ptRand(s) * float(frames)), frames - 1u) : 0u;
+        PtParticle pt;
+        pt.p0 = vec4(p, 0.0);
+        pt.p1 = vec4(v, max(life, 1e-3));
+        pt.p2 = uvec4(e | (frame0 << 16), pseed, packHalf2x16(col.rg), packHalf2x16(col.ba));
+        pt.p3 = vec4(size, rot0, spin, 0.0);
+        parts[slot] = pt;
+    }
+}

@@ -1,0 +1,242 @@
+{
+  "info": {
+    "name": "Island",
+    "description": "A tropical island on the GPU: a two-cascade ocean with breaking foam, palms bending in the wind, sand that keeps your footprints, volumetric clouds, and squalls of wind and rain. Click to look; WASD, Shift to run, Space to jump; 1 clear, 2 windy, 3 storm, 4 automatic weather."
+  },
+  "sgpu": {
+    "tickRate": 60,
+    "state": {
+      "bytes": 33600000
+    }
+  },
+  "renderpass": [
+    {
+      "type": "common",
+      "file": "common.glsl"
+    },
+    {
+      "type": "compute",
+      "name": "Game",
+      "file": "game.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "dispatch": [
+          1,
+          1,
+          1
+        ],
+        "local": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Sand",
+      "file": "sand.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "dispatch": [
+          65536,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "buffer",
+      "name": "Buffer A",
+      "file": "ocean_a.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "buffer",
+          "id": "swell",
+          "sampler": {
+            "filter": "nearest",
+            "wrap": "repeat"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swell",
+          "channel": 0
+        }
+      ],
+      "sgpu": {
+        "size": [
+          512,
+          512
+        ],
+        "format": "rgba32f"
+      }
+    },
+    {
+      "type": "buffer",
+      "name": "Buffer B",
+      "file": "ocean_b.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "buffer",
+          "id": "chop",
+          "sampler": {
+            "filter": "nearest",
+            "wrap": "repeat"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "id": "chop",
+          "channel": 0
+        }
+      ],
+      "sgpu": {
+        "size": [
+          512,
+          512
+        ],
+        "format": "rgba32f"
+      }
+    },
+    {
+      "type": "buffer",
+      "name": "Buffer C",
+      "file": "clouds.glsl",
+      "outputs": [
+        {
+          "id": "clouds",
+          "channel": 0
+        }
+      ],
+      "sgpu": {
+        "size": [
+          960,
+          540
+        ],
+        "format": "rgba16f"
+      }
+    },
+    {
+      "type": "buffer",
+      "name": "Buffer D",
+      "file": "terrain.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "buffer",
+          "id": "terrain",
+          "sampler": {
+            "filter": "nearest",
+            "wrap": "clamp"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "id": "terrain",
+          "channel": 0
+        }
+      ],
+      "sgpu": {
+        "size": [
+          2048,
+          2048
+        ],
+        "format": "rgba32f"
+      }
+    },
+    {
+      "type": "image",
+      "name": "Image",
+      "file": "image.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "buffer",
+          "id": "swell",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "repeat"
+          }
+        },
+        {
+          "channel": 1,
+          "type": "buffer",
+          "id": "chop",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "repeat"
+          }
+        },
+        {
+          "channel": 2,
+          "type": "buffer",
+          "id": "clouds",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp"
+          }
+        },
+        {
+          "channel": 3,
+          "type": "buffer",
+          "id": "terrain",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp"
+          }
+        },
+        {
+          "channel": 4,
+          "type": "texture",
+          "src": "textures/terrain_albedo.png",
+          "sampler": {
+            "filter": "mipmap",
+            "wrap": "repeat",
+            "vflip": "false"
+          }
+        },
+        {
+          "channel": 5,
+          "type": "texture",
+          "src": "textures/terrain_normal.png",
+          "sampler": {
+            "filter": "mipmap",
+            "wrap": "repeat",
+            "vflip": "false"
+          }
+        },
+        {
+          "channel": 6,
+          "type": "texture",
+          "src": "textures/ground_albedo.png",
+          "sampler": {
+            "filter": "mipmap",
+            "wrap": "repeat",
+            "vflip": "false"
+          }
+        },
+        {
+          "channel": 7,
+          "type": "texture",
+          "src": "textures/ground_normal.png",
+          "sampler": {
+            "filter": "mipmap",
+            "wrap": "repeat",
+            "vflip": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,317 @@
+{
+  "info": {
+    "name": "Flood Lab",
+    "description": "Hypercube room 2, The Flood: a GPU shallow water simulation pours into a Cube room and fills it to chest height; bodies float and sink in it."
+  },
+  "renderpass": [
+    {
+      "type": "compute",
+      "name": "Flood Begin",
+      "file": "Code/Rooms/fw_begin.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Bodies",
+      "file": "Code/Rooms/fw_bodies.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          8448,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Occupancy",
+      "file": "Code/Rooms/fw_occ.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Flux 1",
+      "file": "Code/Rooms/fw_flux1.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Depth 1",
+      "file": "Code/Rooms/fw_depth1.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Flux 2",
+      "file": "Code/Rooms/fw_flux2.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Depth 2",
+      "file": "Code/Rooms/fw_depth2.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Flux 3",
+      "file": "Code/Rooms/fw_flux3.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Depth 3",
+      "file": "Code/Rooms/fw_depth3.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Flux 4",
+      "file": "Code/Rooms/fw_flux4.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Depth 4",
+      "file": "Code/Rooms/fw_depth4.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Post",
+      "file": "Code/Rooms/fw_post.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          16384,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Spray",
+      "file": "Code/Rooms/fw_spray.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          32768,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood End",
+      "file": "Code/Rooms/fw_end.glsl",
+      "sgpu": {
+        "rate": "tick",
+        "threads": [
+          64,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Splat Clear",
+      "file": "Code/Rooms/fw_splat_clear.glsl",
+      "sgpu": {
+        "rate": "frame",
+        "threads": [
+          522240,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "type": "compute",
+      "name": "Flood Splat",
+      "file": "Code/Rooms/fw_splat.glsl",
+      "sgpu": {
+        "rate": "frame",
+        "threads": [
+          32768,
+          1,
+          1
+        ],
+        "local": [
+          64,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "state": {
+      "bytes": 6800000
+    },
+    "physics": {
+      "maxBodies": 1024,
+      "gravity": [
+        0,
+        0,
+        0
+      ],
+      "sleep": false
+    },
+    "web": {
+      "pointerLock": true
+    }
+  }
+}

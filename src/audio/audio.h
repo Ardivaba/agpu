@@ -1,0 +1,165 @@
+/*
+ * audio.h — CPU playback of sounds the GPU asked for (miniaudio).
+ *
+ * The GPU decides everything (what, where, how loud); this module only turns requests into voices.
+ * Three ways in:
+ *   1. Slot rows (compatible with ../shaders "events": {"buffer","row","slots","unitSize","sounds"}):
+ *      12 floats per slot read back from a buffer row, see sg_audio_slots().
+ *   2. Event records (SG_EVENT_SOUND from the sg_events ring), see sg_audio_event().
+ *   3. A PCM stream (Shadertoy Sound tab, mainSound rendered on the GPU), see sg_audio_stream_push().
+ *
+ * Positions are listener relative in shader units: x right, y up, z ahead of the camera. unit_size converts
+ * shader units to the units of a .sound file's "Distance" (s&box inches), as in ../shaders.
+ */
+#ifndef SGPU_AUDIO_H
+#define SGPU_AUDIO_H
+
+#include <stdint.h>
+#include "sgpu.h"
+
+typedef struct sg_audio sg_audio;
+
+typedef struct sg_audio_desc {
+    const char*        assets_root;  /* sound paths are resolved against this (and against base_dir) */
+    const char*        base_dir;     /* project folder */
+    const char* const* sounds;       /* index 0 is "no sound"; entries may be NULL. .sound/.wav/.mp3/.flac/.ogg */
+    uint32_t           sound_count;
+    uint32_t           slots;        /* slot-row voices (0 = none) */
+    float              unit_size;    /* shader units → .sound distance units (default 1) */
+    int                no_device;    /* 1 = run without an output device (tests, headless servers) */
+    const char*        capture_path; /* non-NULL: no device; sg_audio_update(dt) renders dt of the mix into this WAV
+                                        (32-bit float stereo), paced by the game clock: tests of what would be heard */
+    uint32_t           voices;       /* GPU-driven voice slots (SG_AUDIO_EVENT_LOOP, SG_AUDIO_SLOT one-shots); 0 = 32 */
+    int                preload;      /* 1 = decode every listed sound at create (else each file on its first play) */
+    int                no_limiter;   /* 1 = no master limiter on the final mix ("sgpu.audio.limiter": false) */
+} sg_audio_desc;
+
+/* Master limiter (on unless no_limiter): a linked-stereo look-ahead peak limiter after everything is mixed, before the
+   device and the capture. Ceiling -1 dBFS, attack = the look-ahead (the mix is delayed by this many frames, 2 ms),
+   release ~100 ms. A mix under the ceiling passes bit-identical (delayed). */
+#define SG_AUDIO_LIMITER_CEILING 0.8912509f   /* -1 dBFS */
+#define SG_AUDIO_LIMITER_DELAY   96u
+
+/* Event record layout for SG_EVENT_SOUND (sg_event): a = sound index (| voice slot << 20 with SG_AUDIO_SLOT),
+   b = SG_AUDIO_* flags | (range / SG_AUDIO_RANGE_UNIT, 16 bits) << SG_AUDIO_RANGE_SHIFT, c = floatBitsToUint(pitch) (0 means 1.0), x,y,z = position
+   (listener space unless SG_AUDIO_WORLD), w = volume. A SG_AUDIO_EVENT_LISTENER record sets the listener for
+   SG_AUDIO_WORLD sounds: x,y,z = position, a,b,c = floatBitsToUint(forward.xyz) (up is +Y).
+   range (position units, 0 = none): a plain audio file (or a .sound without a falloff Distance) is attenuated by
+   distance: full within range / 20, then (range / 20) / d, faded out from 0.6 range to range. Positional sounds are
+   also a little quieter behind the listener (-3 dB straight behind). */
+enum {
+    SG_AUDIO_FLAT  = 1u << 0,  /* no position: same in both ears, no attenuation */
+    SG_AUDIO_WORLD = 1u << 1,  /* x,y,z is a world position, relative to the last listener event */
+    SG_AUDIO_SLOT  = 1u << 2,  /* SG_EVENT_SOUND: a one-shot owned by voice slot a >> 20: it replaces the slot's last
+                                  one-shot and SG_AUDIO_EVENT_STOP stops it */
+    SG_AUDIO_CHANNEL = 1u << 3, /* SG_EVENT_SOUND: a one-shot on channel a >> 20 (1 .. SG_AUDIO_CHANNELS - 1): it stops
+                                  the channel's previous one-shot with a 60 ms fade (a narrator cutting her own line);
+                                  channel 0 plays fire-and-forget like a plain one-shot */
+};
+#define SG_AUDIO_CHANNELS       16u
+#define SG_AUDIO_RANGE_SHIFT    8u
+#define SG_AUDIO_SLOT_SHIFT     20u
+#define SG_AUDIO_SOUND_MASK     0xFFFFFu
+#define SG_AUDIO_EVENT_LISTENER 3u
+/* A looping voice in slot a >> 20 (sound a & 0xFFFFF; b, c, xyzw as SG_EVENT_SOUND). Send it every tick or frame
+   while the loop should sound: it starts on the first record, follows sound, position, volume and pitch, and fades out
+   once the records stop (~0.1 s and two updates without one), on volume 0 or on SG_AUDIO_EVENT_STOP. */
+#define SG_AUDIO_EVENT_LOOP     4u
+/* Stop voice slot a (its loop and its SG_AUDIO_SLOT one-shot), fading over w seconds (0 = 0.05 s). */
+#define SG_AUDIO_EVENT_STOP     5u
+/* What stands between a source and the listener is heard, and what the room answers.
+
+   Every positional sound record (SG_EVENT_SOUND, SG_AUDIO_EVENT_LOOP) says how its source reaches the listener: in b's
+   bits 4..7 how hidden it is, 0 (in the open) .. 15 (wholly behind something), and in bits 24..27 how much of it comes
+   round by a bounce, 0 .. 15 (the share of the ways out from the listener that end where the source can be seen from).
+   The GPU traces both as it sends the record (sgpu_gsharp.glsl: sgSoundPathSbox_). The range is in bits 8..23, in
+   units of 4 (SG_AUDIO_RANGE_UNIT).
+
+   A hidden sound is quieter and duller. What gets through what hides it: SG_AUDIO_HIDDEN_GAIN of its level through a
+   low-pass at SG_AUDIO_HIDDEN_CUT Hz (two one-pole stages), by the square of how hidden it is and by octaves between.
+   What comes round by a bounce is quieter too but clear (path_shape in audio.c): a source round a corner or through an
+   open door is heard by it, the louder and brighter of the two paths.
+
+   The room answers: the listener's surroundings have a reverb (eight damped combs and four all-passes a side, after
+   Schroeder and Moorer), as long and as loud as the room. The GPU sends what its rays out from the listener met
+   (SG_AUDIO_EVENT_ROOM: w rays, x of them that met something, y the metres to what they met, summed): the mean of
+   those is the room's size, the share that met nothing how open it is, and from them the decay time (Sabine, with
+   SG_AUDIO_ROOM_ABSORB for what the surfaces take and all of what leaves), the level and the delay before it. Every
+   positional sound sends to it by how well it reaches the room (in sight or round by a bounce) and how far it is:
+   near, mostly itself; far, mostly the room. What only gets through a wall is not answered.
+
+   A one-shot is what it was when it began; a voice slot (its loop, re-sent every tick, and its one-shot) is eased to
+   each record over ~70 ms and opens again 0.5 s after the last. SG_AUDIO_EVENT_SHAPE tells voice slot a how to sound
+   without a sound record. b bit 0 set: where the slot's source is now, for a one-shot of some length whose source or
+   listener moves while it plays (a line being said): x,y,z = its position in listener space, hidden and bounce in b
+   as in a sound record, w = its volume now (0: as it began). The slot is shaped by them and its one-shot is placed
+   again: panned, and levelled by distance with the range it began with; a new volume is eased to, a third of the way
+   a record. b = 0: w = a gain, x = a cutoff in Hz (0 or 20000 and up = open), as they are.
+   A record for a slot that was not shaped of late, or whose one-shot has only just begun, takes hold at once. */
+#define SG_AUDIO_EVENT_SHAPE    6u
+#define SG_AUDIO_EVENT_ROOM     7u
+#define SG_AUDIO_HIDDEN_SHIFT   4u
+#define SG_AUDIO_BOUNCE_SHIFT   24u
+#define SG_AUDIO_RANGE_UNIT     4.0f
+/* A sound file larger than this on disk is not kept decoded: a voice streams it from the disk as it plays (music). */
+#define SG_AUDIO_STREAM_BYTES   (2u << 20)
+#define SG_AUDIO_HIDDEN_GAIN    0.22f
+#define SG_AUDIO_HIDDEN_CUT     750.0f
+#define SG_AUDIO_ROOM_ABSORB    0.22f
+
+sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out);
+void      sg_audio_destroy(sg_audio* audio);
+
+void sg_audio_set_volume(sg_audio* audio, float volume);   /* master, 0..1 */
+void sg_audio_set_paused(sg_audio* audio, int paused);
+void sg_audio_stop_all(sg_audio* audio);                    /* restart/new shader: forget everything */
+
+/* Slot rows: `data` is slots*12 floats: (sound, mode, volume, pitch) (x, y, z, stamp) (cut, fade, mono, -).
+   Modes: 0 none, 1 one-shot in the world, 2 flat one-shot, 3 loop in the world, 4 flat loop. A one-shot
+   plays when its stamp changes (the first call only learns the stamps). */
+void sg_audio_slots(sg_audio* audio, const float* data, uint32_t slots);
+
+/* One event from the GPU event ring (SG_EVENT_SOUND or SG_AUDIO_EVENT_LISTENER). Others are ignored. */
+void sg_audio_event(sg_audio* audio, const sg_event* ev);
+
+/* Interleaved stereo float PCM at `sample_rate` appended to the stream voice (Sound tab). */
+void sg_audio_stream_push(sg_audio* audio, const float* stereo, uint32_t frames, uint32_t sample_rate);
+uint32_t sg_audio_stream_queued(sg_audio* audio);           /* frames queued and not yet played */
+
+/* Independent PCM streams mixed together (each its own ring and voice): 0 = the Shadertoy Sound pass, 1 = the OnAudio
+   voices of GPU components (src/components, comp_module.c). The _ex calls take the stream index. */
+#define SG_AUDIO_STREAMS 2
+#define SG_AUDIO_STREAM_SOUND_PASS 0u
+#define SG_AUDIO_STREAM_COMPONENTS 1u
+void     sg_audio_stream_push_ex(sg_audio* audio, uint32_t stream, const float* stereo, uint32_t frames, uint32_t sample_rate);
+uint32_t sg_audio_stream_queued_ex(sg_audio* audio, uint32_t stream);
+uint32_t sg_audio_sample_rate(sg_audio* audio);             /* the mix rate (48000) */
+/* 1 when something consumes the mix (an output device or a capture): producers may skip rendering otherwise */
+int      sg_audio_is_live(sg_audio* audio);
+
+/* Process-wide tap of the final mix (after the limiter), for the video recorder (src/recorder): fn gets every mixed
+   block of every sg_audio, interleaved stereo float, on the thread that mixed it (the device's audio thread, or the
+   game thread for a --audio-capture). fn NULL clears it; set/clear wait until no call is in flight, so after
+   sg_audio_set_tap(NULL, NULL) returns the old user pointer is no longer used. */
+typedef void (*sg_audio_tap_fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate);
+void sg_audio_set_tap(sg_audio_tap_fn fn, void* user);
+
+/* Call once per frame: scheduled cuts, finished voices. */
+void sg_audio_update(sg_audio* audio, double dt);
+
+/* Diagnostics */
+uint32_t sg_audio_active_voices(sg_audio* audio);
+/* Gain the falloff curve of `sound` gives at `distance` (shader units). For tests. */
+float    sg_audio_falloff(sg_audio* audio, uint32_t sound, float distance);
+/* Voice slot k: 1 while its loop plays (not fading), and its loop's current volume (sound volume x volume x gain). */
+int      sg_audio_voice_looping(sg_audio* audio, uint32_t slot, float* volume);
+/* Voice slot k: 1 while its one-shot plays (not stopped), and that one-shot's current volume (as placed and shaped). */
+int      sg_audio_voice_shot(sg_audio* audio, uint32_t slot, float* volume);
+/* The limiter's lowest gain so far (1 = never limited; 0 when the limiter is off) */
+float    sg_audio_limiter_min_gain(sg_audio* audio);
+/* Files kept decoded in memory (each is decoded once, at create with preload or on its first play). */
+uint32_t sg_audio_cached_files(sg_audio* audio);
+/* The volume a one-shot of `sound` would get at listener-space x, y, z with `range` (gain x falloff x front/back). */
+float    sg_audio_gain_at(sg_audio* audio, uint32_t sound, float x, float y, float z, float range);
+
+#endif

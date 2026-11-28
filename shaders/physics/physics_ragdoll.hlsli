@@ -1,0 +1,672 @@
+/*
+ * physics_ragdoll.hlsli — ragdolls of skinned scene instances, all on the GPU.
+ *
+ * The ragdoll buffers and the scene's skinning buffers are reached through buffer device addresses (the 32 push
+ * descriptors are taken): Push.u = (slot buffer lo, hi, asset buffer lo, hi); the slot buffer header holds the
+ * scene addresses (instances, skins, joints, pose, skeletons, jointInfo), rewritten by the host every tick/frame.
+ * Layouts: physics_layout.h (RGH_*, RGS_*, RGP_*, RGJ_*) and src/physics/physics_ragdoll.c.
+ *
+ * Per tick, between CmdPrep and CmdApply:
+ *   RagdollTrack     instances that could ragdoll: world position of every part (current GPU instance transform x
+ *                    last rendered pose) and a smoothed velocity, on the tick clock (spawn velocities)
+ *   RagdollCommands  SGP_CMD_RAGDOLL requests in the command queue → per-slot request words
+ *   RagdollTick ×2   phase 0: blend / stop / fade / despawn (bodies destroyed in place, pool block pushed, the
+ *                    instance's own body exports again)
+ *                    phase 1: start → pops a pool block and appends spawn + filter + material + joint (+ impulse)
+ *                    commands for that block's fixed slots, so the same step simulates the new ragdoll; the instance's
+ *                    own body (character capsule) becomes RAGDOLL_OWNER: no export, no collision with the ragdoll
+ * Per frame (before the scene renders):
+ *   RagdollExport    active ragdolls: instance position follows the root body; joints[] (model space) =
+ *                    blend(parent final × local pose, body × part offset, weight) for mapped joints, parent final ×
+ *                    local pose for the others; the scene's pose pass leaves EXTERNAL instances alone.
+ */
+#ifndef SGPU_PHYSICS_RAGDOLL_HLSLI
+#define SGPU_PHYSICS_RAGDOLL_HLSLI
+
+#include "physics_cmd.hlsli"
+
+#define RG_SKIN_SKINNED  1u
+#define RG_SKIN_EXTERNAL 2u
+#define RG_SKIN_RAGDOLL  8u
+#define RG_MAX_JOINTS    256u
+
+uint64_t RgAddr( uint lo, uint hi ) { return (uint64_t)lo | ( (uint64_t)hi << 32 ); }
+uint4  RgLd( uint64_t base, uint i ) { return vk::RawBufferLoad<uint4>( base + (uint64_t)i * 16u, 16 ); }
+float4 RgLdF( uint64_t base, uint i ) { return asfloat( vk::RawBufferLoad<uint4>( base + (uint64_t)i * 16u, 16 ) ); }
+void   RgSt( uint64_t base, uint i, uint4 v ) { vk::RawBufferStore<uint4>( base + (uint64_t)i * 16u, v, 16 ); }
+void   RgStF( uint64_t base, uint i, float4 v ) { vk::RawBufferStore<uint4>( base + (uint64_t)i * 16u, asuint( v ), 16 ); }
+uint   RgLdU( uint64_t base, uint w ) { return vk::RawBufferLoad<uint>( base + (uint64_t)w * 4u, 4 ); }
+void   RgStU( uint64_t base, uint w, uint v ) { vk::RawBufferStore<uint>( base + (uint64_t)w * 4u, v, 4 ); }
+
+struct RgHdr
+{
+    uint64_t slots, asset, inst, skins, joints, pose, skels, jinfo;
+    uint slotCap, instCap, skelCount;
+    float time;
+    uint bodyBase, jointBase, blockSize, blockCount;
+};
+
+RgHdr RgHeader()
+{
+    RgHdr h;
+    h.slots = RgAddr( Push.u.x, Push.u.y );
+    h.asset = RgAddr( Push.u.z, Push.u.w );
+    uint4 a0 = RgLd( h.slots, RGH_ADDR0 ), a1 = RgLd( h.slots, RGH_ADDR1 ), a2 = RgLd( h.slots, RGH_ADDR2 );
+    uint4 inf = RgLd( h.slots, RGH_INFO ), pool = RgLd( h.slots, RGH_POOL );
+    h.inst = RgAddr( a0.x, a0.y );
+    h.skins = RgAddr( a0.z, a0.w );
+    h.joints = RgAddr( a1.x, a1.y );
+    h.pose = RgAddr( a1.z, a1.w );
+    h.skels = RgAddr( a2.x, a2.y );
+    h.jinfo = RgAddr( a2.z, a2.w );
+    h.slotCap = inf.x;
+    h.instCap = inf.y;
+    h.skelCount = inf.z;
+    h.time = asfloat( inf.w );
+    h.bodyBase = pool.x;
+    h.jointBase = pool.y;
+    h.blockSize = pool.z;
+    h.blockCount = pool.w;
+    return h;
+}
+
+/* slot record: RGS_WORDS4 state words, then RGT_WORDS4 tracking words per part (block size parts) */
+uint RgSlotRec( RgHdr h, uint slot ) { return RGH_WORDS4 + slot * ( RGS_WORDS4 + RGT_WORDS4 * h.blockSize ); }
+uint RgTrackRec( RgHdr h, uint slot, uint part ) { return RgSlotRec( h, slot ) + RGS_WORDS4 + part * RGT_WORDS4; }
+
+/* ------------------------------------------------------------------ transforms */
+struct RgM
+{
+    float4 c0, c1, c2, c3;   /* column-major like GLSL mat4 */
+};
+
+RgM RgLoadM( uint64_t base, uint index )
+{
+    RgM m;
+    m.c0 = RgLdF( base, index * 4u );
+    m.c1 = RgLdF( base, index * 4u + 1u );
+    m.c2 = RgLdF( base, index * 4u + 2u );
+    m.c3 = RgLdF( base, index * 4u + 3u );
+    return m;
+}
+
+void RgStoreM( uint64_t base, uint index, RgM m )
+{
+    RgStF( base, index * 4u, m.c0 );
+    RgStF( base, index * 4u + 1u, m.c1 );
+    RgStF( base, index * 4u + 2u, m.c2 );
+    RgStF( base, index * 4u + 3u, m.c3 );
+}
+
+float4 RgMulV( RgM m, float4 v ) { return m.c0 * v.x + m.c1 * v.y + m.c2 * v.z + m.c3 * v.w; }
+
+RgM RgMul( RgM a, RgM b )
+{
+    RgM r;
+    r.c0 = RgMulV( a, b.c0 );
+    r.c1 = RgMulV( a, b.c1 );
+    r.c2 = RgMulV( a, b.c2 );
+    r.c3 = RgMulV( a, b.c3 );
+    return r;
+}
+
+RgM RgTRS( float3 t, float4 q, float3 s )
+{
+    RgM m;
+    m.c0 = float4( B3RotateVector( q, float3( 1.0, 0.0, 0.0 ) ) * s.x, 0.0 );
+    m.c1 = float4( B3RotateVector( q, float3( 0.0, 1.0, 0.0 ) ) * s.y, 0.0 );
+    m.c2 = float4( B3RotateVector( q, float3( 0.0, 0.0, 1.0 ) ) * s.z, 0.0 );
+    m.c3 = float4( t, 1.0 );
+    return m;
+}
+
+/* rotation of orthonormal columns x, y, z */
+float4 RgQuatFromCols( float3 x, float3 y, float3 z )
+{
+    float tr = x.x + y.y + z.z;
+    float4 q;
+    if ( tr > 0.0 )
+    {
+        float s = sqrt( tr + 1.0 ) * 2.0;
+        q = float4( ( y.z - z.y ) / s, ( z.x - x.z ) / s, ( x.y - y.x ) / s, 0.25 * s );
+    }
+    else if ( x.x > y.y && x.x > z.z )
+    {
+        float s = sqrt( 1.0 + x.x - y.y - z.z ) * 2.0;
+        q = float4( 0.25 * s, ( y.x + x.y ) / s, ( z.x + x.z ) / s, ( y.z - z.y ) / s );
+    }
+    else if ( y.y > z.z )
+    {
+        float s = sqrt( 1.0 + y.y - x.x - z.z ) * 2.0;
+        q = float4( ( y.x + x.y ) / s, 0.25 * s, ( z.y + y.z ) / s, ( z.x - x.z ) / s );
+    }
+    else
+    {
+        float s = sqrt( 1.0 + z.z - x.x - y.y ) * 2.0;
+        q = float4( ( z.x + x.z ) / s, ( z.y + y.z ) / s, 0.25 * s, ( x.y - y.x ) / s );
+    }
+    return B3NormalizeQuat( q );
+}
+
+/* rigid part of a matrix: translation, rotation, column scales */
+void RgDecompose( RgM m, out float3 t, out float4 q, out float3 s )
+{
+    t = m.c3.xyz;
+    s = float3( length( m.c0.xyz ), length( m.c1.xyz ), length( m.c2.xyz ) );
+    float3 x = m.c0.xyz / max( s.x, 1e-12 ), y = m.c1.xyz / max( s.y, 1e-12 ), z = m.c2.xyz / max( s.z, 1e-12 );
+    q = RgQuatFromCols( x, y, z );
+}
+
+float4 RgConj( float4 q ) { return float4( -q.xyz, q.w ); }
+
+/* how far a shape reaches below its centre (sphere / capsule radius, smallest box half extent; hull / compound:
+   inner radius when known) */
+float RgShapeRadius( uint shape, float3 dims )
+{
+    if ( shape == SGP_SHAPE_SPHERE || shape == SGP_SHAPE_CAPSULE )
+        return dims.x;
+    if ( shape == SGP_SHAPE_BOX )
+        return min( dims.x, min( dims.y, dims.z ) );
+    return 0.0;
+}
+
+struct RgInst
+{
+    float3 pos;
+    float4 rot;
+    float  scale;   /* uniform (mean of xyz) */
+};
+
+RgInst RgLoadInst( RgHdr h, uint slot )
+{
+    RgInst i;
+    float4 p = RgLdF( h.inst, slot * 4u );
+    float4 r = RgLdF( h.inst, slot * 4u + 1u );
+    float4 s = RgLdF( h.inst, slot * 4u + 2u );
+    i.pos = p.xyz;
+    i.rot = dot( r, r ) > 1e-12 ? B3NormalizeQuat( r ) : float4( 0.0, 0.0, 0.0, 1.0 );
+    float sc = ( abs( s.x ) + abs( s.y ) + abs( s.z ) ) / 3.0;
+    i.scale = sc > 1e-6 ? sc : 1.0;
+    return i;
+}
+
+/* world transform of a part's body from the model-space joint matrix of the current pose */
+void RgPartWorld( RgInst inst, RgM jm, float4 lp, float4 lq, out float3 bp, out float4 bq )
+{
+    float3 jt, js;
+    float4 jq;
+    RgDecompose( jm, jt, jq, js );
+    float4 wq = B3MulQuat( inst.rot, jq );
+    float3 wt = inst.pos + B3RotateVector( inst.rot, jt * inst.scale );
+    bp = wt + B3RotateVector( wq, lp.xyz * inst.scale );
+    bq = B3NormalizeQuat( B3MulQuat( wq, lq ) );
+}
+
+/* the instance's own physics body (SgInstance.position.w = body + 1, written by the scene body export), or SGP_NONE */
+uint RgOwnerBody( RgHdr h, uint slot )
+{
+    uint w = RgLd( h.inst, slot * 4u ).w;
+    if ( w == 0u || w > MaxBodies )
+        return SGP_NONE;
+    uint b = w - 1u;
+    return IsAlive( b ) && BodyU( b, BO_USER ) == slot ? b : SGP_NONE;
+}
+
+void RgSetSkinFlags( RgHdr h, uint slot, uint set, uint clear )
+{
+    uint w = slot * 4u + 3u;
+    RgStU( h.skins, w, ( RgLdU( h.skins, w ) | set ) & ~clear );
+}
+
+/* ------------------------------------------------------------------ command writing */
+void RgCmd( uint k, uint4 head, float4 a, float4 b, float4 c, float4 d, float4 e )
+{
+    if ( k >= CmdCap )
+        return;
+    uint o = 1 + k * SGP_CMD_WORDS4;
+    Cmds[o] = head;
+    Cmds[o + 1] = asuint( a );
+    Cmds[o + 2] = asuint( b );
+    Cmds[o + 3] = asuint( c );
+    Cmds[o + 4] = asuint( d );
+    Cmds[o + 5] = asuint( e );
+}
+
+/* n consecutive queue entries, all or nothing: on overflow the entries that fit become NOPs */
+bool RgReserve( uint n, out uint first )
+{
+    InterlockedAdd( Cmds[0].x, n, first );
+    if ( first + n <= CmdCap )
+        return true;
+    float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
+    for ( uint k = first; k < min( first + n, CmdCap ); ++k )
+        RgCmd( k, uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ), z, z, z, z, z );
+    InterlockedAdd( Cmds[0].z, n );
+    return false;
+}
+
+/* ------------------------------------------------------------------ kernels */
+
+/* one thread per queued command: ragdoll requests → the slot's request words (plain stores, last writer wins) */
+[numthreads( 64, 1, 1 )]
+void RagdollCommands( uint3 id : SV_DispatchThreadID )
+{
+    uint k = id.x;
+    if ( k >= CmdCount() )
+        return;
+    uint4 hd = CmdHead( k );
+    if ( hd.x != SGP_CMD_RAGDOLL )
+        return;
+    RgHdr h = RgHeader();
+    uint slot = hd.y;
+    if ( slot >= h.slotCap )
+        return;
+    uint rb = RgSlotRec( h, slot );
+    if ( RgLd( h.slots, rb ).x == SGP_NONE )
+        return;   /* this instance has no ragdoll */
+    float4 a = CmdVec( k, 0 );
+    float4 b = CmdVec( k, 1 );
+    float4 c = CmdVec( k, 2 );
+    uint w = ( rb + 1u ) * 4u;   /* request words */
+    if ( hd.z == SGP_RAGDOLL_START )
+    {
+        RgStU( h.slots, w, 1u );
+        if ( a.w > 0.5 )
+        {
+            RgStF( h.slots, rb + 2u, a );
+            RgStF( h.slots, rb + 3u, b );
+            RgStU( h.slots, w + 3u, 1u );
+        }
+    }
+    else if ( hd.z == SGP_RAGDOLL_STOP )
+    {
+        RgStU( h.slots, w + 1u, 1u );
+        RgStU( h.slots, ( rb + 4u ) * 4u + 2u, asuint( max( c.x, 0.0 ) ) );
+    }
+    else if ( hd.z == SGP_RAGDOLL_BLEND )
+    {
+        RgStU( h.slots, w + 2u, 1u );
+        RgStU( h.slots, ( rb + 4u ) * 4u + 3u, asuint( saturate( c.x ) ) );
+    }
+}
+
+void RgDespawn( RgHdr h, uint slot, uint rb, uint4 s0 )
+{
+    uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u );
+    uint np = min( d0.y, h.blockSize ), nj = min( d0.w, h.blockSize );
+    uint owner = RgOwnerBody( h, slot );
+    uint first;
+    if ( !RgReserve( np + nj + 1u, first ) )
+    {
+        RgStU( h.slots, ( rb + 1u ) * 4u + 1u, 1u );   /* queue full: retry next tick */
+        RgStU( h.slots, ( rb + 4u ) * 4u + 2u, 0u );
+        return;
+    }
+    uint body0 = h.bodyBase + s0.y * h.blockSize, joint0 = h.jointBase + s0.y * h.blockSize;
+    float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
+    for ( uint j = 0; j < nj; ++j )
+        RgCmd( first + j, uint4( SGP_CMD_DESTROY_JOINT, joint0 + j, 0u, slot ), z, z, z, z, z );
+    for ( uint p = 0; p < np; ++p )
+        RgCmd( first + nj + p, uint4( SGP_CMD_DESTROY, body0 + p, SGP_DESTROY_KEEP_SLOT, slot ), z, z, z, z, z );
+    /* the instance's own body drives the instance again */
+    RgCmd( first + nj + np, owner != SGP_NONE ? uint4( SGP_CMD_SET_FLAGS, owner, SGP_BODY_EXPORT, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
+           float4( asfloat( SGP_BODY_RAGDOLL_OWNER ), 0.0, 0.0, 0.0 ), z, z, z, z );
+    uint top;
+    InterlockedAdd( BpCounters[SGC_RAG_FREE_TOP], 1u, top );
+    if ( top < h.blockCount )
+        Scratch[SCR_FREE + MaxBodies + top] = s0.y;
+    InterlockedAdd( BpCounters[SGC_RAG_ACTIVE], 0xFFFFFFFFu );
+    RgSt( h.slots, rb, uint4( s0.x, SGP_NONE, 0u, 0u ) );
+    RgSetSkinFlags( h, slot, 0u, RG_SKIN_EXTERNAL | RG_SKIN_RAGDOLL );
+}
+
+bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, float4 pt, float weight )
+{
+    if ( slot >= h.instCap )
+        return false;
+    uint4 sk = RgLd( h.skins, slot );   /* skeleton, palette, joint count, flags */
+    uint4 d0 = RgLd( h.asset, 1u + desc * 2u ), d1 = RgLd( h.asset, 2u + desc * 2u );
+    if ( ( sk.w & RG_SKIN_SKINNED ) == 0u || sk.x != d1.w || sk.x >= h.skelCount || sk.z == 0u )
+        return false;
+    uint np = min( d0.y, h.blockSize ), nj = min( d0.w, h.blockSize );
+    if ( np == 0u )
+        return false;
+    uint4 ah = RgLd( h.asset, 0u );
+    uint n = np * 3u + nj + ( hasImp ? 1u : 0u ) + 1u;
+    uint owner = RgOwnerBody( h, slot );
+    uint first;
+    if ( !RgReserve( n, first ) )
+        return false;
+    /* pool block (pops only happen in this phase, pushes only in phase 0) */
+    uint top;
+    InterlockedAdd( BpCounters[SGC_RAG_FREE_TOP], 0xFFFFFFFFu, top );
+    float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
+    if ( (int)top <= 0 || top > h.blockCount )
+    {
+        InterlockedAdd( BpCounters[SGC_RAG_FREE_TOP], 1u );
+        for ( uint q = 0; q < n; ++q )
+            RgCmd( first + q, uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ), z, z, z, z, z );
+        return false;
+    }
+    uint block = Scratch[SCR_FREE + MaxBodies + top - 1u];
+    uint body0 = h.bodyBase + block * h.blockSize, joint0 = h.jointBase + block * h.blockSize;
+    RgInst inst = RgLoadInst( h, slot );
+    float s = inst.scale;
+    uint selfc = ( d1.z & RGD_SELF ) != 0u ? SGP_GROUP_SELF : 0u;
+    uint gid = ( ( block + 1u ) << 14 ) & SGP_GROUP_ID_MASK;
+    float3 rootPos = inst.pos;
+    float bottom = 1e30;
+    uint nearest = 0u;
+    float best = 1e30;
+    uint c = first;
+    for ( uint p = 0; p < np; ++p )
+    {
+        uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+        uint4 p0 = RgLd( h.asset, pr );
+        float4 p1 = RgLdF( h.asset, pr + 1u ), p2 = RgLdF( h.asset, pr + 2u ), p3 = RgLdF( h.asset, pr + 3u ), p4 = RgLdF( h.asset, pr + 4u );
+        RgM jm = RgLoadM( h.joints, sk.y + min( p0.x, sk.z - 1u ) );
+        float3 bp;
+        float4 bq;
+        RgPartWorld( inst, jm, p2, p3, bp, bq );
+        if ( p == 0u )
+            rootPos = bp;
+        /* velocity: the part's smoothed tracked velocity (RagdollTrack, tick clock), if the track is current */
+        float3 v = float3( 0.0, 0.0, 0.0 );
+        uint tr = RgTrackRec( h, slot, p );
+        float4 t0 = RgLdF( h.slots, tr ), t1 = RgLdF( h.slots, tr + 1u );
+        if ( t0.w > 0.0 && h.time - t0.w < 0.25 )
+        {
+            v = t1.xyz;
+            float vl = length( v );
+            if ( vl > 30.0 )
+                v *= 30.0 / vl;
+        }
+        bool fixedSize = ( asuint( p4.w ) & RGP_FIXED_SIZE ) != 0u;
+        float3 dims = fixedSize ? p1.xyz : p1.xyz * s;
+        /* > 0: mass (kg, scales with the instance), < 0: -density */
+        float mass = asfloat( p0.w );
+        float massArg = mass > 0.0 ? -max( mass * ( fixedSize ? 1.0 : s * s * s ), 1e-3 ) : ( mass < 0.0 ? -mass : 985.0 );
+        uint b = body0 + p;
+        bottom = min( bottom, bp.y - ( fixedSize ? 0.0 : RgShapeRadius( p0.z, dims ) ) );
+        uint arg = SGP_TYPE_DYNAMIC | ( p0.z << 4 );
+        RgCmd( c++, uint4( SGP_CMD_SPAWN, b, arg, slot ), float4( bp, massArg ), bq, float4( dims, p1.w ),
+               float4( v, p4.y ), float4( 0.0, 0.0, 0.0, p4.z ) );
+        uint parent = p0.y < 127u ? p0.y : 127u;
+        uint group = SGP_GROUP_RAGDOLL | selfc | gid | ( ( p & 127u ) << 7 ) | parent;
+        RgCmd( c++, uint4( SGP_CMD_SET_FILTER, b, group, slot ), float4( asfloat( SGP_FILTER_DEFAULT ), 0.0, 0.0, 0.0 ), z, z, z, z );
+        RgCmd( c++, uint4( SGP_CMD_SET_MATERIAL, b, 0u, slot ), float4( p1.w, p4.y, p4.z, p2.w ), float4( p4.x, 0.0, 0.0, 0.0 ), z, z, z );
+        if ( pt.w > 0.5 )
+        {
+            float dd = dot( bp - pt.xyz, bp - pt.xyz );
+            if ( dd < best )
+            {
+                best = dd;
+                nearest = p;
+            }
+        }
+    }
+    for ( uint j = 0; j < nj; ++j )
+    {
+        uint jr = ah.z + ( d0.z + j ) * RGJ_WORDS4;
+        uint4 j0 = RgLd( h.asset, jr );
+        float4 j1 = RgLdF( h.asset, jr + 1u ), j2 = RgLdF( h.asset, jr + 2u ), j3 = RgLdF( h.asset, jr + 3u ), j4 = RgLdF( h.asset, jr + 4u );
+        uint A = body0 + min( j0.x, np - 1u ), B = body0 + min( j0.y, np - 1u );
+        RgCmd( c++, uint4( SGP_CMD_CREATE_JOINT, joint0 + j, A, B ), float4( j1.xyz * s, asfloat( j0.w ) ), float4( j2.xyz * s, j1.w ),
+               j3, j4, float4( j2.w, (float)( j0.z & 1u ), 0.0, asfloat( slot ) ) );
+    }
+    /* the instance's own body (character capsule): stops driving the instance, and never touches its ragdoll */
+    RgCmd( c++, owner != SGP_NONE ? uint4( SGP_CMD_SET_FLAGS, owner, SGP_BODY_RAGDOLL_OWNER, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
+           float4( asfloat( SGP_BODY_EXPORT ), 0.0, 0.0, 0.0 ), z, z, z, z );
+    if ( hasImp )
+    {
+        bool atPoint = pt.w > 0.5;
+        RgCmd( c++, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
+               float4( pt.xyz, atPoint ? 0.0 : 1.0 ), z, z, z );
+    }
+    InterlockedAdd( BpCounters[SGC_RAG_ACTIVE], 1u );
+    RgSt( h.slots, rb, uint4( desc, block, RGS_ACTIVE, 0u ) );
+    float4 w4 = RgLdF( h.slots, rb + 4u );
+    RgStF( h.slots, rb + 4u, float4( weight, 0.0, w4.z, w4.w ) );
+    /* the instance follows the root body horizontally and the lowest part vertically (it stays on the ground); an origin
+       above the lowest part keeps its height (pelvis origins), one below it (airborne at the start: a jump, a run's
+       stride) does not, so the recovered character stands on the ground */
+    RgStF( h.slots, rb + 5u, float4( inst.pos.x - rootPos.x, max( inst.pos.y - bottom, 0.0 ), inst.pos.z - rootPos.z, 0.0 ) );
+    RgSetSkinFlags( h, slot, RG_SKIN_EXTERNAL | RG_SKIN_RAGDOLL, 0u );
+    return true;
+}
+
+/* one thread per scene instance slot. Push.v.x: 0 = stop/blend/fade, 1 = start, 2 = physics was reset (bodies gone) */
+[numthreads( 64, 1, 1 )]
+void RagdollTick( uint3 id : SV_DispatchThreadID )
+{
+    RgHdr h = RgHeader();
+    uint slot = id.x;
+    if ( slot >= h.slotCap )
+        return;
+    uint rb = RgSlotRec( h, slot );
+    uint4 s0 = RgLd( h.slots, rb );
+    if ( s0.x == SGP_NONE )
+        return;
+    uint4 rq = RgLd( h.slots, rb + 1u );
+    bool active = ( s0.z & RGS_ACTIVE ) != 0u;
+    uint phase = Push.v.x;
+    if ( phase == 2u )
+    {
+        if ( active && slot < h.instCap )
+            RgSetSkinFlags( h, slot, 0u, RG_SKIN_EXTERNAL | RG_SKIN_RAGDOLL );
+        RgSt( h.slots, rb, uint4( s0.x, SGP_NONE, 0u, 0u ) );
+        RgSt( h.slots, rb + 1u, uint4( 0u, 0u, 0u, 0u ) );
+        RgStF( h.slots, rb + 4u, float4( 0.0, 0.0, 0.0, 1.0 ) );
+        return;
+    }
+    if ( rq.x == 0u && rq.y == 0u && rq.z == 0u && ( s0.z & RGS_FADING ) == 0u )
+        return;
+    float4 w4 = RgLdF( h.slots, rb + 4u );   /* weight, fade rate, req fade, req weight */
+    if ( phase == 0u )
+    {
+        uint state = s0.z;
+        if ( rq.z != 0u )
+        {
+            w4.x = w4.w;
+            state &= ~RGS_FADING;
+        }
+        bool despawn = false;
+        if ( rq.y != 0u && active )
+        {
+            if ( w4.z > 0.0 )
+            {
+                state |= RGS_FADING;
+                w4.y = max( w4.x, 1e-3 ) / w4.z;
+            }
+            else
+                despawn = true;
+        }
+        if ( ( state & RGS_FADING ) != 0u && active && !despawn )
+        {
+            w4.x -= w4.y * StepDt;
+            if ( w4.x <= 0.0 )
+                despawn = true;
+        }
+        RgSt( h.slots, rb + 1u, uint4( rq.x, 0u, 0u, rq.w ) );
+        if ( active && despawn )
+        {
+            RgStF( h.slots, rb + 4u, float4( 0.0, 0.0, 0.0, w4.w ) );
+            RgDespawn( h, slot, rb, s0 );
+        }
+        else
+        {
+            if ( !active )
+                state = 0u;
+            RgSt( h.slots, rb, uint4( s0.x, s0.y, state, 0u ) );
+            RgStF( h.slots, rb + 4u, w4 );
+        }
+        return;
+    }
+    /* phase 1: start */
+    if ( rq.x == 0u )
+        return;
+    float4 imp = RgLdF( h.slots, rb + 2u );
+    float4 pt = RgLdF( h.slots, rb + 3u );
+    bool hasImp = rq.w != 0u && dot( imp.xyz, imp.xyz ) > 0.0;
+    RgSt( h.slots, rb + 1u, uint4( 0u, rq.y, rq.z, 0u ) );
+    if ( active )
+    {
+        /* already limp: cancel a fade-out, apply the impulse to the nearest part */
+        RgSt( h.slots, rb, uint4( s0.x, s0.y, RGS_ACTIVE, 0u ) );
+        RgStF( h.slots, rb + 4u, float4( 1.0, 0.0, w4.z, w4.w ) );
+        if ( hasImp )
+        {
+            uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u );
+            uint np = min( d0.y, h.blockSize );
+            uint body0 = h.bodyBase + s0.y * h.blockSize;
+            uint nearest = 0u;
+            float best = 1e30;
+            for ( uint p = 0; p < np && pt.w > 0.5; ++p )
+            {
+                float3 d = LoadV3( body0 + p, BO_POS ) - pt.xyz;
+                if ( dot( d, d ) < best )
+                {
+                    best = dot( d, d );
+                    nearest = p;
+                }
+            }
+            uint first;
+            float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
+            if ( RgReserve( 1u, first ) )
+                RgCmd( first, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
+                       float4( pt.xyz, pt.w > 0.5 ? 0.0 : 1.0 ), z, z, z );
+        }
+        return;
+    }
+    if ( !RgSpawn( h, slot, rb, s0.x, hasImp, imp, pt, 1.0 ) )
+        InterlockedAdd( BpCounters[SGC_RAG_FAILED], 1u );
+}
+
+/* per tick (before the ragdoll requests), one thread per slot: for instances that are not ragdolled, the world
+   position of every part (current instance transform x last rendered pose) and a smoothed velocity (~80 ms). On the
+   tick clock: the instance moves per tick while frames may come faster or slower, and a per-frame difference divided
+   by frame time inflated or zeroed the velocity. Record: (position, tick time) (velocity, 0). */
+[numthreads( 64, 1, 1 )]
+void RagdollTrack( uint3 id : SV_DispatchThreadID )
+{
+    RgHdr h = RgHeader();
+    uint slot = id.x;
+    if ( slot >= h.slotCap || slot >= h.instCap )
+        return;
+    uint4 s0 = RgLd( h.slots, RgSlotRec( h, slot ) );
+    if ( s0.x == SGP_NONE || ( s0.z & RGS_ACTIVE ) != 0u )
+        return;
+    uint4 sk = RgLd( h.skins, slot );
+    uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u ), d1 = RgLd( h.asset, 2u + s0.x * 2u );
+    if ( ( sk.w & RG_SKIN_SKINNED ) == 0u || sk.x != d1.w || sk.z == 0u )
+        return;
+    uint4 ah = RgLd( h.asset, 0u );
+    RgInst inst = RgLoadInst( h, slot );
+    uint np = min( d0.y, h.blockSize );
+    for ( uint p = 0; p < np; ++p )
+    {
+        uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+        uint jn = min( RgLd( h.asset, pr ).x, sk.z - 1u );
+        float3 bp;
+        float4 bq;
+        RgPartWorld( inst, RgLoadM( h.joints, sk.y + jn ), RgLdF( h.asset, pr + 2u ), RgLdF( h.asset, pr + 3u ), bp, bq );
+        uint tr = RgTrackRec( h, slot, p );
+        float4 last = RgLdF( h.slots, tr );
+        float dt = h.time - last.w;
+        if ( dt <= 0.0 )
+            continue;
+        float3 v = float3( 0.0, 0.0, 0.0 );
+        if ( last.w > 0.0 && dt < 0.25 )
+            v = lerp( RgLdF( h.slots, tr + 1u ).xyz, ( bp - last.xyz ) / dt, 1.0 - exp( -dt / 0.08 ) );
+        RgStF( h.slots, tr, float4( bp, h.time ) );
+        RgStF( h.slots, tr + 1u, float4( v, 0.0 ) );
+    }
+}
+
+/* per frame, one thread per slot: active ragdolls → instance position + model-space joints */
+[numthreads( 64, 1, 1 )]
+void RagdollExport( uint3 id : SV_DispatchThreadID )
+{
+    RgHdr h = RgHeader();
+    uint slot = id.x;
+    if ( slot >= h.slotCap || slot >= h.instCap )
+        return;
+    uint rb = RgSlotRec( h, slot );
+    uint4 s0 = RgLd( h.slots, rb );
+    if ( s0.x == SGP_NONE || ( s0.z & RGS_ACTIVE ) == 0u )
+        return;
+    uint4 sk = RgLd( h.skins, slot );
+    uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u ), d1 = RgLd( h.asset, 2u + s0.x * 2u );
+    if ( ( sk.w & RG_SKIN_SKINNED ) == 0u || sk.x != d1.w || sk.x >= h.skelCount )
+        return;
+    uint4 ah = RgLd( h.asset, 0u );
+    float w = saturate( RgLdF( h.slots, rb + 4u ).x );
+    float3 follow = RgLdF( h.slots, rb + 5u ).xyz;
+    uint body0 = h.bodyBase + s0.y * h.blockSize;
+    uint np = min( d0.y, h.blockSize );
+
+    /* the instance follows the root body horizontally and the lowest part vertically (rotation and scale stay) */
+    RgInst inst = RgLoadInst( h, slot );
+    float3 rootPos = LoadV3( body0, BO_POS );
+    float bottom = 1e30;
+    for ( uint q = 0; q < np; ++q )
+    {
+        uint qb = body0 + q;
+        uint shp = (uint)BodyShape( qb );
+        float3 dm = LoadV3( qb, BO_DIMS );
+        float rad = shp == SGP_SHAPE_HULL || shp == SGP_SHAPE_COMPOUND ? dm.y : RgShapeRadius( shp, dm );
+        bottom = min( bottom, LoadV3( qb, BO_POS ).y - rad );
+    }
+    float3 np3 = float3( rootPos.x + follow.x, bottom + follow.y, rootPos.z + follow.z );
+    if ( all( abs( np3 ) < 1e7 ) )
+    {
+        float4 ip = RgLdF( h.inst, slot * 4u );
+        RgStF( h.inst, slot * 4u, float4( np3, ip.w ) );
+        inst.pos = np3;
+    }
+    float s = inst.scale;
+
+    uint4 skel = RgLd( h.skels, sk.x * 5u );   /* jointFirst, jointCount */
+    RgM root;
+    root.c0 = RgLdF( h.skels, sk.x * 5u + 1u );
+    root.c1 = RgLdF( h.skels, sk.x * 5u + 2u );
+    root.c2 = RgLdF( h.skels, sk.x * 5u + 3u );
+    root.c3 = RgLdF( h.skels, sk.x * 5u + 4u );
+    uint nJoints = min( min( sk.z, skel.y ), RG_MAX_JOINTS );
+    uint mapBase = ah.w * 4u + d1.x;
+    for ( uint j = 0; j < nJoints; ++j )
+    {
+        int parent = (int)RgLd( h.jinfo, ( skel.x + j ) * 8u ).x;
+        RgM pm = root;
+        if ( parent >= 0 && (uint)parent < j )
+            pm = RgLoadM( h.joints, sk.y + (uint)parent );
+        uint pe = ( sk.y + j ) * 3u;
+        float4 pt = RgLdF( h.pose, pe ), pr = RgLdF( h.pose, pe + 1u ), ps = RgLdF( h.pose, pe + 2u );
+        float4 lq = dot( pr, pr ) > 1e-12 ? B3NormalizeQuat( pr ) : float4( 0.0, 0.0, 0.0, 1.0 );
+        RgM am = RgMul( pm, RgTRS( pt.xyz, lq, ps.xyz ) );
+        uint part = j < d1.y ? RgLdU( h.asset, mapBase + j ) : SGP_NONE;
+        if ( part < np && w > 0.0 )
+        {
+            uint prr = ah.y + ( d0.x + part ) * RGP_WORDS4;
+            float4 lp = RgLdF( h.asset, prr + 2u ), lr = RgLdF( h.asset, prr + 3u );
+            uint b = body0 + part;
+            float4 bq = LoadQ( b, BO_ROT );
+            float3 bp = LoadV3( b, BO_POS );
+            float4 jq = B3NormalizeQuat( B3MulQuat( bq, RgConj( lr ) ) );
+            float3 jp = bp - B3RotateVector( jq, lp.xyz * s );
+            float3 mt = B3InvRotateVector( inst.rot, jp - inst.pos ) / s;
+            float4 mq = B3InvMulQuat( inst.rot, jq );
+            float3 at, as;
+            float4 aq;
+            RgDecompose( am, at, aq, as );
+            if ( dot( aq, mq ) < 0.0 )
+                mq = -mq;
+            float3 t = lerp( at, mt, w );
+            float4 q = B3NormalizeQuat( lerp( aq, mq, w ) );
+            am = RgTRS( t, q, as );
+        }
+        RgStoreM( h.joints, sk.y + j, am );
+    }
+}
+
+#endif

@@ -1,0 +1,8 @@
+{
+  "info": { "name": "Frontier Outpost", "description": "A recreation of the second POLYGON Sci-Fi Frontier key art: riders, bikes, a hauler and irrigation rigs on the desert flats, with the sky, planets, light shaft, haze and grade drawn by the Image pass." },
+  "renderpass": [
+    { "type": "image", "name": "Image", "file": "image.glsl",
+      "inputs": [ { "channel": 0, "type": "scene" }, { "channel": 1, "type": "scene_depth" } ] }
+  ],
+  "sgpu": { "scene": "scene.json" }
+}

@@ -1,0 +1,9 @@
+object   mean       within 2 px
+crawler   0.25 px   100 %
+mech      2.43 px    61 %
+woman     1.35 px    78 %
+digger    2.77 px    62 %
+blower    2.50 px    73 %
+alien     1.83 px    74 %
+truck     0.99 px    86 %
+balloon   2.09 px    61 %

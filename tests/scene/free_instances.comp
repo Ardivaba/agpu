@@ -1,0 +1,10 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Frees every allocated pool slot (entity ids 1000..1099 written by alloc_instances.comp).
+#include "sgpu_scene.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint slot = sg_alloc_base + gl_GlobalInvocationID.x;
+    if (gl_GlobalInvocationID.x >= sg_alloc_size) return;
+    if (sg_instances[slot].entityId >= 1000u && sg_instances[slot].entityId < 1100u) sgSceneFreeInstance(slot);
+}

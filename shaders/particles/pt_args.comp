@@ -1,0 +1,14 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_args.comp — one thread: the spawn kernel's indirect dispatch (x = requests, y = chunks of 256 particles of the largest). */
+#include "pt_common.glsl"
+#define SG_PARTICLES_BINDING PT_B_QUEUE
+#include "sgpu_particles.glsl"
+layout(local_size_x = 1) in;
+layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
+void main()
+{
+    counters[PT_C_SPAWN_ARGS] = min(sg_pq[SG_PQ_COUNT], sg_pq[SG_PQ_CAPACITY]);
+    counters[PT_C_SPAWN_ARGS + 1u] = max((sg_pq[SG_PQ_MAX_COUNT] + 255u) / 256u, 1u);   /* chunks of 256 particles */
+    counters[PT_C_SPAWN_ARGS + 2u] = 1u;
+}

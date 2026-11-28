@@ -1,0 +1,250 @@
+{
+  "creator": "Synty Studios",
+  "access": "User-provided, locally owned source packs. No pack downloads or asset redistribution are performed.",
+  "packs": {
+    "realm": {
+      "folder": "POLYGON_Pirate_Realm_SourceFiles_v2",
+      "page": "https://syntystore.com/products/polygon-pirate-realm",
+      "sourceFiles": 1232,
+      "textures": 245
+    },
+    "isles": {
+      "folder": "POLYGON_Pirate_Isles_Map_SourceFiles_v1",
+      "page": "https://syntystore.com/products/polygon-pirate-isles-map",
+      "sourceFiles": 39,
+      "textures": 34
+    },
+    "pirate": {
+      "folder": "POLYGON_Pirate_Pack_SourceFiles_v5",
+      "page": "https://syntystore.com/products/polygon-pirate-pack",
+      "sourceFiles": 620,
+      "textures": 15
+    },
+    "am": {
+      "folder": "POLYGON_NatureBiomes_AlpineMountain_SourceFiles_v3",
+      "sourceFiles": 132,
+      "textures": 139
+    },
+    "ad": {
+      "folder": "POLYGON_NatureBiomes_AridDesert_SourceFiles_v3",
+      "sourceFiles": 149,
+      "textures": 109
+    },
+    "sw": {
+      "folder": "POLYGON_NatureBiomes_SwampMarshland_SourceFiles_v4",
+      "sourceFiles": 158,
+      "textures": 78
+    },
+    "adv": {
+      "folder": "POLYGON_Adventure_Pack_SourceFiles_v6",
+      "sourceFiles": 280,
+      "textures": 8
+    },
+    "em": {
+      "folder": "POLYGON_AncientEmpire_SourceFiles_v4",
+      "sourceFiles": 804,
+      "textures": 161
+    }
+  },
+  "importer": {
+    "ufbxCommit": "26a482ae66871d7de36eb722aa060bce95bce274",
+    "ufbxLicense": "MIT",
+    "ufbxSource": "https://github.com/ufbx/ufbx",
+    "geometry": "LOD0 static nodes only; hierarchy/axis/unit transforms baked; inverse-transpose normals; UV/material boundaries and COLOR_0 preserved; bottom-centred pivot; no decimation. Legacy v5 receives an explicit 100x authoring-unit correction; Realm v2 and Isles v1 use FBX units unchanged.",
+    "materials": "MaterialList resolves source naming changes. Albedo/alpha plus OpenGL normal RG, roughness B, AO A; at most four atlas slots. Source texture sets shared across compatible assets.",
+    "limitations": "Current native mesh path does not consume COLOR_0 or source emission/metalness. No light or transparent glass is inferred from a lantern mesh."
+  },
+  "vegetationImport": "Vegetation (docs/biomes.md): one flattened primitive per mesh; leaf triangles split from trunk ones (Nature Biomes tree shader: COLOR_0.b marks leaf cards; all-palette trees: green swatches) into their own leaf-shaded slots; trunk-base pivot (centre of the lowest 5% of the trunk geometry); one texture set per pack; opaque slots get alpha 1.",
+  "selected": [
+    {
+      "key": "realm_rowboat",
+      "pack": "realm",
+      "original": "SM_Veh_Rowboat_01"
+    },
+    {
+      "key": "realm_oar",
+      "pack": "realm",
+      "original": "SM_Prop_Rowboat_Oar_01"
+    },
+    {
+      "key": "realm_barrel_01",
+      "pack": "realm",
+      "original": "SM_Prop_Barrel_01"
+    },
+    {
+      "key": "realm_barrel_02",
+      "pack": "realm",
+      "original": "SM_Prop_Barrel_02"
+    },
+    {
+      "key": "realm_barrel_03",
+      "pack": "realm",
+      "original": "SM_Prop_Barrel_03"
+    },
+    {
+      "key": "realm_crate_03",
+      "pack": "realm",
+      "original": "SM_Prop_Crate_03"
+    },
+    {
+      "key": "realm_crate_04",
+      "pack": "realm",
+      "original": "SM_Prop_Crate_04"
+    },
+    {
+      "key": "realm_chest_02",
+      "pack": "realm",
+      "original": "SM_Prop_Treasure_Chest_02"
+    },
+    {
+      "key": "realm_anchor",
+      "pack": "realm",
+      "original": "SM_Prop_Anchor_01"
+    },
+    {
+      "key": "realm_anchor_laid",
+      "pack": "realm",
+      "original": "SM_Prop_Anchor_01",
+      "preRotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    {
+      "key": "realm_ropes",
+      "pack": "realm",
+      "original": "SM_Prop_Ropes_01"
+    },
+    {
+      "key": "realm_lantern",
+      "pack": "realm",
+      "original": "SM_Prop_Lantern_01"
+    },
+    {
+      "key": "isles_message_bottle",
+      "pack": "isles",
+      "original": "SM_Prop_Bottle_Message_01"
+    },
+    {
+      "key": "isles_message_bottle_laid",
+      "pack": "isles",
+      "original": "SM_Prop_Bottle_Message_01",
+      "preRotation": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "key": "isles_vase_02",
+      "pack": "isles",
+      "original": "SM_Prop_Vase_02"
+    },
+    {
+      "key": "isles_harpoon_crate",
+      "pack": "isles",
+      "original": "SM_Prop_Harpoon_Crate_01"
+    },
+    {
+      "key": "pirate_fishing_crate",
+      "pack": "pirate",
+      "original": "SM_Prop_Fishing_Crate_01"
+    },
+    {
+      "key": "pirate_wood_plank",
+      "pack": "pirate",
+      "original": "SM_Prop_WoodPlank_01"
+    }
+  ],
+  "vegetation": [
+    {
+      "key": "am_pine_01",
+      "pack": "am",
+      "original": "SM_Env_Pine_01",
+      "kind": "tree",
+      "leaf": "vertex"
+    },
+    {
+      "key": "am_pine_02",
+      "pack": "am",
+      "original": "SM_Env_Pine_02",
+      "kind": "tree",
+      "leaf": "vertex"
+    },
+    {
+      "key": "adv_birch_02",
+      "pack": "adv",
+      "original": "SM_Env_TreeBirch_02",
+      "kind": "tree",
+      "leaf": "palette"
+    },
+    {
+      "key": "adv_pine_snow_03",
+      "pack": "adv",
+      "original": "SM_Env_TreePine_03_Snow",
+      "kind": "tree",
+      "leaf": "palette"
+    },
+    {
+      "key": "adv_pine_snow_01",
+      "pack": "adv",
+      "original": "SM_Env_TreePine_01_Snow",
+      "kind": "tree",
+      "leaf": "palette"
+    },
+    {
+      "key": "sw_mangrove_01",
+      "pack": "sw",
+      "original": "SM_Env_Tree_Mangrove_01",
+      "kind": "tree",
+      "leaf": "vertex"
+    },
+    {
+      "key": "sw_swamp_04",
+      "pack": "sw",
+      "original": "SM_Env_Tree_Swamp_04",
+      "kind": "tree",
+      "leaf": "vertex"
+    },
+    {
+      "key": "ad_dead_01",
+      "pack": "ad",
+      "original": "SM_Env_Tree_Dead_01",
+      "kind": "tree",
+      "leaf": "none"
+    },
+    {
+      "key": "ad_cactus_03",
+      "pack": "ad",
+      "original": "SM_Env_Cactus_03",
+      "kind": "plant",
+      "leaf": "vertex",
+      "solidCards": true
+    },
+    {
+      "key": "ad_cactus_01",
+      "pack": "ad",
+      "original": "SM_Env_Cactus_01",
+      "kind": "plant",
+      "leaf": "vertex",
+      "solidCards": true
+    },
+    {
+      "key": "ad_bramble_01",
+      "pack": "ad",
+      "original": "SM_Env_Bush_Bramble_01",
+      "kind": "plant",
+      "leaf": "vertex",
+      "solidCards": true
+    },
+    {
+      "key": "em_cypress_02",
+      "pack": "em",
+      "original": "SM_Env_Tree_Thin_02",
+      "kind": "tree",
+      "leaf": "palette"
+    }
+  ],
+  "outputs": "models/synty (git-ignored); raw source packs are never copied into the repository"
+}

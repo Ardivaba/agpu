@@ -1,0 +1,97 @@
+{
+  "pack": "INTERFACE Modern Menus",
+  "sourceVersion": "SourceFiles_v1",
+  "sourceRoot": "C:/Users/Shadow/Downloads/INTERFACE_Modern_Menus_SourceFiles_v1",
+  "product": "https://syntystore.com/products/interface-modern-menus",
+  "license": "Owned Synty asset pack; original commercial license applies. Not open-source artwork.",
+  "files": [
+    {
+      "file": "SPR_ModernMenus_Frame_Box_Small_04_Front.png",
+      "source": "Sprites/ModernMenus/SPR_ModernMenus_Frame_Box_Small_04_Front.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "4e797b141bd31e80058ea286da15a7e421a8bb5cc701d707b06cf0334a18a52c",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "SPR_ModernMenus_Frame_Box_Small_04_Background.png",
+      "source": "Sprites/ModernMenus/SPR_ModernMenus_Frame_Box_Small_04_Background.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "c2f901c3daae7df2752723e22cda87e9d94e4390ebb2c71ddf020ec71ed7ef60",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "SPR_ModernMenus_Button_08.png",
+      "source": "Sprites/ModernMenus/SPR_ModernMenus_Button_08.png",
+      "width": 512,
+      "height": 128,
+      "sha256": "dfea78c8258a8c3a3398d6042e146108675a42d2d20fca88f7272ae57ef820c6",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "SPR_ModernMenus_Button_08_Selected.png",
+      "source": "Sprites/ModernMenus/SPR_ModernMenus_Button_08_Selected.png",
+      "width": 512,
+      "height": 128,
+      "sha256": "bbecf31ad66bd7003a32b5503e25da3d037396d3f84e6ae6ab43d3822c027c58",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Save_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Save_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "cf3c55e3866cca999780771fb62b34dd670d9df45ec0436264f0c8dcbd769f41",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Settings_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Settings_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "d6ed3f37718a427c7644bda2a67450ccf9d05eb89097c19b1b7f9944d88dec25",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Crate_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Crate_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "cfce9dad34cefb9d403c23a885ac823738a4ad9e4e9dc94353f6d4792806b3da",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Play_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Play_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "c99ed5643b7aef5c94fbb5680ba4a37a087ac3cc34061d0995541ce3b1e6e398",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Star_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Star_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "57dbcbf3dbd19027ef9ddf2a3d3486b3e84299dea26afaf32bcbefb0b63295db",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "ICON_ModernMenus_Cancel_01_Stroke.png",
+      "source": "Sprites/Icons_ModernMenus_Flat/ICON_ModernMenus_Cancel_01_Stroke.png",
+      "width": 256,
+      "height": 256,
+      "sha256": "9544ae9478bb32c838aa22321119b17479224307b4595e889f2552a169fbfcf9",
+      "modification": "none: verbatim source copy; tinting and nine-slice only at runtime"
+    },
+    {
+      "file": "SPR_ModernMenus_Button_06.png",
+      "source": "Sprites/ModernMenus/SPR_ModernMenus_Button_06.png",
+      "width": 512,
+      "height": 128,
+      "sha256": "6494132172f239eb7974b3f6046280ca470690d898fd6ceca413fa665b910644",
+      "modification": "none: verbatim source copy; runtime tint and nine-slice only"
+    }
+  ]
+}

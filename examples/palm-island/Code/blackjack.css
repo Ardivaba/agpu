@@ -1,0 +1,58 @@
+/* The walker's place at a blackjack table (PalmBlackjack.gsx). Everything but the dot is on panels in the room;
+   the kit's pieces get their size and colour where they are used. */
+.kit-under { position: absolute; pointer-events: none; }
+
+/* the dot in the middle of the view: what the left button presses */
+.bj-aim { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; pointer-events: none; }
+
+.bjw-dim { opacity: 0.4; }
+
+/* over the middle of the table (900 x 300) and on the rail (1060 x 200) */
+.bjw-over { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; }
+
+/* their turn */
+.bjw-turn { align-items: center; gap: 22px; }
+.bjw-acts { gap: 22px; align-items: center; }
+.bjw-act { width: 270px; height: 104px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.12s; }
+.bjw-act-hot { transform: scale(1.1); }
+.bjw-act-text { font-size: 44px; font-weight: 900; letter-spacing: 5px; color: #ffffff; text-shadow: 0 3px 5px rgba(0, 0, 0, 0.55); }
+.bjw-time { width: 620px; height: 12px; border-radius: 6px; background: rgba(6, 14, 12, 0.7); overflow: hidden; }
+.bjw-time-left { height: 12px; border-radius: 6px; background: #f6ecd0; }
+.bjw-time-short { background: #ff6b4a; }
+
+/* between hands: their chips, their bet, the way out */
+.bjw-bank { align-items: center; gap: 26px; padding: 14px 30px; border-radius: 66px; background: rgba(7, 20, 17, 0.84); border: 3px solid rgba(255, 215, 106, 0.55); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
+.bjw-purse { align-items: center; gap: 10px; }
+.bjw-purse-text { font-size: 56px; font-weight: 900; color: #ffd76a; text-shadow: 0 3px 4px rgba(0, 0, 0, 0.55); }
+.bjw-chips { gap: 14px; align-items: center; }
+.bjw-chip { width: 104px; height: 104px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.12s; }
+.bjw-chip-on { transform: translateY(-14px); }
+.bjw-chip-hot { transform: translateY(-8px) scale(1.12); }
+.bjw-chip-text { font-size: 34px; font-weight: 900; color: #ffffff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); }
+.bjw-side { align-items: center; gap: 14px; }
+.bjw-buy { height: 78px; padding: 0 18px; gap: 8px; align-items: center; border-radius: 39px; background: rgba(40, 92, 70, 0.9); border: 3px solid #7fe0b6; transition: 0.12s; }
+.bjw-buy-hot { background: rgba(58, 130, 98, 0.95); transform: scale(1.08); }
+.bjw-buy-text { font-size: 34px; font-weight: 900; color: #eafff5; }
+.bjw-leave { width: 78px; height: 78px; align-items: center; justify-content: center; border-radius: 39px; background: rgba(28, 38, 48, 0.9); border: 3px solid #5d7286; transition: 0.12s; }
+.bjw-leave-hot { background: rgba(60, 78, 96, 0.95); transform: scale(1.1); }
+
+/* how the hand went */
+.bjw-told { position: absolute; left: 150px; width: 600px; height: 246px; align-items: center; justify-content: center; pointer-events: none; }
+.bjw-told-text { font-size: 50px; font-weight: 900; letter-spacing: 4px; color: #f4f7fa; text-shadow: 0 3px 6px rgba(0, 0, 0, 0.6); }
+.bjw-told-won { color: #3a2500; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
+
+/* what a hand comes to, 130 x 130 */
+.bjw-tag { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; }
+.bjw-tag-text { font-size: 66px; font-weight: 900; color: #f6ecd0; }
+.bjw-tag-text-best { color: #ffe9a8; }
+.bjw-tag-text-over { color: #ffd0c8; }
+
+/* what rides on the hand, 170 x 76 */
+.bjw-riding { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; gap: 8px; border-radius: 38px; background: rgba(7, 20, 17, 0.84); border: 3px solid rgba(255, 215, 106, 0.6); }
+.bjw-riding-text { font-size: 44px; font-weight: 900; color: #ffd76a; }
+
+/* the poker game's own (PalmPoker.gsx): a play with what it costs, and what the cards make */
+.pkw-act-text { font-size: 38px; font-weight: 900; letter-spacing: 3px; color: #ffffff; text-shadow: 0 3px 5px rgba(0, 0, 0, 0.55); }
+.pkw-made { position: absolute; left: 0px; right: 0px; top: 0px; bottom: 0px; align-items: center; justify-content: center; border-radius: 38px; background: rgba(7, 20, 17, 0.84); border: 3px solid rgba(255, 215, 106, 0.6); }
+.pkw-made-text { font-size: 38px; font-weight: 900; letter-spacing: 3px; color: #ffe9a8; }
+.pkw-act-row { gap: 14px; align-items: center; }

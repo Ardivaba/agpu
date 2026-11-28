@@ -1,0 +1,80 @@
+{
+ "id": "cactus_stand",
+ "name": "cactus_stand",
+ "tier": "formation",
+ "biomes": [
+  "Desert",
+  "Savanna",
+  "Badlands"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "ad_cactus_03",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_cactus_01",
+   "at": [
+    2.2,
+    0,
+    1
+   ],
+   "yaw": 50,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_cactus_02",
+   "at": [
+    -2,
+    0,
+    1.4
+   ],
+   "yaw": 100,
+   "optional": 0.8,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "ad_succulent",
+   "at": [
+    1,
+    0,
+    -2.2
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  }
+ ]
+}

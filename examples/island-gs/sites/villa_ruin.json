@@ -1,0 +1,199 @@
+{
+ "id": "villa_ruin",
+ "name": "Villa ruin",
+ "tier": "site",
+ "biomes": [
+  "Mediterranean",
+  "Temperate"
+ ],
+ "story": "A villa's broken columns around a dry fountain, marble stacked for reuse, a vineyard gone wild below.",
+ "requirements": {
+  "height": [
+   2,
+   60
+  ],
+  "slope": 0.1,
+  "weight": 1.1
+ },
+ "footprint": {
+  "clearing": 20,
+  "core": 12,
+  "flatten": 14,
+  "skirt": 12,
+  "maxTerraform": 3
+ },
+ "anchors": {
+  "landing": [
+   0,
+   36
+  ]
+ },
+ "paint": [
+  {
+   "type": "flagstone",
+   "at": [
+    0,
+    0
+   ],
+   "radius": 7
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    7
+   ],
+   "to": [
+    0,
+    32
+   ],
+   "width": 1.4
+  }
+ ],
+ "names": {
+  "feature": [
+   "Villa",
+   "Ruin",
+   "House",
+   "Court"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "em_fountain",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "em_plinth",
+   "at": [
+    0,
+    -0.05,
+    0
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -5,
+    0,
+    -5
+   ],
+   "yaw": 0,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    5,
+    0,
+    -5
+   ],
+   "yaw": 70,
+   "scale": 0.6,
+   "optional": 0.8
+  },
+  {
+   "asset": "em_pillar_broken",
+   "at": [
+    -5,
+    0,
+    5
+   ],
+   "yaw": 140,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_rubble",
+   "at": [
+    4,
+    0,
+    4
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "em_marble_pile",
+   "at": [
+    7,
+    0,
+    -2
+   ],
+   "yaw": 80
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    -9,
+    0,
+    -4
+   ],
+   "yaw": 0,
+   "scale": 1.2
+  },
+  {
+   "asset": "em_cypress",
+   "at": [
+    -9,
+    0,
+    2
+   ],
+   "yaw": 40,
+   "scale": 1.35
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    12,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    12,
+    0,
+    1.6
+   ],
+   "yaw": 0,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    12,
+    0,
+    3.2
+   ],
+   "yaw": 0,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    12,
+    0,
+    4.8
+   ],
+   "yaw": 0,
+   "scale": 0.6
+  },
+  {
+   "asset": "em_cart",
+   "at": [
+    9,
+    0,
+    10
+   ],
+   "yaw": 30
+  }
+ ]
+}

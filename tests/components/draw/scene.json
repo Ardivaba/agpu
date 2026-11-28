@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 3.2, 6], "target": [0, 0.6, 0], "fov": 50 },
+  "environment": {
+    "sky_top": [0.2, 0.35, 0.7], "sky_horizon": [0.6, 0.7, 0.85],
+    "sun": { "direction": [-0.45, -1, -0.25], "color": [1, 1, 1], "intensity": 3, "shadows": true },
+    "ambient": [0.15, 0.15, 0.15]
+  },
+  "materials": [
+    { "name": "ground", "color": [0.6, 0.6, 0.6, 1], "roughness": 0.9 },
+    { "name": "white", "color": [0.8, 0.8, 0.8, 1], "roughness": 0.5 }
+  ],
+  "meshes": [
+    { "name": "ground", "primitive": "plane", "size": [20, 20] },
+    { "name": "ball", "primitive": "sphere", "radius": 0.5, "segments": 48 },
+    { "name": "box", "primitive": "box", "size": [0.8, 0.8, 0.8] }
+  ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 2, "name": "Ball", "position": [-0.6, 1.1, 0], "mesh": "ball", "material": "white",
+      "components": [ { "type": "Glow", "Tint": [0, 1, 0], "Grow": 1 } ] },
+    { "id": 3, "name": "Box", "position": [1.6, 0.4, 0], "mesh": "box", "material": "white" },
+    { "id": 4, "name": "Painter", "components": [ { "type": "Painter", "Body": 3 } ] }
+  ]
+}

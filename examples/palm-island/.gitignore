@@ -1,0 +1,11 @@
+.sgpu/
+*.json.bak
+*.tmp
+editor.scene.json.conflicts-*.bak
+scene-review.json
+project-review.json
+models/palmcity/.cache/
+!launch.ps1
+!tools/*.ps1
+!ragdoll/*.bin
+ragdoll/sidekick-*

@@ -1,0 +1,54 @@
+#version 450
+// Video recorder (src/recorder): the presented frame (the view's RGBA8 UNORM colour target, display values, row 0 at
+// the top) → NV12 (BT.709, limited range) written straight into a host-visible readback buffer, so the CPU copies
+// rows into the encoder's buffer and converts nothing.
+//
+// One invocation per 4x2 pixel block: two Y words (rows 2y and 2y+1) and one UV word (two Cb/Cr pairs, the 2x2
+// average of each pixel pair of both rows). `width` and `height` are even (the encoded size, at most 1 px cropped
+// from an odd view); columns past `width` up to the 4-byte pitch are padding (the clamped last pixel).
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D src;
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+
+layout(push_constant) uniform Push {
+    uvec2 dst;       // NV12: Y plane (pitch x height), then the interleaved UV plane (pitch x height / 2)
+    uint  width;     // encoded size (even)
+    uint  height;
+    uint  pitch;     // bytes per row, a multiple of 4 >= width
+    uint  uvOffset;  // pitch * height
+} pc;
+
+float luma(vec3 c) { return 16.0 + 219.0 * dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+uint pack4(vec4 v) {
+    uvec4 b = uvec4(clamp(round(v), 0.0, 255.0));
+    return b.x | (b.y << 8) | (b.z << 16) | (b.w << 24);
+}
+
+void main()
+{
+    uint bx = gl_GlobalInvocationID.x, by = gl_GlobalInvocationID.y;
+    if (bx * 4u >= pc.width || by * 2u >= pc.height) return;
+    int y0 = int(by * 2u), y1 = y0 + 1;
+    int last = int(pc.width) - 1;
+    vec3 a[4], b[4];
+    for (int i = 0; i < 4; i++) {
+        int x = min(int(bx * 4u) + i, last);
+        a[i] = texelFetch(src, ivec2(x, y0), 0).rgb;
+        b[i] = texelFetch(src, ivec2(x, y1), 0).rgb;
+    }
+    Words o = Words(pc.dst);
+    uint wordsPerRow = pc.pitch / 4u;
+    o.w[uint(y0) * wordsPerRow + bx] = pack4(vec4(luma(a[0]), luma(a[1]), luma(a[2]), luma(a[3])));
+    o.w[uint(y1) * wordsPerRow + bx] = pack4(vec4(luma(b[0]), luma(b[1]), luma(b[2]), luma(b[3])));
+    vec3 c0 = (a[0] + a[1] + b[0] + b[1]) * 0.25;
+    vec3 c1 = (a[2] + a[3] + b[2] + b[3]) * 0.25;
+    // Cb, Cr (BT.709)
+    vec2 uv0 = vec2(dot(c0, vec3(-0.114572, -0.385428, 0.5)), dot(c0, vec3(0.5, -0.454153, -0.045847)));
+    vec2 uv1 = vec2(dot(c1, vec3(-0.114572, -0.385428, 0.5)), dot(c1, vec3(0.5, -0.454153, -0.045847)));
+    vec4 uv = vec4(uv0, uv1) * 224.0 + 128.0;
+    o.w[(pc.uvOffset / 4u) + by * wordsPerRow + bx] = pack4(uv);
+}

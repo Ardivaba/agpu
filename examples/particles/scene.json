@@ -1,0 +1,662 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0,
+   3,
+   10.5
+  ],
+  "target": [
+   0.3,
+   1.8,
+   0
+  ],
+  "fov": 62
+ },
+ "environment": {
+  "sky_top": [
+   0.015,
+   0.02,
+   0.05
+  ],
+  "sky_horizon": [
+   0.09,
+   0.07,
+   0.12
+  ],
+  "sky_ground": [
+   0.03,
+   0.03,
+   0.035
+  ],
+  "sun": {
+   "direction": [
+    -0.5,
+    -0.55,
+    -0.65
+   ],
+   "color": [
+    1,
+    0.62,
+    0.4
+   ],
+   "intensity": 1,
+   "shadows": true
+  },
+  "ambient": [
+   0.06,
+   0.07,
+   0.1
+  ],
+  "fog": {
+   "color": [
+    0.06,
+    0.06,
+    0.1
+   ],
+   "density": 0.025
+  },
+  "shadows": {
+   "distance": 30
+  },
+  "exposure": 1.2
+ },
+ "materials": [
+  {
+   "name": "ground",
+   "color": [
+    0.3,
+    0.31,
+    0.34,
+    1
+   ],
+   "roughness": 0.8
+  },
+  {
+   "name": "stone",
+   "color": [
+    0.5,
+    0.46,
+    0.42,
+    1
+   ],
+   "roughness": 0.7
+  },
+  {
+   "name": "ball",
+   "color": [
+    0.85,
+    0.3,
+    0.12,
+    1
+   ],
+   "roughness": 0.35,
+   "metallic": 0.2
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitive": "box",
+   "size": [
+    40,
+    0.5,
+    40
+   ]
+  },
+  {
+   "name": "basin",
+   "primitive": "cylinder",
+   "radius": 1.4,
+   "height": 0.4
+  },
+  {
+   "name": "pillar",
+   "primitive": "box",
+   "size": [
+    0.8,
+    2.5,
+    0.8
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.3,
+   "segments": 32
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    3.5,
+    1,
+    1.5
+   ],
+   "color": [
+    1,
+    0.45,
+    0.15
+   ],
+   "intensity": 4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.2,
+    0.3
+   ],
+   "color": [
+    0.4,
+    0.6,
+    1
+   ],
+   "intensity": 1.5,
+   "range": 5
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "mesh": "floor",
+   "material": "ground",
+   "position": [
+    0,
+    -0.25,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     40,
+     0.5,
+     40
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "Basin",
+   "mesh": "basin",
+   "material": "stone",
+   "position": [
+    0,
+    0.2,
+    0
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Pillar",
+   "mesh": "pillar",
+   "material": "stone",
+   "position": [
+    -3.5,
+    1.25,
+    -1.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     0.8,
+     2.5,
+     0.8
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "name": "Fountain",
+   "position": [
+    0,
+    0.45,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 20000,
+     "Lifetime": [
+      1.6,
+      2.2
+     ],
+     "Shape": "Sphere",
+     "Radius": 2,
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 9,
+     "Speed": [
+      260,
+      330
+     ],
+     "Gravity": [
+      0,
+      0,
+      -500
+     ],
+     "Drag": 0.15,
+     "Size": [
+      2.2,
+      2.2,
+      1.8,
+      1.2
+     ],
+     "Color0": [
+      0.55,
+      0.75,
+      1,
+      0.9
+     ],
+     "Color1": [
+      0.6,
+      0.8,
+      1,
+      0.8
+     ],
+     "Color2": [
+      0.7,
+      0.85,
+      1,
+      0.6
+     ],
+     "Color3": [
+      0.8,
+      0.9,
+      1,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.4,
+      0.8,
+      1
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Brightness": 1.4,
+     "CollidePlane": true,
+     "PlaneHeight": 0.5,
+     "Bounce": 0.25,
+     "Friction": 0.4,
+     "CollisionRadius": 0.5
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Smoke",
+   "position": [
+    -3.5,
+    2.6,
+    -1.5
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 40,
+     "Lifetime": [
+      6,
+      8
+     ],
+     "Shape": "Sphere",
+     "Radius": 8,
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 25,
+     "Speed": [
+      20,
+      40
+     ],
+     "Gravity": [
+      0,
+      0,
+      6
+     ],
+     "Drag": 0.4,
+     "Turbulence": 120,
+     "TurbulenceSize": 60,
+     "TurbulenceSpeed": 0.6,
+     "Size": [
+      24,
+      70,
+      120,
+      160
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -20,
+      20
+     ],
+     "Color0": [
+      0.6,
+      0.6,
+      0.62,
+      0
+     ],
+     "Color1": [
+      0.55,
+      0.55,
+      0.58,
+      0.55
+     ],
+     "Color2": [
+      0.5,
+      0.5,
+      0.52,
+      0.35
+     ],
+     "Color3": [
+      0.45,
+      0.45,
+      0.48,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.12,
+      0.6,
+      1
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 24
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Embers",
+   "position": [
+    3.5,
+    0.2,
+    1.5
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 400,
+     "Lifetime": [
+      1.2,
+      2.5
+     ],
+     "Shape": "Sphere",
+     "Radius": 10,
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 20,
+     "Speed": [
+      40,
+      120
+     ],
+     "Gravity": [
+      0,
+      0,
+      120
+     ],
+     "Drag": 0.8,
+     "Turbulence": 600,
+     "TurbulenceSize": 24,
+     "TurbulenceSpeed": 2,
+     "Size": [
+      1.6,
+      1.4,
+      1,
+      0.4
+     ],
+     "Sprite": "builtin:spark",
+     "Color0": [
+      1,
+      0.55,
+      0.15,
+      1
+     ],
+     "Color1": [
+      1,
+      0.35,
+      0.08,
+      1
+     ],
+     "Color2": [
+      0.9,
+      0.2,
+      0.05,
+      0.8
+     ],
+     "Color3": [
+      0.5,
+      0.1,
+      0.02,
+      0
+     ],
+     "Blend": "Additive",
+     "Brightness": 6,
+     "Lighting": 0
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Sparks",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.5,
+      1.1
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 70,
+     "Speed": [
+      150,
+      420
+     ],
+     "Gravity": [
+      0,
+      0,
+      -700
+     ],
+     "Drag": 0.5,
+     "Size": [
+      1.2,
+      1,
+      0.8,
+      0.3
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.035,
+     "Color0": [
+      1,
+      0.85,
+      0.5,
+      1
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.2,
+      1
+     ],
+     "Color2": [
+      1,
+      0.35,
+      0.1,
+      1
+     ],
+     "Color3": [
+      0.8,
+      0.15,
+      0.05,
+      0
+     ],
+     "Blend": "Additive",
+     "Brightness": 10,
+     "Lighting": 0,
+     "CollidePhysics": true,
+     "CollidePlane": true,
+     "Bounce": 0.45,
+     "Friction": 0.3,
+     "CollisionRadius": 0.4
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "Ball A",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    2.2,
+    3.5,
+    -1
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.3,
+    "mass": 2,
+    "restitution": 0.6
+   },
+   "components": [
+    {
+     "type": "Sparker",
+     "Sparks": 13
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Ball B",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -1.6,
+    4.5,
+    1.2
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.3,
+    "mass": 2,
+    "restitution": 0.6
+   },
+   "components": [
+    {
+     "type": "Sparker",
+     "Sparks": 13
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "name": "Ball C",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    1,
+    5.5,
+    2.4
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.3,
+    "mass": 2,
+    "restitution": 0.6
+   },
+   "components": [
+    {
+     "type": "Sparker",
+     "Sparks": 13
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "Swarm",
+   "position": [
+    3.2,
+    4.4,
+    -4.5
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Burst": 30000,
+     "Lifetime": [
+      0,
+      0
+     ],
+     "Shape": "Sphere",
+     "Radius": 40,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      80,
+      120
+     ],
+     "Size": [
+      1.1,
+      1.1,
+      1.1,
+      1.1
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.03,
+     "Blend": "Additive",
+     "Brightness": 3,
+     "Lighting": 0,
+     "Neighbours": 24
+    },
+    {
+     "type": "Flock",
+     "Radius": 55,
+     "Speed": 120,
+     "Glow": [
+      0.45,
+      0.85,
+      1,
+      1
+     ]
+    }
+   ]
+  }
+ ]
+}

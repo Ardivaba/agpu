@@ -1,0 +1,24 @@
+This regression uses the actual authored height functions, cache sampling, triangle ownership and planet projection. Its sharp Ganymede fissures catch metre-scale LOD motion which the older smooth sine-field test missed. The authored Earth approach uses `Isl.Height`, its real noise functions and the same 2048-by-2048 Cartesian home tile. Fixture caches represent the fully ready detail state; initial cache blending and integrated flight remain separate tests.
+
+```powershell
+# No GPU work. --source points to a Code directory and defaults to production.
+node tests/terraingeologymotion/run.mjs --prepare-only
+# Requires an idle, exclusively assigned GPU lane.
+node tests/terraingeologymotion/run.mjs
+# Also sample Mars, Titan, the traversal fissure and two more authored home features.
+node tests/terraingeologymotion/run.mjs --all
+```
+
+`--source`, `--compiler`, `--player` and `--out` override paths. `--run-only` executes an already prepared project. The default source is the production project; an older source with the seven-level uniform patch is supported for a red baseline. Source hashes and extracted Grid/Width values are saved in the manifest. No captured images or large generated outputs belong in Git.
+
+The default three physical sites each run twice. The first run freezes projection while moving the clipmap, isolating geometry selection. The second moves the observer's projection frame too. Each run samples three curvature modes, including flat and fully rolled, and preserves every reconstructed physical height. Ganymede must remain stable within 80 m and the authored home approach within 35 m. The asserted range is at most 1 mm with frozen projection and 2 cm when projection moves. Render/physical-surface disagreement must stay below 2.5 cm. Nonhome physics uses the fixed finest triangle; the authored home sites use live analytic `Isl.Height`, preserving the object-placement contract. These tolerances are substantially below the old 19 cm near-field and multi-metre middle-distance movement; they do not permit moving a transition a few metres beyond its old test location.
+
+The probe also records complete LOD transition windows, actual ownership snaps and coarse-globe motion. All expected rays must intersect finite geometry, and the native result must report zero Vulkan validation errors. Distant transition ranges are diagnostics: passing the stable-region bound does not establish zero motion at every distance. The terrain-patch fixture separately requires exact shared parent edges across atlas seams.
+
+On 2026-11-03, the production `16f938186` source passed sixteen GPU runs across eight sites, with zero missing rays, invalid samples or Vulkan validation errors. Inside the asserted distances, frozen-projection heights were constant and moving-projection variation stayed within 0.733 mm. Nonhome render/physics error was at most 1.287 cm. The initial home physics reference incorrectly used the bilinear render tile: its 1.73 mm precursor result was render/cache agreement, not agreement with live home collision. The corrected analytic-home reference passed the complete sixteen-run GPU rerun, with home render/collision error at most 3.101 mm.
+
+The previous seven-ring source fails the intended near-motion assertion at the same fixed Ganymede fissure location: 5.753 m of height variation within 80 m, versus zero with frozen projection in the wide layout. Its native run and all sample-count/intersection/finite checks pass with zero Vulkan validation errors; the runner exits nonzero specifically because the motion bound fails. This red result confirms that the checked-in regression detects the old defect rather than merely accepting both implementations.
+
+Distant transition diagnostics remain substantial. The first sharp Ganymede window changes 2.264 m at 126-133 m; the traversal fissure's outer window changes 12.75 m at 187-265 m. Earth's approach changes about 30 cm at 48-59 m. These windows are deliberately retained in the output and are not covered by the near-stability assertion. Eight earlier ownership/seam cases passed with exact parent edges. Two integrated 25-second actual-controller Ganymede recordings also passed final-state checks; the traverse covers 185 m, starts near 5 m clearance and ends at 22.9 m clearance, so it is not a constant-height terrain-following test. Recording timings include capture overhead and are not performance acceptance.
+
+Evidence is under `tests/out/terrain-motion-current/acceptance-16f938186`: `oracle` contains the initial sixteen-run set, `oracle-physical` the completed corrected reference and compact `summary.json`, `oracle-baseline` the expected-red source/results, and `route` the recordings and sampled review frames. Both prepared projects also passed GSharp and native CPU/SPIR-V compilation. Generated outputs remain ignored.

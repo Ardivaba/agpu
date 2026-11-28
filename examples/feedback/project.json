@@ -1,0 +1,12 @@
+{
+  "info": { "name": "Feedback", "description": "Multipass: Buffer A reads its own previous frame (ping-pong) to draw a fading trail, Image shows it." },
+  "renderpass": [
+    { "type": "common", "file": "common.glsl" },
+    { "type": "buffer", "name": "Buffer A", "file": "buffer_a.glsl",
+      "inputs":  [{ "channel": 0, "type": "buffer", "id": "4dXGR8", "sampler": { "filter": "linear", "wrap": "clamp", "vflip": "true" } }],
+      "outputs": [{ "id": "4dXGR8", "channel": 0 }] },
+    { "type": "image", "name": "Image", "file": "image.glsl",
+      "inputs":  [{ "channel": 0, "type": "buffer", "id": "4dXGR8", "sampler": { "filter": "nearest", "wrap": "clamp", "vflip": "true" } }],
+      "outputs": [] }
+  ]
+}

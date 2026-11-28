@@ -1,0 +1,30 @@
+{
+  "info": {
+    "name": "Ring World",
+    "description": "Two Halo-style ring worlds in space, ray traced on the GPU: fly over their land, out into space and across to the other ring. Mouse look, WASD fly, Space/Ctrl up/down, Q/E roll, Shift fast, 1-4 preset views."
+  },
+  "renderpass": [
+    {
+      "type": "buffer",
+      "name": "Buffer A",
+      "file": "camera.glsl",
+      "inputs": [
+        { "channel": 0, "type": "buffer", "id": "A", "sampler": { "filter": "nearest", "wrap": "clamp", "vflip": "false" } },
+        { "channel": 1, "type": "keyboard" }
+      ],
+      "outputs": [ { "id": "A", "channel": 0 } ],
+      "sgpu": { "size": [4, 1], "rate": "tick", "format": "rgba32f" }
+    },
+    {
+      "type": "image",
+      "file": "image.glsl",
+      "inputs": [
+        { "channel": 0, "type": "texture", "src": "data:../Assets/ringdata/ring_a.bin", "sampler": { "filter": "nearest", "wrap": "clamp", "vflip": "false" } },
+        { "channel": 1, "type": "texture", "src": "data:../Assets/ringdata/ring_b.bin", "sampler": { "filter": "nearest", "wrap": "clamp", "vflip": "false" } },
+        { "channel": 2, "type": "texture", "src": "../Assets/ringdata/ringworld_atlas.png", "sampler": { "filter": "mipmap", "wrap": "clamp", "vflip": "false" } },
+        { "channel": 3, "type": "buffer", "id": "A", "sampler": { "filter": "nearest", "wrap": "clamp", "vflip": "false" } }
+      ]
+    }
+  ],
+  "sgpu": { "tickRate": 60 }
+}

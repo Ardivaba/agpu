@@ -1,0 +1,199 @@
+{
+ "id": "fishing_shack",
+ "name": "Fishing shack",
+ "tier": "site",
+ "biomes": [
+  "Wetland",
+  "Boreal",
+  "Temperate"
+ ],
+ "story": "A swamp shack on the bank with its jetty and airboat, lanterns on posts, nets and barrels.",
+ "requirements": {
+  "height": [
+   0.6,
+   4
+  ],
+  "slope": 0.1,
+  "shore": true,
+  "weight": 1.2
+ },
+ "footprint": {
+  "clearing": 18,
+  "core": 10,
+  "flatten": 12,
+  "skirt": 10,
+  "maxTerraform": 2.5
+ },
+ "anchors": {
+  "landing": [
+   0,
+   -34
+  ],
+  "lights": [
+   {
+    "at": [
+     -4,
+     2.4,
+     3
+    ],
+    "color": [
+     1,
+     0.7,
+     0.35
+    ],
+    "range": 8
+   },
+   {
+    "at": [
+     3,
+     2.4,
+     10
+    ],
+    "color": [
+     1,
+     0.7,
+     0.35
+    ],
+    "range": 7
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "path",
+   "from": [
+    -2,
+    -4
+   ],
+   "to": [
+    1,
+    9
+   ],
+   "width": 1.2
+  }
+ ],
+ "names": {
+  "feature": [
+   "Shack",
+   "Bayou",
+   "Landing",
+   "Mooring"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "sw_shack",
+   "at": [
+    -3,
+    0,
+    -5
+   ],
+   "yaw": 170
+  },
+  {
+   "asset": "sw_jetty",
+   "at": [
+    1,
+    -1.6,
+    10
+   ],
+   "yaw": 0,
+   "seat": "sea"
+  },
+  {
+   "asset": "sw_jetty",
+   "at": [
+    1,
+    -1.6,
+    12.4
+   ],
+   "yaw": 0,
+   "seat": "sea"
+  },
+  {
+   "asset": "sw_airboat",
+   "at": [
+    4.5,
+    -0.2,
+    13
+   ],
+   "yaw": 10,
+   "seat": "sea"
+  },
+  {
+   "asset": "sw_canoe",
+   "at": [
+    -5,
+    0,
+    6
+   ],
+   "yaw": 70,
+   "tilt": true
+  },
+  {
+   "asset": "sw_lantern",
+   "at": [
+    -4,
+    0,
+    3
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sw_lantern",
+   "at": [
+    3,
+    0,
+    10
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "sw_barrel",
+   "at": [
+    0,
+    0,
+    -1
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sw_barrel",
+   "at": [
+    0.7,
+    0,
+    -1.8
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "sw_outhouse",
+   "at": [
+    -11,
+    0,
+    -9
+   ],
+   "yaw": 60,
+   "optional": 0.8
+  },
+  {
+   "asset": "sw_stump",
+   "at": [
+    8,
+    0,
+    -4
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sw_log",
+   "at": [
+    9,
+    0,
+    2
+   ],
+   "yaw": 30
+  }
+ ]
+}

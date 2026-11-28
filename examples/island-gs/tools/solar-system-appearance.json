@@ -1,0 +1,798 @@
+{
+  "schemaVersion": 1,
+  "scope": "Rendering guidance for the source-backed solar catalog. This file does not change scientific radii or orbit elements.",
+  "rendererKinds": {
+    "0": "Earth existing",
+    "1": "Rock or ice solid surface",
+    "2": "Cloud-covered solid body",
+    "3": "Gas or ice giant cloud tops",
+    "4": "Star"
+  },
+  "rendererMaterialStyles": {
+    "rock": {
+      "0": "cratered",
+      "1": "volcanic",
+      "2": "icy fractured",
+      "3": "dry desert"
+    },
+    "gas": {
+      "0": "banded",
+      "1": "subdued ice-giant bands"
+    }
+  },
+  "paletteEncoding": "sRGB hex, artistic swatches; convert to linear RGB before BodyTint. Values are not measured/calibrated albedos.",
+  "artisticPolicy": [
+    "No generated palette is a NASA measurement. Match visible-light character rather than enhanced false-color images.",
+    "Do not apply palette changes to the existing Earth island.",
+    "Surface fractal detail, crater placement, cloud speed, atmosphere strength, glow intensity and relief are artistic unless backed by a separate cited measurement.",
+    "Subsurface oceans on icy moons do not imply visible water seas. Titan surface liquids are hydrocarbons.",
+    "Use pale green-blue Uranus/Neptune; familiar saturated deep-blue Voyager Neptune images had enhanced color."
+  ],
+  "bodies": [
+    {
+      "name": "Sun",
+      "id": 10,
+      "rendererHints": {
+        "kind": 4,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#fff9ef",
+          "#ffffff",
+          "#e9b780"
+        ],
+        "featureTags": [
+          "white-photosphere",
+          "limb-darkening",
+          "granulation",
+          "subtle-corona"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Bright photosphere; visible color is approximately white. Artistic exposure, limb darkening and corona are separate rendering choices.",
+      "sources": [
+        "https://science.nasa.gov/learn/heat/topics/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Mercury",
+      "id": 199,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#6d6862",
+          "#aaa39a",
+          "#4e4c49"
+        ],
+        "featureTags": [
+          "dense-craters",
+          "impact-rays",
+          "scarps"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "gray-brown cratered rock, bright impact rays and scarps",
+      "sources": [
+        "https://science.nasa.gov/mercury/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Venus",
+      "id": 299,
+      "rendererHints": {
+        "kind": 2,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#d9cfb2",
+          "#f0e9d4",
+          "#a79773"
+        ],
+        "featureTags": [
+          "opaque-cloud-deck",
+          "subtle-cloud-banding",
+          "hidden-rock-surface"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "pale cream cloud tops; rocky volcanic surface obscured by opaque clouds",
+      "sources": [
+        "https://science.nasa.gov/venus/venus-facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Earth",
+      "id": 399,
+      "rendererHints": {
+        "kind": 0,
+        "materialStyle": 0,
+        "paletteSrgb": [],
+        "featureTags": [
+          "preserve-existing-island",
+          "preserve-existing-land-water",
+          "preserve-existing-vegetation"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "existing island, blue oceans, varied land and white water clouds",
+      "sources": [
+        "https://science.nasa.gov/earth/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Mars",
+      "id": 499,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 3,
+        "paletteSrgb": [
+          "#a36240",
+          "#c89562",
+          "#674a3c"
+        ],
+        "featureTags": [
+          "dust",
+          "large-volcanoes",
+          "canyons",
+          "polar-ice"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "rust-red dust, brown/gold/tan terrain, craters, canyons and polar ice",
+      "sources": [
+        "https://science.nasa.gov/mars/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Jupiter",
+      "id": 599,
+      "rendererHints": {
+        "kind": 3,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#cbbba3",
+          "#ede4d3",
+          "#9f7860",
+          "#a76b54"
+        ],
+        "featureTags": [
+          "zonal-bands",
+          "turbulent-band-edges",
+          "great-red-spot"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "cream, tan and brown cloud bands with a red storm",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Saturn",
+      "id": 699,
+      "rendererHints": {
+        "kind": 3,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#d5c598",
+          "#eee3bf",
+          "#aa946b"
+        ],
+        "featureTags": [
+          "subtle-zonal-bands",
+          "equatorial-rings"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "pale gold cloud bands with broad icy rings",
+      "sources": [
+        "https://science.nasa.gov/saturn/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Uranus",
+      "id": 799,
+      "rendererHints": {
+        "kind": 3,
+        "materialStyle": 1,
+        "paletteSrgb": [
+          "#abd1cf",
+          "#c5ded9",
+          "#83b6b9"
+        ],
+        "featureTags": [
+          "pale-cyan",
+          "very-subtle-bands",
+          "polar-variation"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "pale greenish cyan cloud-covered disk; subdued bands",
+      "sources": [
+        "https://science.nasa.gov/uranus/facts/",
+        "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Neptune",
+      "id": 899,
+      "rendererHints": {
+        "kind": 3,
+        "materialStyle": 1,
+        "paletteSrgb": [
+          "#9dbfc9",
+          "#bbd3d8",
+          "#709eaf"
+        ],
+        "featureTags": [
+          "pale-blue-cyan",
+          "white-cloud-streaks",
+          "sparse-dark-storms"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "pale greenish blue; clouds and storms, avoid exaggerated Voyager blue",
+      "sources": [
+        "https://science.nasa.gov/neptune/neptune-facts/",
+        "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Moon",
+      "id": 301,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#777673",
+          "#b1afaa",
+          "#464544"
+        ],
+        "featureTags": [
+          "dark-maria",
+          "cratered-highlands",
+          "impact-rays"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Gray cratered regolith and dark basalt maria.",
+      "sources": [
+        "https://science.nasa.gov/moon/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Phobos",
+      "id": 401,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#62574e",
+          "#85786b",
+          "#443d36"
+        ],
+        "featureTags": [
+          "irregular-shape",
+          "stickney-crater",
+          "grooves"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Small irregular dark body, large Stickney crater and grooves.",
+      "sources": [
+        "https://science.nasa.gov/mars/moons/phobos/",
+        "https://science.nasa.gov/resource/stickney-crater-phobos/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Deimos",
+      "id": 402,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#70675c",
+          "#908579",
+          "#504a44"
+        ],
+        "featureTags": [
+          "irregular-shape",
+          "dusty-smoothed-craters"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Small irregular dark body with smoother regolith.",
+      "sources": [
+        "https://science.nasa.gov/mars/moons/deimos/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Io",
+      "id": 501,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 1,
+        "paletteSrgb": [
+          "#c9b36e",
+          "#e0cf96",
+          "#99552f",
+          "#393329"
+        ],
+        "featureTags": [
+          "sulfur-deposits",
+          "volcanic-calderas",
+          "lava-centers",
+          "few-impact-craters"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Yellow-orange sulfur deposits, dark active volcanic centers.",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-moons/io/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Europa",
+      "id": 502,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#d2cebc",
+          "#f0ecda",
+          "#88664e"
+        ],
+        "featureTags": [
+          "long-brown-lineae",
+          "chaos-terrain",
+          "sparse-craters"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Pale ice crossed by brown fractures; inferred ocean is subsurface.",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Ganymede",
+      "id": 503,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#8b8577",
+          "#b8b3a4",
+          "#575349"
+        ],
+        "featureTags": [
+          "dark-cratered-regions",
+          "bright-grooved-regions"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark cratered regions and brighter grooved icy terrain.",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-moons/ganymede/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Callisto",
+      "id": 504,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#625e53",
+          "#b8b3a2",
+          "#423f38"
+        ],
+        "featureTags": [
+          "dense-craters",
+          "bright-impact-scars",
+          "multiring-basins"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark heavily cratered terrain with bright impact features.",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-moons/callisto/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Amalthea",
+      "id": 505,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#844d35",
+          "#ab7552",
+          "#523d32"
+        ],
+        "featureTags": [
+          "irregular-elongated-shape",
+          "large-craters",
+          "bright-spots"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Irregular reddish inner moon; selected as a major representative, not a strict fifth-largest ranking.",
+      "sources": [
+        "https://science.nasa.gov/jupiter/jupiter-moons/amalthea/",
+        "https://www.jpl.nasa.gov/news/press_kits/jupiterflyby.pdf"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Titan",
+      "id": 606,
+      "rendererHints": {
+        "kind": 2,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#c69a4f",
+          "#e2bb73",
+          "#907040"
+        ],
+        "featureTags": [
+          "opaque-golden-haze",
+          "hidden-icy-surface",
+          "polar-hydrocarbon-lakes",
+          "dark-dunes"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Opaque orange nitrogen-methane haze; surface hydrocarbon lakes are localized, not a global water ocean.",
+      "sources": [
+        "https://science.nasa.gov/saturn/moons/titan/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Rhea",
+      "id": 605,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#a9a89f",
+          "#dddccf",
+          "#6f706b"
+        ],
+        "featureTags": [
+          "icy-heavy-craters",
+          "subtle-bright-fractures"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Pale cratered icy terrain.",
+      "sources": [
+        "https://science.nasa.gov/saturn/moons/rhea/",
+        "https://science.nasa.gov/photojournal/rhea-icy-cratered-surface/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Iapetus",
+      "id": 608,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#bcb6a3",
+          "#ddd6be",
+          "#3c3328"
+        ],
+        "featureTags": [
+          "dark-leading-hemisphere",
+          "bright-trailing-hemisphere",
+          "equatorial-ridge"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Strong dark/bright hemispheric contrast and equatorial ridge.",
+      "sources": [
+        "https://science.nasa.gov/saturn/moons/iapetus/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Dione",
+      "id": 604,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#b5b4aa",
+          "#e2e0d5",
+          "#7f817b"
+        ],
+        "featureTags": [
+          "icy-craters",
+          "bright-canyon-cliffs"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Cratered ice and bright fractured cliffs.",
+      "sources": [
+        "https://science.nasa.gov/saturn/moons/dione/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Tethys",
+      "id": 603,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#c6c4b5",
+          "#e4e1cf",
+          "#909084"
+        ],
+        "featureTags": [
+          "odysseus-crater",
+          "ithaca-chasma",
+          "subtle-dark-equatorial-band"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Pale icy cratered terrain and a large chasm.",
+      "sources": [
+        "https://science.nasa.gov/saturn/moons/tethys/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Ariel",
+      "id": 701,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#a6a8a3",
+          "#c7c9c1",
+          "#747973"
+        ],
+        "featureTags": [
+          "fault-valleys",
+          "small-craters"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Icy cratered terrain and fault valleys.",
+      "sources": [
+        "https://science.nasa.gov/uranus/moons/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Umbriel",
+      "id": 702,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#666861",
+          "#92968a",
+          "#494d47"
+        ],
+        "featureTags": [
+          "dark-old-craters",
+          "bright-ring-feature"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark cratered icy terrain.",
+      "sources": [
+        "https://science.nasa.gov/uranus/moons/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Titania",
+      "id": 703,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#8f918a",
+          "#b7b9af",
+          "#696d66"
+        ],
+        "featureTags": [
+          "fault-valleys",
+          "craters",
+          "bright-valley-walls"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Icy cratered terrain and long canyons.",
+      "sources": [
+        "https://science.nasa.gov/uranus/moons/titania/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Oberon",
+      "id": 704,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#8f8b81",
+          "#bab4a7",
+          "#626056"
+        ],
+        "featureTags": [
+          "old-craters",
+          "dark-crater-floors"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Cratered icy terrain with dark crater floors.",
+      "sources": [
+        "https://science.nasa.gov/uranus/moons/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Miranda",
+      "id": 705,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#a9aaa0",
+          "#d0d1c3",
+          "#787b73"
+        ],
+        "featureTags": [
+          "coronae",
+          "terraces",
+          "deep-canyons",
+          "patchwork-terrain"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Patchwork icy terrain, coronae, scarps and canyons.",
+      "sources": [
+        "https://science.nasa.gov/uranus/moons/facts/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Triton",
+      "id": 801,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 2,
+        "paletteSrgb": [
+          "#c4c6ba",
+          "#e2e2d2",
+          "#a49b91"
+        ],
+        "featureTags": [
+          "nitrogen-frost",
+          "icy-plains",
+          "pits",
+          "geyser-streaks"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Nitrogen-frost crust, icy volcanic plains, mounds and pits, and active geysers; thin nitrogen atmosphere and retrograde orbit.",
+      "sources": [
+        "https://science.nasa.gov/neptune/moons/triton/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Proteus",
+      "id": 808,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#62615b",
+          "#8a8980",
+          "#43433f"
+        ],
+        "featureTags": [
+          "irregular-box-shape",
+          "craters-artistic"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark irregular, approximately box-shaped moon; detailed procedural crater placement is artistic.",
+      "sources": [
+        "https://science.nasa.gov/neptune/moons/proteus/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Nereid",
+      "id": 802,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#777971",
+          "#a1a397",
+          "#535850"
+        ],
+        "featureTags": [
+          "unresolved-geology-artistic"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Poorly resolved; detailed geology is uncertain.",
+      "sources": [
+        "https://science.nasa.gov/neptune/moons/nereid/"
+      ],
+      "certainty": "Detailed appearance unmeasured; palette and crater treatment are placeholders."
+    },
+    {
+      "name": "Larissa",
+      "id": 807,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#64645e",
+          "#8a8a80",
+          "#444741"
+        ],
+        "featureTags": [
+          "irregular-shape",
+          "dense-craters"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark irregular small moon.",
+      "sources": [
+        "https://science.nasa.gov/neptune/moons/larissa/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    },
+    {
+      "name": "Galatea",
+      "id": 806,
+      "rendererHints": {
+        "kind": 1,
+        "materialStyle": 0,
+        "paletteSrgb": [
+          "#62655d",
+          "#898e81",
+          "#454c43"
+        ],
+        "featureTags": [
+          "irregular-shape",
+          "craters-artistic"
+        ],
+        "artistic": true
+      },
+      "observedDescription": "Dark irregular small moon.",
+      "sources": [
+        "https://science.nasa.gov/neptune/moons/galatea/",
+        "https://science.nasa.gov/neptune/moons/larissa/"
+      ],
+      "certainty": "Broad visible features source-backed; palette and procedural details are artistic."
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+/* GPU frustum culling: one thread per instance slot, one draw per visible submesh. Draws are appended to four
+   lists of `drawCap` VkDrawIndexedIndirectCommand records each:
+     0 opaque (back faces culled), 1 opaque two-sided, 2 translucent, 3 sun shadow casters.
+   firstInstance = global draw index d; drawInfo[d] = (instance slot, resolved material).
+   With draw variants on (sg_scene_set_draw_variants), an instance whose claim (claims[slot] = variant << 24 | index,
+   written by render hooks before culling) is nonzero goes to its variant's lists instead: camera 4 + 2 (v - 1), shadow
+   5 + 2 (v - 1). */
+#define SCENE_CAMERA_READABLE
+#include "scene_common.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = B_SUBMESHES) readonly buffer Submeshes { SgSubmesh submeshes[]; };
+layout(std430, set = 0, binding = B_DRAWS)  writeonly buffer Draws  { uint draws[]; };
+layout(std430, set = 0, binding = B_COUNTS) buffer Counts { uint counts[]; };
+layout(std430, set = 0, binding = B_DRAWINFO) writeonly buffer DrawInfo { uvec2 drawInfo[]; };
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Claims { uint d[]; };
+layout(push_constant) uniform Push { uint capacity; uint drawCap; uint shadows; uint flags; uvec2 claims; uint variants; uint pad; } pc;
+
+bool sphereInFrustum(vec4 planes[6], vec3 c, float r) {
+    for (int i = 0; i < 6; i++)
+        if (dot(planes[i].xyz, c) + planes[i].w < -r) return false;
+    return true;
+}
+
+vec3 chartCurve(vec3 p, float radius) {
+    if (radius <= 0.0) return p;
+    float a = length(p.xz) / radius;
+    float sinc = a < 0.25 ? 1.0 - a*a/6.0 + a*a*a*a/120.0 - a*a*a*a*a*a/5040.0 : sin(a)/a;
+    float h = a < 0.25 ? a*0.5*(1.0-a*a/24.0+a*a*a*a/1920.0) : sin(a*0.5);
+    return vec3(p.x*sinc*(1.0+p.y/radius), p.y*cos(a)-2.0*radius*h*h, p.z*sinc*(1.0+p.y/radius));
+}
+
+/* Bound a chart-authored mesh after the same observer-centred map used by GSharp vertices.
+   The inverse azimuthal map stretches by theta/sin(theta); enlarge over the entire input sphere,
+   including the antipodal limit. The subsequent forward bend can only reduce its horizontal scale. */
+void rebaseChartBounds(inout vec3 c, inout float r, float radius) {
+    float physical = sg_camera.chartRight.w;
+    float firstStretch = max(1.0, 1.0 + (abs(c.y)+r)/physical);
+    if (radius == physical) {
+        // The composed inverse/forward map is rigid at orbit, including the antipode.
+        vec3 p = chartCurve(c, physical) + vec3(0.0, physical, 0.0);
+        c = vec3(dot(p, sg_camera.chartRight.xyz), dot(p, sg_camera.chartUp.xyz), dot(p, sg_camera.chartForward.xyz)) - vec3(0.0, physical, 0.0);
+        r *= firstStretch;
+        return;
+    }
+    float s = length(c.xz), angle = s / physical;
+    vec3 normal = vec3(s > 1e-6 ? c.x*sin(angle)/s : 0.0, cos(angle), s > 1e-6 ? c.z*sin(angle)/s : 0.0);
+    vec3 n = vec3(dot(normal, sg_camera.chartRight.xyz), dot(normal, sg_camera.chartUp.xyz), dot(normal, sg_camera.chartForward.xyz));
+    float horizontal = length(n.xz), theta = atan(horizontal, n.y);
+    vec2 tangent = horizontal > 1e-7 ? n.xz * (physical*theta/horizontal) : (n.y < 0.0 ? vec2(physical*3.14159265,0.0) : vec2(0.0));
+    float thetaMax = min(theta + r*firstStretch/max(physical-abs(c.y)-r, 1.0), 3.14159265);
+    float inverseStretch = thetaMax < 0.001 ? 1.000001 : thetaMax/max(sin(thetaMax), 1e-6);
+    float finalStretch = radius > 0.0 ? max(1.0, 1.0+(abs(c.y)+r)/radius) : 1.0;
+    c = chartCurve(vec3(tangent.x,c.y,tangent.y), radius);
+    r *= firstStretch*inverseStretch*finalStretch;
+}
+
+void emit(uint list, SgSubmesh sm, int vertexOffset, uint slot, uint material) {
+    uint at = atomicAdd(counts[list], 1u);
+    if (at >= pc.drawCap) return;
+    uint d = list * pc.drawCap + at;
+    uint b = d * 5u;
+    draws[b + 0u] = sm.indexCount;
+    draws[b + 1u] = 1u;
+    draws[b + 2u] = sm.firstIndex;
+    draws[b + 3u] = uint(vertexOffset);
+    draws[b + 4u] = d;
+    drawInfo[d] = uvec2(slot, material);
+}
+
+void main() {
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= pc.capacity) return;
+    SgInstance inst = sg_instances[slot];
+    uint need = SG_INSTANCE_ALIVE | SG_INSTANCE_VISIBLE;
+    if ((inst.flags & need) != need || inst.mesh == SG_NONE || inst.mesh >= uint(sg_meshes.length())) return;
+    if ((pc.flags & SCENE_FLAG_HIDE_EDITOR_ONLY) != 0u && (inst.flags & SG_INSTANCE_EDITOR_ONLY) != 0u) return;
+    SgMesh m = sg_meshes[inst.mesh];
+    if (m.indexCount == 0u || m.submeshCount == 0u) return;
+    vec3 s = abs(inst.scale.xyz);
+    vec3 c = inst.position.xyz + sgQuatRotate(inst.rotation, m.bounds.xyz * inst.scale.xyz);
+    float r = m.bounds.w * max(s.x, max(s.y, s.z));
+
+    // Custom vertex projections happen after culling. Transport the authored sphere and conservatively
+    // expand it by the largest Jacobian singular value anywhere in that sphere. The azimuth scale
+    // |sin(a)/a| is <= 1; radial/vertical scales are |1 + h/R| and 1. No instance ABI change required.
+    float radius = (pc.flags & SCENE_FLAG_UNROLLED) == 0u ? sg_camera.params.w : 0.0;
+    if ((inst.flags & SG_INSTANCE_CURVED_BOUNDS) != 0u && sg_camera.chartRight.w > 0.0) {
+        rebaseChartBounds(c, r, radius);
+    } else if ((inst.flags & SG_INSTANCE_CURVED_BOUNDS) != 0u && radius > 0.0) {
+        float a = length(c.xz) / radius;
+        float sinc = a < 0.25 ? 1.0 - a * a / 6.0 + a * a * a * a / 120.0 - a * a * a * a * a * a / 5040.0 : sin(a) / a;
+        float k = max(1.0, abs(1.0 + c.y / radius) + r / radius);
+        float h = a < 0.25 ? a * 0.5 * (1.0 - a * a / 24.0 + a * a * a * a / 1920.0) : sin(a * 0.5);
+        c = vec3(c.x * sinc * (1.0 + c.y / radius), c.y * cos(a) - 2.0 * radius * h * h,
+                 c.z * sinc * (1.0 + c.y / radius));
+        r *= k;
+    }
+
+    bool cam = sphereInFrustum(frame.frustum, c, r);
+    bool shadow = pc.shadows != 0u && (inst.flags & SG_INSTANCE_SHADOW) != 0u && sphereInFrustum(frame.shadowFrustum, c, r);
+    if (!cam && !shadow) return;
+    uint matCount = uint(sg_materials.length());
+    uint variant = 0u;
+    if (pc.variants != 0u) {
+        variant = Claims(pc.claims).d[slot] >> 24;
+        if (variant > pc.variants) variant = 0u;
+    }
+    for (uint k = 0u; k < m.submeshCount; k++) {
+        SgSubmesh sm = submeshes[m.submeshFirst + k];
+        if (sm.indexCount == 0u) continue;
+        uint mat = inst.material != SG_NONE ? inst.material : sm.material;
+        if (mat >= matCount) mat = 0u;
+        uint mf = sg_materials[mat].flags;
+        if (variant != 0u) {
+            if (cam) emit(4u + 2u * (variant - 1u), sm, m.vertexOffset, slot, mat);
+            if (shadow) emit(5u + 2u * (variant - 1u), sm, m.vertexOffset, slot, mat);
+            continue;
+        }
+        if (cam) {
+            uint list = (mf & SG_MATERIAL_TRANSLUCENT) != 0u ? 2u : ((mf & SG_MATERIAL_TWO_SIDED) != 0u ? 1u : 0u);
+            emit(list, sm, m.vertexOffset, slot, mat);
+        }
+        if (shadow && (mf & SG_MATERIAL_TRANSLUCENT) == 0u) emit(3u, sm, m.vertexOffset, slot, mat);
+    }
+}

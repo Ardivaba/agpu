@@ -1,0 +1,59 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* Clip sampler: one thread per instance slot with SG_SKIN_ANIMATED. Samples clip A (and clip B while a crossfade
+   runs) at time = (now - start) * speed, linear between frames (or step), nlerp for rotations, and blends the result
+   over the current local pose with the layer weight. Writes pose[]. Stateless: several renders per frame agree. */
+#include "scene_common.glsl"
+#include "skin_common.glsl"
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = B_ANIM)      readonly buffer Anims  { SgAnim anims[]; };
+layout(std430, set = 0, binding = B_CLIPS)     readonly buffer Clips  { SgClip clips[]; };
+layout(std430, set = 0, binding = B_FRAMES)    readonly buffer Frames { SgPose frames[]; };
+layout(std430, set = 0, binding = B_POSE)      buffer Poses           { SgPose pose[]; };
+layout(push_constant) uniform Push { float now; uint capacity; uint clipCount; uint pad; } pc;
+
+float clipTime(SgClip c, float t, bool loop)
+{
+    if (c.duration <= 0.0) return 0.0;
+    return loop ? t - floor(t / c.duration) * c.duration : clamp(t, 0.0, c.duration);
+}
+
+SgPose sampleClip(uint clipIndex, float t, bool loop, uint j, SgPose fallback)
+{
+    if (clipIndex >= pc.clipCount) return fallback;
+    SgClip c = clips[clipIndex];
+    if (j >= c.jointCount || c.frameCount == 0u) return fallback;
+    float f = clipTime(c, t, loop) * c.fps;
+    uint f0 = min(uint(f), c.frameCount - 1u);
+    uint f1 = loop ? (f0 + 1u) % c.frameCount : min(f0 + 1u, c.frameCount - 1u);
+    float w = (c.flags & 2u) != 0u ? 0.0 : clamp(f - float(f0), 0.0, 1.0);
+    SgPose a = frames[c.frameFirst + f0 * c.jointCount + j], b = frames[c.frameFirst + f1 * c.jointCount + j];
+    vec4 rb = dot(a.r, b.r) < 0.0 ? -b.r : b.r;
+    return SgPose(mix(a.t, b.t, w), normalize(mix(a.r, rb, w)), mix(a.s, b.s, w));
+}
+
+SgPose blendPose(SgPose a, SgPose b, float w)
+{
+    vec4 rb = dot(a.r, b.r) < 0.0 ? -b.r : b.r;
+    return SgPose(mix(a.t, b.t, w), normalize(mix(a.r, rb, w)), mix(a.s, b.s, w));
+}
+
+void main()
+{
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= pc.capacity) return;
+    SgSkin k = skins[slot];
+    if ((k.flags & SG_SKIN_SKINNED) == 0u) return;
+    SgAnim a = anims[slot];
+    if (a.clipA == SG_NONE) return;   /* not playing */
+    float tA = a.timeA + (pc.now - a.startA) * a.speedA;
+    float tB = a.timeB + (pc.now - a.startB) * a.speedB;
+    float wB = a.fadeDuration > 0.0 ? 1.0 - clamp((pc.now - a.fadeStart) / a.fadeDuration, 0.0, 1.0) : 0.0;
+    float layer = clamp(a.layer, 0.0, 1.0);
+    for (uint j = 0u; j < k.jointCount; j++) {
+        SgPose cur = pose[k.palette + j];
+        SgPose s = sampleClip(a.clipA, tA, (a.flagsA & SG_ANIM_LOOP) != 0u, j, cur);
+        if (wB > 0.0) s = blendPose(s, sampleClip(a.clipB, tB, (a.flagsB & SG_ANIM_LOOP) != 0u, j, cur), wB);
+        pose[k.palette + j] = layer >= 1.0 ? s : blendPose(cur, s, layer);
+    }
+}

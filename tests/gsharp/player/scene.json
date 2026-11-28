@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 5], "target": [0, 0.5, 0], "fov": 60 },
+  "environment": { "sky_top": [0.2, 0.38, 0.75], "sky_horizon": [0.68, 0.78, 0.9], "sun": { "direction": [-0.4, -0.8, -0.45], "intensity": 3 }, "ambient": [0.25, 0.28, 0.33] },
+  "materials": [ { "name": "ground", "color": [0.35, 0.37, 0.34, 1], "roughness": 0.9 } ],
+  "meshes": [ { "name": "floor", "primitive": "box", "size": [30, 0.5, 30] }, { "name": "fox", "gltf": "Fox.glb" } ],
+  "entities": [
+    { "id": 1, "name": "Floor", "mesh": "floor", "material": "ground", "position": [0, -0.25, 0], "body": { "type": "static", "shape": "box", "size": [30, 0.5, 30] } },
+    { "id": 10, "name": "Player", "mesh": "fox", "position": [0, 0, 0], "scale": [0.02, 0.02, 0.02],
+      "body": { "type": "kinematic", "shape": "capsule", "radius": 0.38, "height": 1.8, "center": [0, 0.9, 0] },
+      "components": [ { "type": "Player", "Slot": 0, "Body": 10 } ] },
+    { "id": 11, "name": "Other", "mesh": "fox", "position": [2, 0, -2], "scale": [0.02, 0.02, 0.02],
+      "body": { "type": "kinematic", "shape": "capsule", "radius": 0.38, "height": 1.8, "center": [0, 0.9, 0] },
+      "components": [ { "type": "Player", "Slot": 1, "Body": 11 } ] }
+  ]
+}

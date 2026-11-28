@@ -1,0 +1,118 @@
+{
+ "id": "campfire_glade",
+ "name": "Campfire glade",
+ "tier": "minor",
+ "biomes": [
+  "Temperate",
+  "Boreal",
+  "Grassland"
+ ],
+ "requirements": {
+  "height": [
+   1.5,
+   80
+  ],
+  "slope": 0.12
+ },
+ "footprint": {
+  "clearing": 8,
+  "core": 4,
+  "flatten": 6,
+  "skirt": 6,
+  "maxTerraform": 1.5
+ },
+ "anchors": {
+  "lights": [
+   {
+    "at": [
+     0,
+     0.4,
+     0
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 8
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    0,
+    0
+   ],
+   "radius": 3.5
+  }
+ ],
+ "names": {
+  "feature": [
+   "Glade",
+   "Firepit",
+   "Clearing"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "adv_campfire",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_treelog",
+   "at": [
+    0,
+    0,
+    -2.2
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_treelog",
+   "at": [
+    2,
+    0,
+    1
+   ],
+   "yaw": 70,
+   "optional": 0.8
+  },
+  {
+   "asset": "adv_logpile",
+   "at": [
+    -3,
+    0,
+    2
+   ],
+   "yaw": 30,
+   "optional": 0.7
+  },
+  {
+   "asset": "adv_barrel",
+   "at": [
+    -2.4,
+    0,
+    -1.6
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  },
+  {
+   "asset": "adv_sack",
+   "at": [
+    -2,
+    0,
+    -2.2
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+  "info": {
+    "name": "GPU# Example",
+    "description": "A small playable scene written in GPU# (.gs): a runner, pickups (an abstract base class with two kinds), a hazard that sends damage messages, a black hole and a pair of wormhole mouths drawn by ray traced components."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 1024 },
+    "net": { "replicate": ["components", "physics"], "rate": 20, "port": 27018 }
+  }
+}

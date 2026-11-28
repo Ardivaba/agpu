@@ -1,0 +1,850 @@
+{
+  "qt_palm_3": {
+    "set": "coastal_886560c900",
+    "kind": "tree",
+    "min": [
+      -2.491160045610741,
+      0,
+      -1.972224509278846
+    ],
+    "max": [
+      1.9817280292045325,
+      4.665864755017683,
+      2.2499336766257794
+    ],
+    "tris": 344,
+    "rootRadius": 0.18939302204943317,
+    "footprintRadius": 2.644514245275072,
+    "sourcePivot": [
+      102.666654209839,
+      -0.037437737295665234,
+      0.003390554596113385
+    ],
+    "multi": true,
+    "slots": [
+      "PalmTree_Trunk",
+      "PalmTree_Leaves"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.35,
+    "mesh": "models/coastal/qt_palm_3.glb",
+    "albedo": "models/coastal/coastal_886560c900_albedo.png",
+    "normal": "models/coastal/coastal_886560c900_normal.png",
+    "original": "PalmTree_3",
+    "source": "https://poly.pizza/m/VYslw9DEi6"
+  },
+  "qt_palm_1": {
+    "set": "coastal_886560c900",
+    "kind": "tree",
+    "min": [
+      -2.7146596927195787,
+      0,
+      -2.723336064251972
+    ],
+    "max": [
+      2.3775605019181967,
+      5.103372724309215,
+      2.2232631214976273
+    ],
+    "tris": 472,
+    "rootRadius": 0.1829294526998278,
+    "footprintRadius": 2.812224802209215,
+    "sourcePivot": [
+      117.49253533221784,
+      0.010455517603391952,
+      -0.0013552087040582944
+    ],
+    "multi": true,
+    "slots": [
+      "PalmTree_Trunk",
+      "PalmTree_Leaves"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.35,
+    "mesh": "models/coastal/qt_palm_1.glb",
+    "albedo": "models/coastal/coastal_886560c900_albedo.png",
+    "normal": "models/coastal/coastal_886560c900_normal.png",
+    "original": "PalmTree_1",
+    "source": "https://poly.pizza/m/VYslw9DEi6"
+  },
+  "qt_twistedtree_1": {
+    "set": "nature_c03a800b9c",
+    "kind": "tree",
+    "min": [
+      -2.1771321892738342,
+      0,
+      -6.604423522949219
+    ],
+    "max": [
+      11.338622510433197,
+      16.725495845079422,
+      4.94494104385376
+    ],
+    "tris": 9564,
+    "rootRadius": 1.6740326341241307,
+    "footprintRadius": 11.61684730320679,
+    "sourcePivot": [
+      0.0028911232948303223,
+      -0.20147469639778137,
+      -0.12235593795776367
+    ],
+    "multi": true,
+    "slots": [
+      "Bark_TwistedTree",
+      "Leaves_TwistedTree"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_twistedtree_1.glb",
+    "albedo": "models/stylized/nature_c03a800b9c_albedo.png",
+    "normal": "models/stylized/nature_c03a800b9c_normal.png",
+    "original": "TwistedTree_1"
+  },
+  "ad_dead_01": {
+    "set": "sy_ad_veg_59917a16",
+    "kind": "tree",
+    "min": [
+      -3.077595085,
+      0,
+      -2.9705633925000003
+    ],
+    "max": [
+      2.8223823350000004,
+      5.702586234,
+      2.6627428775
+    ],
+    "rootRadius": 0.8293838390835071,
+    "footprintRadius": 3.5563346007787158,
+    "sourcePivot": [
+      0.08092607499999999,
+      -0.287469044,
+      0.010892982499999981
+    ],
+    "tris": 2164,
+    "vertices": 4578,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomesS2_AridDesert_Texture_01",
+      "card:Cactus_01",
+      "card:Branches_01"
+    ],
+    "leafMaterials": 0,
+    "alphaCutoff": 0,
+    "leafTriangles": 0,
+    "mesh": "models/synty/ad_dead_01.glb",
+    "albedo": "models/synty/sy_ad_veg_59917a16_albedo.png",
+    "normal": "models/synty/sy_ad_veg_59917a16_normal.png",
+    "original": "SM_Env_Tree_Dead_01",
+    "pack": "ad",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "none",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Tree_Dead_01.fbx",
+    "sourceSha256": "7fc6aa58246c4cbb969edf0d6ee0e4e0266791315104a9a856c9e2266dcf911b"
+  },
+  "ad_cactus_03": {
+    "set": "sy_ad_veg_59917a16",
+    "kind": "plant",
+    "min": [
+      -1.29963306195,
+      0,
+      -1.0465775554999999
+    ],
+    "max": [
+      1.3847169180499999,
+      3.638156893,
+      1.4325168345000001
+    ],
+    "rootRadius": 0.1351370955986774,
+    "footprintRadius": 1.6023048564958435,
+    "sourcePivot": [
+      -0.061282468050000004,
+      -0.260661163,
+      0.0034907055000000103
+    ],
+    "tris": 3490,
+    "vertices": 8322,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomesS2_AridDesert_Texture_01",
+      "card:Cactus_01",
+      "card:Branches_01"
+    ],
+    "leafMaterials": 0,
+    "alphaCutoff": 0,
+    "leafTriangles": 0,
+    "mesh": "models/synty/ad_cactus_03.glb",
+    "albedo": "models/synty/sy_ad_veg_59917a16_albedo.png",
+    "normal": "models/synty/sy_ad_veg_59917a16_normal.png",
+    "original": "SM_Env_Cactus_03",
+    "pack": "ad",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "vertex",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Cactus_03.fbx",
+    "sourceSha256": "99c8e7e0ab5b1433c180fc11a80525a0a8ed22cb0a25fa48859ab49a82094a10"
+  },
+  "em_cypress_02": {
+    "set": "sy_em_veg_847a7fe3",
+    "kind": "tree",
+    "min": [
+      -0.7373367305,
+      0,
+      -0.872883606
+    ],
+    "max": [
+      0.7940292355,
+      6.283998034,
+      0.5586441040000001
+    ],
+    "rootRadius": 0.4420535802198774,
+    "footprintRadius": 0.8939639893157829,
+    "sourcePivot": [
+      -0.028346252500000002,
+      -0.232890854,
+      0.157118225
+    ],
+    "tris": 168,
+    "vertices": 452,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonAncientWorlds_Texture_01_A",
+      "leaf:PolygonAncientWorlds_Texture_01_A"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0,
+    "leafTriangles": 110,
+    "mesh": "models/synty/em_cypress_02.glb",
+    "albedo": "models/synty/sy_em_veg_847a7fe3_albedo.png",
+    "normal": "models/synty/sy_em_veg_847a7fe3_normal.png",
+    "original": "SM_Env_Tree_Thin_02",
+    "pack": "em",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "palette",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Tree_Thin_02.fbx",
+    "sourceSha256": "23a664f9890b2a4a8cf5b6659233cd655e27162aec987b8e56996fc6bd50577e"
+  },
+  "qt_commontree_5": {
+    "set": "nature_47ba029d78",
+    "kind": "tree",
+    "min": [
+      -1.912354588508606,
+      0,
+      -2.098978877067566
+    ],
+    "max": [
+      1.7588107585906982,
+      7.006239801645279,
+      2.1206711530685425
+    ],
+    "tris": 3182,
+    "rootRadius": 0.7906297724677375,
+    "footprintRadius": 2.183643992179006,
+    "sourcePivot": [
+      0,
+      -0.24277201294898987,
+      -0.0634690523147583
+    ],
+    "multi": true,
+    "slots": [
+      "Bark_NormalTree",
+      "Leaves_NormalTree"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_commontree_5.glb",
+    "albedo": "models/stylized/nature_47ba029d78_albedo.png",
+    "normal": "models/stylized/nature_47ba029d78_normal.png",
+    "original": "CommonTree_5"
+  },
+  "qt_commontree_1": {
+    "set": "nature_47ba029d78",
+    "kind": "tree",
+    "min": [
+      -2.1944587230682373,
+      0,
+      -2.161049962043762
+    ],
+    "max": [
+      2.116964101791382,
+      7.264785200357437,
+      2.4166640043258667
+    ],
+    "tris": 6265,
+    "rootRadius": 0.7906297724677375,
+    "footprintRadius": 2.565147554204974,
+    "sourcePivot": [
+      0,
+      -0.24277201294898987,
+      -0.0634690523147583
+    ],
+    "multi": true,
+    "slots": [
+      "Bark_NormalTree",
+      "Leaves_NormalTree"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_commontree_1.glb",
+    "albedo": "models/stylized/nature_47ba029d78_albedo.png",
+    "normal": "models/stylized/nature_47ba029d78_normal.png",
+    "original": "CommonTree_1"
+  },
+  "am_pine_02": {
+    "set": "sy_am_veg_14a324e3",
+    "kind": "tree",
+    "min": [
+      -2.240028527,
+      0,
+      -2.839838647
+    ],
+    "max": [
+      2.1995063829999997,
+      11.260405970999999,
+      2.688167943
+    ],
+    "rootRadius": 0.2802120991320542,
+    "footprintRadius": 2.9134016612251346,
+    "sourcePivot": [
+      0.025549917000000005,
+      -0.309002171,
+      -0.00840079299999999
+    ],
+    "tris": 4956,
+    "vertices": 9807,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomesS2_Alpine_Texture_01",
+      "leaf:Pine_cluster_01_Vibrant"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.35,
+    "leafTriangles": 1318,
+    "mesh": "models/synty/am_pine_02.glb",
+    "albedo": "models/synty/sy_am_veg_14a324e3_albedo.png",
+    "normal": "models/synty/sy_am_veg_14a324e3_normal.png",
+    "original": "SM_Env_Pine_02",
+    "pack": "am",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "vertex",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Pine_02.fbx",
+    "sourceSha256": "cc7fe475d008bcabf466c2ea8cc0a6182100c5e6899fd87a8c104cdacd4e574c"
+  },
+  "am_pine_01": {
+    "set": "sy_am_veg_14a324e3",
+    "kind": "tree",
+    "min": [
+      -3.033618244,
+      0,
+      -2.5334838345
+    ],
+    "max": [
+      3.223130726,
+      16.75796509,
+      2.4466330454999996
+    ],
+    "rootRadius": 0.31488725491297487,
+    "footprintRadius": 3.361226845580954,
+    "sourcePivot": [
+      0.02871162399999999,
+      -0.34723999,
+      -0.009440355499999997
+    ],
+    "tris": 2917,
+    "vertices": 5860,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomesS2_Alpine_Texture_01",
+      "leaf:Pine_cluster_01_Vibrant"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0.35,
+    "leafTriangles": 790,
+    "mesh": "models/synty/am_pine_01.glb",
+    "albedo": "models/synty/sy_am_veg_14a324e3_albedo.png",
+    "normal": "models/synty/sy_am_veg_14a324e3_normal.png",
+    "original": "SM_Env_Pine_01",
+    "pack": "am",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "vertex",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Pine_01.fbx",
+    "sourceSha256": "ce305d2f9c847014054b05c3ddab6025bd10fa0decdadac860eb3b40de0c8666"
+  },
+  "adv_birch_02": {
+    "set": "sy_adv_veg_c68762a7",
+    "kind": "tree",
+    "min": [
+      -2.0346475045,
+      0,
+      -2.1640075627499997
+    ],
+    "max": [
+      1.8499052655000001,
+      6.57626587,
+      1.58553787725
+    ],
+    "rootRadius": 0.370368302919625,
+    "footprintRadius": 2.1650120164668727,
+    "sourcePivot": [
+      0.024303874500000017,
+      0,
+      0.23196181275
+    ],
+    "tris": 1020,
+    "vertices": 2501,
+    "multi": true,
+    "slots": [
+      "trunk:PolyAdventureTexture_01",
+      "leaf:PolyAdventureTexture_01"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0,
+    "leafTriangles": 578,
+    "mesh": "models/synty/adv_birch_02.glb",
+    "albedo": "models/synty/sy_adv_veg_c68762a7_albedo.png",
+    "normal": "models/synty/sy_adv_veg_c68762a7_normal.png",
+    "original": "SM_Env_TreeBirch_02",
+    "pack": "adv",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "palette",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/SM_Env_TreeBirch_02.fbx",
+    "sourceSha256": "44a1ebe1a453cea6453a152163ed0b6bac62ec83098c2b6fae0667d3fa026a3a"
+  },
+  "sw_swamp_04": {
+    "set": "sy_sw_veg_0ff28061",
+    "kind": "tree",
+    "min": [
+      -2.0412304724999997,
+      0,
+      -2.0084649650000004
+    ],
+    "max": [
+      1.8877423075,
+      5.537504960000001,
+      1.5845262150000001
+    ],
+    "rootRadius": 0.38250591113435856,
+    "footprintRadius": 2.051996334230598,
+    "sourcePivot": [
+      -0.1038842775,
+      -0.9372892,
+      -0.06063415500000001
+    ],
+    "tris": 3666,
+    "vertices": 7264,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomes_Swamp_Texture_01",
+      "leaf:leafPatch_07",
+      "leaf:leafPatch_05"
+    ],
+    "leafMaterials": 4,
+    "alphaCutoff": 0.35,
+    "leafTriangles": 3290,
+    "mesh": "models/synty/sw_swamp_04.glb",
+    "albedo": "models/synty/sy_sw_veg_0ff28061_albedo.png",
+    "normal": "models/synty/sy_sw_veg_0ff28061_normal.png",
+    "original": "SM_Env_Tree_Swamp_04",
+    "pack": "sw",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "vertex",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/SM_Env_Tree_Swamp_04.fbx",
+    "sourceSha256": "68cabee035634801b1b15586813a4a29ecb4d85a6e1ff7db21bfc9399a89d380"
+  },
+  "adv_pine_snow_03": {
+    "set": "sy_adv_veg_c68762a7",
+    "kind": "tree",
+    "min": [
+      -1.7363891624999999,
+      0,
+      -1.5655084184999999
+    ],
+    "max": [
+      1.7192163075,
+      8.54296448,
+      1.8292871115000002
+    ],
+    "rootRadius": 0.4481524148058949,
+    "footprintRadius": 2.008951125780009,
+    "sourcePivot": [
+      -0.0024780274999999796,
+      0,
+      -0.13470764150000003
+    ],
+    "tris": 1008,
+    "vertices": 3012,
+    "multi": true,
+    "slots": [
+      "trunk:PolyAdventureTexture_01",
+      "leaf:PolyAdventureTexture_01"
+    ],
+    "leafMaterials": 2,
+    "alphaCutoff": 0,
+    "leafTriangles": 484,
+    "mesh": "models/synty/adv_pine_snow_03.glb",
+    "albedo": "models/synty/sy_adv_veg_c68762a7_albedo.png",
+    "normal": "models/synty/sy_adv_veg_c68762a7_normal.png",
+    "original": "SM_Env_TreePine_03_Snow",
+    "pack": "adv",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "palette",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/SM_Env_TreePine_03_Snow.fbx",
+    "sourceSha256": "0f5b57a4c5f9c50b37d900106efb9bfa855a219399fb4437f80ab06542ba9f22"
+  },
+  "qt_bush_common": {
+    "set": "nature_1f8e694cce",
+    "kind": "plant",
+    "min": [
+      -0.7705145329236984,
+      0,
+      -0.9607332050800323
+    ],
+    "max": [
+      1.1443302184343338,
+      1.5817856639623642,
+      1.004407674074173
+    ],
+    "tris": 900,
+    "rootRadius": 0.5612144978308263,
+    "footprintRadius": 1.1504523268067854,
+    "sourcePivot": [
+      -0.1529616266489029,
+      -0.234694704413414,
+      -0.013655990362167358
+    ],
+    "multi": false,
+    "slots": [
+      "Leaves_TwistedTree"
+    ],
+    "leafMaterials": 1,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_bush_common.glb",
+    "albedo": "models/stylized/nature_1f8e694cce_albedo.png",
+    "normal": "models/stylized/nature_1f8e694cce_normal.png",
+    "original": "Bush_Common"
+  },
+  "ad_bramble_01": {
+    "set": "sy_ad_veg_59917a16",
+    "kind": "plant",
+    "min": [
+      -1.266478289,
+      0,
+      -1.1570643449999998
+    ],
+    "max": [
+      1.568210131,
+      1.6492559552000001,
+      1.348875215
+    ],
+    "rootRadius": 0.3146912282874203,
+    "footprintRadius": 1.629375319242628,
+    "sourcePivot": [
+      -0.11786528100000002,
+      -0.0927843952,
+      0.00042562499999998504
+    ],
+    "tris": 1808,
+    "vertices": 3824,
+    "multi": true,
+    "slots": [
+      "trunk:PolygonNatureBiomesS2_AridDesert_Texture_01",
+      "card:Cactus_01",
+      "card:Branches_01"
+    ],
+    "leafMaterials": 0,
+    "alphaCutoff": 0.35,
+    "leafTriangles": 0,
+    "mesh": "models/synty/ad_bramble_01.glb",
+    "albedo": "models/synty/sy_ad_veg_59917a16_albedo.png",
+    "normal": "models/synty/sy_ad_veg_59917a16_normal.png",
+    "original": "SM_Env_Bush_Bramble_01",
+    "pack": "ad",
+    "anchor": "trunk base at y=0: centre of the lowest 5% of the root (trees: non-leaf) geometry; source transforms baked",
+    "axes": "metres; right-handed; Y up",
+    "leafBy": "vertex",
+    "sourceUnitMeters": 0.01,
+    "authoringScaleCorrection": 1,
+    "sourceFile": "FBX/Environment/SM_Env_Bush_Bramble_01.fbx",
+    "sourceSha256": "c970ba25d334b8f93a33344e390632146f48a3d077f5d17a05640c6ae89d4dce"
+  },
+  "qt_rock_medium_2": {
+    "set": "nature_5001b538a2",
+    "kind": "rock",
+    "min": [
+      -1.5243802070617676,
+      0,
+      -1.2395358085632324
+    ],
+    "max": [
+      1.5243802070617676,
+      1.8989749141037464,
+      1.2395358085632324
+    ],
+    "tris": 244,
+    "rootRadius": 1.74267627807916,
+    "footprintRadius": 1.74267627807916,
+    "sourcePivot": [
+      -0.18926167488098145,
+      -0.05084158852696419,
+      0.08041048049926758
+    ],
+    "multi": false,
+    "slots": [
+      "Rocks"
+    ],
+    "leafMaterials": 0,
+    "alphaCutoff": 0.2,
+    "mesh": "models/stylized/qt_rock_medium_2.glb",
+    "albedo": "models/stylized/nature_5001b538a2_albedo.png",
+    "normal": "models/stylized/nature_5001b538a2_normal.png",
+    "original": "Rock_Medium_2"
+  },
+  "qt_fern_1": {
+    "set": "nature_4fd88471f2",
+    "kind": "plant",
+    "min": [
+      -1.3768730759620667,
+      0,
+      -1.3206606209278107
+    ],
+    "max": [
+      1.450060784816742,
+      0.8402432501316071,
+      1.3316592872142792
+    ],
+    "tris": 288,
+    "rootRadius": 0.3198765209028736,
+    "footprintRadius": 1.4578495635402702,
+    "sourcePivot": [
+      -0.004369199275970459,
+      -0.0773344337940216,
+      0.042124539613723755
+    ],
+    "multi": false,
+    "slots": [
+      "Leaves"
+    ],
+    "leafMaterials": 1,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_fern_1.glb",
+    "albedo": "models/stylized/nature_4fd88471f2_albedo.png",
+    "normal": "models/stylized/nature_4fd88471f2_normal.png",
+    "original": "Fern_1"
+  },
+  "qt_grass_common_short": {
+    "set": "nature_9abbd6212e",
+    "kind": "plant",
+    "min": [
+      -0.31934143602848053,
+      0,
+      -0.43227164819836617
+    ],
+    "max": [
+      0.31952904164791107,
+      1.3341034408658743,
+      0.304993849247694
+    ],
+    "tris": 155,
+    "rootRadius": 0.2610889387350004,
+    "footprintRadius": 0.5069666540542734,
+    "sourcePivot": [
+      -0.03630097210407257,
+      -0.022385215386748314,
+      -0.04710663482546806
+    ],
+    "multi": false,
+    "slots": [
+      "Grass"
+    ],
+    "leafMaterials": 1,
+    "alphaCutoff": 0.2,
+    "mesh": "models/stylized/qt_grass_common_short.glb",
+    "albedo": "models/stylized/nature_9abbd6212e_albedo.png",
+    "normal": "models/stylized/nature_9abbd6212e_normal.png",
+    "original": "Grass_Common_Short"
+  },
+  "qt_grass_common_tall": {
+    "set": "nature_9abbd6212e",
+    "kind": "plant",
+    "min": [
+      -0.3840092122554779,
+      0,
+      -0.48370261490345
+    ],
+    "max": [
+      0.5110800564289093,
+      1.8726952821016312,
+      0.5094092339277267
+    ],
+    "tris": 326,
+    "rootRadius": 0.3308701658194525,
+    "footprintRadius": 0.5911858732642633,
+    "sourcePivot": [
+      -0.019558459520339966,
+      -0.031362250447273254,
+      0.004669263958930969
+    ],
+    "multi": false,
+    "slots": [
+      "Grass"
+    ],
+    "leafMaterials": 1,
+    "alphaCutoff": 0.2,
+    "mesh": "models/stylized/qt_grass_common_tall.glb",
+    "albedo": "models/stylized/nature_9abbd6212e_albedo.png",
+    "normal": "models/stylized/nature_9abbd6212e_normal.png",
+    "original": "Grass_Common_Tall"
+  },
+  "qt_grass_wispy_tall": {
+    "set": "nature_9abbd6212e",
+    "kind": "plant",
+    "min": [
+      -0.7100983336567879,
+      0,
+      -0.754268229007721
+    ],
+    "max": [
+      0.8299743458628654,
+      1.6718023493885994,
+      0.8394477367401123
+    ],
+    "tris": 622,
+    "rootRadius": 0.35528410763779994,
+    "footprintRadius": 0.9840140909749202,
+    "sourcePivot": [
+      -0.029146365821361542,
+      -0.03605181723833084,
+      -0.06432241201400757
+    ],
+    "multi": false,
+    "slots": [
+      "Grass"
+    ],
+    "leafMaterials": 1,
+    "alphaCutoff": 0.2,
+    "mesh": "models/stylized/qt_grass_wispy_tall.glb",
+    "albedo": "models/stylized/nature_9abbd6212e_albedo.png",
+    "normal": "models/stylized/nature_9abbd6212e_normal.png",
+    "original": "Grass_Wispy_Tall"
+  },
+  "qt_flower_3_group": {
+    "set": "nature_0f832c1c25",
+    "kind": "plant",
+    "min": [
+      -0.7430660277605057,
+      0,
+      -0.8282119333744049
+    ],
+    "max": [
+      0.7454105466604233,
+      2.0548351034522057,
+      0.7629151046276093
+    ],
+    "tris": 755,
+    "rootRadius": 0.3615538047946905,
+    "footprintRadius": 0.9698044239895078,
+    "sourcePivot": [
+      0.12946470081806183,
+      -0.03458359092473984,
+      0.02645018696784973
+    ],
+    "multi": true,
+    "slots": [
+      "Leaves",
+      "Flowers"
+    ],
+    "leafMaterials": 3,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_flower_3_group.glb",
+    "albedo": "models/stylized/nature_0f832c1c25_albedo.png",
+    "normal": "models/stylized/nature_0f832c1c25_normal.png",
+    "original": "Flower_3_Group"
+  },
+  "qt_flower_4_group": {
+    "set": "nature_0f832c1c25",
+    "kind": "plant",
+    "min": [
+      -0.910977303981781,
+      0,
+      -0.6300081461668015
+    ],
+    "max": [
+      0.8695484399795532,
+      2.4867683202028275,
+      0.7375205904245377
+    ],
+    "tris": 1690,
+    "rootRadius": 0.5251222576470987,
+    "footprintRadius": 0.9694001568935661,
+    "sourcePivot": [
+      -0.020408451557159424,
+      -0.05699761211872101,
+      -0.006142273545265198
+    ],
+    "multi": true,
+    "slots": [
+      "Leaves",
+      "Flowers"
+    ],
+    "leafMaterials": 3,
+    "alphaCutoff": 0.20000000298023224,
+    "mesh": "models/stylized/qt_flower_4_group.glb",
+    "albedo": "models/stylized/nature_0f832c1c25_albedo.png",
+    "normal": "models/stylized/nature_0f832c1c25_normal.png",
+    "original": "Flower_4_Group"
+  },
+  "qt_pebble_round_1": {
+    "set": "nature_0096c12c80",
+    "kind": "rock",
+    "min": [
+      -0.250019371509552,
+      0,
+      -0.183511421084404
+    ],
+    "max": [
+      0.250019371509552,
+      0.09547655284404755,
+      0.183511421084404
+    ],
+    "tris": 136,
+    "rootRadius": 0.2762357960158025,
+    "footprintRadius": 0.2762357960158025,
+    "sourcePivot": [
+      0.03021031618118286,
+      -0.0077979713678359985,
+      0.023898735642433167
+    ],
+    "multi": false,
+    "slots": [
+      "PathRocks"
+    ],
+    "leafMaterials": 0,
+    "alphaCutoff": 0.2,
+    "mesh": "models/stylized/qt_pebble_round_1.glb",
+    "albedo": "models/stylized/nature_0096c12c80_albedo.png",
+    "normal": "models/stylized/nature_0096c12c80_normal.png",
+    "original": "Pebble_Round_1"
+  }
+}

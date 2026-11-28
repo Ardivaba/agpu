@@ -1,0 +1,13 @@
+{
+  "info": {
+    "name": "Views",
+    "description": "Secondary cameras in GPU#: a monitor showing a view camera directly (Render.ShowView: the scene drawn again into the screen's pixels), a CRT monitor and a picture-in-picture sampling another view as a texture (\"view:1\")."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "views": [ {}, { "size": [320, 180], "every": 2 } ]
+  }
+}

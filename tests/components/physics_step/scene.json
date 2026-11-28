@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 1, 0], "fov": 55 },
+  "meshes": [ { "name": "ball", "primitive": "sphere", "radius": 0.25 } ],
+  "entities": [
+    { "id": 2, "name": "Floater", "position": [0, 1, 0], "mesh": "ball",
+      "body": { "type": "dynamic", "shape": "sphere", "radius": 0.25, "mass": 2 },
+      "components": [ { "type": "Floater", "Lift": 1.5, "Drift": 50 } ] },
+    { "id": 3, "name": "Faller", "position": [2, 1, 0], "mesh": "ball",
+      "body": { "type": "dynamic", "shape": "sphere", "radius": 0.25, "mass": 2 } }
+  ]
+}

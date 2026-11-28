@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "entities": [
+    { "id": 10, "components": [{ "type": "OutputDonor", "Seed": 4 }] },
+    { "id": 20, "components": [{ "type": "OutputProbe" }] }
+  ]
+}

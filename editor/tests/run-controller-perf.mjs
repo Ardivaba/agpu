@@ -1,0 +1,11 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),native=repo;
+const exe=path.join(repo,'build/controller-perf.exe'),zig=path.join(native,'.toolchain/zig/zig.exe');
+const run=(cmd,args,env=process.env)=>{const result=spawnSync(cmd,args,{cwd:repo,env,windowsHide:true,stdio:'inherit'});if(result.status!==0)process.exit(result.status||1);};
+run(zig,['cc','-target','x86_64-windows-gnu','-O2','-c','third_party/cjson/cJSON.c','-o','build/viewport_cjson.o']);
+run(zig,['c++','-target','x86_64-windows-gnu','-std=c++17','-O2','-DNOMINMAX','-Ieditor','-Iinclude','-iquote','third_party/cjson','editor/tests/controller_perf.cpp','editor/editor_viewport.cpp','editor/editor_document.cpp','editor/editor_controller.cpp','build/viewport_cjson.o','build/sgpu.lib','-luser32','-lgdi32','-lole32','-lwinmm','-o',exe]);
+const env={...process.env,SGPU_PROGRESSIVE:'0',SGPU_KERNEL_INDIRECT:'1',SGPU_COMPILE_O_BUDGET_MS:'0'};if(!env.SGPU_GSC&&fs.existsSync('C:/w/gsc-skin/gsc.exe'))env.SGPU_GSC='C:/w/gsc-skin/gsc.exe';
+run(exe,[path.join(native,'examples/palm-island/project.json'),repo,path.join(native,'build/editor/controller-perf.json')],env);

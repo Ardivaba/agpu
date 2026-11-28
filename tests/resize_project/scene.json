@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 1.0, 3.0], "target": [0, 0.5, 0], "fov": 50 },
+  "environment": {
+    "sky_top": [0.2, 0.35, 0.7], "sky_horizon": [0.6, 0.7, 0.85],
+    "sun": { "direction": [-0.45, -0.8, -0.4], "color": [1, 0.95, 0.85], "intensity": 3, "shadows": true },
+    "ambient": [0.1, 0.11, 0.13]
+  },
+  "materials": [ { "name": "ground", "color": [0.6, 0.6, 0.6, 1], "roughness": 0.9 } ],
+  "meshes": [ { "name": "ground", "primitive": "plane", "size": [20, 20] } ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 2, "name": "Red Ball", "position": [-0.6, 0.5, 0], "components": [ { "type": "RedBall" } ] },
+    { "id": 3, "name": "Blue Ball", "position": [0.6, 0.5, 0], "components": [ { "type": "BlueBall" } ] }
+  ]
+}

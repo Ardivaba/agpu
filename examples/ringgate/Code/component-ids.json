@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "about": "Stable GPU component type ids, append-only: keep this file with the sources. Generated shaders address component storage by these ids.",
+  "types": {
+    "BlackHole": 0,
+    "FlyCamera": 1,
+    "FpsCounter": 2,
+    "Planet": 3,
+    "PlanetChunk": 4,
+    "Ringworld": 5,
+    "SpaceSky": 6,
+    "Star": 7,
+    "Starfighter": 8,
+    "TerrainPlanet": 9,
+    "ViewPoint": 10,
+    "Weapons": 11,
+    "WormholeMouth": 12
+  }
+}

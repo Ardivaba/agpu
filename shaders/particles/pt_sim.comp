@@ -1,0 +1,221 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_sim.comp — one thread per pool slot: age, forces (gravity, drag, curl turbulence), collisions (plane, physics
+   bodies through the collider grid, the last frame's depth buffer), death (back on the free stack) and collision
+   sub-emitters (spawn requests for the next frame). */
+#include "pt_common.glsl"
+#include "pt_grid_common.glsl"
+#define SG_PARTICLES_BINDING PT_B_QUEUE
+#include "sgpu_particles.glsl"
+#include "pt_frame.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_PARTS) buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_DEAD) buffer Dead { uint dead[]; };
+layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(std430, binding = PT_B_BODIES) readonly buffer Bodies { PtBody bodies[]; };
+layout(std430, binding = PT_B_GRID) readonly buffer Grid { uint grid[]; };
+layout(std430, binding = PT_B_COLDEPTH) readonly buffer ColDepth { mat4 cdViewProj; mat4 cdInvViewProj; vec4 cdParams; vec4 cdCam; vec4 cdPad[2]; float cdDepth[]; };
+layout(push_constant) uniform Push {
+    float dt; float time; uint capacity; uint flags;   /* flags: 1 collider grid valid, 2 depth valid */
+    uint cells; float cellSize; uint entryCap; uint emitterCount;
+} pc;
+
+bool hit;
+vec3 hitN;
+
+/* push p out of a body (sphere / capsule / box); bv = the body's velocity at the contact */
+bool collideBody(PtBody b, inout vec3 p, float pr, out vec3 bv)
+{
+    uint shape = uint(b.velShape.w);
+    vec4 q = b.rot;
+    vec4 qi = vec4(-q.xyz, q.w);
+    vec3 c = b.posType.xyz;
+    vec3 lp = ptQuatRotate(qi, p - c);
+    vec3 d = b.dimsFlags.xyz;
+    vec3 n = vec3(0.0);
+    float depth = -1.0;
+    bv = vec3(0.0);
+    if (shape == 0u) {
+        float l = length(lp);
+        depth = d.x + pr - l;
+        n = l > 1e-6 ? lp / l : vec3(0, 1, 0);
+    } else if (shape == 1u) {
+        vec3 a = vec3(0.0, clamp(lp.y, -d.y, d.y), 0.0);
+        vec3 r = lp - a;
+        float l = length(r);
+        depth = d.x + pr - l;
+        n = l > 1e-6 ? r / l : vec3(1, 0, 0);
+    } else if (shape == 2u) {
+        vec3 h = d + pr;
+        vec3 o = h - abs(lp);
+        if (all(greaterThan(o, vec3(0.0)))) {
+            if (o.x < o.y && o.x < o.z) { depth = o.x; n = vec3(sign(lp.x), 0, 0); }
+            else if (o.y < o.z) { depth = o.y; n = vec3(0, sign(lp.y), 0); }
+            else { depth = o.z; n = vec3(0, 0, sign(lp.z)); }
+        }
+    }
+    if (depth <= 0.0) return false;
+    vec3 wn = ptQuatRotate(q, n);
+    p += wn * depth;
+    hitN = wn;
+    bv = b.velShape.xyz + cross(b.angVelSleep.xyz, p - c);
+    return true;
+}
+
+void respond(inout vec3 v, vec3 n, vec3 bodyVel, PtEmitter em)
+{
+    vec3 vr = v - bodyVel;
+    float vn = dot(vr, n);
+    if (vn < 0.0) {
+        vec3 vt = vr - vn * n;
+        vr = vt * (1.0 - em.collide.y) - vn * em.collide.x * n;
+        v = bodyVel + vr;
+    }
+}
+
+/* the live particle's contribution to its emitter's statistics (main) */
+uint sEm;
+vec3 sPos, sVel;
+bool sLive;
+
+/* one slot's step; true when the particle dies (its slot goes back on the free stack) */
+bool step(uint i)
+{
+    sLive = false;
+    if (i >= pc.capacity) return false;
+    PtParticle pt = parts[i];
+    if (pt.p1.w <= 0.0) return false;
+    float dt = pc.dt;
+    float age = pt.p0.w + dt;
+    uint e0 = pt.p2.x & 0xFFFFu;
+    bool clearing = e0 < pc.emitterCount && sg_pq[sg_pq[SG_PQ_STATE_BASE] + e0 * SG_PQ_STATE_WORDS + 23u] != 0u;
+    if (age >= pt.p1.w || clearing) {
+        parts[i].p1.w = 0.0;
+        return true;
+    }
+    uint e = pt.p2.x & 0xFFFFu;
+    if (e >= pc.emitterCount) e = 0u;
+    PtEmitter em = emitters[e];
+    uint ef = floatBitsToUint(em.life.w);
+    vec3 p = pt.p0.xyz, v = pt.p1.xyz;
+    vec3 acc = em.gravity.xyz;
+    if (em.gravity.w > 0.0) acc += em.gravity.w * ptCurl(p * em.turb.x, pc.time * em.turb.y);
+    v += acc * dt;
+    if (em.speed.z > 0.0) v *= exp(-em.speed.z * dt);
+    p += v * dt;
+    float pr = em.speed.w;
+    hit = false;
+    hitN = vec3(0.0);
+    vec3 bodyVel = vec3(0.0);
+    if ((ef & PT_F_COL_PLANE) != 0u) {
+        float s = dot(em.plane.xyz, p) - em.plane.w - pr;
+        if (s < 0.0) { p -= em.plane.xyz * s; hit = true; hitN = em.plane.xyz; }
+    }
+    if ((ef & PT_F_COL_PHYS) != 0u && (pc.flags & 1u) != 0u) {
+        ivec3 c = ivec3(floor(p / pc.cellSize));
+        uint h = ptCellHash(c, pc.cells);
+        uint start = grid[PT_G_COUNTS + pc.cells + h], end = min(grid[PT_G_COUNTS + h], pc.entryCap);
+        vec3 bv;
+        for (uint k = start; k < end && k < start + 16u; k++)
+            if (collideBody(bodies[grid[PT_G_COUNTS + 2u * pc.cells + k]], p, pr, bv)) { hit = true; bodyVel = bv; }
+        uint nl = min(grid[PT_G_LARGE], PT_G_LARGE_MAX);
+        for (uint k = 0u; k < nl; k++)
+            if (collideBody(bodies[grid[PT_G_LARGE_BASE + k]], p, pr, bv)) { hit = true; bodyVel = bv; }
+    }
+    if ((ef & PT_F_COL_DEPTH) != 0u && (pc.flags & 2u) != 0u) {
+        vec4 cp = cdViewProj * vec4(p, 1.0);
+        if (cp.w > 0.05) {
+            vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
+            ivec2 size = ivec2(cdParams.xy);
+            ivec2 px = ivec2(uv * vec2(size));
+            if (all(greaterThanEqual(px, ivec2(1))) && all(lessThan(px, size - 1))) {
+                float d = cdDepth[px.y * size.x + px.x];
+                float zs = d > 0.0 ? cdParams.w / (d + cdParams.z) : 1e9;
+                float pz = cp.w;
+                if (pz > zs - pr && pz < zs + em.collide2.z) {
+                    /* the surface point and its normal from the depth of the neighbours */
+                    vec4 a = cdInvViewProj * vec4((vec2(px) + 0.5) / vec2(size) * 2.0 - 1.0, d, 1.0);
+                    float dx = cdDepth[px.y * size.x + px.x + 1], dy = cdDepth[(px.y + 1) * size.x + px.x];
+                    vec4 bx = cdInvViewProj * vec4((vec2(px + ivec2(1, 0)) + 0.5) / vec2(size) * 2.0 - 1.0, dx, 1.0);
+                    vec4 by = cdInvViewProj * vec4((vec2(px + ivec2(0, 1)) + 0.5) / vec2(size) * 2.0 - 1.0, dy, 1.0);
+                    vec3 wa = a.xyz / a.w, wx = bx.xyz / bx.w, wy = by.xyz / by.w;
+                    vec3 n = cross(wx - wa, wy - wa);
+                    if (dot(n, n) > 1e-12 && dx > 0.0 && dy > 0.0) {
+                        n = normalize(n);
+                        if (dot(n, cdCam.xyz - wa) < 0.0) n = -n;
+                        p += n * max(dot(wa - p, n) + pr, 0.0);
+                        hit = true;
+                        hitN = n;
+                    }
+                }
+            }
+        }
+    }
+    float cool = max(pt.p3.w - dt, 0.0);
+    if (hit) {
+        float impact = -dot(v - bodyVel, hitN);
+        respond(v, hitN, bodyVel, em);
+        atomicAdd(counters[PT_C_COLLISIONS], 1u);
+        uint sub = floatBitsToUint(em.collide.z);
+        if (sub != PT_NONE && sub < pc.emitterCount && impact > em.collide2.x && cool <= 0.0) {
+            uint s = ptHash(pt.p2.y ^ floatBitsToUint(pc.time));
+            if (ptRand(s) < em.collide2.y) {
+                sgParticleRequest(sub, uint(em.collide.w), SG_PQ_F_POS | SG_PQ_F_DIR, p, 1.0, hitN, 0.0, vec4(1.0));
+                cool = 0.15;
+            }
+        }
+        if ((ef & PT_F_DIE) != 0u) {
+            parts[i].p1.w = 0.0;
+            return true;
+        }
+    }
+    parts[i].p0 = vec4(p, age);
+    parts[i].p1.xyz = v;
+    parts[i].p3.yw = vec2(pt.p3.y + pt.p3.z * dt, cool);
+    sLive = true; sEm = e; sPos = p; sVel = v;
+    return false;
+}
+
+shared uint sDeaths, sDeadBase;
+shared uint gEm, gCount, gSpeed, gNear, gNearSpeed;
+shared int gPos[3];
+
+/* adds a live particle to its emitter's accumulators (state words 16..22): fixed point, speeds in 1/1024 m/s, nearness
+   (1 / (1 + (d / 2.5 m)^2) from the render camera) in 1/1024, positions in 1/64 m */
+void statsAdd(bool shared_, uint e, uint n, uint speed, uint near_, uint nearSpeed, ivec3 pos)
+{
+    if (shared_) {
+        atomicAdd(gCount, n); atomicAdd(gSpeed, speed); atomicAdd(gNear, near_); atomicAdd(gNearSpeed, nearSpeed);
+        atomicAdd(gPos[0], pos.x); atomicAdd(gPos[1], pos.y); atomicAdd(gPos[2], pos.z);
+        return;
+    }
+    uint b = sg_pq[SG_PQ_STATE_BASE] + e * SG_PQ_STATE_WORDS;
+    atomicAdd(sg_pq[b + 16u], n); atomicAdd(sg_pq[b + 17u], speed); atomicAdd(sg_pq[b + 18u], near_); atomicAdd(sg_pq[b + 19u], nearSpeed);
+    atomicAdd(sg_pq[b + 20u], uint(pos.x)); atomicAdd(sg_pq[b + 21u], uint(pos.y)); atomicAdd(sg_pq[b + 22u], uint(pos.z));
+}
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (gl_LocalInvocationID.x == 0u) { sDeaths = 0u; gEm = PT_NONE; gCount = gSpeed = gNear = gNearSpeed = 0u; gPos[0] = gPos[1] = gPos[2] = 0; }
+    barrier();
+    bool dies = step(i);
+    /* statistics: the workgroup's first emitter sums in shared memory, others go straight to the buffer */
+    if (sLive) atomicCompSwap(gEm, PT_NONE, sEm);
+    barrier();
+    if (sLive) {
+        float spd = length(sVel);
+        vec3 d = sPos - frame.cameraPos.xyz;
+        float nr = 1.0 / (1.0 + dot(d, d) / 6.25);
+        statsAdd(sEm == gEm, sEm, 1u, uint(min(spd, 1e5) * 1024.0), uint(nr * 1024.0), uint(nr * min(spd, 1e5) * 1024.0), ivec3(sPos * 64.0));
+    }
+    uint idx = dies ? atomicAdd(sDeaths, 1u) : 0u;
+    barrier();
+    /* one push onto the free stack per workgroup */
+    if (gl_LocalInvocationID.x == 0u && sDeaths > 0u) sDeadBase = atomicAdd(counters[PT_C_DEAD], sDeaths);
+    barrier();
+    if (dies && sDeadBase + idx < pc.capacity) dead[sDeadBase + idx] = i;
+    if (gl_LocalInvocationID.x == 0u && gEm != PT_NONE && gCount > 0u)
+        statsAdd(false, gEm, gCount, gSpeed, gNear, gNearSpeed, ivec3(gPos[0], gPos[1], gPos[2]));
+}

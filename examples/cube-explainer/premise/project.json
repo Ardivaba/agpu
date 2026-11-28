@@ -1,0 +1,22 @@
+{
+  "info": {
+    "name": "Cube explainer: the premise",
+    "description": "Most engines mail every frame from the CPU to the GPU. Two Cube rooms and a glass bus between them, a traffic jam of balls, then the bus breaks and everything pours into one GPU room. All GPU#."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 1,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": {
+      "maxBodies": 1024,
+      "gravity": [
+        0,
+        0,
+        0
+      ],
+      "sleep": false
+    }
+  }
+}

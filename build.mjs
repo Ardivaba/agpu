@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+// Builds sgpu.dll (+ import lib) and sgpu-player.exe with `zig cc` into build/.
+//
+//   node build.mjs              incremental build (parallel, one zig process per changed .c)
+//   node build.mjs --shaders    only (re)compile engine shaders into build/gen/sg_engine_shaders.h
+//   node build.mjs --clean      wipe build first
+//   node build.mjs --release    -O2 without -g (default is -O2 -g)
+//   node build.mjs --copy DIR   Windows: also copy sgpu.dll, sgpu-player.exe and their .pdb into DIR
+//   node build.mjs --build-dir DIR   build into DIR instead of build (a private copy while another
+//                                      process has build/sgpu.dll open)
+// (--no-copy is still accepted and does nothing: nothing is copied anywhere unless --copy says so.)
+//
+// macOS (Apple Silicon or Intel, MoltenVK): the same sources with the system clang, the Win32 calls served by
+// mac/compat, and mac/player/main.m as the player → build/libsgpu.dylib + sgpu-player. Needs
+// `brew install molten-vk vulkan-loader vulkan-headers glslang` (see mac/README.md).
+//
+// Every .c under src is part of sgpu.dll except src/player (its own exe, linking the dll), so modules added
+// later (src/physics, src/net, src/audio, src/scene, ...) are picked up automatically. Warnings are errors in
+// src/core, src/shadertoy and src/game; elsewhere they are reported only.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const TOOLCHAIN = path.join(ROOT, ".toolchain");
+const MAC = process.platform === "darwin";
+const firstExisting = (list, fallback) => list.find(p => fs.existsSync(p)) ?? fallback;
+const BREW = firstExisting(["/opt/homebrew", "/usr/local"], "/opt/homebrew");
+const ZIG = path.join(TOOLCHAIN, "zig", process.platform === "win32" ? "zig.exe" : "zig");
+const CC = MAC ? ["cc"] : [ZIG, "cc"];
+const GLSLANG = MAC ? firstExisting([path.join(TOOLCHAIN, "glslang", "bin", "glslang"), path.join(BREW, "bin", "glslang")], "glslang")
+  : path.join(TOOLCHAIN, "glslang", "bin", process.platform === "win32" ? "glslang.exe" : "glslang");
+const argvList = process.argv.slice(2);
+const buildDirAt = argvList.indexOf("--build-dir");
+const BUILD = buildDirAt >= 0 ? path.resolve(argvList[buildDirAt + 1]) : path.join(ROOT, "build");
+const OBJ = path.join(BUILD, "obj");
+const GEN = path.join(BUILD, "gen");
+const copyAt = argvList.indexOf("--copy");
+const COPY_TO = copyAt >= 0 && argvList[copyAt + 1] ? path.resolve(argvList[copyAt + 1]) : null;
+
+const args = new Set(argvList);
+const release = args.has("--release");
+const verbose = args.has("-v") || args.has("--verbose");
+
+const TARGET = MAC ? [] : ["-target", "x86_64-windows-gnu"];
+const INCLUDES = [
+  ...(MAC ? ["mac/compat"] : []), "include", "src", "src/core", "third_party/volk", "third_party/cjson", "third_party/stb", "third_party/miniaudio",
+].map(p => "-I" + path.join(ROOT, p)).concat([
+  "-I" + firstExisting([path.join(TOOLCHAIN, "vulkan-headers", "include"), ...(MAC ? [path.join(BREW, "include")] : [])],
+    path.join(TOOLCHAIN, "vulkan-headers", "include")),
+  "-I" + GEN,
+]);
+const BASE_FLAGS = [
+  ...TARGET, MAC ? "-std=gnu11" : "-std=c11", "-O2", ...(release ? [] : ["-g"]), "-Wall",
+  "-fno-strict-aliasing", "-D_CRT_SECURE_NO_WARNINGS", "-DNOMINMAX",
+  // macOS: the CRT names of MSVC/MinGW, and volk + view.c agree on the Metal surface entry points
+  ...(MAC ? ["-include", path.join(ROOT, "mac", "compat", "sgpu_posix_prelude.h"), "-DVK_USE_PLATFORM_METAL_EXT",
+    "-Wno-unused-function", "-Wno-unused-variable", "-Wno-unused-but-set-variable"] : []),
+];
+// warnings are errors here (our own code); other agents' modules only warn
+const STRICT_DIRS = ["src/core", "src/shadertoy", "src/game"];
+const DLL_LIBS = ["-luser32", "-lgdi32", "-lws2_32", "-lwinmm", "-lole32", "-lshell32"];
+const EXE_LIBS = ["-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32"];
+const fw = names => names.flatMap(n => ["-framework", n]);
+const MAC_DYLIB_LIBS = [...fw(["CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo",
+  "CoreText", "CoreGraphics"]), "-lpthread", "-lm"];
+const MAC_EXE_LIBS = fw(["Cocoa", "QuartzCore", "Metal"]);
+
+function log(...a) { console.log(...a); }
+
+function run(cmd, argv, { quiet = false } = {}) {
+  return new Promise((resolve) => {
+    if (verbose) log(cmd, argv.join(" "));
+    const p = spawn(cmd, argv, { cwd: ROOT, windowsHide: true });
+    let out = "";
+    p.stdout.on("data", d => out += d);
+    p.stderr.on("data", d => out += d);
+    p.on("error", e => resolve({ code: -1, out: String(e) }));
+    p.on("close", code => {
+      if (out.trim() && !quiet) process.stdout.write(out.endsWith("\n") ? out : out + "\n");
+      resolve({ code, out });
+    });
+  });
+}
+
+async function pool(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function walk(dir, filter, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, filter, out);
+    else if (filter(p)) out.push(p);
+  }
+  return out;
+}
+
+const mtime = p => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
+
+// Is obj older than its source or any header it depended on last time (from the -MMD .d file)?
+function stale(obj, src, extraFlagsKey) {
+  const o = mtime(obj);
+  if (!o || mtime(src) > o) return true;
+  const flagsFile = obj + ".flags";
+  try { if (fs.readFileSync(flagsFile, "utf8") !== extraFlagsKey) return true; } catch { return true; }
+  const dep = obj.replace(/\.o$/, ".d");
+  let text;
+  try { text = fs.readFileSync(dep, "utf8"); } catch { return true; }
+  const files = text.replace(/\\\r?\n/g, " ").split(/:\s/).slice(1).join(" ")
+    .split(/(?<!\\)\s+/).map(s => s.replace(/\\ /g, " ").trim()).filter(Boolean);
+  for (const f of files) {
+    const t = mtime(path.isAbsolute(f) ? f : path.join(ROOT, f));
+    if (!t || t > o) return true;
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------ engine shaders → C header
+
+const SHADER_DIR = path.join(ROOT, "shaders");
+const ENGINE_SHADERS = path.join(SHADER_DIR, "engine");
+const SGPU_GLSL = path.join(SHADER_DIR, "include", "sgpu.glsl");
+const SHADER_HEADER = path.join(GEN, "sg_engine_shaders.h");
+
+async function buildShaders(force) {
+  fs.mkdirSync(GEN, { recursive: true });
+  const sources = walk(ENGINE_SHADERS, p => /\.(vert|frag|comp)$/.test(p)).sort();
+  // .hpp: what CPU components are compiled against (shaders/components/sgpu_cpu.hpp), embedded the same way
+  const includes = walk(SHADER_DIR, p => p.endsWith(".glsl") || p.endsWith(".hpp")).sort();
+  const inputs = [...sources, ...includes, fileURLToPath(import.meta.url)].filter(fs.existsSync);
+  const newest = Math.max(0, ...inputs.map(mtime));
+  if (!force && mtime(SHADER_HEADER) >= newest && fs.existsSync(SHADER_HEADER)) return true;
+
+  let ok = true;
+  let header = "/* generated by build.mjs from shaders: do not edit */\n#pragma once\n#include <stdint.h>\n#include <stddef.h>\n\n";
+  const spvDir = path.join(BUILD, "spv");
+  fs.mkdirSync(spvDir, { recursive: true });
+  const results = await pool(sources, os.cpus().length, async (src) => {
+    const name = path.basename(src).replace(/\./g, "_");
+    const out = path.join(spvDir, path.basename(src) + ".spv");
+    const r = await run(GLSLANG, ["-V", "--target-env", "vulkan1.3", "--quiet", "-I" + path.join(SHADER_DIR, "components"), "-I" + path.join(SHADER_DIR, "include"), "-I" + ENGINE_SHADERS, "-o", out, src]);
+    if (r.code !== 0) { ok = false; return null; }
+    return { name, data: fs.readFileSync(out) };
+  });
+  for (const r of results) {
+    if (!r) continue;
+    const words = [];
+    for (let i = 0; i < r.data.length; i += 4) words.push("0x" + r.data.readUInt32LE(i).toString(16).padStart(8, "0"));
+    header += `static const uint32_t sg_spv_${r.name}[${words.length}] = {\n`;
+    for (let i = 0; i < words.length; i += 8) header += "    " + words.slice(i, i + 8).join(", ") + ",\n";
+    header += "};\n\n";
+  }
+  // GLSL includes, embedded so shipped players (no shader folder) still expand #include "sgpu_text.glsl" etc. and
+  // compute the same cache keys. Keys: the path relative to shaders/include, else relative to shaders/.
+  const cstr = text => text.replace(/\r\n/g, "\n").split("\n")
+    .map(l => '    "' + l.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '\\n"').join("\n");
+  const incDir = path.join(SHADER_DIR, "include");
+  const glsl = fs.existsSync(SGPU_GLSL) ? fs.readFileSync(SGPU_GLSL, "utf8") : "";
+  header += "static const char sg_sgpu_glsl[] =\n" + cstr(glsl) + "\n    ;\n\n";
+  header += "typedef struct sg_embedded_file { const char* name; const char* text; } sg_embedded_file;\n";
+  header += "static const sg_embedded_file sg_engine_includes[] = {\n";
+  for (const f of includes) {
+    const rel = path.relative(f.startsWith(incDir + path.sep) ? incDir : SHADER_DIR, f).replace(/\\/g, "/");
+    header += `  { "${rel}",\n${cstr(fs.readFileSync(f, "utf8"))}\n  },\n`;
+  }
+  header += "  { 0, 0 },\n};\n";
+  if (!ok) return false;
+  fs.writeFileSync(SHADER_HEADER, header);
+  log(`shaders: ${sources.length} engine shaders + ${includes.length} includes → ${path.relative(ROOT, SHADER_HEADER)}`);
+  return true;
+}
+
+// ------------------------------------------------------------------ C build
+
+async function compileAll(units) {
+  const failed = [];
+  let built = 0;
+  await pool(units, os.cpus().length, async (u) => {
+    const key = JSON.stringify(u.flags);
+    if (!stale(u.obj, u.src, key)) return;
+    fs.mkdirSync(path.dirname(u.obj), { recursive: true });
+    const r = await run(CC[0], [...CC.slice(1), ...u.flags, "-MMD", "-MF", u.obj.replace(/\.o$/, ".d"), "-c", u.src, "-o", u.obj]);
+    if (r.code !== 0) { failed.push(path.relative(ROOT, u.src)); try { fs.unlinkSync(u.obj); } catch { } return; }
+    fs.writeFileSync(u.obj + ".flags", key);
+    built++;
+  });
+  return { failed, built };
+}
+
+function unitFor(src, extra) {
+  const rel = path.relative(ROOT, src).replace(/\\/g, "/");
+  const strict = STRICT_DIRS.some(d => rel.startsWith(d + "/"));
+  const thirdParty = rel.startsWith("third_party/");
+  const flags = [...BASE_FLAGS, ...INCLUDES, ...extra];
+  if (strict && !MAC) flags.push("-Werror", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Wno-comment");
+  if (thirdParty) flags.push("-w");
+  if (rel === "third_party/volk/volk.c") flags.push("-DVK_USE_PLATFORM_WIN32_KHR");
+  if (src.endsWith(".m")) flags.splice(flags.indexOf("-std=gnu11"), 1, "-fobjc-arc");
+  return { src, obj: path.join(OBJ, rel.replace(/\.[cm]$/, ".o")), flags };
+}
+
+// macOS: .toolchain in the layout the runtime and the player look for (glslang/bin/glslang, dxc/bin/x64/dxc),
+// as links to the compilers installed on this machine (Homebrew's glslang; dxc from $SGPU_DXC, PATH or a Vulkan SDK)
+function linkMacToolchain() {
+  const onPath = name => (process.env.PATH || "").split(path.delimiter).map(d => path.join(d, name)).find(p => fs.existsSync(p));
+  const sdk = process.env.VULKAN_SDK ? [path.join(process.env.VULKAN_SDK, "bin", "dxc")] : [];
+  const tools = [
+    { link: path.join(TOOLCHAIN, "glslang", "bin", "glslang"), from: [path.join(BREW, "bin", "glslang"), onPath("glslang")] },
+    { link: path.join(TOOLCHAIN, "dxc", "bin", "x64", "dxc"), from: [process.env.SGPU_DXC, ...sdk, onPath("dxc")] },
+  ];
+  for (const t of tools) {
+    if (fs.existsSync(t.link)) continue;
+    const target = t.from.find(p => p && fs.existsSync(p));
+    if (!target) continue;
+    fs.mkdirSync(path.dirname(t.link), { recursive: true });
+    try { fs.unlinkSync(t.link); } catch { }   // a dangling link
+    fs.symlinkSync(fs.realpathSync(target), t.link);
+    log(`toolchain: ${path.relative(ROOT, t.link)} → ${target}`);
+  }
+}
+
+async function main() {
+  if (MAC) linkMacToolchain();
+  if (!MAC && !fs.existsSync(ZIG)) { console.error(`zig not found at ${ZIG}`); process.exit(1); }
+  if (args.has("--clean")) fs.rmSync(BUILD, { recursive: true, force: true });
+  fs.mkdirSync(OBJ, { recursive: true });
+  const t0 = Date.now();
+
+  if (!(await buildShaders(args.has("--shaders")))) { console.error("engine shaders failed"); process.exit(1); }
+  if (args.has("--shaders")) return;
+
+  const srcDir = path.join(ROOT, "src");
+  // (.m: the macOS halves of modules, e.g. the recorder's AVFoundation encoder)
+  const dllSources = walk(srcDir, p => (p.endsWith(".c") || (MAC && p.endsWith(".m"))) && !path.relative(srcDir, p).replace(/\\/g, "/").startsWith("player/"));
+  dllSources.push(path.join(ROOT, "third_party", "volk", "volk.c"), path.join(ROOT, "third_party", "cjson", "cJSON.c"),
+    path.join(ROOT, "third_party", "stb", "stb_impl.c"));
+  if (MAC) dllSources.push(path.join(ROOT, "mac", "compat", "win32_posix.c"));
+  const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD"]));
+  const exeUnits = MAC ? walk(path.join(ROOT, "mac", "player"), p => p.endsWith(".m")).sort().map(s => unitFor(s, []))
+    : walk(path.join(srcDir, "player"), p => p.endsWith(".c")).map(s => unitFor(s, []));
+
+  const { failed, built } = await compileAll([...dllUnits, ...exeUnits]);
+  if (failed.length) { console.error(`\nbuild failed: ${failed.join(", ")}`); process.exit(1); }
+
+  if (MAC) {
+    const dylib = path.join(BUILD, "libsgpu.dylib");
+    const player = path.join(BUILD, "sgpu-player");
+    if (built || mtime(dylib) < Math.max(...dllUnits.map(u => mtime(u.obj)))) {
+      const r = await run(CC[0], ["-dynamiclib", "-o", dylib, "-install_name", "@rpath/libsgpu.dylib", ...dllUnits.map(u => u.obj), ...MAC_DYLIB_LIBS]);
+      if (r.code !== 0) { console.error("link libsgpu.dylib failed"); process.exit(1); }
+    }
+    if (built || mtime(player) < Math.max(...exeUnits.map(u => mtime(u.obj)), mtime(dylib))) {
+      const r = await run(CC[0], ["-o", player, ...exeUnits.map(u => u.obj), "-L" + BUILD, "-lsgpu", "-Wl,-rpath,@loader_path", ...MAC_EXE_LIBS]);
+      if (r.code !== 0) { console.error("link sgpu-player failed"); process.exit(1); }
+    }
+    log(`built ${built} unit(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${path.relative(ROOT, BUILD)}`);
+    return;
+  }
+
+  const dll = path.join(BUILD, "sgpu.dll");
+  const implib = path.join(BUILD, "sgpu.lib");
+  const exe = path.join(BUILD, "sgpu-player.exe");
+  const newestDllObj = Math.max(...dllUnits.map(u => mtime(u.obj)));
+  if (built || mtime(dll) < newestDllObj || !fs.existsSync(implib)) {
+    const r = await run(ZIG, ["cc", ...TARGET, "-shared", ...(release ? ["-s"] : ["-g"]), "-o", dll, ...dllUnits.map(u => u.obj),
+      `-Wl,--out-implib,${implib}`, ...DLL_LIBS]);
+    if (r.code !== 0) { console.error("link sgpu.dll failed"); process.exit(1); }
+  }
+  // Windows resources of the player (icon): zig cc compiles .rc scripts itself
+  const exeResources = walk(path.join(srcDir, "player"), p => p.endsWith(".rc") || p.endsWith(".ico"));
+  const newestExeObj = Math.max(...exeUnits.map(u => mtime(u.obj)), mtime(implib), ...exeResources.map(mtime));
+  if (exeUnits.length && (built || mtime(exe) < newestExeObj)) {
+    const r = await run(ZIG, ["cc", ...TARGET, ...(release ? ["-s"] : ["-g"]), "-o", exe, ...exeUnits.map(u => u.obj), ...exeResources.filter(p => p.endsWith(".rc")), implib,
+      "-Wl,--subsystem,windows", ...EXE_LIBS]);
+    if (r.code !== 0) { console.error("link sgpu-player.exe failed"); process.exit(1); }
+  }
+  // the precompiled physics kernels next to the dll (src/physics load_kernels looks in <dll dir>/sgpu-shaders/physics):
+  // without them a player compiles all 69 with dxc at its first frame (a minute on a fresh cache)
+  {
+    const sources = [path.join(ROOT, "build", "shaders", "physics")];
+    const from = sources.find(d => fs.existsSync(d) && fs.readdirSync(d).some(f => f.endsWith(".spv")));
+    const to = path.join(BUILD, "sgpu-shaders", "physics");
+    if (from && path.resolve(from) !== path.resolve(to)) {
+      fs.mkdirSync(to, { recursive: true });
+      for (const f of fs.readdirSync(from).filter(f => f.endsWith(".spv"))) {
+        const s = path.join(from, f), d = path.join(to, f);
+        if (!fs.existsSync(d) || mtime(d) < mtime(s)) fs.copyFileSync(s, d);
+      }
+    }
+  }
+  // zig drops .pdb files next to outputs; keep only what we ship
+  if (COPY_TO) {
+    fs.mkdirSync(COPY_TO, { recursive: true });
+    for (const f of ["sgpu.dll", "sgpu-player.exe", "sgpu.pdb", "sgpu-player.pdb"]) {
+      const src = path.join(BUILD, f);
+      if (!fs.existsSync(src)) continue;
+      try { fs.copyFileSync(src, path.join(COPY_TO, f)); }
+      catch (e) { console.warn(`couldn't copy ${f} to ${COPY_TO} (${e.code}); is it running?`); }
+    }
+  }
+  log(`built ${built} unit(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${path.relative(ROOT, BUILD)}${COPY_TO ? " and " + COPY_TO : ""}`);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,12 @@
+object        IoU  offset of the layout from the reference, px (+x right, +y down)
+tower       0.910  left +1  right -2  top +4  centroid (-0.7, +0.5)
+turbine     0.841  left -2  right +1  top +1  centroid (+1.2, -5.4)
+pod+awning  0.899  left +1  right +0  top +0  centroid (-2.2, -1.3)
+
+keypoints (reference pixel -> layout pixel, offset)
+bike front wheel centre    ref ( 870.5,  574.5)  layout ( 870.6,  575.8)  offset ( +0.1,  +1.3)
+bike rear wheel centre     ref (1028.0,  570.5)  layout (1027.2,  570.4)  offset ( -0.8,  -0.1)
+bike rear wheel bottom     ref (1028.0,  595.0)  layout (1028.8,  595.5)  offset ( +0.8,  +0.5)
+tower tip                  ref ( 835.0,  232.0)  layout ( 832.7,  234.7)  offset ( -2.3,  +2.7)
+tower foot bottom centre   ref ( 846.0,  557.5)  layout ( 843.1,  554.9)  offset ( -2.9,  -2.6)
+pod short antenna tip      ref ( 489.0,  325.0)  layout ( 488.9,  325.6)  offset ( -0.1,  +0.6)

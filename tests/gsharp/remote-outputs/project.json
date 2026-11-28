@@ -1,0 +1,7 @@
+{
+  "sgpu": {
+    "scene": "scene.json",
+    "components": "Code",
+    "tickRate": 60
+  }
+}

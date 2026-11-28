@@ -1,0 +1,95 @@
+#version 460
+/* The UI kit's text kernel (src/ui/ui_module.c): one thread per text run that GPU UI code made this frame
+   (sgUiText, shaders/components/sgpu_ui.glsl). Breaks the run into lines (newlines, word wrap at the rect's width),
+   aligns them, and fills the glyph records the run reserved (one per character, in drawing order; spaces and newlines
+   become empty records). Glyph metrics come from the font table the module uploaded once. */
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) buffer SgUiBuffer { uint sg_ui[]; };
+
+#define MAX_LINES 24
+
+float F(uint i) { return uintBitsToFloat(sg_ui[i]); }
+
+uint charAt(uint run, uint i) { uint w = sg_ui[run + 18u + (i >> 2u)]; return (w >> ((i & 3u) * 8u)) & 0xFFu; }
+
+float lineX(uint ha, vec4 r, float w) { return ha == 1u ? r.x + (r.z - w) * 0.5 : ha == 2u ? r.x + r.z - w : r.x; }
+
+void main()
+{
+    uint k = gl_GlobalInvocationID.x;
+    if (sg_ui.length() < 64 || k >= min(sg_ui[22], sg_ui[23])) return;
+    uint run = sg_ui[29] + k * 64u;
+    uint prim = sg_ui[run + 0u];
+    uint n = min(sg_ui[run + 1u], 128u);
+    uint font = sg_ui[run + 2u];
+    uint align = sg_ui[run + 3u];
+    vec4 r = vec4(F(run + 4u), F(run + 5u), F(run + 6u), F(run + 7u));
+    uint col = sg_ui[run + 12u];
+    float size = F(run + 13u), weight = F(run + 14u), lh = F(run + 15u);
+    uint panel = sg_ui[run + 16u];
+    uint len = min(sg_ui[run + 17u], n);
+    uint gbase = sg_ui[24] + font * 256u * 8u;
+    float asc = F(gbase + 0u), desc = F(gbase + 1u);
+    uint layer = sg_ui[gbase + 3u];
+    bool wrap = (align & 16u) != 0u;
+    uint outlineCol = sg_ui[run + 50u];
+    float outlineW = F(run + 51u), soft = F(run + 52u), tracking = F(run + 53u);
+
+    /* pass 1: where lines start and how wide they are */
+    uint lineStart[MAX_LINES];
+    float lineW[MAX_LINES];
+    int lines = 0;
+    uint ls = 0u;
+    float x = 0.0, wAtSpace = 0.0, xAfterSpace = 0.0;
+    int lastSpace = -1;
+    for (uint i = 0u; i < len; i++) {
+        uint ch = charAt(run, i);
+        if (ch == 10u && lines < MAX_LINES - 1) {
+            lineStart[lines] = ls; lineW[lines] = x; lines++;
+            ls = i + 1u; x = 0.0; lastSpace = -1;
+            continue;
+        }
+        float adv = F(gbase + ch * 8u + 6u) * size + tracking;
+        if (wrap && ch != 32u && x + adv > r.z && lastSpace >= int(ls) && lines < MAX_LINES - 1) {
+            lineStart[lines] = ls; lineW[lines] = wAtSpace; lines++;
+            ls = uint(lastSpace) + 1u;
+            x -= xAfterSpace;
+            lastSpace = -1;
+        }
+        if (ch == 32u) { lastSpace = int(i); wAtSpace = x; xAfterSpace = x + adv; }
+        x += adv;
+    }
+    lineStart[lines] = ls; lineW[lines] = x; lines++;
+
+    /* pass 2: the glyph records */
+    float lineH = lh * size;
+    float total = float(lines) * lineH;
+    uint va = align & 12u;
+    float top = va == 4u ? r.y + (r.w - total) * 0.5 : va == 8u ? r.y + r.w - total : r.y;
+    uint ha = align & 3u;
+    vec4 clip = vec4(F(run + 8u), F(run + 9u), F(run + 10u), F(run + 11u));
+    int j = 0;
+    float pen = lineX(ha, r, lineW[0]);
+    for (uint i = 0u; i < n; i++) {
+        uint at = prim + i * 16u;
+        while (j + 1 < lines && i >= lineStart[j + 1]) { j++; pen = lineX(ha, r, lineW[j]); }
+        uint ch = i < len ? charAt(run, i) : 0u;
+        uint g = gbase + ch * 8u;
+        float adv = F(g + 6u) * size + tracking;
+        bool draw = i < len && ch != 10u && ch != 32u && sg_ui[g + 7u] != 0u;
+        if (!draw) { sg_ui[at + 10u] = 0u; if (ch != 10u) pen += adv; continue; }
+        float base = top + float(j) * lineH + (lineH - (asc + desc) * size) * 0.5 + asc * size;
+        vec4 box = vec4(F(g + 0u), F(g + 1u), F(g + 2u), F(g + 3u)) * size + vec4(pen, base, pen, base);
+        sg_ui[at + 0u] = floatBitsToUint(box.x); sg_ui[at + 1u] = floatBitsToUint(box.y);
+        sg_ui[at + 2u] = floatBitsToUint(box.z); sg_ui[at + 3u] = floatBitsToUint(box.w);
+        sg_ui[at + 4u] = floatBitsToUint(clip.x); sg_ui[at + 5u] = floatBitsToUint(clip.y);
+        sg_ui[at + 6u] = floatBitsToUint(clip.z); sg_ui[at + 7u] = floatBitsToUint(clip.w);
+        sg_ui[at + 8u] = col; sg_ui[at + 9u] = outlineCol;
+        sg_ui[at + 10u] = 3u | (uint(clamp(soft, 0.0, 0.5) * 510.0) << 8u) | (layer << 16u);
+        sg_ui[at + 11u] = floatBitsToUint(weight);
+        sg_ui[at + 12u] = floatBitsToUint(outlineW);
+        sg_ui[at + 13u] = sg_ui[g + 4u]; sg_ui[at + 14u] = sg_ui[g + 5u];
+        sg_ui[at + 15u] = panel;
+        pen += adv;
+    }
+}

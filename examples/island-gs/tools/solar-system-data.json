@@ -1,0 +1,1835 @@
+{
+  "schemaVersion": 1,
+  "retrievedUtc": "2026-11-02T15:07:29.091Z",
+  "status": "Mean radii, orbital elements, planet axial poles/tilts, Saturn main ring intervals and appearance references validated. Moon spin poles and calibrated surface maps remain out of scope/pending.",
+  "scalePolicy": {
+    "earthMeanRadiusKm": 6371.0084,
+    "earthGameRadiusMeters": 1300,
+    "gameMetersPerPhysicalKm": 0.20404933071505604,
+    "radiusScaleFactor": 1,
+    "planetOrbitExtraDistanceFactor": 0.02,
+    "moonOrbitExtraDistanceFactor": 1,
+    "planetOrbitDistanceCompressionIsArtistic": true,
+    "earthOriginalIslandUnchanged": true,
+    "maxMoonsPerPlanet": 5,
+    "astronomicalUnitKm": 149597870.7,
+    "epochJulianDateTdb": 2451545
+  },
+  "sources": {
+    "planetPhysical": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+    "satellitePhysical": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+    "planetElements": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+    "satelliteMeanElements": "https://ssd.jpl.nasa.gov/sats/elem/sep.html",
+    "horizonsApi": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "sunPhysical": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html",
+    "iceGiantColor": "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0",
+    "saturnRings": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+    "sunVisibleColor": "https://science.nasa.gov/learn/heat/topics/"
+  },
+  "sun": {
+    "name": "Sun",
+    "id": 10,
+    "parentId": null,
+    "kind": "star",
+    "meanRadiusKm": 695700,
+    "gameRadiusMeters": 141957.1193784645,
+    "effectiveTemperatureKelvin": 5772,
+    "axialTiltToEclipticDeg": 7.25,
+    "poleRightAscensionDeg": 286.13,
+    "poleDeclinationDeg": 63.87,
+    "poleEpoch": "J2000",
+    "rotationPeriodHoursAt16DegLatitude": 609.12,
+    "differentialRotation": true,
+    "physicalSource": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html",
+    "appearance": {
+      "description": "Bright photosphere; visible color is approximately white. Artistic exposure, limb darkening and corona are separate rendering choices."
+    }
+  },
+  "planets": [
+    {
+      "name": "Mercury",
+      "id": 199,
+      "parentId": 10,
+      "kind": "rocky",
+      "meanRadiusKm": 2439.4,
+      "equatorialRadiusKm": 2440.53,
+      "gameRadiusMeters": 497.75793734630776,
+      "siderealRotationDaysSigned": 58.6462,
+      "siderealOrbitalPeriodYears": 0.2408467,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 0.38709927,
+        "semiMajorAxisKm": 57909226.54152438,
+        "eccentricity": 0.20563593,
+        "inclinationDeg": 7.00497902,
+        "meanLongitudeDeg": 252.2503235,
+        "longitudePerihelionDeg": 77.45779628,
+        "ascendingNodeDeg": 48.33076593,
+        "meanAnomalyDeg": 174.79252722,
+        "argumentPeriapsisDeg": 29.127030349999984,
+        "centuryRates": {
+          "semiMajorAxisAu": 3.7e-7,
+          "eccentricity": 0.00001906,
+          "inclinationDeg": -0.00594749,
+          "meanLongitudeDeg": 149472.67411175,
+          "longitudePerihelionDeg": 0.16047689,
+          "ascendingNodeDeg": -0.12534081
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "gray-brown cratered rock, bright impact rays and scarps",
+        "atmosphere": "exosphere",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "source": "https://science.nasa.gov/mercury/facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": 1,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 0.034,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/mercuryfact.html",
+        "northPoleRightAscensionDeg": 281.01,
+        "northPoleDeclinationDeg": 61.414,
+        "rightAscensionRateDegPerJulianCentury": -0.033,
+        "declinationRateDegPerJulianCentury": -0.005,
+        "northPoleEquatorialJ2000": [
+          0.09137974954109628,
+          -0.46967039444265735,
+          0.8780999157031535
+        ],
+        "northPoleEclipticJ2000": [
+          0.09137974954109628,
+          -0.08162607508610598,
+          0.992465075073095
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Venus",
+      "id": 299,
+      "parentId": 10,
+      "kind": "cloudy-rocky",
+      "meanRadiusKm": 6051.8,
+      "equatorialRadiusKm": 6051.8,
+      "gameRadiusMeters": 1234.8657396213762,
+      "siderealRotationDaysSigned": -243.018,
+      "siderealOrbitalPeriodYears": 0.61519726,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 0.72333566,
+        "semiMajorAxisKm": 108209474.53737916,
+        "eccentricity": 0.00677672,
+        "inclinationDeg": 3.39467605,
+        "meanLongitudeDeg": 181.9790995,
+        "longitudePerihelionDeg": 131.60246718,
+        "ascendingNodeDeg": 76.67984255,
+        "meanAnomalyDeg": 50.37663232,
+        "argumentPeriapsisDeg": 54.92262462999997,
+        "centuryRates": {
+          "semiMajorAxisAu": 0.0000039,
+          "eccentricity": -0.00004107,
+          "inclinationDeg": -0.0007889,
+          "meanLongitudeDeg": 58517.81538729,
+          "longitudePerihelionDeg": 0.00268329,
+          "ascendingNodeDeg": -0.27769418
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "pale cream cloud tops; rocky volcanic surface obscured by opaque clouds",
+        "atmosphere": "dense carbon dioxide with sulfuric-acid clouds",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "source": "https://science.nasa.gov/venus/venus-facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": 1,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 177.36,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html",
+        "northPoleRightAscensionDeg": 272.76,
+        "northPoleDeclinationDeg": 67.16,
+        "rightAscensionRateDegPerJulianCentury": 0,
+        "declinationRateDegPerJulianCentury": 0,
+        "northPoleEquatorialJ2000": [
+          0.018690814168902073,
+          -0.3877088083617989,
+          0.9215923900425705
+        ],
+        "northPoleEclipticJ2000": [
+          0.018690814168902073,
+          0.010872522667579987,
+          0.9997661935255395
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Earth",
+      "id": 399,
+      "parentId": 10,
+      "kind": "rocky-ocean",
+      "meanRadiusKm": 6371.0084,
+      "equatorialRadiusKm": 6378.1366,
+      "gameRadiusMeters": 1300,
+      "siderealRotationDaysSigned": 0.99726968,
+      "siderealOrbitalPeriodYears": 1.0000174,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 1.00000261,
+        "semiMajorAxisKm": 149598261.1504425,
+        "eccentricity": 0.01671123,
+        "inclinationDeg": -0.00001531,
+        "meanLongitudeDeg": 100.46457166,
+        "longitudePerihelionDeg": 102.93768193,
+        "ascendingNodeDeg": 0,
+        "meanAnomalyDeg": 357.52688973,
+        "argumentPeriapsisDeg": 102.93768193,
+        "centuryRates": {
+          "semiMajorAxisAu": 0.00000562,
+          "eccentricity": -0.00004392,
+          "inclinationDeg": -0.01294668,
+          "meanLongitudeDeg": 35999.37244981,
+          "longitudePerihelionDeg": 0.32327364,
+          "ascendingNodeDeg": 0
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": [
+          "JPL table uses the Earth-Moon barycenter, not the Earth center."
+        ]
+      },
+      "appearance": {
+        "description": "existing island, blue oceans, varied land and white water clouds",
+        "atmosphere": "nitrogen-oxygen",
+        "surfaceLiquidWaterFraction": 0.71,
+        "solidSurface": true,
+        "source": "https://science.nasa.gov/earth/facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": 0.29000000000000004,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 23.44,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/earthfact.html",
+        "northPoleRightAscensionDeg": 0,
+        "northPoleDeclinationDeg": 90,
+        "rightAscensionRateDegPerJulianCentury": -0.641,
+        "declinationRateDegPerJulianCentury": -0.557,
+        "northPoleEquatorialJ2000": [
+          6.123233995736766e-17,
+          0,
+          1
+        ],
+        "northPoleEclipticJ2000": [
+          6.123233995736766e-17,
+          0.39777715575399053,
+          0.917482062146321
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": [
+          "Physical research only: keep existing Earth island orientation and surface content unchanged in the game."
+        ]
+      }
+    },
+    {
+      "name": "Mars",
+      "id": 499,
+      "parentId": 10,
+      "kind": "rocky",
+      "meanRadiusKm": 3389.5,
+      "equatorialRadiusKm": 3396.19,
+      "gameRadiusMeters": 691.6252064586824,
+      "siderealRotationDaysSigned": 1.02595676,
+      "siderealOrbitalPeriodYears": 1.8808476,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 1.52371034,
+        "semiMajorAxisKm": 227943822.42757303,
+        "eccentricity": 0.0933941,
+        "inclinationDeg": 1.84969142,
+        "meanLongitudeDeg": -4.55343205,
+        "longitudePerihelionDeg": -23.94362959,
+        "ascendingNodeDeg": 49.55953891,
+        "meanAnomalyDeg": 19.39019754000003,
+        "argumentPeriapsisDeg": 286.4968315,
+        "centuryRates": {
+          "semiMajorAxisAu": 0.00001847,
+          "eccentricity": 0.00007882,
+          "inclinationDeg": -0.00813131,
+          "meanLongitudeDeg": 19140.30268499,
+          "longitudePerihelionDeg": 0.44441088,
+          "ascendingNodeDeg": -0.29257343
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "rust-red dust, brown/gold/tan terrain, craters, canyons and polar ice",
+        "atmosphere": "thin carbon dioxide",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "source": "https://science.nasa.gov/mars/facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": 1,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 25.19,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html",
+        "northPoleRightAscensionDeg": 317.681,
+        "northPoleDeclinationDeg": 52.887,
+        "rightAscensionRateDegPerJulianCentury": -0.106,
+        "declinationRateDegPerJulianCentury": -0.061,
+        "northPoleEquatorialJ2000": [
+          0.4461505325929967,
+          -0.40623627742202356,
+          0.7974470447454691
+        ],
+        "northPoleEclipticJ2000": [
+          0.4461505325929967,
+          -0.055508280204525196,
+          0.8932348700625841
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Jupiter",
+      "id": 599,
+      "parentId": 10,
+      "kind": "gas-giant",
+      "meanRadiusKm": 69911,
+      "equatorialRadiusKm": 71492,
+      "gameRadiusMeters": 14265.292759620283,
+      "siderealRotationDaysSigned": 0.41354,
+      "siderealOrbitalPeriodYears": 11.862615,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 5.202887,
+        "semiMajorAxisKm": 778340816.6927108,
+        "eccentricity": 0.04838624,
+        "inclinationDeg": 1.30439695,
+        "meanLongitudeDeg": 34.39644051,
+        "longitudePerihelionDeg": 14.72847983,
+        "ascendingNodeDeg": 100.47390909,
+        "meanAnomalyDeg": 19.66796068000002,
+        "argumentPeriapsisDeg": 274.25457073999996,
+        "centuryRates": {
+          "semiMajorAxisAu": -0.00011607,
+          "eccentricity": -0.00013253,
+          "inclinationDeg": -0.00183714,
+          "meanLongitudeDeg": 3034.74612775,
+          "longitudePerihelionDeg": 0.21252668,
+          "ascendingNodeDeg": 0.20469106
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "cream, tan and brown cloud bands with a red storm",
+        "atmosphere": "hydrogen-helium",
+        "surfaceLiquidWaterFraction": null,
+        "solidSurface": false,
+        "source": "https://science.nasa.gov/jupiter/jupiter-facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": null,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 3.13,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/jupiterfact.html",
+        "northPoleRightAscensionDeg": 268.057,
+        "northPoleDeclinationDeg": 64.495,
+        "rightAscensionRateDegPerJulianCentury": -0.006,
+        "declinationRateDegPerJulianCentury": 0.002,
+        "northPoleEquatorialJ2000": [
+          -0.014599255988641648,
+          -0.43034229372773,
+          0.90254771173259
+        ],
+        "northPoleEclipticJ2000": [
+          -0.014599255988641648,
+          -0.03581847337283328,
+          0.9992516693455247
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Saturn",
+      "id": 699,
+      "parentId": 10,
+      "kind": "gas-giant",
+      "meanRadiusKm": 58232,
+      "equatorialRadiusKm": 60268,
+      "gameRadiusMeters": 11882.200626199143,
+      "siderealRotationDaysSigned": 0.44401,
+      "siderealOrbitalPeriodYears": 29.447498,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 9.53667594,
+        "semiMajorAxisKm": 1426666414.179921,
+        "eccentricity": 0.05386179,
+        "inclinationDeg": 2.48599187,
+        "meanLongitudeDeg": 49.95424423,
+        "longitudePerihelionDeg": 92.59887831,
+        "ascendingNodeDeg": 113.66242448,
+        "meanAnomalyDeg": 317.35536592,
+        "argumentPeriapsisDeg": 338.93645383,
+        "centuryRates": {
+          "semiMajorAxisAu": -0.0012506,
+          "eccentricity": -0.00050991,
+          "inclinationDeg": 0.00193609,
+          "meanLongitudeDeg": 1222.49362201,
+          "longitudePerihelionDeg": -0.41897216,
+          "ascendingNodeDeg": -0.28867794
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "pale gold cloud bands with broad icy rings",
+        "atmosphere": "hydrogen-helium",
+        "surfaceLiquidWaterFraction": null,
+        "solidSurface": false,
+        "source": "https://science.nasa.gov/saturn/facts/",
+        "calibratedRgb": null,
+        "solidLandFraction": null,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 26.73,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html",
+        "northPoleRightAscensionDeg": 40.589,
+        "northPoleDeclinationDeg": 83.537,
+        "rightAscensionRateDegPerJulianCentury": -0.036,
+        "declinationRateDegPerJulianCentury": -0.004,
+        "northPoleEquatorialJ2000": [
+          0.0854788318610717,
+          0.0732357578775289,
+          0.9936447519469775
+        ],
+        "northPoleEclipticJ2000": [
+          0.0854788318610717,
+          0.462441677419672,
+          0.8825197245891712
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Uranus",
+      "id": 799,
+      "parentId": 10,
+      "kind": "ice-giant",
+      "meanRadiusKm": 25362,
+      "equatorialRadiusKm": 25559,
+      "gameRadiusMeters": 5175.099125595251,
+      "siderealRotationDaysSigned": -0.71833,
+      "siderealOrbitalPeriodYears": 84.016846,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 19.18916464,
+        "semiMajorAxisKm": 2870658170.655732,
+        "eccentricity": 0.04725744,
+        "inclinationDeg": 0.77263783,
+        "meanLongitudeDeg": 313.23810451,
+        "longitudePerihelionDeg": 170.9542763,
+        "ascendingNodeDeg": 74.01692503,
+        "meanAnomalyDeg": 142.28382821000002,
+        "argumentPeriapsisDeg": 96.93735127000002,
+        "centuryRates": {
+          "semiMajorAxisAu": -0.00196176,
+          "eccentricity": -0.00004397,
+          "inclinationDeg": -0.00242939,
+          "meanLongitudeDeg": 428.48202785,
+          "longitudePerihelionDeg": 0.40805281,
+          "ascendingNodeDeg": 0.04240589
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "pale greenish cyan cloud-covered disk; subdued bands",
+        "atmosphere": "hydrogen-helium with methane",
+        "surfaceLiquidWaterFraction": null,
+        "solidSurface": false,
+        "source": "https://science.nasa.gov/uranus/facts/",
+        "calibratedRgb": null,
+        "colorSource": "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0",
+        "solidLandFraction": null,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 97.77,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranusfact.html",
+        "northPoleRightAscensionDeg": 257.311,
+        "northPoleDeclinationDeg": -15.175,
+        "rightAscensionRateDegPerJulianCentury": 0,
+        "declinationRateDegPerJulianCentury": 0,
+        "northPoleEquatorialJ2000": [
+          -0.21199958153779855,
+          -0.9415591572895124,
+          -0.2617680858165514
+        ],
+        "northPoleEclipticJ2000": [
+          -0.21199958153779855,
+          -0.9679890019060085,
+          0.13436320038168173
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": []
+      }
+    },
+    {
+      "name": "Neptune",
+      "id": 899,
+      "parentId": 10,
+      "kind": "ice-giant",
+      "meanRadiusKm": 24622,
+      "equatorialRadiusKm": 24764,
+      "gameRadiusMeters": 5024.10262086611,
+      "siderealRotationDaysSigned": 0.67125,
+      "siderealOrbitalPeriodYears": 164.79132,
+      "physicalSource": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "orbit": {
+        "type": "JPL approximate mean elements",
+        "epochJulianDateTdb": 2451545,
+        "validYears": [
+          1800,
+          2050
+        ],
+        "referenceFrame": "Earth mean ecliptic/equinox J2000",
+        "semiMajorAxisAu": 30.06992276,
+        "semiMajorAxisKm": 4498396417.009467,
+        "eccentricity": 0.00859048,
+        "inclinationDeg": 1.77004347,
+        "meanLongitudeDeg": -55.12002969,
+        "longitudePerihelionDeg": 44.96476227,
+        "ascendingNodeDeg": 131.78422574,
+        "meanAnomalyDeg": 259.91520804,
+        "argumentPeriapsisDeg": 273.18053653,
+        "centuryRates": {
+          "semiMajorAxisAu": 0.00026291,
+          "eccentricity": 0.00005105,
+          "inclinationDeg": 0.00035372,
+          "meanLongitudeDeg": 218.45945325,
+          "longitudePerihelionDeg": -0.32241464,
+          "ascendingNodeDeg": -0.00508664
+        },
+        "source": "https://ssd.jpl.nasa.gov/planets/approx_pos.html",
+        "notes": []
+      },
+      "appearance": {
+        "description": "pale greenish blue; clouds and storms, avoid exaggerated Voyager blue",
+        "atmosphere": "hydrogen-helium with methane",
+        "surfaceLiquidWaterFraction": null,
+        "solidSurface": false,
+        "source": "https://science.nasa.gov/neptune/neptune-facts/",
+        "calibratedRgb": null,
+        "colorSource": "https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0",
+        "solidLandFraction": null,
+        "fractionNotes": "Earth water fraction is approximate observed surface coverage. Zero elsewhere means no global exposed liquid-water ocean; it does not deny ice, subsurface water, or hydrocarbon liquids."
+      },
+      "axialTiltDeg": 28.32,
+      "axialTiltStatus": "Source obliquity to orbit; use the pole vector and signed period together for orientation.",
+      "axialOrientation": {
+        "epochJulianDate": 2451545,
+        "epochTimeScale": "UT in NASA fact sheet",
+        "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/neptunefact.html",
+        "northPoleRightAscensionDeg": 299.33373895877264,
+        "northPoleDeclinationDeg": 42.95035902184485,
+        "rightAscensionRateDegPerJulianCentury": null,
+        "declinationRateDegPerJulianCentury": null,
+        "northPoleEquatorialJ2000": [
+          0.3585765089087283,
+          -0.6380951021167844,
+          0.6813644604126335
+        ],
+        "northPoleEclipticJ2000": [
+          0.3585765089087283,
+          -0.31440959304078486,
+          0.878959325033165
+        ],
+        "eclipticConversionObliquityDeg": 23.4392911,
+        "coordinateOrder": "right-handed xyz: x=J2000 equinox; z=north ecliptic pole",
+        "rotationConvention": "IAU geographic north pole plus signed rotation period; Venus/Uranus rotate negatively about this pole. Do not additionally flip the pole using obliquity.",
+        "notes": [
+          "Pole formula: RA=299.36+0.70*sin(N), Dec=43.46-0.51*cos(N), N=357.85+52.316*T degrees, T=Julian centuries from J2000. Stored vectors evaluate T=0."
+        ]
+      }
+    }
+  ],
+  "moons": [
+    {
+      "name": "Moon",
+      "id": 301,
+      "parentId": 399,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 1737.4,
+      "gameRadiusMeters": 354.5153071843384,
+      "meanRadiusSourceCell": "1737.4 ±0.1 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Moon",
+        "id": 301,
+        "parentId": 399,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27301%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40399%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.06314721685094304,
+        "periapsisKm": 357760.2114194355,
+        "inclinationDeg": 5.240273000309245,
+        "ascendingNodeDeg": 123.9580554371928,
+        "argumentPeriapsisDeg": 308.9226727206595,
+        "periapsisJulianDate": 2451533.992919727,
+        "meanMotionDegPerSecond": 0.0001542286696286951,
+        "meanAnomalyDeg": 146.6732747774804,
+        "trueAnomalyDeg": 150.3997599893869,
+        "semiMajorAxisKm": 381874.5248499886,
+        "apoapsisKm": 405988.8382805416,
+        "periodSeconds": 2334196.364830861,
+        "periodDays": 27.016161629986815
+      },
+      "appearance": {
+        "description": "Gray cratered regolith and dark basalt maria.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/moon/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Phobos",
+      "id": 401,
+      "parentId": 499,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 11.08,
+      "gameRadiusMeters": 2.260866584322821,
+      "meanRadiusSourceCell": "11.08 ±0.04 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Phobos",
+        "id": 401,
+        "parentId": 499,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27401%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40499%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.01469841851969655,
+        "periapsisKm": 9240.759588703879,
+        "inclinationDeg": 26.05670195883539,
+        "ascendingNodeDeg": 84.81514244056581,
+        "argumentPeriapsisDeg": 342.7848642391356,
+        "periapsisJulianDate": 2451545.150871729,
+        "meanMotionDegPerSecond": 0.01305511482533658,
+        "meanAnomalyDeg": 189.8224342278868,
+        "trueAnomalyDeg": 189.5402120475454,
+        "semiMajorAxisKm": 9378.610328444505,
+        "apoapsisKm": 9516.461068185132,
+        "periodSeconds": 27575.39897706098,
+        "periodDays": 0.31915971038265023
+      },
+      "appearance": {
+        "description": "Small irregular dark body, large Stickney crater and grooves.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/mars/moons/phobos/",
+          "https://science.nasa.gov/resource/stickney-crater-phobos/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Deimos",
+      "id": 402,
+      "parentId": 499,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 6.2,
+      "gameRadiusMeters": 1.2651058504333474,
+      "meanRadiusSourceCell": "6.2 ±0.24 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Deimos",
+        "id": 402,
+        "parentId": 499,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27402%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40499%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0003299624878237082,
+        "periapsisKm": 23450.44219135219,
+        "inclinationDeg": 27.56936980386812,
+        "ascendingNodeDeg": 83.66926662588133,
+        "argumentPeriapsisDeg": 211.8947925261645,
+        "periapsisJulianDate": 2451544.982135366,
+        "meanMotionDegPerSecond": 0.003300250375522976,
+        "meanAnomalyDeg": 5.093950813525924,
+        "trueAnomalyDeg": 5.09730939184516,
+        "semiMajorAxisKm": 23458.18251161354,
+        "apoapsisKm": 23465.9228318749,
+        "periodSeconds": 109082.6328420468,
+        "periodDays": 1.262530472708875
+      },
+      "appearance": {
+        "description": "Small irregular dark body with smoother regolith.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/mars/moons/deimos/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Io",
+      "id": 501,
+      "parentId": 599,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 1821.49,
+      "gameRadiusMeters": 371.67381540416744,
+      "meanRadiusSourceCell": "1821.49 ±0.50 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Io",
+        "id": 501,
+        "parentId": 599,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27501%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40599%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.004715688921345897,
+        "periapsisKm": 420046.2389601039,
+        "inclinationDeg": 2.212617763556377,
+        "ascendingNodeDeg": 336.8524452085695,
+        "argumentPeriapsisDeg": 66.16488500283468,
+        "periapsisJulianDate": 2451545.122259735,
+        "meanMotionDegPerSecond": 0.002352194109742098,
+        "meanAnomalyDeg": 335.153206478952,
+        "trueAnomalyDeg": 334.9249229709349,
+        "semiMajorAxisKm": 422036.4314844596,
+        "apoapsisKm": 424026.6240088153,
+        "periodSeconds": 153048.5934426014,
+        "periodDays": 1.7713957574375163
+      },
+      "appearance": {
+        "description": "Yellow-orange sulfur deposits, dark active volcanic centers.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/jupiter/jupiter-moons/io/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Europa",
+      "id": 502,
+      "parentId": 599,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 1560.8,
+      "gameRadiusMeters": 318.48019538005946,
+      "meanRadiusSourceCell": "1560.80 ±0.30 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Europa",
+        "id": 502,
+        "parentId": 599,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27502%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40599%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.009812823575576082,
+        "periapsisKm": 664661.6546070167,
+        "inclinationDeg": 1.790971209716447,
+        "ascendingNodeDeg": 332.6287323572119,
+        "argumentPeriapsisDeg": 254.6471423731226,
+        "periapsisJulianDate": 2451545.143993316,
+        "meanMotionDegPerSecond": 0.001172649858588817,
+        "meanAnomalyDeg": 345.411036769848,
+        "trueAnomalyDeg": 345.1244030998307,
+        "semiMajorAxisKm": 671248.4976902213,
+        "apoapsisKm": 677835.3407734259,
+        "periodSeconds": 306997.0096898566,
+        "periodDays": 3.5532061306696368
+      },
+      "appearance": {
+        "description": "Pale ice crossed by brown fractures; inferred ocean is subsurface.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Ganymede",
+      "id": 503,
+      "parentId": 599,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 2631.2,
+      "gameRadiusMeters": 536.8945989774554,
+      "meanRadiusSourceCell": "2631.20 ±1.70 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Ganymede",
+        "id": 503,
+        "parentId": 599,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27503%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40599%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.001457215292672099,
+        "periapsisKm": 1068937.535719215,
+        "inclinationDeg": 2.214148041848081,
+        "ascendingNodeDeg": 343.1728455275238,
+        "argumentPeriapsisDeg": 319.8078127226449,
+        "periapsisJulianDate": 2451546.648856143,
+        "meanMotionDegPerSecond": 0.0005822725666369238,
+        "meanAnomalyDeg": 277.0487684461206,
+        "trueAnomalyDeg": 276.8830091131483,
+        "semiMajorAxisKm": 1070497.481019323,
+        "apoapsisKm": 1072057.426319431,
+        "periodSeconds": 618267.1494885626,
+        "periodDays": 7.155869785747252
+      },
+      "appearance": {
+        "description": "Dark cratered regions and brighter grooved icy terrain.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/jupiter/jupiter-moons/ganymede/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Callisto",
+      "id": 504,
+      "parentId": 599,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 2410.3,
+      "gameRadiusMeters": 491.8201018224996,
+      "meanRadiusSourceCell": "2410.30 ±1.50 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Callisto",
+        "id": 504,
+        "parentId": 599,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27504%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40599%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.007439434600948234,
+        "periapsisKm": 1868766.187616317,
+        "inclinationDeg": 2.016916220859312,
+        "ascendingNodeDeg": 337.9426103461244,
+        "argumentPeriapsisDeg": 16.12689497888475,
+        "periapsisJulianDate": 2451541.053528535,
+        "meanMotionDegPerSecond": 0.0002496337121168554,
+        "meanAnomalyDeg": 85.11888858079212,
+        "trueAnomalyDeg": 85.96893475256057,
+        "semiMajorAxisKm": 1882772.953875105,
+        "apoapsisKm": 1896779.720133893,
+        "periodSeconds": 1442112.913946019,
+        "periodDays": 16.691121689190034
+      },
+      "appearance": {
+        "description": "Dark heavily cratered terrain with bright impact features.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/jupiter/jupiter-moons/callisto/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Amalthea",
+      "id": 505,
+      "parentId": 599,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 83.5,
+      "gameRadiusMeters": 17.03811911470718,
+      "meanRadiusSourceCell": "83.50 ±3.00 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Amalthea",
+        "id": 505,
+        "parentId": 599,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27505%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40599%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.006131496682479541,
+        "periapsisKm": 180880.8216458177,
+        "inclinationDeg": 2.442089133637652,
+        "ascendingNodeDeg": 330.4106584847095,
+        "argumentPeriapsisDeg": 105.1175845531084,
+        "periapsisJulianDate": 2451545.033071756,
+        "meanMotionDegPerSecond": 0.008306010285477738,
+        "meanAnomalyDeg": 336.2664083066824,
+        "trueAnomalyDeg": 335.9816191162174,
+        "semiMajorAxisKm": 181996.7340166629,
+        "apoapsisKm": 183112.6463875081,
+        "periodSeconds": 43342.10862096155,
+        "periodDays": 0.5016447757055735
+      },
+      "appearance": {
+        "description": "Irregular reddish inner moon; selected as a major representative, not a strict fifth-largest ranking.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/jupiter/jupiter-moons/amalthea/",
+          "https://www.jpl.nasa.gov/news/press_kits/jupiterflyby.pdf"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Titan",
+      "id": 606,
+      "parentId": 699,
+      "kind": "cloudy-icy",
+      "meanRadiusKm": 2574.76,
+      "gameRadiusMeters": 525.3780547518977,
+      "meanRadiusSourceCell": "2574.76 ±0.02 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Titan",
+        "id": 606,
+        "parentId": 699,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27606%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40699%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.02860066256432539,
+        "periapsisKm": 1186986.655996647,
+        "inclinationDeg": 27.71833887311165,
+        "ascendingNodeDeg": 169.2391602866279,
+        "argumentPeriapsisDeg": 164.4091285733822,
+        "periapsisJulianDate": 2451537.760072676,
+        "meanMotionDegPerSecond": 0.000261276470252852,
+        "meanAnomalyDeg": 163.4361974944248,
+        "trueAnomalyDeg": 164.3394941108554,
+        "semiMajorAxisKm": 1221934.800913171,
+        "apoapsisKm": 1256882.945829695,
+        "periodSeconds": 1377850.824651786,
+        "periodDays": 15.947347507543817
+      },
+      "appearance": {
+        "description": "Opaque orange nitrogen-methane haze; surface hydrocarbon lakes are localized, not a global water ocean.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/saturn/moons/titan/facts/"
+        ],
+        "surfaceHydrocarbonLiquidFraction": null,
+        "surfaceLiquidNotes": "Methane/ethane lakes and seas are localized; no global coverage fraction is claimed."
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Rhea",
+      "id": 605,
+      "parentId": 699,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 763.5,
+      "gameRadiusMeters": 155.79166400094527,
+      "meanRadiusSourceCell": "763.50 ±0.60 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Rhea",
+        "id": 605,
+        "parentId": 699,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27605%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40699%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0008002149724314739,
+        "periapsisKm": 526803.3591904744,
+        "inclinationDeg": 28.24141737577452,
+        "ascendingNodeDeg": 168.9842022220848,
+        "argumentPeriapsisDeg": 165.7818213737295,
+        "periapsisJulianDate": 2451546.922329913,
+        "meanMotionDegPerSecond": 0.0009217805393485588,
+        "meanAnomalyDeg": 206.9021112955066,
+        "trueAnomalyDeg": 206.8606579600834,
+        "semiMajorAxisKm": 527225.2527315543,
+        "apoapsisKm": 527647.1462726343,
+        "periodSeconds": 390548.4924366264,
+        "periodDays": 4.520237180979472
+      },
+      "appearance": {
+        "description": "Pale cratered icy terrain.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/saturn/moons/rhea/",
+          "https://science.nasa.gov/photojournal/rhea-icy-cratered-surface/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Iapetus",
+      "id": 608,
+      "parentId": 699,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 734.3,
+      "gameRadiusMeters": 149.83342354406565,
+      "meanRadiusSourceCell": "734.30 ±2.80 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Iapetus",
+        "id": 608,
+        "parentId": 699,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27608%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40699%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.02786249162022612,
+        "periapsisKm": 3463304.575975951,
+        "inclinationDeg": 17.23820439459392,
+        "ascendingNodeDeg": 139.6917551276544,
+        "argumentPeriapsisDeg": 229.658395405145,
+        "periapsisJulianDate": 2451578.519876295,
+        "meanMotionDegPerSecond": 0.00005247798718634257,
+        "meanAnomalyDeg": 208.0175928163262,
+        "trueAnomalyDeg": 206.5627401083379,
+        "semiMajorAxisKm": 3562566.556811612,
+        "apoapsisKm": 3661828.537647273,
+        "periodSeconds": 6860019.206180421,
+        "periodDays": 79.39837044190301
+      },
+      "appearance": {
+        "description": "Strong dark/bright hemispheric contrast and equatorial ridge.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/saturn/moons/iapetus/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Dione",
+      "id": 604,
+      "parentId": 699,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 561.4,
+      "gameRadiusMeters": 114.55329426343246,
+      "meanRadiusSourceCell": "561.40 ±0.40 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Dione",
+        "id": 604,
+        "parentId": 699,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27604%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40699%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.002928360145096942,
+        "periapsisKm": 376546.2768936801,
+        "inclinationDeg": 28.04139510566285,
+        "ascendingNodeDeg": 169.470196786071,
+        "argumentPeriapsisDeg": 164.9353995421455,
+        "periapsisJulianDate": 2451545.212707447,
+        "meanMotionDegPerSecond": 0.001520489363671402,
+        "meanAnomalyDeg": 332.0565629313631,
+        "trueAnomalyDeg": 331.8988072472092,
+        "semiMajorAxisKm": 377652.1784818554,
+        "apoapsisKm": 378758.0800700306,
+        "periodSeconds": 236765.8785397468,
+        "periodDays": 2.7403458164322547
+      },
+      "appearance": {
+        "description": "Cratered ice and bright fractured cliffs.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/saturn/moons/dione/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Tethys",
+      "id": 603,
+      "parentId": 699,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 531.1,
+      "gameRadiusMeters": 108.37059954276627,
+      "meanRadiusSourceCell": "531.10 ±0.60 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Tethys",
+        "id": 603,
+        "parentId": 699,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27603%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40699%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0009698778768676897,
+        "periapsisKm": 294694.1582636806,
+        "inclinationDeg": 27.22072909012297,
+        "ascendingNodeDeg": 167.9977256763769,
+        "argumentPeriapsisDeg": 158.0570744864902,
+        "periapsisJulianDate": 2451545.050536162,
+        "meanMotionDegPerSecond": 0.00220258044614185,
+        "meanAnomalyDeg": 350.3828192477454,
+        "trueAnomalyDeg": 350.3642295215877,
+        "semiMajorAxisKm": 294980.2530852608,
+        "apoapsisKm": 295266.347906841,
+        "periodSeconds": 163444.6544872375,
+        "periodDays": 1.8917205380467303
+      },
+      "appearance": {
+        "description": "Pale icy cratered terrain and a large chasm.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/saturn/moons/tethys/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Ariel",
+      "id": 701,
+      "parentId": 799,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 578.9,
+      "gameRadiusMeters": 118.12415755094594,
+      "meanRadiusSourceCell": "578.9 ±0.6 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Ariel",
+        "id": 701,
+        "parentId": 799,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27701%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40799%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.001520812328868678,
+        "periapsisKm": 190650.9610246118,
+        "inclinationDeg": 97.719319228073,
+        "ascendingNodeDeg": 167.6455486422633,
+        "argumentPeriapsisDeg": 45.35674156751863,
+        "periapsisJulianDate": 2451543.930131443,
+        "meanMotionDegPerSecond": 0.001652963183903339,
+        "meanAnomalyDeg": 152.7943682479845,
+        "trueAnomalyDeg": 152.8739084558718,
+        "semiMajorAxisKm": 190941.3469791885,
+        "apoapsisKm": 191231.7329337652,
+        "periodSeconds": 217790.6946178252,
+        "periodDays": 2.520725632150755
+      },
+      "appearance": {
+        "description": "Icy cratered terrain and fault valleys.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/uranus/moons/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Umbriel",
+      "id": 702,
+      "parentId": 799,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 584.7,
+      "gameRadiusMeters": 119.30764366909328,
+      "meanRadiusSourceCell": "584.7 ±2.8 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Umbriel",
+        "id": 702,
+        "parentId": 799,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27702%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40799%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.004170165145635332,
+        "periapsisKm": 264902.873990862,
+        "inclinationDeg": 97.66606723745439,
+        "ascendingNodeDeg": 167.6381821495947,
+        "argumentPeriapsisDeg": 334.9516684490692,
+        "periapsisJulianDate": 2451546.022171919,
+        "meanMotionDegPerSecond": 0.001005219541457964,
+        "meanAnomalyDeg": 271.2233789529364,
+        "trueAnomalyDeg": 270.745574516032,
+        "semiMajorAxisKm": 266012.188748696,
+        "apoapsisKm": 267121.50350653,
+        "periodSeconds": 358130.7218499338,
+        "periodDays": 4.145031502892752
+      },
+      "appearance": {
+        "description": "Dark cratered icy terrain.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/uranus/moons/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Titania",
+      "id": 703,
+      "parentId": 799,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 788.9,
+      "gameRadiusMeters": 160.9745170011077,
+      "meanRadiusSourceCell": "788.9 ±1.8 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Titania",
+        "id": 703,
+        "parentId": 799,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27703%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40799%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.002479000317146799,
+        "periapsisKm": 435211.1059139945,
+        "inclinationDeg": 97.818368383812,
+        "ascendingNodeDeg": 167.6178145945835,
+        "argumentPeriapsisDeg": 202.1167721066045,
+        "periapsisJulianDate": 2451543.200277227,
+        "meanMotionDegPerSecond": 0.0004785766370044145,
+        "meanAnomalyDeg": 74.41677554285916,
+        "trueAnomalyDeg": 74.69063282764073,
+        "semiMajorAxisKm": 436292.6755951638,
+        "apoapsisKm": 437374.245276333,
+        "periodSeconds": 752230.6192240622,
+        "periodDays": 8.706372907685905
+      },
+      "appearance": {
+        "description": "Icy cratered terrain and long canyons.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/uranus/moons/titania/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Oberon",
+      "id": 704,
+      "parentId": 799,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 761.4,
+      "gameRadiusMeters": 155.36316040644365,
+      "meanRadiusSourceCell": "761.4 ±2.6 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Oberon",
+        "id": 704,
+        "parentId": 799,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27704%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40799%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0005523244847399845,
+        "periapsisKm": 583227.6351288479,
+        "inclinationDeg": 97.87585296035932,
+        "ascendingNodeDeg": 167.7555265636234,
+        "argumentPeriapsisDeg": 254.006725206052,
+        "periapsisJulianDate": 2451541.502323551,
+        "meanMotionDegPerSecond": 0.0003093862490919727,
+        "meanAnomalyDeg": 93.49629094330373,
+        "trueAnomalyDeg": 93.55946219272802,
+        "semiMajorAxisKm": 583549.944051016,
+        "apoapsisKm": 583872.2529731841,
+        "periodSeconds": 1163594.054540482,
+        "periodDays": 13.467523779403725
+      },
+      "appearance": {
+        "description": "Cratered icy terrain with dark crater floors.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/uranus/moons/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Miranda",
+      "id": 705,
+      "parentId": 799,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 235.8,
+      "gameRadiusMeters": 48.114832182610215,
+      "meanRadiusSourceCell": "235.8 ±0.7 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Miranda",
+        "id": 705,
+        "parentId": 799,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27705%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40799%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.001509798566639019,
+        "periapsisKm": 129675.674912014,
+        "inclinationDeg": 97.25415391960598,
+        "ascendingNodeDeg": 172.0875833032825,
+        "argumentPeriapsisDeg": 261.0221270814858,
+        "periapsisJulianDate": 2451544.756233991,
+        "meanMotionDegPerSecond": 0.002946714880039762,
+        "meanAnomalyDeg": 62.06189119864032,
+        "trueAnomalyDeg": 62.21487284322197,
+        "semiMajorAxisKm": 129871.7551017135,
+        "apoapsisKm": 130067.835291413,
+        "periodSeconds": 122169.9467561457,
+        "periodDays": 1.4140040133813159
+      },
+      "appearance": {
+        "description": "Patchwork icy terrain, coronae, scarps and canyons.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/uranus/moons/facts/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Triton",
+      "id": 801,
+      "parentId": 899,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 1352.6,
+      "gameRadiusMeters": 275.9971247251848,
+      "meanRadiusSourceCell": "1352.60 ±2.40 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Triton",
+        "id": 801,
+        "parentId": 899,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27801%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40899%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0001461079095879048,
+        "periapsisKm": 354714.2277976404,
+        "inclinationDeg": 130.2614060073336,
+        "ascendingNodeDeg": 215.8591103702256,
+        "argumentPeriapsisDeg": 91.17138119399802,
+        "periapsisJulianDate": 2451545.2700081,
+        "meanMotionDegPerSecond": 0.0007089691616386648,
+        "meanAnomalyDeg": 343.4606712122722,
+        "trueAnomalyDeg": 343.4559041664428,
+        "semiMajorAxisKm": 354766.0619253411,
+        "apoapsisKm": 354817.8960530417,
+        "periodSeconds": 507779.4909554593,
+        "periodDays": 5.877077441614112
+      },
+      "appearance": {
+        "description": "Nitrogen-frost crust, icy volcanic plains, mounds and pits, and active geysers; thin nitrogen atmosphere and retrograde orbit.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/neptune/moons/triton/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Proteus",
+      "id": 808,
+      "parentId": 899,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 208,
+      "gameRadiusMeters": 42.44226078873166,
+      "meanRadiusSourceCell": "208.00 ±8.00 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Proteus",
+        "id": 808,
+        "parentId": 899,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27808%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40899%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0004949303539595451,
+        "periapsisKm": 117616.5567739051,
+        "inclinationDeg": 28.99163681179519,
+        "ascendingNodeDeg": 48.27950205867285,
+        "argumentPeriapsisDeg": 326.8036455837504,
+        "periapsisJulianDate": 2451545.238216981,
+        "meanMotionDegPerSecond": 0.00371082060891584,
+        "meanAnomalyDeg": 283.6240862259231,
+        "trueAnomalyDeg": 283.5689591986583,
+        "semiMajorAxisKm": 117674.7976031349,
+        "apoapsisKm": 117733.0384323647,
+        "periodSeconds": 97013.5821535114,
+        "periodDays": 1.1228423860360115
+      },
+      "appearance": {
+        "description": "Dark irregular, approximately box-shaped moon; detailed procedural crater placement is artistic.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/neptune/moons/proteus/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Nereid",
+      "id": 802,
+      "parentId": 899,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 170,
+      "gameRadiusMeters": 34.688386221559526,
+      "meanRadiusSourceCell": "170.00 ±25.00 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Nereid",
+        "id": 802,
+        "parentId": 899,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27802%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40899%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.7506509374056886,
+        "periapsisKm": 1374201.29044994,
+        "inclinationDeg": 5.060553241702044,
+        "ascendingNodeDeg": 319.5912156886533,
+        "argumentPeriapsisDeg": 297.0020523243177,
+        "periapsisJulianDate": 2451689.32628866,
+        "meanMotionDegPerSecond": 0.00001157793613364877,
+        "meanAnomalyDeg": 215.6255522626936,
+        "trueAnomalyDeg": 187.8226888377481,
+        "semiMajorAxisKm": 5511154.829106982,
+        "apoapsisKm": 9648108.367764024,
+        "periodSeconds": 31093624.61879003,
+        "periodDays": 359.87991456932906
+      },
+      "appearance": {
+        "description": "Poorly resolved; detailed geology is uncertain.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Orbit and limited imaging documented; detailed color/geology remain unknown.",
+        "sources": [
+          "https://science.nasa.gov/neptune/moons/nereid/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Larissa",
+      "id": 807,
+      "parentId": 899,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 96,
+      "gameRadiusMeters": 19.58873574864538,
+      "meanRadiusSourceCell": "96.00 ±7.00 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Larissa",
+        "id": 807,
+        "parentId": 899,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27807%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40899%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.0006660819038043525,
+        "periapsisKm": 73543.30284721403,
+        "inclinationDeg": 28.58708809880381,
+        "ascendingNodeDeg": 48.35705414824759,
+        "argumentPeriapsisDeg": 184.1198175500887,
+        "periapsisJulianDate": 2451544.762199262,
+        "meanMotionDegPerSecond": 0.007503196537614704,
+        "meanAnomalyDeg": 154.1605544029489,
+        "trueAnomalyDeg": 154.193796834387,
+        "semiMajorAxisKm": 73592.32136073138,
+        "apoapsisKm": 73641.33987424873,
+        "periodSeconds": 47979.55087478562,
+        "periodDays": 0.5553188758655744
+      },
+      "appearance": {
+        "description": "Dark irregular small moon.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/neptune/moons/larissa/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    },
+    {
+      "name": "Galatea",
+      "id": 806,
+      "parentId": 899,
+      "kind": "rocky-icy",
+      "meanRadiusKm": 79,
+      "gameRadiusMeters": 16.119897126489427,
+      "meanRadiusSourceCell": "79.00 ±12.00 [1]",
+      "physicalSource": "https://ssd.jpl.nasa.gov/sats/phys_par/sep.html",
+      "orbit": {
+        "name": "Galatea",
+        "id": 806,
+        "parentId": 899,
+        "source": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27806%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27ELEMENTS%27&CENTER=%27500%40899%27&TLIST=%272451545.0%27&OUT_UNITS=%27KM-S%27&REF_SYSTEM=%27ICRF%27&REF_PLANE=%27ECLIPTIC%27&CSV_FORMAT=%27YES%27",
+        "apiVersion": "1.2",
+        "epochJulianDateTdb": 2451545,
+        "referenceFrame": "ICRF, Earth mean ecliptic/equinox J2000",
+        "elementType": "osculating at epoch; two-body propagation is approximate, not a numerical ephemeris",
+        "eccentricity": 0.001008120670386328,
+        "periapsisKm": 61942.70303438405,
+        "inclinationDeg": 28.50218738822936,
+        "ascendingNodeDeg": 48.82227221972121,
+        "argumentPeriapsisDeg": 53.25980765623138,
+        "periapsisJulianDate": 2451544.992169517,
+        "meanMotionDegPerSecond": 0.009701810358184343,
+        "meanAnomalyDeg": 6.563796096477466,
+        "trueAnomalyDeg": 6.577017916323894,
+        "semiMajorAxisKm": 62005.2117700411,
+        "apoapsisKm": 62067.72050569815,
+        "periodSeconds": 37106.47669960977,
+        "periodDays": 0.42947310994918714
+      },
+      "appearance": {
+        "description": "Dark irregular small moon.",
+        "surfaceLiquidWaterFraction": 0,
+        "solidSurface": true,
+        "calibratedRgb": null,
+        "verificationStatus": "Visible feature descriptions checked against NASA primary references; detailed procedural realization remains artistic.",
+        "sources": [
+          "https://science.nasa.gov/neptune/moons/galatea/",
+          "https://science.nasa.gov/neptune/moons/larissa/"
+        ]
+      },
+      "axialOrientation": null,
+      "axialOrientationStatus": "Pending detailed spin-axis model; orbit orientation is fully specified separately. Do not assume every moon has zero obliquity or synchronous spin."
+    }
+  ],
+  "rings": {
+    "Saturn": {
+      "status": "Validated NASA NSSDCA fact-sheet intervals; source update 2022-04-19.",
+      "source": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+      "referenceFrame": "Saturn equatorial plane; use Saturn northPoleEclipticJ2000 as the normal.",
+      "radiusOrigin": "planet center",
+      "unit": "km",
+      "mainVisibleInnerRadiusKm": 74658,
+      "mainVisibleOuterRadiusKm": 136780,
+      "intervals": [
+        {
+          "name": "D",
+          "innerRadiusKm": 66900,
+          "outerRadiusKm": 74510,
+          "opticalDepthRange": [
+            0.00001,
+            0.00001
+          ]
+        },
+        {
+          "name": "C",
+          "innerRadiusKm": 74658,
+          "outerRadiusKm": 91975,
+          "opticalDepthRange": [
+            0.05,
+            0.35
+          ],
+          "albedoRange": [
+            0.12,
+            0.3
+          ],
+          "thicknessMetersRange": [
+            5,
+            5
+          ]
+        },
+        {
+          "name": "B",
+          "innerRadiusKm": 91975,
+          "outerRadiusKm": 117507,
+          "opticalDepthRange": [
+            0.4,
+            2.5
+          ],
+          "albedoRange": [
+            0.4,
+            0.6
+          ],
+          "thicknessMetersRange": [
+            5,
+            10
+          ]
+        },
+        {
+          "name": "Cassini division",
+          "innerRadiusKm": 117507,
+          "outerRadiusKm": 122340,
+          "opticalDepthRange": [
+            0,
+            0.1
+          ],
+          "albedoRange": [
+            0.2,
+            0.4
+          ],
+          "thicknessMetersRange": [
+            20,
+            20
+          ],
+          "notes": "Contains sparse ring material; do not model the entire division as empty."
+        },
+        {
+          "name": "A",
+          "innerRadiusKm": 122340,
+          "outerRadiusKm": 136780,
+          "opticalDepthRange": [
+            0.4,
+            1
+          ],
+          "albedoRange": [
+            0.4,
+            0.6
+          ],
+          "thicknessMetersRange": [
+            10,
+            30
+          ]
+        }
+      ],
+      "narrowFeatures": [
+        {
+          "name": "Encke gap",
+          "innerEdgeRadiusKm": 133410,
+          "widthKm": null
+        },
+        {
+          "name": "Keeler gap",
+          "innerEdgeRadiusKm": 136487,
+          "widthKm": null
+        },
+        {
+          "name": "F ring",
+          "innerEdgeRadiusKm": 139826,
+          "opticalDepth": 0.1,
+          "albedo": 0.6,
+          "widthKm": null
+        }
+      ],
+      "notes": [
+        "Narrow features below 1000km width are listed by their inner edge in this source. Widths are not provided here and must not be fabricated as measured values.",
+        "Optical depths and albedos vary spatially; a procedural texture within these ranges is an artistic approximation.",
+        "NASA sources use somewhat different ring boundary conventions. All intervals here consistently use the same NSSDCA table.",
+        "The D, G and E rings are far fainter than A/B/C; G and E are omitted from the default visible ring geometry."
+      ]
+    }
+  },
+  "limitations": [
+    "All body radii use mean radius, with equatorial planet radii separately recorded; small irregular moons need ellipsoidal/irregular shapes rather than pretending the radius is an observed sphere.",
+    "Planet elements are a low-accuracy approximate model valid 1800-2050; Earth uses the Earth-Moon barycenter.",
+    "Moon elements are Horizons osculating elements at J2000 in a shared ecliptic frame. Fixed two-body propagation omits perturbations and precession; it is realistic but is not a high-accuracy ephemeris.",
+    "Moon osculating Kepler periods may differ from published mean sidereal periods (for example the Moon); do not relabel them as measured mean periods.",
+    "Moon inclinations are relative to J2000 ecliptic, not the parent equator. Do not combine them with equatorial inclinations from another table.",
+    "Amalthea is chosen as a major inner Jovian moon; Himalia may be larger within measured radius uncertainties.",
+    "Gas and ice giants do not have a visible solid land/water surface. Subsurface moon oceans must not become visible Earthlike oceans.",
+    "Unspecified RGB values, atmosphere strengths and terrain relief are artistic parameters, not source-derived measurements.",
+    "Existing minimum radius 10 game meters is too large for physically scaled Phobos and Deimos; the body/collision implementation must account for this.",
+    "Even compressed outer planet positions require a precision strategy; planet distance factor 0.02 yields Neptune at about 18.4 million game meters."
+  ],
+  "pending": [
+    "Moon spin pole and libration models; Nereid must not be blindly forced to synchronous rotation.",
+    "Measured global surface color/height maps and small-moon shape models are not included.",
+    "Detailed ring radial optical-depth profile and exact narrow gap widths are not included.",
+    "Artistic renderer parameters need in-game validation; no GPU tests have been run for this catalog."
+  ]
+}

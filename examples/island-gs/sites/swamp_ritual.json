@@ -1,0 +1,94 @@
+{
+ "id": "swamp_ritual",
+ "name": "Ritual ground",
+ "tier": "minor",
+ "biomes": [
+  "Wetland"
+ ],
+ "requirements": {
+  "height": [
+   0.8,
+   8
+  ],
+  "slope": 0.1
+ },
+ "footprint": {
+  "clearing": 9,
+  "core": 5,
+  "flatten": 6,
+  "skirt": 5,
+  "maxTerraform": 1.5
+ },
+ "anchors": {
+  "lights": [
+   {
+    "at": [
+     0,
+     1.8,
+     2
+    ],
+    "color": [
+     0.6,
+     1,
+     0.5
+    ],
+    "range": 7
+   }
+  ]
+ },
+ "names": {
+  "feature": [
+   "Effigy",
+   "Graves",
+   "Altar"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "sw_effigy",
+   "at": [
+    0,
+    0,
+    -2
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sw_lantern",
+   "at": [
+    0,
+    0,
+    2
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sw_tombstone",
+   "at": [
+    -3,
+    0,
+    0
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "sw_tombstone",
+   "at": [
+    -3.5,
+    0,
+    2
+   ],
+   "yaw": -15
+  },
+  {
+   "asset": "sw_tombstone",
+   "at": [
+    3,
+    0,
+    1
+   ],
+   "yaw": 20,
+   "optional": 0.7
+  }
+ ]
+}

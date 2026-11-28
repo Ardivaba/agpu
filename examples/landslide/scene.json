@@ -1,0 +1,292 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   38,
+   30,
+   52
+  ],
+  "target": [
+   0,
+   14,
+   0
+  ],
+  "fov": 60,
+  "near": 0.1,
+  "far": 1500
+ },
+ "environment": {
+  "sky_top": [
+   0.16,
+   0.3,
+   0.6
+  ],
+  "sky_horizon": [
+   0.7,
+   0.77,
+   0.86
+  ],
+  "sun": {
+   "direction": [
+    -0.35,
+    -1,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 2.2
+  },
+  "ambient": [
+   0.18,
+   0.2,
+   0.25
+  ],
+  "fog": {
+   "color": [
+    0.7,
+    0.77,
+    0.86
+   ],
+   "density": 0.0025
+  }
+ },
+ "materials": [
+  {
+   "name": "body",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.55,
+   "metallic": 0
+  },
+  {
+   "name": "slope",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0
+  },
+  {
+   "name": "rail",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.6,
+   "metallic": 0.1
+  }
+ ],
+ "meshes": [
+  {
+   "name": "cube",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.5
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Slope",
+   "position": [
+    0,
+    20,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    -0.382683,
+    0.92388
+   ],
+   "scale": [
+    60,
+    1,
+    24
+   ],
+   "mesh": "cube",
+   "material": "slope",
+   "tint": [
+    0.55,
+    0.57,
+    0.6,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1,
+     1,
+     1
+    ],
+    "friction": 0.5,
+    "restitution": 0.1
+   }
+  },
+  {
+   "id": 2,
+   "name": "Rail Left",
+   "position": [
+    3.181981,
+    23.181981,
+    -12.25
+   ],
+   "rotation": [
+    0,
+    0,
+    -0.382683,
+    0.92388
+   ],
+   "scale": [
+    60,
+    8,
+    0.5
+   ],
+   "mesh": "cube",
+   "material": "rail",
+   "tint": [
+    0.85,
+    0.55,
+    0.15,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1,
+     1,
+     1
+    ],
+    "friction": 0.5,
+    "restitution": 0.1
+   }
+  },
+  {
+   "id": 3,
+   "name": "Rail Right",
+   "position": [
+    3.181981,
+    23.181981,
+    12.25
+   ],
+   "rotation": [
+    0,
+    0,
+    -0.382683,
+    0.92388
+   ],
+   "scale": [
+    60,
+    8,
+    0.5
+   ],
+   "mesh": "cube",
+   "material": "rail",
+   "tint": [
+    0.85,
+    0.55,
+    0.15,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1,
+     1,
+     1
+    ],
+    "friction": 0.5,
+    "restitution": 0.1
+   }
+  },
+  {
+   "id": 4,
+   "name": "Backstop",
+   "position": [
+    -22.5,
+    47,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "scale": [
+    1,
+    14,
+    24.5
+   ],
+   "mesh": "cube",
+   "material": "rail",
+   "tint": [
+    0.3,
+    0.32,
+    0.36,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1,
+     1,
+     1
+    ],
+    "friction": 0.5,
+    "restitution": 0.1
+   }
+  },
+  {
+   "id": 5,
+   "name": "Main Camera",
+   "position": [
+    38,
+    30,
+    52
+   ],
+   "rotation": [
+    -0.115453,
+    0.308032,
+    0.037689,
+    0.943592
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "type": "FlyCamera",
+     "enabled": true
+    }
+   ]
+  }
+ ],
+ "lights": []
+}

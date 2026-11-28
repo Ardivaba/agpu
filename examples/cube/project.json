@@ -1,0 +1,20 @@
+{
+  "info": {
+    "name": "The Cube",
+    "description": "A lattice of shifting cube rooms: lasers, gravity that turns on you, walls that breathe. One GPU# script (Code/Cube.gs) drives gameplay, the physics solver, the wall shader, the ray traced lasers, the screen and the sound from the same GPU memory. 1-4 players."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 1024, "gravity": [0, 0, 0], "sleep": false },
+    "net": { "replicate": ["components", "physics"], "rate": 20, "port": 27045 },
+    "web": {
+      "pointerLock": true,
+      "controls": [["W / A / S / D", "move"], ["Shift", "run"], ["Mouse", "look"], ["Space", "jump, climb into a hatch"],
+        ["LMB", "punch a hole"], ["RMB", "bang on the wall"], ["E", "pull the lever"], ["V", "third person"], ["Esc", "free the mouse"]]
+    }
+  }
+}

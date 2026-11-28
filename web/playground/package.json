@@ -1,0 +1,26 @@
+{
+  "name": "sgpu-playground",
+  "private": true,
+  "type": "module",
+  "description": "The A&GPU web playground page. Dev dependencies only: the page itself is plain ES modules plus vendor/codemirror.js (built once by `npm run vendor`).",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "fixtures": "node tools/fixtures.mjs",
+    "serve": "node tools/serve.mjs",
+    "test": "node test/run.mjs"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-javascript": "^6.2.3",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/legacy-modes": "^6.5.0",
+    "@codemirror/lint": "^6.8.5",
+    "@codemirror/search": "^6.5.10",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.5",
+    "@lezer/highlight": "^1.2.1",
+    "esbuild": "^0.25.0",
+    "playwright-core": "1.63.0",
+    "puppeteer-core": "^24.0.0"
+  }
+}

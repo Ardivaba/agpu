@@ -1,0 +1,4001 @@
+{
+ "events": {
+  "footstep": {
+   "room": "global",
+   "category": "foley",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "Slow walking footsteps, rubber-soled shoes on a hard dark glass floor panel, one step at a time with clear gaps between steps, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/footstep_1.flac",
+     "secs": 0.472,
+     "from": "footstep_t2.wav",
+     "lufs": -26,
+     "tp": -1.6
+    },
+    {
+     "file": "global/footstep_2.flac",
+     "secs": 0.502,
+     "from": "footstep_t1.wav",
+     "lufs": -28.9,
+     "tp": -1.3
+    },
+    {
+     "file": "global/footstep_3.flac",
+     "secs": 0.292,
+     "from": "footstep_t1.wav",
+     "lufs": -27.5,
+     "tp": -1.3
+    },
+    {
+     "file": "global/footstep_4.flac",
+     "secs": 0.397,
+     "from": "footstep_t1.wav",
+     "lufs": -26,
+     "tp": -4.4
+    },
+    {
+     "file": "global/footstep_5.flac",
+     "secs": 0.307,
+     "from": "footstep_t2.wav",
+     "lufs": -26.1,
+     "tp": -1.3
+    },
+    {
+     "file": "global/footstep_6.flac",
+     "secs": 0.162,
+     "from": "footstep_t2.wav",
+     "lufs": -27.1,
+     "tp": -1.3
+    },
+    {
+     "file": "global/footstep_7.flac",
+     "secs": 0.18,
+     "from": "footstep_t1.wav",
+     "lufs": -26,
+     "tp": -5
+    },
+    {
+     "file": "global/footstep_8.flac",
+     "secs": 0.142,
+     "from": "footstep_t1.wav",
+     "lufs": -26,
+     "tp": -3.1
+    },
+    {
+     "file": "global/footstep_9.flac",
+     "secs": 0.262,
+     "from": "footstep_t2.wav",
+     "lufs": -28.6,
+     "tp": -1.3
+    },
+    {
+     "file": "global/footstep_10.flac",
+     "secs": 0.127,
+     "from": "footstep_t2.wav",
+     "lufs": -26,
+     "tp": -2.6
+    }
+   ],
+   "qa": [
+    "footstep_8.flac: very short (0.142s)",
+    "footstep_10.flac: very short (0.127s)"
+   ]
+  },
+  "jump": {
+   "room": "global",
+   "category": "foley",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.94,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "A person pushes off to jump: one quick shoe scuff on a hard floor and a short cloth rustle, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/jump_1.flac",
+     "secs": 0.6,
+     "from": "jump_t1.wav",
+     "lufs": -26,
+     "tp": -8.2
+    },
+    {
+     "file": "global/jump_2.flac",
+     "secs": 0.598,
+     "from": "jump_t2.wav",
+     "lufs": -26,
+     "tp": -4.1
+    },
+    {
+     "file": "global/jump_3.flac",
+     "secs": 0.574,
+     "from": "jump_t3.wav",
+     "lufs": -26,
+     "tp": -7.4
+    }
+   ],
+   "qa": []
+  },
+  "land_soft": {
+   "room": "global",
+   "category": "foley",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.94,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "A person lands lightly on a hard glass floor after a small hop: two shoes touch down, soft thud and cloth rustle, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/land_soft_1.flac",
+     "secs": 0.496,
+     "from": "land_soft_t1.wav",
+     "lufs": -26,
+     "tp": -4.6
+    },
+    {
+     "file": "global/land_soft_2.flac",
+     "secs": 0.594,
+     "from": "land_soft_t2.wav",
+     "lufs": -26,
+     "tp": -4.8
+    },
+    {
+     "file": "global/land_soft_3.flac",
+     "secs": 0.6,
+     "from": "land_soft_t3.wav",
+     "lufs": -26,
+     "tp": -5.6
+    }
+   ],
+   "qa": []
+  },
+  "land_hard": {
+   "room": "global",
+   "category": "impact",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.05
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A person lands hard on a thick metal and glass floor after a long fall: heavy body-weight boot impact, low thump with a short metallic ring, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/land_hard_1.flac",
+     "secs": 0.854,
+     "from": "land_hard_t1.wav",
+     "lufs": -18.1,
+     "tp": -1.3
+    },
+    {
+     "file": "global/land_hard_2.flac",
+     "secs": 0.746,
+     "from": "land_hard_t2.wav",
+     "lufs": -17.2,
+     "tp": -1.3
+    },
+    {
+     "file": "global/land_hard_3.flac",
+     "secs": 0.808,
+     "from": "land_hard_t3.wav",
+     "lufs": -17.1,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "punch_soft": {
+   "room": "global",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A fist punches into a thick soft rubbery membrane wall: deep elastic wet thump, the rubber stretches and springs back with a low boing, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/punch_soft_1.flac",
+     "secs": 1,
+     "from": "punch_soft_t1.wav",
+     "lufs": -21.8,
+     "tp": -1.3
+    },
+    {
+     "file": "global/punch_soft_2.flac",
+     "secs": 1,
+     "from": "punch_soft_t2.wav",
+     "lufs": -21.4,
+     "tp": -1.3
+    },
+    {
+     "file": "global/punch_soft_3.flac",
+     "secs": 0.872,
+     "from": "punch_soft_t3.wav",
+     "lufs": -25.5,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "bang_glass": {
+   "room": "global",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.06
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "An open palm bangs twice on a thick heavy glass aquarium wall: dull low thuds with a deep glass resonance, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/bang_glass_1.flac",
+     "secs": 1.114,
+     "from": "bang_glass_t1.wav",
+     "lufs": -25.1,
+     "tp": -1.3
+    },
+    {
+     "file": "global/bang_glass_2.flac",
+     "secs": 0.872,
+     "from": "bang_glass_t2.wav",
+     "lufs": -23.7,
+     "tp": -1.3
+    },
+    {
+     "file": "global/bang_glass_3.flac",
+     "secs": 1.064,
+     "from": "bang_glass_t3.wav",
+     "lufs": -25.8,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "hatch_open": {
+   "room": "global",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.96,
+    1.04
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy sci-fi blast door hatch unlocks with a clunk, a pneumatic hiss, then slides open on servo motors and stops with a soft thud, sci-fi horror research facility, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/hatch_open_1.flac",
+     "secs": 2.216,
+     "from": "hatch_open_t1.wav",
+     "lufs": -20,
+     "tp": -5.4
+    },
+    {
+     "file": "global/hatch_open_2.flac",
+     "secs": 2.228,
+     "from": "hatch_open_t2.wav",
+     "lufs": -19.9,
+     "tp": -6.1
+    },
+    {
+     "file": "global/hatch_open_3.flac",
+     "secs": 1.856,
+     "from": "hatch_open_t3.wav",
+     "lufs": -20,
+     "tp": -5.3
+    }
+   ],
+   "qa": []
+  },
+  "hatch_close": {
+   "room": "global",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.96,
+    1.04
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy sci-fi blast door hatch slides shut on servo motors and seals with a deep metal clunk and a short air hiss, sci-fi horror research facility, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/hatch_close_1.flac",
+     "secs": 2.306,
+     "from": "hatch_close_t1.wav",
+     "lufs": -20,
+     "tp": -3.9
+    },
+    {
+     "file": "global/hatch_close_2.flac",
+     "secs": 2.426,
+     "from": "hatch_close_t2.wav",
+     "lufs": -20,
+     "tp": -4.2
+    }
+   ],
+   "qa": []
+  },
+  "bodyfall": {
+   "room": "global",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A limp human body collapses and hits a hard floor: heavy bodyfall with limbs flopping, cloth, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/bodyfall_1.flac",
+     "secs": 1.29,
+     "from": "bodyfall_t1.wav",
+     "lufs": -18.4,
+     "tp": -1.3
+    },
+    {
+     "file": "global/bodyfall_2.flac",
+     "secs": 1.154,
+     "from": "bodyfall_t2.wav",
+     "lufs": -17.9,
+     "tp": -1.3
+    },
+    {
+     "file": "global/bodyfall_3.flac",
+     "secs": 1.05,
+     "from": "bodyfall_t3.wav",
+     "lufs": -18.9,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "death_sting": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Horror game death sting: a deep sub-bass drop and a dark reversed glass swell that fades into silence, cinematic, no music melody",
+   "files": [
+    {
+     "file": "global/death_sting_1.flac",
+     "secs": 3,
+     "from": "death_sting_t1.wav",
+     "lufs": -17,
+     "tp": -11.3
+    },
+    {
+     "file": "global/death_sting_2.flac",
+     "secs": 3,
+     "from": "death_sting_t2.wav",
+     "lufs": -17,
+     "tp": -12
+    }
+   ],
+   "qa": []
+  },
+  "respawn": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Sci-fi respawn: a soft reversed whoosh that resolves into a clean glassy shimmer and a low electric hum settling, laboratory teleporter, one-shot",
+   "files": [
+    {
+     "file": "global/respawn_1.flac",
+     "secs": 1.978,
+     "from": "respawn_t1.wav",
+     "lufs": -17,
+     "tp": -8.1
+    },
+    {
+     "file": "global/respawn_2.flac",
+     "secs": 1.532,
+     "from": "respawn_t2.wav",
+     "lufs": -17,
+     "tp": -9.5
+    },
+    {
+     "file": "global/respawn_3.flac",
+     "secs": 1.996,
+     "from": "respawn_t3.wav",
+     "lufs": -17,
+     "tp": -8.5
+    }
+   ],
+   "qa": []
+  },
+  "arrival": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Sci-fi horror title card hit: a scanning electronic sweep across the screen, then a deep low boom with a dark metallic tail, cinematic UI stinger",
+   "files": [
+    {
+     "file": "global/arrival_1.flac",
+     "secs": 2.72,
+     "from": "arrival_t1.wav",
+     "lufs": -17,
+     "tp": -9.7
+    },
+    {
+     "file": "global/arrival_2.flac",
+     "secs": 2.626,
+     "from": "arrival_t2.wav",
+     "lufs": -17,
+     "tp": -4.9
+    },
+    {
+     "file": "global/arrival_3.flac",
+     "secs": 2.97,
+     "from": "arrival_t3.wav",
+     "lufs": -17,
+     "tp": -4.6
+    }
+   ],
+   "qa": []
+  },
+  "chime_close": {
+   "room": "global",
+   "category": "ui",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.2,
+   "prompt": "A soft warm two-note glass chime, gentle and intimate, like a quiet intercom notification, one-shot, no reverb tail longer than one second",
+   "files": [
+    {
+     "file": "global/chime_close_1.flac",
+     "secs": 1.894,
+     "from": "chime_close_t1.wav",
+     "lufs": -25,
+     "tp": -10.3
+    },
+    {
+     "file": "global/chime_close_2.flac",
+     "secs": 0.862,
+     "from": "chime_close_t2.wav",
+     "lufs": -25,
+     "tp": -7
+    },
+    {
+     "file": "global/chime_close_3.flac",
+     "secs": 0.334,
+     "from": "chime_close_t3.wav",
+     "lufs": -25,
+     "tp": -9.5
+    }
+   ],
+   "qa": []
+  },
+  "ball_bounce": {
+   "room": "cell",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.12
+   ],
+   "volume": [
+    0.6,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy rubber ball bouncing off soft rubbery padded walls, separate bounces with gaps, each a deep springy bonk, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/ball_bounce_1.flac",
+     "secs": 0.337,
+     "from": "ball_bounce_t1.wav",
+     "lufs": -21.5,
+     "tp": -1.2
+    },
+    {
+     "file": "cell/ball_bounce_2.flac",
+     "secs": 0.152,
+     "from": "ball_bounce_t2.wav",
+     "lufs": -24.3,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_3.flac",
+     "secs": 0.327,
+     "from": "ball_bounce_t1.wav",
+     "lufs": -21.6,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_4.flac",
+     "secs": 0.162,
+     "from": "ball_bounce_t2.wav",
+     "lufs": -23,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_5.flac",
+     "secs": 0.162,
+     "from": "ball_bounce_t2.wav",
+     "lufs": -22.9,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_6.flac",
+     "secs": 0.152,
+     "from": "ball_bounce_t2.wav",
+     "lufs": -23,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_7.flac",
+     "secs": 0.152,
+     "from": "ball_bounce_t2.wav",
+     "lufs": -22.3,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/ball_bounce_8.flac",
+     "secs": 0.322,
+     "from": "ball_bounce_t1.wav",
+     "lufs": -20.1,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "hole_punch": {
+   "room": "cell",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A thick rubber membrane is punched and stretches into a deep dent: a wet elastic pop and a low rubbery groan as it springs back slowly, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/hole_punch_1.flac",
+     "secs": 0.796,
+     "from": "hole_punch_t1.wav",
+     "lufs": -22,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/hole_punch_2.flac",
+     "secs": 0.924,
+     "from": "hole_punch_t2.wav",
+     "lufs": -21.7,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/hole_punch_3.flac",
+     "secs": 1.058,
+     "from": "hole_punch_t3.wav",
+     "lufs": -22.9,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "floor_gulp": {
+   "room": "cell",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A soft living floor swallows a ball: a deep wet organic gulp, a low squelch and a satisfied rubbery settle, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/floor_gulp_1.flac",
+     "secs": 1.366,
+     "from": "floor_gulp_t1.wav",
+     "lufs": -20.6,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/floor_gulp_2.flac",
+     "secs": 1.39,
+     "from": "floor_gulp_t2.wav",
+     "lufs": -23.3,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/floor_gulp_3.flac",
+     "secs": 1.394,
+     "from": "floor_gulp_t3.wav",
+     "lufs": -19.9,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "torrent": {
+   "room": "flood",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy torrent of water pouring from a ceiling outlet into a deep indoor pool, powerful roaring splash, enclosed concrete room, seamless loop",
+   "files": [
+    {
+     "file": "flood/torrent_1.flac",
+     "secs": 9,
+     "from": "torrent_t1.wav",
+     "lufs": -30,
+     "tp": -19.6
+    },
+    {
+     "file": "flood/torrent_2.flac",
+     "secs": 9,
+     "from": "torrent_t2.wav",
+     "lufs": -30,
+     "tp": -18.6
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "flood/torrent_seg1.flac",
+    "flood/torrent_seg2.flac",
+    "flood/torrent_seg3.flac",
+    "flood/torrent_seg4.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "underwater": {
+   "room": "flood",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Submerged underwater ambience in an indoor pool: muffled low rumble of water pouring above, slow bubbles, pressure, seamless loop",
+   "files": [
+    {
+     "file": "flood/underwater_1.flac",
+     "secs": 7,
+     "from": "underwater_t1.wav",
+     "lufs": -30,
+     "tp": -13.4
+    },
+    {
+     "file": "flood/underwater_2.flac",
+     "secs": 7,
+     "from": "underwater_t2.wav",
+     "lufs": -30,
+     "tp": -7.3
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "flood/underwater_seg1.flac",
+    "flood/underwater_seg2.flac",
+    "flood/underwater_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "splash": {
+   "room": "flood",
+   "category": "water",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.88,
+    1.12
+   ],
+   "volume": [
+    0.6,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Objects dropping into deep water, separate medium splashes with gaps between them, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/splash_1.flac",
+     "secs": 0.882,
+     "from": "splash_t2.wav",
+     "lufs": -23.2,
+     "tp": -1.3
+    },
+    {
+     "file": "flood/splash_2.flac",
+     "secs": 0.917,
+     "from": "splash_t1.wav",
+     "lufs": -21,
+     "tp": -1.4
+    }
+   ],
+   "qa": []
+  },
+  "splash_big": {
+   "room": "flood",
+   "category": "water",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A person falls into deep water: a big heavy body splash plunge, then water sloshing back, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/splash_big_1.flac",
+     "secs": 1.572,
+     "from": "splash_big_t1.wav",
+     "lufs": -21,
+     "tp": -4.1
+    },
+    {
+     "file": "flood/splash_big_2.flac",
+     "secs": 1.512,
+     "from": "splash_big_t2.wav",
+     "lufs": -21,
+     "tp": -2.8
+    },
+    {
+     "file": "flood/splash_big_3.flac",
+     "secs": 1.76,
+     "from": "splash_big_t3.wav",
+     "lufs": -21,
+     "tp": -5.9
+    }
+   ],
+   "qa": []
+  },
+  "wings": {
+   "room": "swarm",
+   "category": "drone",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A vast swarm of thousands of moths fluttering overhead, a dense soft papery wing murmur that sounds like gentle rain, like a starling murmuration, seamless loop",
+   "files": [
+    {
+     "file": "swarm/wings_1.flac",
+     "secs": 9,
+     "from": "wings_t1.wav",
+     "lufs": -27,
+     "tp": -8.5
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "swarm/wings_seg1.flac",
+    "swarm/wings_seg2.flac",
+    "swarm/wings_seg3.flac",
+    "swarm/wings_seg4.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "scatter": {
+   "room": "swarm",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A huge flock of moths bursts apart at once: a sudden loud flurry of thousands of beating wings sweeping past and away, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "swarm/scatter_1.flac",
+     "secs": 1.988,
+     "from": "scatter_t1.wav",
+     "lufs": -30.8,
+     "tp": -1.3
+    },
+    {
+     "file": "swarm/scatter_2.flac",
+     "secs": 1.988,
+     "from": "scatter_t2.wav",
+     "lufs": -24.8,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "marimba": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "baseHz": 261.63,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A single marimba note, middle C, struck with a soft mallet, warm wooden tone, natural decay, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/marimba_1.flac",
+     "secs": 0.927,
+     "from": "marimba_t1.wav",
+     "lufs": -19,
+     "tp": -11.5,
+     "hz": 262.3,
+     "note": "C4"
+    },
+    {
+     "file": "instrument/marimba_2.flac",
+     "secs": 1.492,
+     "from": "marimba_t2.wav",
+     "lufs": -19,
+     "tp": -6.8,
+     "hz": 262.3,
+     "note": "C4"
+    },
+    {
+     "file": "instrument/marimba_3.flac",
+     "secs": 1.231,
+     "from": "marimba_t3.wav",
+     "lufs": -19,
+     "tp": -11.9,
+     "hz": 260.9,
+     "note": "C4"
+    }
+   ],
+   "qa": []
+  },
+  "piano": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "baseHz": 261.63,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A single grand piano note, middle C, struck firmly, warm felt hammer and a clear ringing decay, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/piano_1.flac",
+     "secs": 2.463,
+     "from": "piano_t1.wav",
+     "lufs": -19,
+     "tp": -3,
+     "hz": 521.7,
+     "note": "C5"
+    },
+    {
+     "file": "instrument/piano_2.flac",
+     "secs": 2.473,
+     "from": "piano_t2.wav",
+     "lufs": -19,
+     "tp": -2.7,
+     "hz": 1043.5,
+     "note": "C6"
+    },
+    {
+     "file": "instrument/piano_3.flac",
+     "secs": 2.496,
+     "from": "piano_t3.wav",
+     "lufs": -19,
+     "tp": -6,
+     "hz": 521.7,
+     "note": "C5"
+    }
+   ],
+   "qa": []
+  },
+  "piano_soft": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "baseHz": 261.63,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A single very soft muted felt piano note, middle C, pianissimo, intimate and dark, short decay, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/piano_soft_1.flac",
+     "secs": 2.005,
+     "from": "piano_soft_t1.wav",
+     "lufs": -19,
+     "tp": -4.3,
+     "hz": 262.3,
+     "note": "C4"
+    },
+    {
+     "file": "instrument/piano_soft_2.flac",
+     "secs": 2.016,
+     "from": "piano_soft_t2.wav",
+     "lufs": -19,
+     "tp": -4.3,
+     "hz": 260.9,
+     "note": "C4"
+    }
+   ],
+   "qa": []
+  },
+  "glass_ball": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "baseHz": 2093,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    0.7,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A glass marble strikes a thick glass bowl: a bright clear bell-like ping that rings out, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/glass_ball_1.flac",
+     "secs": 2.088,
+     "from": "glass_ball_t1.wav",
+     "lufs": -19,
+     "tp": -3.4,
+     "hz": 3074.4,
+     "note": "G7"
+    },
+    {
+     "file": "instrument/glass_ball_2.flac",
+     "secs": 0.689,
+     "from": "glass_ball_t2.wav",
+     "lufs": -21.9,
+     "tp": -1.3,
+     "hz": 2094.7,
+     "note": "C7"
+    },
+    {
+     "file": "instrument/glass_ball_3.flac",
+     "secs": 1.211,
+     "from": "glass_ball_t3.wav",
+     "lufs": -19.3,
+     "tp": -1.3,
+     "hz": 2094.7,
+     "note": "C7"
+    }
+   ],
+   "qa": []
+  },
+  "glass_tone": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "baseHz": 1046.5,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A large crystal wine glass rubbed on its rim: a pure sustained singing tone, one-shot that fades out, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/glass_tone_1.flac",
+     "secs": 2.51,
+     "from": "glass_tone_t1.wav",
+     "lufs": -19,
+     "tp": -12.8,
+     "hz": 1070.3,
+     "note": "C6"
+    },
+    {
+     "file": "instrument/glass_tone_2.flac",
+     "secs": 2.395,
+     "from": "glass_tone_t2.wav",
+     "lufs": -19,
+     "tp": -12.3,
+     "hz": 1027.8,
+     "note": "C6"
+    }
+   ],
+   "qa": []
+  },
+  "arm_swing": {
+   "room": "rewind",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A huge heavy steel sweeper arm swings past fast: a deep powerful whoosh with a low mechanical hum, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/arm_swing_1.flac",
+     "secs": 1.386,
+     "from": "arm_swing_t1.wav",
+     "lufs": -20.2,
+     "tp": -1.3
+    },
+    {
+     "file": "rewind/arm_swing_2.flac",
+     "secs": 1.398,
+     "from": "arm_swing_t2.wav",
+     "lufs": -20,
+     "tp": -1.6
+    },
+    {
+     "file": "rewind/arm_swing_3.flac",
+     "secs": 1.502,
+     "from": "arm_swing_t3.wav",
+     "lufs": -20,
+     "tp": -3
+    }
+   ],
+   "qa": [],
+   "reversed": [
+    "rewind/arm_swing_rev1.flac",
+    "rewind/arm_swing_rev2.flac",
+    "rewind/arm_swing_rev3.flac"
+   ]
+  },
+  "arm_motor": {
+   "room": "rewind",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A large industrial rotating machine arm motor: steady low electric servo hum and gear whine, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/arm_motor_1.flac",
+     "secs": 7,
+     "from": "arm_motor_t1.wav",
+     "lufs": -27,
+     "tp": -13.7
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "rewind/arm_motor_seg1.flac",
+    "rewind/arm_motor_seg2.flac",
+    "rewind/arm_motor_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "rewind_start": {
+   "room": "rewind",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A tape rewind starting: a reel-to-reel tape machine spins up in reverse with a rising warbling whirr and a reversed whoosh, one-shot",
+   "files": [
+    {
+     "file": "rewind/rewind_start_1.flac",
+     "secs": 1.2,
+     "from": "rewind_start_t1.wav",
+     "lufs": -17,
+     "tp": -7.1
+    },
+    {
+     "file": "rewind/rewind_start_2.flac",
+     "secs": 1.2,
+     "from": "rewind_start_t2.wav",
+     "lufs": -17,
+     "tp": -8.7
+    },
+    {
+     "file": "rewind/rewind_start_3.flac",
+     "secs": 1.2,
+     "from": "rewind_start_t3.wav",
+     "lufs": -17,
+     "tp": -5.2
+    }
+   ],
+   "qa": []
+  },
+  "rewind_loop": {
+   "room": "rewind",
+   "category": "drone",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Fast rewinding audio tape: chattering reversed garbled sound and a high warbling whirr of a reel-to-reel machine running backwards, seamless loop",
+   "files": [
+    {
+     "file": "rewind/rewind_loop_1.flac",
+     "secs": 5.1,
+     "from": "rewind_loop_t1.wav",
+     "lufs": -27,
+     "tp": -16.7
+    },
+    {
+     "file": "rewind/rewind_loop_2.flac",
+     "secs": 5.1,
+     "from": "rewind_loop_t2.wav",
+     "lufs": -27,
+     "tp": -14.9
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "rewind/rewind_loop_seg1.flac",
+    "rewind/rewind_loop_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "rewind_stop": {
+   "room": "rewind",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A tape machine stops abruptly: a pitch-down tape stop and a mechanical clunk, one-shot",
+   "files": [
+    {
+     "file": "rewind/rewind_stop_1.flac",
+     "secs": 0.974,
+     "from": "rewind_stop_t1.wav",
+     "lufs": -17,
+     "tp": -11.2
+    },
+    {
+     "file": "rewind/rewind_stop_2.flac",
+     "secs": 1,
+     "from": "rewind_stop_t2.wav",
+     "lufs": -17,
+     "tp": -8.7
+    },
+    {
+     "file": "rewind/rewind_stop_3.flac",
+     "secs": 1,
+     "from": "rewind_stop_t3.wav",
+     "lufs": -17,
+     "tp": -9
+    }
+   ],
+   "qa": []
+  },
+  "tape_out": {
+   "room": "rewind",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A tape reel runs out: the tape end snaps off and flaps against the spinning reel, slowing down, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/tape_out_1.flac",
+     "secs": 2,
+     "from": "tape_out_t1.wav",
+     "lufs": -17,
+     "tp": -8.8
+    },
+    {
+     "file": "rewind/tape_out_2.flac",
+     "secs": 1.912,
+     "from": "tape_out_t2.wav",
+     "lufs": -17,
+     "tp": -8
+    }
+   ],
+   "qa": []
+  },
+  "ball_hit": {
+   "room": "rewind",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.88,
+    1.12
+   ],
+   "volume": [
+    0.5,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Heavy hard balls colliding and bouncing off metal surfaces, separate sharp knocks with gaps between them, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/ball_hit_1.flac",
+     "secs": 0.492,
+     "from": "ball_hit_t2.wav",
+     "lufs": -17.9,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/ball_hit_2.flac",
+     "secs": 0.632,
+     "from": "ball_hit_t2.wav",
+     "lufs": -16,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/ball_hit_3.flac",
+     "secs": 0.415,
+     "from": "ball_hit_t2.wav",
+     "lufs": -16.6,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/ball_hit_4.flac",
+     "secs": 0.412,
+     "from": "ball_hit_t2.wav",
+     "lufs": -16.3,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/ball_hit_5.flac",
+     "secs": 0.942,
+     "from": "ball_hit_t1.wav",
+     "lufs": -16.2,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/ball_hit_6.flac",
+     "secs": 0.902,
+     "from": "ball_hit_t1.wav",
+     "lufs": -16,
+     "tp": -2.9
+    }
+   ],
+   "qa": [],
+   "reversed": [
+    "rewind/ball_hit_rev1.flac",
+    "rewind/ball_hit_rev2.flac",
+    "rewind/ball_hit_rev3.flac",
+    "rewind/ball_hit_rev4.flac",
+    "rewind/ball_hit_rev5.flac",
+    "rewind/ball_hit_rev6.flac"
+   ],
+   "reversedLength": 0.5
+  },
+  "crate_hit": {
+   "room": "rewind",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.88,
+    1.1
+   ],
+   "volume": [
+    0.5,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Hollow plastic crates and sharp glass shards knocked across a hard floor, separate clattering hits with gaps between them, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/crate_hit_1.flac",
+     "secs": 0.6,
+     "from": "crate_hit_t1.wav",
+     "lufs": -15.9,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_hit_2.flac",
+     "secs": 0.532,
+     "from": "crate_hit_t1.wav",
+     "lufs": -16,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_hit_3.flac",
+     "secs": 0.647,
+     "from": "crate_hit_t1.wav",
+     "lufs": -16.1,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_hit_4.flac",
+     "secs": 0.447,
+     "from": "crate_hit_t1.wav",
+     "lufs": -16.5,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_hit_5.flac",
+     "secs": 0.982,
+     "from": "crate_hit_t2.wav",
+     "lufs": -16,
+     "tp": -2.2
+    },
+    {
+     "file": "rewind/crate_hit_6.flac",
+     "secs": 0.552,
+     "from": "crate_hit_t2.wav",
+     "lufs": -16,
+     "tp": -1.8
+    },
+    {
+     "file": "rewind/crate_hit_7.flac",
+     "secs": 0.187,
+     "from": "crate_hit_t2.wav",
+     "lufs": -24.7,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_hit_8.flac",
+     "secs": 0.157,
+     "from": "crate_hit_t2.wav",
+     "lufs": -22.1,
+     "tp": -1.5
+    }
+   ],
+   "qa": [],
+   "reversed": [
+    "rewind/crate_hit_rev1.flac",
+    "rewind/crate_hit_rev2.flac",
+    "rewind/crate_hit_rev3.flac",
+    "rewind/crate_hit_rev4.flac",
+    "rewind/crate_hit_rev5.flac",
+    "rewind/crate_hit_rev6.flac",
+    "rewind/crate_hit_rev7.flac",
+    "rewind/crate_hit_rev8.flac"
+   ],
+   "reversedLength": 0.5
+  },
+  "vent_blast": {
+   "room": "rewind",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A floor vent fires a sudden blast of compressed air upward: a sharp pneumatic whoomp and a short rushing hiss, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/vent_blast_1.flac",
+     "secs": 0.576,
+     "from": "vent_blast_t1.wav",
+     "lufs": -20,
+     "tp": -7.2
+    },
+    {
+     "file": "rewind/vent_blast_2.flac",
+     "secs": 1.2,
+     "from": "vent_blast_t2.wav",
+     "lufs": -20,
+     "tp": -8.6
+    },
+    {
+     "file": "rewind/vent_blast_3.flac",
+     "secs": 1.134,
+     "from": "vent_blast_t3.wav",
+     "lufs": -20,
+     "tp": -8
+    }
+   ],
+   "qa": [],
+   "reversed": [
+    "rewind/vent_blast_rev1.flac",
+    "rewind/vent_blast_rev2.flac",
+    "rewind/vent_blast_rev3.flac"
+   ],
+   "reversedLength": 0.8
+  },
+  "shockwave": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.95,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A sci-fi concussive shockwave blast: a sharp energy crack, a massive deep boom and a rush of air pressure, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/shockwave_1.flac",
+     "secs": 2.426,
+     "from": "shockwave_t1.wav",
+     "lufs": -16,
+     "tp": -3.6
+    },
+    {
+     "file": "shatter/shockwave_2.flac",
+     "secs": 2.372,
+     "from": "shockwave_t2.wav",
+     "lufs": -16,
+     "tp": -3
+    },
+    {
+     "file": "shatter/shockwave_3.flac",
+     "secs": 2.426,
+     "from": "shockwave_t3.wav",
+     "lufs": -16,
+     "tp": -3.2
+    }
+   ],
+   "qa": []
+  },
+  "brick_hit": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.85,
+    1.12
+   ],
+   "volume": [
+    0.5,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Heavy clay bricks dropping one at a time onto a concrete floor, separate hard thuds and clacks with gaps between them, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/brick_hit_1.flac",
+     "secs": 0.637,
+     "from": "brick_hit_t1.wav",
+     "lufs": -22.9,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_hit_2.flac",
+     "secs": 0.412,
+     "from": "brick_hit_t2.wav",
+     "lufs": -25.7,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_hit_3.flac",
+     "secs": 0.696,
+     "from": "brick_hit_t2.wav",
+     "lufs": -23.9,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_hit_4.flac",
+     "secs": 0.302,
+     "from": "brick_hit_t2.wav",
+     "lufs": -27.8,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_hit_5.flac",
+     "secs": 0.762,
+     "from": "brick_hit_t1.wav",
+     "lufs": -18.9,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_hit_6.flac",
+     "secs": 0.232,
+     "from": "brick_hit_t2.wav",
+     "lufs": -27.4,
+     "tp": -1.5
+    }
+   ],
+   "qa": []
+  },
+  "collapse": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A large brick wall collapses: a crack, then hundreds of bricks tumbling and crashing onto concrete, a heavy rumble, then debris settling, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/collapse_1.flac",
+     "secs": 3.606,
+     "from": "collapse_t1.wav",
+     "lufs": -15.9,
+     "tp": -4.2
+    },
+    {
+     "file": "shatter/collapse_2.flac",
+     "secs": 3.462,
+     "from": "collapse_t2.wav",
+     "lufs": -16,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/collapse_3.flac",
+     "secs": 3.664,
+     "from": "collapse_t3.wav",
+     "lufs": -16,
+     "tp": -1.9
+    }
+   ],
+   "qa": []
+  },
+  "debris": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Small brick fragments and dust trickling and settling on a concrete floor after a collapse, light rattles, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/debris_1.flac",
+     "secs": 2.992,
+     "from": "debris_t1.wav",
+     "lufs": -26.2,
+     "tp": -1.3
+    },
+    {
+     "file": "shatter/debris_2.flac",
+     "secs": 2.974,
+     "from": "debris_t2.wav",
+     "lufs": -18.1,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "portal": {
+   "room": "infinite",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Stepping through a portal: a phasing spatial whoosh with a glassy shimmer, as if the room folds around you, sci-fi, one-shot",
+   "files": [
+    {
+     "file": "infinite/portal_1.flac",
+     "secs": 1.48,
+     "from": "portal_t1.wav",
+     "lufs": -17,
+     "tp": -4.8
+    },
+    {
+     "file": "infinite/portal_2.flac",
+     "secs": 1.48,
+     "from": "portal_t2.wav",
+     "lufs": -17,
+     "tp": -8.8
+    },
+    {
+     "file": "infinite/portal_3.flac",
+     "secs": 1.48,
+     "from": "portal_t3.wav",
+     "lufs": -17,
+     "tp": -5.1
+    }
+   ],
+   "qa": []
+  },
+  "portal_hum": {
+   "room": "infinite",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A stable portal humming: a soft phasing electrical drone with a faint glassy shimmer, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "infinite/portal_hum_1.flac",
+     "secs": 7,
+     "from": "portal_hum_t1.wav",
+     "lufs": -27,
+     "tp": -15.5
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "infinite/portal_hum_seg1.flac",
+    "infinite/portal_hum_seg2.flac",
+    "infinite/portal_hum_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "window_sting": {
+   "room": "infinite",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "An uncanny realisation sting: a soft eerie bowed glass tone that swells and bends slightly out of tune, then fades, horror, one-shot",
+   "files": [
+    {
+     "file": "infinite/window_sting_1.flac",
+     "secs": 2.964,
+     "from": "window_sting_t1.wav",
+     "lufs": -17,
+     "tp": -12.5
+    },
+    {
+     "file": "infinite/window_sting_2.flac",
+     "secs": 2.87,
+     "from": "window_sting_t2.wav",
+     "lufs": -17,
+     "tp": -12.2
+    }
+   ],
+   "qa": []
+  },
+  "lamp_hum": {
+   "room": "infinite",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Old fluorescent corridor lamps: a steady electrical mains hum with a faint ballast buzz, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "infinite/lamp_hum_1.flac",
+     "secs": 7,
+     "from": "lamp_hum_t1.wav",
+     "lufs": -27,
+     "tp": -15.6
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "infinite/lamp_hum_seg1.flac",
+    "infinite/lamp_hum_seg2.flac",
+    "infinite/lamp_hum_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "fractal_drone": {
+   "room": "fractal",
+   "category": "drone",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A vast crystalline structure slowly morphing: a deep shifting harmonic drone with glassy grinding and resonant crystal tones, mysterious, seamless loop",
+   "files": [
+    {
+     "file": "fractal/fractal_drone_1.flac",
+     "secs": 9,
+     "from": "fractal_drone_t1.wav",
+     "lufs": -27,
+     "tp": -16.7
+    },
+    {
+     "file": "fractal/fractal_drone_2.flac",
+     "secs": 9,
+     "from": "fractal_drone_t2.wav",
+     "lufs": -27,
+     "tp": -16.8
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "fractal/fractal_drone_seg1.flac",
+    "fractal/fractal_drone_seg2.flac",
+    "fractal/fractal_drone_seg3.flac",
+    "fractal/fractal_drone_seg4.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "fall_wind": {
+   "room": "fractal",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Falling fast through an endless dark void: rushing wind past the ears, deep and hollow, seamless loop",
+   "files": [
+    {
+     "file": "fractal/fall_wind_1.flac",
+     "secs": 5.1,
+     "from": "fall_wind_t1.wav",
+     "lufs": -30,
+     "tp": -17.6
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "fractal/fall_wind_seg1.flac",
+    "fractal/fall_wind_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "crystal_step": {
+   "room": "fractal",
+   "category": "foley",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "Footsteps on a hard crystal surface that rings faintly, separate steps with gaps, each a click and a small glassy chime, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "fractal/crystal_step_1.flac",
+     "secs": 0.532,
+     "from": "crystal_step_t1.wav",
+     "lufs": -27.5,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_2.flac",
+     "secs": 0.292,
+     "from": "crystal_step_t1.wav",
+     "lufs": -27.2,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_3.flac",
+     "secs": 0.207,
+     "from": "crystal_step_t1.wav",
+     "lufs": -27.1,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_4.flac",
+     "secs": 0.472,
+     "from": "crystal_step_t1.wav",
+     "lufs": -26.4,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_5.flac",
+     "secs": 0.527,
+     "from": "crystal_step_t1.wav",
+     "lufs": -27.3,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_6.flac",
+     "secs": 0.247,
+     "from": "crystal_step_t1.wav",
+     "lufs": -26.7,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_7.flac",
+     "secs": 0.202,
+     "from": "crystal_step_t1.wav",
+     "lufs": -28,
+     "tp": -1.3
+    },
+    {
+     "file": "fractal/crystal_step_8.flac",
+     "secs": 0.262,
+     "from": "crystal_step_t1.wav",
+     "lufs": -26,
+     "tp": -1.8
+    }
+   ],
+   "qa": []
+  },
+  "void_drop": {
+   "room": "fractal",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Falling off an edge into a bottomless void: a deep descending whoosh that drops away into darkness, horror, one-shot",
+   "files": [
+    {
+     "file": "fractal/void_drop_1.flac",
+     "secs": 3,
+     "from": "void_drop_t1.wav",
+     "lufs": -17,
+     "tp": -7.3
+    },
+    {
+     "file": "fractal/void_drop_2.flac",
+     "secs": 3,
+     "from": "void_drop_t2.wav",
+     "lufs": -17,
+     "tp": -6.3
+    }
+   ],
+   "qa": []
+  },
+  "wall_grow": {
+   "room": "instrument",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A living coral wall growing: soft wet organic crackles and slow squelching creaks spreading outward, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/wall_grow_1.flac",
+     "secs": 2.77,
+     "from": "wall_grow_t1.wav",
+     "lufs": -19.9,
+     "tp": -1.3
+    },
+    {
+     "file": "instrument/wall_grow_2.flac",
+     "secs": 2.898,
+     "from": "wall_grow_t2.wav",
+     "lufs": -19.5,
+     "tp": -1.3
+    }
+   ],
+   "qa": []
+  },
+  "hole_drone": {
+   "room": "singularity",
+   "category": "drone",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A black hole: an immense deep sub-bass gravitational rumble with a slow ominous pulsing and distant warped tones, seamless loop",
+   "files": [
+    {
+     "file": "singularity/hole_drone_1.flac",
+     "secs": 11,
+     "from": "hole_drone_t1.wav",
+     "lufs": -27,
+     "tp": -15.4
+    },
+    {
+     "file": "singularity/hole_drone_2.flac",
+     "secs": 11,
+     "from": "hole_drone_t2.wav",
+     "lufs": -27,
+     "tp": -12.7
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "singularity/hole_drone_seg1.flac",
+    "singularity/hole_drone_seg2.flac",
+    "singularity/hole_drone_seg3.flac",
+    "singularity/hole_drone_seg4.flac",
+    "singularity/hole_drone_seg5.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "pull": {
+   "room": "singularity",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Debris sucked into a black hole: a long deep whoosh accelerating inward and pitching down into a crushing low rumble, one-shot",
+   "files": [
+    {
+     "file": "singularity/pull_1.flac",
+     "secs": 2,
+     "from": "pull_t1.wav",
+     "lufs": -19,
+     "tp": -6.5
+    },
+    {
+     "file": "singularity/pull_2.flac",
+     "secs": 2,
+     "from": "pull_t2.wav",
+     "lufs": -19,
+     "tp": -7.1
+    },
+    {
+     "file": "singularity/pull_3.flac",
+     "secs": 2,
+     "from": "pull_t3.wav",
+     "lufs": -19,
+     "tp": -8.1
+    }
+   ],
+   "qa": []
+  },
+  "horizon_hit": {
+   "room": "singularity",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.95,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A fist punches an energy membrane of a black hole: a deep resonant boom with a warped shimmering ring that bends in pitch, one-shot",
+   "files": [
+    {
+     "file": "singularity/horizon_hit_1.flac",
+     "secs": 2.374,
+     "from": "horizon_hit_t1.wav",
+     "lufs": -16,
+     "tp": -2.8
+    },
+    {
+     "file": "singularity/horizon_hit_2.flac",
+     "secs": 2.48,
+     "from": "horizon_hit_t2.wav",
+     "lufs": -16.5,
+     "tp": -1.5
+    },
+    {
+     "file": "singularity/horizon_hit_3.flac",
+     "secs": 2.48,
+     "from": "horizon_hit_t3.wav",
+     "lufs": -16.2,
+     "tp": -1.4
+    }
+   ],
+   "qa": []
+  },
+  "unfold": {
+   "room": "singularity",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A massive cinematic unfolding: a long reversed swell rising into a huge deep braam, then the space opens into a bright high shimmering choir-like glassy tone that rings out, awe, sci-fi",
+   "files": [
+    {
+     "file": "singularity/unfold_1.flac",
+     "secs": 6.602,
+     "from": "unfold_t1.wav",
+     "lufs": -17,
+     "tp": -6.2
+    },
+    {
+     "file": "singularity/unfold_2.flac",
+     "secs": 6.932,
+     "from": "unfold_t2.wav",
+     "lufs": -17,
+     "tp": -8.7
+    },
+    {
+     "file": "singularity/unfold_3.flac",
+     "secs": 6.936,
+     "from": "unfold_t3.wav",
+     "lufs": -17,
+     "tp": -8.7
+    }
+   ],
+   "qa": []
+  },
+  "clock_flicker": {
+   "room": "singularity",
+   "category": "ui",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.2,
+   "prompt": "A wall clock's digital display flickers: a short electrical buzz and crackle, then a click, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "singularity/clock_flicker_1.flac",
+     "secs": 1,
+     "from": "clock_flicker_t1.wav",
+     "lufs": -25,
+     "tp": -4.6
+    },
+    {
+     "file": "singularity/clock_flicker_2.flac",
+     "secs": 1,
+     "from": "clock_flicker_t2.wav",
+     "lufs": -25,
+     "tp": -3.8
+    }
+   ],
+   "qa": []
+  },
+  "brick_thud": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.85,
+    1.1
+   ],
+   "volume": [
+    0.6,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A single heavy clay brick falls from height and slams onto a concrete floor: one dense low thud with a gritty crack and a puff of dust, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/brick_thud_1.flac",
+     "secs": 0.704,
+     "from": "brick_thud_t1.wav",
+     "lufs": -26.6,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_thud_2.flac",
+     "secs": 0.76,
+     "from": "brick_thud_t2.wav",
+     "lufs": -21.9,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_thud_3.flac",
+     "secs": 0.716,
+     "from": "brick_thud_t3.wav",
+     "lufs": -25,
+     "tp": -1.5
+    },
+    {
+     "file": "shatter/brick_thud_4.flac",
+     "secs": 0.8,
+     "from": "brick_thud_t4.wav",
+     "lufs": -21.8,
+     "tp": -1.5
+    }
+   ],
+   "qa": []
+  },
+  "footstep_wade": {
+   "room": "global",
+   "category": "water",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Footsteps wading slowly through knee-deep water, separate splashing steps with gaps, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/footstep_wade_1.flac",
+     "secs": 3.942,
+     "from": "footstep_wade_t1.wav",
+     "lufs": -21,
+     "tp": -7.7
+    }
+   ],
+   "qa": []
+  },
+  "swim_stroke": {
+   "room": "global",
+   "category": "water",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Swimming strokes, arms pulling through water near the surface, separate strokes with gaps, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/swim_stroke_1.flac",
+     "secs": 1.972,
+     "from": "swim_stroke_t1.wav",
+     "lufs": -21,
+     "tp": -7
+    }
+   ],
+   "qa": []
+  },
+  "type_tick": {
+   "room": "global",
+   "category": "ui",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.2,
+   "prompt": "Soft digital UI typing clicks, separate tiny electronic ticks with short gaps, like an old terminal printing letters, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/type_tick_1.flac",
+     "secs": 0.257,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -6.9
+    },
+    {
+     "file": "global/type_tick_2.flac",
+     "secs": 0.137,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -5.1
+    },
+    {
+     "file": "global/type_tick_3.flac",
+     "secs": 0.132,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -6.2
+    },
+    {
+     "file": "global/type_tick_4.flac",
+     "secs": 0.127,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -6.4
+    },
+    {
+     "file": "global/type_tick_5.flac",
+     "secs": 0.127,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -5.4
+    },
+    {
+     "file": "global/type_tick_6.flac",
+     "secs": 0.392,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -12.1
+    },
+    {
+     "file": "global/type_tick_7.flac",
+     "secs": 0.167,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -8.1
+    },
+    {
+     "file": "global/type_tick_8.flac",
+     "secs": 0.127,
+     "from": "type_tick_t1.wav",
+     "lufs": -25,
+     "tp": -7.4
+    }
+   ],
+   "qa": [
+    "type_tick_2.flac: very short (0.137s)",
+    "type_tick_3.flac: very short (0.132s)",
+    "type_tick_4.flac: very short (0.127s)",
+    "type_tick_5.flac: very short (0.127s)",
+    "type_tick_8.flac: very short (0.127s)"
+   ]
+  },
+  "way_on": {
+   "room": "global",
+   "category": "ui",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.2,
+   "prompt": "A small clear two-note electronic beacon chirp from a door panel, rising, clean, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/way_on_1.flac",
+     "secs": 1.2,
+     "from": "way_on_t1.wav",
+     "lufs": -25,
+     "tp": -19.5
+    },
+    {
+     "file": "global/way_on_2.flac",
+     "secs": 1.2,
+     "from": "way_on_t2.wav",
+     "lufs": -25,
+     "tp": -17.9
+    },
+    {
+     "file": "global/way_on_3.flac",
+     "secs": 1.2,
+     "from": "way_on_t3.wav",
+     "lufs": -25,
+     "tp": -18.6
+    }
+   ],
+   "qa": []
+  },
+  "heartbeat": {
+   "room": "global",
+   "category": "foley",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "A single deep heartbeat, lub-dub, heard from inside the body, low and muffled, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/heartbeat_1.flac",
+     "secs": 1,
+     "from": "heartbeat_t1.wav",
+     "lufs": -26,
+     "tp": -9.8
+    },
+    {
+     "file": "global/heartbeat_2.flac",
+     "secs": 0.994,
+     "from": "heartbeat_t2.wav",
+     "lufs": -26,
+     "tp": -10.3
+    }
+   ],
+   "qa": []
+  },
+  "room_tone": {
+   "room": "global",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Room tone of a sealed dark glass laboratory cell: a very low electrical hum, faint air handling, subtle glass resonance, eerie and still, seamless loop",
+   "files": [
+    {
+     "file": "global/room_tone_1.flac",
+     "secs": 11,
+     "from": "room_tone_t1.wav",
+     "lufs": -30,
+     "tp": -18.3
+    },
+    {
+     "file": "global/room_tone_2.flac",
+     "secs": 11,
+     "from": "room_tone_t2.wav",
+     "lufs": -30,
+     "tp": -15.8
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "global/room_tone_seg1.flac",
+    "global/room_tone_seg2.flac",
+    "global/room_tone_seg3.flac",
+    "global/room_tone_seg4.flac",
+    "global/room_tone_seg5.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "wall_groan": {
+   "room": "cell",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.05
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Thick rubber walls slowly stretching and closing in: a long low creaking rubbery groan, menacing, organic, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/wall_groan_1.flac",
+     "secs": 2.91,
+     "from": "wall_groan_t1.wav",
+     "lufs": -19,
+     "tp": -7.7
+    },
+    {
+     "file": "cell/wall_groan_2.flac",
+     "secs": 2.878,
+     "from": "wall_groan_t2.wav",
+     "lufs": -19,
+     "tp": -4.3
+    }
+   ],
+   "qa": []
+  },
+  "drain": {
+   "room": "flood",
+   "category": "water",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A huge floor drain opens: a deep sucking gurgle as a pool of water swirls down a pipe, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/drain_1.flac",
+     "secs": 10,
+     "from": "drain_t1.wav",
+     "lufs": -21,
+     "tp": -5.9
+    },
+    {
+     "file": "flood/drain_2.flac",
+     "secs": 3.888,
+     "from": "drain_t2.wav",
+     "lufs": -21,
+     "tp": -4.1
+    }
+   ],
+   "qa": []
+  },
+  "bubbles": {
+   "room": "flood",
+   "category": "water",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A breath of air bubbles escaping underwater, heard from under the surface, muffled bubbling burst, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/bubbles_1.flac",
+     "secs": 1.416,
+     "from": "bubbles_t1.wav",
+     "lufs": -21,
+     "tp": -9.8
+    },
+    {
+     "file": "flood/bubbles_2.flac",
+     "secs": 1.414,
+     "from": "bubbles_t2.wav",
+     "lufs": -21,
+     "tp": -8.5
+    },
+    {
+     "file": "flood/bubbles_3.flac",
+     "secs": 1.386,
+     "from": "bubbles_t3.wav",
+     "lufs": -21,
+     "tp": -8.2
+    }
+   ],
+   "qa": []
+  },
+  "surface": {
+   "room": "flood",
+   "category": "water",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Breaking through the water surface from below: a rushing water drip and splash as the head comes up, no breath, no voice, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/surface_1.flac",
+     "secs": 1.158,
+     "from": "surface_t1.wav",
+     "lufs": -21,
+     "tp": -3.9
+    },
+    {
+     "file": "flood/surface_2.flac",
+     "secs": 1.168,
+     "from": "surface_t2.wav",
+     "lufs": -21,
+     "tp": -7.7
+    }
+   ],
+   "qa": []
+  },
+  "settle": {
+   "room": "swarm",
+   "category": "creature",
+   "positional": false,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A swarm of moths slowly settling down around someone: the wing flutter softens and thins out into a few last wingbeats, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "swarm/settle_1.flac",
+     "secs": 2.852,
+     "from": "settle_t1.wav",
+     "lufs": -19,
+     "tp": -4.2
+    },
+    {
+     "file": "swarm/settle_2.flac",
+     "secs": 2.734,
+     "from": "settle_t2.wav",
+     "lufs": -19,
+     "tp": -3.5
+    }
+   ],
+   "qa": []
+  },
+  "flyby": {
+   "room": "swarm",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 2,
+   "gain": 1,
+   "pitch": [
+    0.85,
+    1.15
+   ],
+   "volume": [
+    0.7,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A single large moth flutters right past the ear: a quick papery wing buzz flyby, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "swarm/flyby_1.flac",
+     "secs": 1,
+     "from": "flyby_t1.wav",
+     "lufs": -21.3,
+     "tp": -1.3
+    },
+    {
+     "file": "swarm/flyby_2.flac",
+     "secs": 0.944,
+     "from": "flyby_t2.wav",
+     "lufs": -31.1,
+     "tp": -1.3
+    },
+    {
+     "file": "swarm/flyby_3.flac",
+     "secs": 0.964,
+     "from": "flyby_t3.wav",
+     "lufs": -19,
+     "tp": -4
+    }
+   ],
+   "qa": []
+  },
+  "solved": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A puzzle solved in a sci-fi lab: a deep heavy mechanical lock releases with a satisfying low clunk and a hiss of pressure, under a warm bright rising glass chime that resolves upward, earned and restrained, one-shot",
+   "files": [
+    {
+     "file": "global/solved_1.flac",
+     "secs": 2.998,
+     "from": "solved_t1.wav",
+     "lufs": -17,
+     "tp": -4.4
+    },
+    {
+     "file": "global/solved_2.flac",
+     "secs": 2.946,
+     "from": "solved_t2.wav",
+     "lufs": -17,
+     "tp": -5.2
+    },
+    {
+     "file": "global/solved_3.flac",
+     "secs": 2.622,
+     "from": "solved_t3.wav",
+     "lufs": -17,
+     "tp": -5.3
+    }
+   ],
+   "qa": []
+  },
+  "locked": {
+   "room": "global",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.94,
+    1.06
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Someone shoves a locked heavy steel blast door: it rattles hard in its frame with a short metallic clatter and a dull thunk, it will not open, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/locked_1.flac",
+     "secs": 1.14,
+     "from": "locked_t1.wav",
+     "lufs": -20,
+     "tp": -3.9
+    },
+    {
+     "file": "global/locked_2.flac",
+     "secs": 1.154,
+     "from": "locked_t2.wav",
+     "lufs": -19.9,
+     "tp": -3.5
+    },
+    {
+     "file": "global/locked_3.flac",
+     "secs": 1.068,
+     "from": "locked_t3.wav",
+     "lufs": -20,
+     "tp": -3.9
+    }
+   ],
+   "qa": []
+  },
+  "sign_hum": {
+   "room": "global",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A red warning sign light: a low electrical neon buzz with a faint irregular flicker crackle, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "global/sign_hum_1.flac",
+     "secs": 5.1,
+     "from": "sign_hum_t1.wav",
+     "lufs": -27,
+     "tp": -16.5
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "global/sign_hum_seg1.flac",
+    "global/sign_hum_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "reset": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "The room resets itself: a reversed sucking whoosh that snaps everything back into place and lands on a soft low thud, sci-fi, one-shot",
+   "files": [
+    {
+     "file": "global/reset_1.flac",
+     "secs": 1.478,
+     "from": "reset_t1.wav",
+     "lufs": -17,
+     "tp": -5.2
+    },
+    {
+     "file": "global/reset_2.flac",
+     "secs": 0.842,
+     "from": "reset_t2.wav",
+     "lufs": -17,
+     "tp": -1.5
+    },
+    {
+     "file": "global/reset_3.flac",
+     "secs": 1.392,
+     "from": "reset_t3.wav",
+     "lufs": -17,
+     "tp": -2.5
+    }
+   ],
+   "qa": []
+  },
+  "peril_tell": {
+   "room": "global",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A low ominous warning riser: a dark sub-bass swell with a tense metallic scrape rising for a second and a half, horror, one-shot",
+   "files": [
+    {
+     "file": "global/peril_tell_1.flac",
+     "secs": 1.804,
+     "from": "peril_tell_t1.wav",
+     "lufs": -17,
+     "tp": -5.2
+    },
+    {
+     "file": "global/peril_tell_2.flac",
+     "secs": 1.968,
+     "from": "peril_tell_t2.wav",
+     "lufs": -17,
+     "tp": -4.5
+    },
+    {
+     "file": "global/peril_tell_3.flac",
+     "secs": 1.904,
+     "from": "peril_tell_t3.wav",
+     "lufs": -17,
+     "tp": -5.8
+    }
+   ],
+   "qa": []
+  },
+  "heartbeat_fast": {
+   "room": "cell",
+   "category": "foley",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "A fast racing heartbeat heard from inside the body, panicked thumping, low and muffled, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/heartbeat_fast_1.flac",
+     "secs": 5.1,
+     "from": "heartbeat_fast_t1.wav",
+     "lufs": -26,
+     "tp": -10.2
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "cell/heartbeat_fast_seg1.flac",
+    "cell/heartbeat_fast_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "crush": {
+   "room": "cell",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A body squeezed flat between two thick wet rubber membrane walls: a heavy wet slap and a squelching crunch, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "cell/crush_1.flac",
+     "secs": 0.662,
+     "from": "crush_t1.wav",
+     "lufs": -16.8,
+     "tp": -1.3
+    },
+    {
+     "file": "cell/crush_2.flac",
+     "secs": 0.896,
+     "from": "crush_t2.wav",
+     "lufs": -16.7,
+     "tp": -1.5
+    },
+    {
+     "file": "cell/crush_3.flac",
+     "secs": 0.95,
+     "from": "crush_t3.wav",
+     "lufs": -16.2,
+     "tp": -1.5
+    }
+   ],
+   "qa": []
+  },
+  "valve": {
+   "room": "flood",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.97,
+    1.03
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy rusted iron valve wheel is wrenched round underwater: a grinding metal squeal as it turns, then a deep heavy clunk as it opens and water gushes, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/valve_1.flac",
+     "secs": 2.98,
+     "from": "valve_t1.wav",
+     "lufs": -20,
+     "tp": -5.7
+    },
+    {
+     "file": "flood/valve_2.flac",
+     "secs": 2.976,
+     "from": "valve_t2.wav",
+     "lufs": -20,
+     "tp": -3.5
+    }
+   ],
+   "qa": []
+  },
+  "wings_choir": {
+   "room": "swarm",
+   "category": "drone",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A dense swarm of fluttering moth wings that swells into an eerie breathy choir-like formant, many voices without words rising together, hypnotic and menacing, seamless loop",
+   "files": [
+    {
+     "file": "swarm/wings_choir_1.flac",
+     "secs": 9,
+     "from": "wings_choir_t1.wav",
+     "lufs": -27,
+     "tp": -15.3
+    },
+    {
+     "file": "swarm/wings_choir_2.flac",
+     "secs": 9,
+     "from": "wings_choir_t2.wav",
+     "lufs": -27,
+     "tp": -10.5
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "swarm/wings_choir_seg1.flac",
+    "swarm/wings_choir_seg2.flac",
+    "swarm/wings_choir_seg3.flac",
+    "swarm/wings_choir_seg4.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "glass_shatter": {
+   "room": "swarm",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A dark glass pane in a door frame shatters and bursts into a flurry of thousands of fluttering moths: a big glass shatter, then a rushing whoosh of wings flying out, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "swarm/glass_shatter_1.flac",
+     "secs": 1.784,
+     "from": "glass_shatter_t1.wav",
+     "lufs": -16,
+     "tp": -2.3
+    },
+    {
+     "file": "swarm/glass_shatter_2.flac",
+     "secs": 1.818,
+     "from": "glass_shatter_t2.wav",
+     "lufs": -16,
+     "tp": -2.1
+    }
+   ],
+   "qa": []
+  },
+  "watch_pulse": {
+   "room": "swarm",
+   "category": "foley",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.94,
+    1.06
+   ],
+   "volume": [
+    0.8,
+    1
+   ],
+   "duck": 0.3,
+   "prompt": "Single soft deep flutter thumps, thousands of moth wings beating once in unison, separate thumps with gaps between them, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "swarm/watch_pulse_1.flac",
+     "secs": 1.887,
+     "from": "watch_pulse_t1.wav",
+     "lufs": -26,
+     "tp": -8.9
+    },
+    {
+     "file": "swarm/watch_pulse_2.flac",
+     "secs": 0.747,
+     "from": "watch_pulse_t1.wav",
+     "lufs": -26,
+     "tp": -8.3
+    },
+    {
+     "file": "swarm/watch_pulse_3.flac",
+     "secs": 1.097,
+     "from": "watch_pulse_t1.wav",
+     "lufs": -26,
+     "tp": -8.9
+    }
+   ],
+   "qa": []
+  },
+  "vent_hiss": {
+   "room": "rewind",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A floor vent building pressure: a sharp rising hiss of compressed air for one second before it fires, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/vent_hiss_1.flac",
+     "secs": 1.2,
+     "from": "vent_hiss_t1.wav",
+     "lufs": -20,
+     "tp": -9.5
+    },
+    {
+     "file": "rewind/vent_hiss_2.flac",
+     "secs": 1.174,
+     "from": "vent_hiss_t2.wav",
+     "lufs": -20,
+     "tp": -8.6
+    }
+   ],
+   "qa": []
+  },
+  "crate_slam": {
+   "room": "rewind",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy metal crate is hurled into a steel blast door and slams it shut: a huge metallic bang, a clang and the door latching, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/crate_slam_1.flac",
+     "secs": 1.112,
+     "from": "crate_slam_t1.wav",
+     "lufs": -16.4,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_slam_2.flac",
+     "secs": 1.052,
+     "from": "crate_slam_t2.wav",
+     "lufs": -17,
+     "tp": -1.5
+    },
+    {
+     "file": "rewind/crate_slam_3.flac",
+     "secs": 0.952,
+     "from": "crate_slam_t3.wav",
+     "lufs": -16.9,
+     "tp": -1.5
+    }
+   ],
+   "qa": []
+  },
+  "crack": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.9,
+    1.1
+   ],
+   "volume": [
+    0.7,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A brick wall cracking under strain: sharp stony cracks, crumbling mortar and a trickle of grit, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "shatter/crack_1.flac",
+     "secs": 1,
+     "from": "crack_t1.wav",
+     "lufs": -22.6,
+     "tp": -1.1
+    },
+    {
+     "file": "shatter/crack_2.flac",
+     "secs": 1,
+     "from": "crack_t2.wav",
+     "lufs": -18.7,
+     "tp": -1.3
+    },
+    {
+     "file": "shatter/crack_3.flac",
+     "secs": 0.856,
+     "from": "crack_t3.wav",
+     "lufs": -25.3,
+     "tp": -1
+    }
+   ],
+   "qa": []
+  },
+  "rumble": {
+   "room": "shatter",
+   "category": "impact",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "An aftershock: a deep low earthquake rumble building for two seconds with rattling bricks and dust, indoors, one-shot",
+   "files": [
+    {
+     "file": "shatter/rumble_1.flac",
+     "secs": 2.48,
+     "from": "rumble_t1.wav",
+     "lufs": -16,
+     "tp": -3.5
+    },
+    {
+     "file": "shatter/rumble_2.flac",
+     "secs": 2.48,
+     "from": "rumble_t2.wav",
+     "lufs": -16,
+     "tp": -1.8
+    }
+   ],
+   "qa": []
+  },
+  "portal_whoosh": {
+   "room": "infinite",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.95,
+    1.05
+   ],
+   "volume": [
+    0.9,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "Dropping through a portal in the ceiling and falling out upside down: a rushing wind whoosh that flips and inverts in the stereo field, disorienting, one-shot",
+   "files": [
+    {
+     "file": "infinite/portal_whoosh_1.flac",
+     "secs": 1.48,
+     "from": "portal_whoosh_t1.wav",
+     "lufs": -21.5,
+     "tp": -1.3
+    },
+    {
+     "file": "infinite/portal_whoosh_2.flac",
+     "secs": 1.48,
+     "from": "portal_whoosh_t2.wav",
+     "lufs": -17,
+     "tp": -5.6
+    },
+    {
+     "file": "infinite/portal_whoosh_3.flac",
+     "secs": 1.48,
+     "from": "portal_whoosh_t3.wav",
+     "lufs": -17,
+     "tp": -2.5
+    }
+   ],
+   "qa": []
+  },
+  "void_wind": {
+   "room": "infinite",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Deep hollow wind rising out of a bottomless chasm below, distant and eerie, seamless loop",
+   "files": [
+    {
+     "file": "infinite/void_wind_1.flac",
+     "secs": 7,
+     "from": "void_wind_t1.wav",
+     "lufs": -30,
+     "tp": -14
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "infinite/void_wind_seg1.flac",
+    "infinite/void_wind_seg2.flac",
+    "infinite/void_wind_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "fold_hum": {
+   "room": "fractal",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A crystalline harmonic hum swelling for one second, a glassy tension riser before something moves, one-shot",
+   "files": [
+    {
+     "file": "fractal/fold_hum_1.flac",
+     "secs": 1.224,
+     "from": "fold_hum_t1.wav",
+     "lufs": -17,
+     "tp": -9.3
+    },
+    {
+     "file": "fractal/fold_hum_2.flac",
+     "secs": 1.44,
+     "from": "fold_hum_t2.wav",
+     "lufs": -17,
+     "tp": -4.8
+    }
+   ],
+   "qa": []
+  },
+  "stone_grind": {
+   "room": "fractal",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "Massive stone blocks slowly turning and grinding against each other, deep gritty grinding, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "fractal/stone_grind_1.flac",
+     "secs": 5.1,
+     "from": "stone_grind_t1.wav",
+     "lufs": -27,
+     "tp": -9.8
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "fractal/stone_grind_seg1.flac",
+    "fractal/stone_grind_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "hum_pad": {
+   "room": "instrument",
+   "category": "music",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "baseHz": 261.63,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.4,
+   "prompt": "A soft female voice humming one sustained note, middle C, a gentle warm closed-mouth mm, no words, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/hum_pad_1.flac",
+     "secs": 1.321,
+     "from": "hum_pad_t1.wav",
+     "lufs": -19,
+     "tp": -13.1,
+     "hz": 263.7,
+     "note": "C4"
+    },
+    {
+     "file": "instrument/hum_pad_2.flac",
+     "secs": 1.52,
+     "from": "hum_pad_t2.wav",
+     "lufs": -19,
+     "tp": -12.8,
+     "hz": 260.9,
+     "note": "C4"
+    }
+   ],
+   "qa": []
+  },
+  "sizzle": {
+   "room": "instrument",
+   "category": "creature",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A foot steps onto a burning electrified surface: a short sharp crackling sizzle and hiss, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "instrument/sizzle_1.flac",
+     "secs": 0.68,
+     "from": "sizzle_t1.wav",
+     "lufs": -19,
+     "tp": -3.1
+    },
+    {
+     "file": "instrument/sizzle_2.flac",
+     "secs": 0.68,
+     "from": "sizzle_t2.wav",
+     "lufs": -19,
+     "tp": -5.4
+    },
+    {
+     "file": "instrument/sizzle_3.flac",
+     "secs": 0.68,
+     "from": "sizzle_t3.wav",
+     "lufs": -19,
+     "tp": -3.5
+    }
+   ],
+   "qa": []
+  },
+  "surge_rise": {
+   "room": "singularity",
+   "category": "stinger",
+   "positional": false,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.6,
+   "prompt": "A black hole surge building: a deep drone dropping an octave and swelling for a second and a half into a heavy gravitational whoomp at the end, one-shot",
+   "files": [
+    {
+     "file": "singularity/surge_rise_1.flac",
+     "secs": 1.6,
+     "from": "surge_rise_t1.wav",
+     "lufs": -17,
+     "tp": -5
+    },
+    {
+     "file": "singularity/surge_rise_2.flac",
+     "secs": 1.594,
+     "from": "surge_rise_t2.wav",
+     "lufs": -17,
+     "tp": -6.9
+    }
+   ],
+   "qa": []
+  },
+  "spark_thud": {
+   "room": "singularity",
+   "category": "impact",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.92,
+    1.08
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A punch blocked by a ring of electric sparks: a dull thud with a short fizz of crackling sparks, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "singularity/spark_thud_1.flac",
+     "secs": 0.518,
+     "from": "spark_thud_t1.wav",
+     "lufs": -16.9,
+     "tp": -1.3
+    },
+    {
+     "file": "singularity/spark_thud_2.flac",
+     "secs": 0.436,
+     "from": "spark_thud_t2.wav",
+     "lufs": -17.4,
+     "tp": -1.2
+    },
+    {
+     "file": "singularity/spark_thud_3.flac",
+     "secs": 0.56,
+     "from": "spark_thud_t3.wav",
+     "lufs": -19.6,
+     "tp": -1
+    }
+   ],
+   "qa": []
+  },
+  "shelter": {
+   "room": "singularity",
+   "category": "amb",
+   "positional": false,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A huge gravitational roar heard muffled from behind a thick steel slab: low, filtered and distant, seamless loop",
+   "files": [
+    {
+     "file": "singularity/shelter_1.flac",
+     "secs": 7,
+     "from": "shelter_t1.wav",
+     "lufs": -30,
+     "tp": -17.4
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "singularity/shelter_seg1.flac",
+    "singularity/shelter_seg2.flac",
+    "singularity/shelter_seg3.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  },
+  "valve_thud": {
+   "room": "flood",
+   "category": "mech",
+   "positional": true,
+   "loop": false,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    0.94,
+    1.06
+   ],
+   "volume": [
+    0.85,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy iron valve seats home: one deep short metal thud, one-shot, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "flood/valve_thud_1.flac",
+     "secs": 0.436,
+     "from": "valve_thud_t1.wav",
+     "lufs": -24,
+     "tp": -1.5
+    },
+    {
+     "file": "flood/valve_thud_2.flac",
+     "secs": 0.48,
+     "from": "valve_thud_t2.wav",
+     "lufs": -26,
+     "tp": -1.4
+    },
+    {
+     "file": "flood/valve_thud_3.flac",
+     "secs": 0.48,
+     "from": "valve_thud_t3.wav",
+     "lufs": -23.1,
+     "tp": -1.5
+    }
+   ],
+   "qa": []
+  },
+  "arm_whine": {
+   "room": "rewind",
+   "category": "drone",
+   "positional": true,
+   "loop": true,
+   "priority": 1,
+   "gain": 1,
+   "pitch": [
+    1,
+    1
+   ],
+   "volume": [
+    1,
+    1
+   ],
+   "duck": 0.5,
+   "prompt": "A heavy machine arm's servo motor whining as it sweeps, a rising and falling electric whine, seamless loop, isolated sound effect, dry close-miked recording, no music, no voices, no background ambience",
+   "files": [
+    {
+     "file": "rewind/arm_whine_1.flac",
+     "secs": 5.1,
+     "from": "arm_whine_t1.wav",
+     "lufs": -27,
+     "tp": -15.3
+    }
+   ],
+   "qa": [],
+   "segments": [
+    "rewind/arm_whine_seg1.flac",
+    "rewind/arm_whine_seg2.flac"
+   ],
+   "segmentPeriod": 2,
+   "segmentFade": 0.25
+  }
+ },
+ "format": {
+  "sampleRate": 48000,
+  "bits": 16,
+  "ext": ".flac",
+  "loudness": "one-shots: momentary max LUFS per category; loops: integrated LUFS; true peak <= -1 dBTP",
+  "categories": {
+   "foley": {
+    "lufs": -26,
+    "duck": 0.3
+   },
+   "impact": {
+    "lufs": -16,
+    "duck": 0.5
+   },
+   "mech": {
+    "lufs": -20,
+    "duck": 0.5
+   },
+   "creature": {
+    "lufs": -19,
+    "duck": 0.5
+   },
+   "water": {
+    "lufs": -21,
+    "duck": 0.5
+   },
+   "ui": {
+    "lufs": -25,
+    "duck": 0.2
+   },
+   "stinger": {
+    "lufs": -17,
+    "duck": 0.6
+   },
+   "music": {
+    "lufs": -19,
+    "duck": 0.4
+   },
+   "amb": {
+    "lufs": -30,
+    "duck": 0.5
+   },
+   "drone": {
+    "lufs": -27,
+    "duck": 0.5
+   }
+  }
+ }
+}

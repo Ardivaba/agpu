@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_depth.comp — after a main render: keep its camera and a half-resolution copy of its depth for the next frame's
+   depth-buffer collisions (one thread per texel of the copy; thread 0 writes the camera). */
+#include "pt_common.glsl"
+#include "pt_frame.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = PT_B_DEPTH) uniform sampler2D ptSceneDepth;
+layout(std430, binding = PT_B_COLDEPTH) writeonly buffer ColDepth { mat4 cdViewProj; mat4 cdInvViewProj; vec4 cdParams; vec4 cdCam; vec4 cdPad[2]; float cdDepth[]; };
+layout(push_constant) uniform Push { uint w; uint h; } pc;
+void main()
+{
+    uvec2 id = gl_GlobalInvocationID.xy;
+    if (id.x == 0u && id.y == 0u) {
+        cdViewProj = frame.viewProj;
+        cdInvViewProj = frame.invViewProj;
+        cdParams = vec4(float(pc.w), float(pc.h), frame.proj[2][2], frame.proj[3][2]);
+        cdCam = frame.cameraPos;
+    }
+    if (id.x >= pc.w || id.y >= pc.h) return;
+    ivec2 full = textureSize(ptSceneDepth, 0);
+    ivec2 src = min(ivec2((vec2(id) + 0.5) * vec2(full) / vec2(pc.w, pc.h)), full - 1);
+    cdDepth[id.y * pc.w + id.x] = texelFetch(ptSceneDepth, src, 0).r;
+}

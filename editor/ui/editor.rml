@@ -1,0 +1,187 @@
+<rml>
+<head>
+    <title>Palm Island</title>
+    <link type="text/rcss" href="editor.rcss" />
+</head>
+<body id="editor" class="tool-select">
+    <div id="light-markers"></div>
+    <div id="unified-tools" class="hud-surface interactive">
+    <div id="project-status" class="hud-surface">
+        <div id="status-dot"></div>
+        <div id="project-name">Palm Island</div>
+        <div id="status">Loading island</div>
+    </div>
+
+    <div id="toolbelt" class="hud-surface interactive">
+        <button id="tool-select" class="tool-button" data-action="tool-select" title="Select (1)"><span class="lucide tool-icon">&#xe1c3;</span><span class="tool-label">Select</span><span class="button-tip">Select · 1</span></button>
+        <button id="tool-move" class="tool-button" data-action="tool-move" title="Move an object (2)"><span class="lucide tool-icon">&#xe121;</span><span class="tool-label">Move</span><span class="button-tip">Move · 2</span></button>
+        <button id="tool-rotate" class="tool-button" data-action="tool-rotate" title="Rotate an object (3)"><span class="lucide tool-icon">&#xe2ea;</span><span class="tool-label">Rotate</span><span class="button-tip">Rotate · 3</span></button>
+        <button id="tool-scale" class="tool-button" data-action="tool-scale" title="Scale an object (4)"><span class="lucide tool-icon">&#xe2ec;</span><span class="tool-label">Scale</span><span class="button-tip">Scale · 4</span></button>
+        <button id="tool-place" class="tool-button place-tool" data-action="tool-place" title="Place an object (5)"><span class="lucide tool-icon">&#xe268;</span><span class="tool-label">Place</span><span class="button-tip">Place · 5</span></button>
+    </div>
+    <button id="manipulation-button" data-action="toggle-manipulation" class="mode-button" title="Switch cursor / FPS control (Tab)"><span class="lucide">&#xe18c;</span><span id="manipulation-label">FPS</span><span class="button-tip">Cursor / FPS · Tab</span></button>
+    <button id="surface-button" data-action="toggle-surface" class="mode-button" title="Keep the original surface offset (B)"><span class="lucide">&#xe2b5;</span><span id="surface-mode-label">Free</span><span class="button-tip">Keep the original surface offset (B)</span></button>
+
+    <div id="top-actions" class="hud-surface interactive">
+        <button id="save-button" data-action="save" class="icon-button" title="Save (Ctrl S)">
+            <img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Save_01_Stroke.png" />
+            <span class="button-tip">Save · Ctrl S</span>
+        </button>
+        <div class="vertical-rule"></div>
+        <button id="undo-button" data-action="undo" class="icon-button" title="Undo (Ctrl Z)"><span class="lucide">&#xe2a1;</span><span class="button-tip">Undo · Ctrl Z</span></button>
+        <button id="redo-button" data-action="redo" class="icon-button" title="Redo (Ctrl Shift Z)"><span class="lucide">&#xe2a0;</span><span class="button-tip">Redo · Ctrl Shift Z</span></button>
+        <div class="vertical-rule"></div>
+        <button id="properties-button" data-action="toggle-advanced" class="icon-button" title="Object properties (I)"><span class="lucide">&#xe29a;</span><span class="button-tip">Properties · I</span></button>
+        <button id="lights-button" data-action="open-lights" class="icon-button" title="Lights (L)"><span class="lucide">&#xe1c2;</span><span class="button-tip">Lights · L</span></button>
+        <button id="record-button" data-action="toggle-recording" class="icon-button" title="Record or stop video (Ctrl Shift R)"><span class="record-dot"></span><span class="button-tip"><span id="record-label">Record</span> · Ctrl Shift R</span></button>
+        <button id="settings-button" data-action="open-settings" class="icon-button" title="Options (Escape)">
+            <img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Settings_01_Stroke.png" />
+            <span class="button-tip">Options · Esc</span>
+        </button>
+    </div>
+    </div>
+
+    <div id="recording-indicator" class="hud-surface">
+        <span class="record-dot"></span><span id="record-time">00:00</span>
+        <button id="recording-stop" class="record-stop-button" data-action="toggle-recording" title="Stop recording (Ctrl Shift R)"><span>Stop</span><span class="shortcut">Ctrl Shift R</span></button>
+    </div>
+
+    <div id="reticle"><div class="reticle-center"></div><div class="reticle-ring"></div></div>
+    <div id="feedback">
+    <div id="target-name"></div>
+
+    <div id="bottom-hud">
+        <div id="context-hint">Explore your island.</div>
+        <div id="input-hint"><span class="keycap tiny">Tab</span><span id="input-hint-text">Cursor / FPS</span><span class="keycap tiny">Esc</span><span>Options</span></div>
+    </div>
+    <div id="toast"></div>
+    <div id="drag-hint">Release to place · Esc to cancel</div>
+    </div>
+
+    <div id="asset-palette" class="panel contextual-panel interactive">
+        <div class="panel-header">
+            <div class="panel-heading"><div class="eyebrow" id="surface-label">SURFACE PLACEMENT</div><h1 id="palette-title">Place an object</h1></div>
+            <button class="icon-button close-button" data-action="close-palette" title="Close (Escape)"><img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Cancel_01_Stroke.png" /></button>
+        </div>
+        <div id="palette-search-row"><input id="asset-search" type="text" placeholder="Search clocks, chairs, lights..." maxlength="160" /></div>
+        <div id="palette-filters">
+            <select id="asset-category"><option value="">All types</option></select>
+            <select id="asset-pack"><option value="">All packs</option></select>
+            <button id="asset-favorites" data-action="toggle-favorites" class="filter-button" title="Favorites">Favorites</button>
+        </div>
+        <div id="palette-content">
+            <div id="asset-results">
+                <div id="asset-grid"></div>
+                <div id="asset-empty" class="empty-state"><div class="empty-title">Find your next detail</div><div class="muted">Search your owned Synty library.</div></div>
+            </div>
+            <div id="asset-details">
+                <div id="selection-empty"><img class="empty-icon" src="../assets/modern-menus/ICON_ModernMenus_Crate_01_Stroke.png" /><div class="empty-title">Choose an object</div><div class="muted">Its size and placement controls appear here.</div></div>
+                <div id="selection-content">
+                    <div id="selection-settings">
+                    <div id="selected-preview-wrap"><img id="selected-preview" /></div>
+                    <div id="selected-name"></div>
+                    <div id="selected-dimensions" class="muted"></div>
+                    <div id="selected-pack" class="muted"></div>
+                    <div class="property-row"><label for="placement-yaw">Rotation</label><input id="placement-yaw" type="text" value="0" maxlength="8" /><span class="unit">deg</span></div>
+                    <div class="property-row"><label for="placement-scale">Scale</label><input id="placement-scale" type="text" value="1.00" maxlength="8" /><span class="unit">x</span></div>
+                    <div class="property-row"><label for="placement-gap">Gap</label><input id="placement-gap" type="text" value="0.003" maxlength="8" /><span class="unit">m</span></div>
+                    <div class="property-row"><label for="placement-physics">Physics</label><select id="placement-physics"><option value="1">Static</option><option value="2">Dynamic</option><option value="0">None</option></select></div>
+                    </div>
+                    <button id="place-selected" class="primary-button" data-action="place-selected">Place object</button>
+                    <button id="import-selected" class="primary-button" data-action="import-selected">Import object</button>
+                    <div id="selected-status" class="muted"></div>
+                </div>
+            </div>
+        </div>
+        <div id="palette-footer">
+            <div id="asset-count" class="muted">Loading assets</div>
+            <div id="pagination"><button id="palette-prev" class="page-button" data-action="palette-prev">Previous</button><div id="palette-page">1 / 1</div><button id="palette-next" class="page-button" data-action="palette-next">Next</button></div>
+        </div>
+    </div>
+
+    <div id="settings-panel" class="panel interactive">
+        <div class="panel-header"><div class="panel-heading"><div class="eyebrow">PALM ISLAND</div><h1>Options</h1></div><button class="icon-button close-button" data-action="close-settings" title="Close"><img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Cancel_01_Stroke.png" /></button></div>
+        <button class="settings-row" data-action="resume"><span>Back to island</span><span class="shortcut">Esc</span></button>
+        <button id="test-game-button" class="settings-row" data-action="test-game"><span>Test game</span><span id="test-game-state" class="muted">Off</span></button>
+        <button id="night-button" class="settings-row" data-action="toggle-night"><span>Time of day</span><span id="night-state" class="muted">Day</span></button>
+        <button id="fullscreen-button" class="settings-row" data-action="toggle-fullscreen"><span>Fullscreen</span><span class="shortcut">Ctrl Enter</span></button>
+        <div class="settings-divider"></div>
+        <div class="recording-heading"><span>Recording</span><span class="shortcut">Ctrl Shift R</span></div>
+        <div class="settings-note recording-note">Video only · UI + game</div>
+        <div class="recording-quality-row"><label for="record-quality">Quality</label><select id="record-quality"><option value="compact">1080p 30 · 6 Mbps</option><option value="high">1080p 60 · 12 Mbps</option></select></div>
+        <button class="settings-row" data-action="open-recordings"><span>Open recordings</span></button>
+        <div id="record-output" class="settings-note">Ready to record.</div>
+        <div class="settings-divider"></div>
+        <button id="advanced-button" class="settings-row" data-action="toggle-advanced" title="Object properties (I)"><span>Object properties</span><span id="advanced-state" class="muted">Closed</span><span class="shortcut">I</span></button>
+        <div class="settings-note">Scene hierarchy and precise object properties.</div>
+        <div class="settings-divider"></div>
+        <div class="settings-help"><span class="keycap tiny">1</span> Select <span class="keycap tiny">2</span> Move <span class="keycap tiny">3</span> Rotate</div>
+        <div class="settings-help"><span class="keycap tiny">4</span> Scale <span class="keycap tiny">5</span> Place</div>
+        <div class="settings-help muted">Tab switches cursor / FPS · Shift-click selects</div>
+        <div class="settings-help muted">Hold left click to transform. Release to apply.</div>
+        <div class="settings-help muted">WASD move · Shift run · Space jump · F fly</div>
+        <button id="exit-button" class="settings-row" data-action="exit"><span>Exit to desktop</span></button>
+    </div>
+
+    <div id="light-panel" class="panel interactive">
+        <div class="panel-header">
+            <div class="panel-heading"><div class="eyebrow">LIGHTING</div><h1 id="light-panel-title">Add a light</h1></div>
+            <button id="light-new" class="light-small-button" data-action="light-new">New</button>
+            <button class="icon-button close-button" data-action="close-lights" title="Close lights (Escape)"><img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Cancel_01_Stroke.png" /></button>
+        </div>
+        <div id="light-panel-scroll">
+            <div id="light-kind" class="light-segmented">
+                <button id="light-point" data-action="light-type-point"><span class="lucide">&#xe1c2;</span><span>Point</span></button>
+                <button id="light-spot" data-action="light-type-spot"><span class="lucide">&#xe682;</span><span>Spot</span></button>
+            </div>
+            <div id="light-presets">
+                <button id="light-warm" data-action="light-preset-warm"><span class="light-swatch swatch-warm"></span><span>Warm</span></button>
+                <button id="light-white" data-action="light-preset-white"><span class="light-swatch swatch-white"></span><span>White</span></button>
+                <button id="light-cool" data-action="light-preset-cool"><span class="light-swatch swatch-cool"></span><span>Cool</span></button>
+            </div>
+            <div class="light-field"><label for="lp-intensity">Brightness</label><input id="lp-intensity" type="text" value="6" maxlength="10" /><span class="light-unit">×</span></div>
+            <div class="light-field"><label for="lp-range">Reach</label><input id="lp-range" type="text" value="10" maxlength="10" /><span class="light-unit">m</span></div>
+            <div class="light-field light-spot-only"><label for="lp-angle">Beam half-angle</label><input id="lp-angle" type="text" value="35" maxlength="10" /><span class="light-unit">deg</span></div>
+            <button id="light-advanced-toggle" class="light-disclosure" data-action="toggle-light-advanced"><span class="light-expand-mark">+</span><span class="light-collapse-mark">−</span><span>Fine tuning</span></button>
+            <div id="light-advanced-content">
+                <div class="light-vector-label"><span>Color</span><span class="muted">RGB · 0–1</span></div>
+                <div class="light-vector"><label class="axis-x" for="lp-tint-x">R</label><input id="lp-tint-x" type="text" value="1" maxlength="9" /><label class="axis-y" for="lp-tint-y">G</label><input id="lp-tint-y" type="text" value="0.85" maxlength="9" /><label class="axis-z" for="lp-tint-z">B</label><input id="lp-tint-z" type="text" value="0.6" maxlength="9" /></div>
+                <div class="light-attachment-only">
+                    <div class="light-vector-label"><span>Attachment offset</span><span class="muted">local units</span></div>
+                    <div class="light-vector"><label class="axis-x" for="lp-offset-x">X</label><input id="lp-offset-x" type="text" value="0" maxlength="9" /><label class="axis-y" for="lp-offset-y">Y</label><input id="lp-offset-y" type="text" value="1" maxlength="9" /><label class="axis-z" for="lp-offset-z">Z</label><input id="lp-offset-z" type="text" value="0" maxlength="9" /></div>
+                </div>
+                <div class="light-spot-only">
+                    <div class="light-vector-label"><span>Aim direction</span><span class="muted">XYZ</span></div>
+                    <div class="light-vector"><label class="axis-x" for="lp-direction-x">X</label><input id="lp-direction-x" type="text" value="0" maxlength="9" /><label class="axis-y" for="lp-direction-y">Y</label><input id="lp-direction-y" type="text" value="-1" maxlength="9" /><label class="axis-z" for="lp-direction-z">Z</label><input id="lp-direction-z" type="text" value="0" maxlength="9" /></div>
+                </div>
+                <div class="light-field"><label for="lp-radius">Source radius</label><input id="lp-radius" type="text" value="0.16" maxlength="10" /><span class="light-unit">m</span></div>
+                <div class="light-field"><label for="lp-enabled">Light</label><select id="lp-enabled"><option value="1">On</option><option value="0">Off</option></select></div>
+                <div class="light-field"><label for="lp-shadows">Shadows</label><select id="lp-shadows"><option value="1">On</option><option value="0">Off</option></select></div>
+                <div class="light-field"><label for="lp-night-only">When</label><select id="lp-night-only"><option value="0">Day and night</option><option value="1">Night only</option></select></div>
+                <div id="light-parent-row"><div class="light-vector-label"><span>Attached to</span></div><div id="light-parent-name">Selected object</div><button id="light-detach" class="light-small-button" data-action="light-detach">Detach from object</button></div>
+            </div>
+        </div>
+        <div id="light-panel-footer">
+            <div id="light-status">Choose a look, then place it in the world.</div>
+            <div id="light-create-actions">
+                <button id="light-place" class="primary-button" data-action="place-light"><span class="lucide">&#xe268;</span><span>Place light</span></button>
+                <button id="light-attach" data-action="attach-light" disabled><span>Attach to</span><span id="light-selection-name">select an object first</span></button>
+            </div>
+            <button id="light-apply" class="primary-button" data-action="apply-light-panel"><span>Apply changes</span></button>
+        </div>
+    </div>
+
+    <div id="advanced-panel" class="panel interactive">
+        <div class="panel-header"><h1>Object properties</h1><button class="icon-button close-button" data-action="close-advanced" title="Close"><img class="small-icon" src="../assets/modern-menus/ICON_ModernMenus_Cancel_01_Stroke.png" /></button></div>
+        <div id="advanced-content"><div class="muted">Select an object in the world.</div></div>
+    </div>
+
+    <div id="exit-confirm" class="panel interactive">
+        <h1>Save your changes?</h1>
+        <div class="exit-description">Your island has unsaved edits.</div>
+        <button class="primary-button" data-action="save-exit">Save and exit</button>
+        <button class="settings-row" data-action="discard-exit"><span>Exit without saving</span></button>
+        <button class="settings-row" data-action="resume"><span>Keep editing</span></button>
+    </div>
+</body>
+</rml>

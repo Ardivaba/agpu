@@ -1,0 +1,192 @@
+{
+ "id": "research_outpost",
+ "name": "Research outpost",
+ "tier": "site",
+ "biomes": [
+  "Tundra",
+  "Ice",
+  "Alpine"
+ ],
+ "story": "A snowbound research hut under a mast of floodlights, fuel tanks and a container, a drifted path to the pad.",
+ "requirements": {
+  "height": [
+   1.5,
+   110
+  ],
+  "slope": 0.12,
+  "weight": 1.2
+ },
+ "footprint": {
+  "clearing": 22,
+  "core": 12,
+  "flatten": 16,
+  "skirt": 12,
+  "maxTerraform": 3
+ },
+ "anchors": {
+  "landing": [
+   0,
+   38
+  ],
+  "lights": [
+   {
+    "at": [
+     8,
+     16.5,
+     -6
+    ],
+    "color": [
+     0.85,
+     0.92,
+     1
+    ],
+    "range": 22
+   },
+   {
+    "at": [
+     -2,
+     1.6,
+     -1
+    ],
+    "color": [
+     1,
+     0.8,
+     0.55
+    ],
+    "range": 6
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "snow",
+   "at": [
+    0,
+    0
+   ],
+   "radius": 10
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    4
+   ],
+   "to": [
+    0,
+    34
+   ],
+   "width": 2
+  }
+ ],
+ "names": {
+  "feature": [
+   "Outpost",
+   "Station",
+   "Base",
+   "Camp"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_ice_hut",
+   "at": [
+    -2,
+    0,
+    -3
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "sf_floodlight",
+   "at": [
+    8,
+    0,
+    -6
+   ],
+   "yaw": -30
+  },
+  {
+   "asset": "sf_fuel",
+   "at": [
+    -10,
+    0,
+    -6
+   ],
+   "yaw": 80,
+   "scale": 0.6
+  },
+  {
+   "asset": "sf_container",
+   "at": [
+    9,
+    0,
+    6
+   ],
+   "yaw": 100
+  },
+  {
+   "asset": "sf_barricade",
+   "at": [
+    -4,
+    0,
+    8
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_satellite",
+   "at": [
+    -7,
+    0,
+    4
+   ],
+   "yaw": 200
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    -5,
+    0,
+    34
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    5,
+    0,
+    34
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_snowpile",
+   "at": [
+    4,
+    0,
+    -8
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "am_snow_mound",
+   "at": [
+    -12,
+    0,
+    3
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "am_backpack",
+   "at": [
+    0.5,
+    0,
+    0.5
+   ],
+   "yaw": 0
+  }
+ ]
+}

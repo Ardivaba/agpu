@@ -1,0 +1,2 @@
+{ "info": { "name": "pl" }, "renderpass": [],
+  "sgpu": { "tickRate": 60, "players": 1, "scene": "scene.json", "components": "Code", "physics": { "maxBodies": 256 } } }

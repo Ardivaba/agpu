@@ -1,0 +1,22 @@
+{
+  "Title": "A&GPU Editor Demo",
+  "Type": "game",
+  "Org": "local",
+  "Ident": "sgpu_editor_demo",
+  "Tags": null,
+  "Schema": 1,
+  "HasAssets": true,
+  "AssetsPath": "",
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "MenuResources": null,
+  "HasCode": false,
+  "CodePath": "",
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Metadata": {
+    "Runtime": "sgpu",
+    "StartupScene": "scenes/demo.scene",
+    "TickRate": 60
+  }
+}

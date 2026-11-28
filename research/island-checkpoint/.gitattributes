@@ -1,0 +1,2 @@
+# Unified diffs require their leading context space and blank context lines.
+*.patch text eol=lf -whitespace

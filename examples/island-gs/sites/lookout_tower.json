@@ -1,0 +1,118 @@
+{
+ "id": "lookout_tower",
+ "name": "Lookout tower",
+ "tier": "site",
+ "biomes": [
+  "Boreal",
+  "Alpine",
+  "Temperate"
+ ],
+ "story": "A fire lookout on a ridge: the silhouette on the skyline, a bench with a view, a pack left by the stair.",
+ "requirements": {
+  "height": [
+   10,
+   115
+  ],
+  "slope": 0.2,
+  "ridge": true,
+  "weight": 1.1
+ },
+ "footprint": {
+  "clearing": 12,
+  "core": 6,
+  "flatten": 8,
+  "skirt": 10,
+  "maxTerraform": 3
+ },
+ "anchors": {
+  "landing": [
+   0,
+   30
+  ],
+  "lights": [
+   {
+    "at": [
+     0,
+     5.2,
+     0
+    ],
+    "color": [
+     1,
+     0.75,
+     0.45
+    ],
+    "range": 7
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "path",
+   "from": [
+    0,
+    3
+   ],
+   "to": [
+    0,
+    26
+   ],
+   "width": 1.2
+  }
+ ],
+ "names": {
+  "feature": [
+   "Lookout",
+   "Watch",
+   "Tower",
+   "Beacon"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_lookout",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "scale": 1.4
+  },
+  {
+   "asset": "am_bench",
+   "at": [
+    3.5,
+    0,
+    5
+   ],
+   "yaw": -20
+  },
+  {
+   "asset": "am_backpack",
+   "at": [
+    -2.5,
+    0,
+    3
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "am_rock_07",
+   "at": [
+    -6,
+    -0.6,
+    -4
+   ],
+   "yaw": 20
+  },
+  {
+   "asset": "am_rock_small",
+   "at": [
+    5,
+    0,
+    -4
+   ],
+   "yaw": 0
+  }
+ ]
+}

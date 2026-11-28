@@ -1,0 +1,73 @@
+{
+ "id": "spire_field",
+ "name": "Spires",
+ "tier": "natural",
+ "biomes": [
+  "Badlands",
+  "Volcanic",
+  "Savanna"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 30,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Spires",
+   "Needles",
+   "Teeth"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_spikes_01",
+   "at": [
+    0,
+    -1,
+    0
+   ],
+   "yaw": 0,
+   "scale": 2.4
+  },
+  {
+   "asset": "ad_spikes_02",
+   "at": [
+    18,
+    0,
+    9
+   ],
+   "yaw": 60,
+   "scale": 2
+  },
+  {
+   "asset": "ad_spikes_02",
+   "at": [
+    -15,
+    -1,
+    12
+   ],
+   "yaw": 200,
+   "scale": 2.6
+  },
+  {
+   "asset": "ad_spikey",
+   "at": [
+    8,
+    0,
+    -14
+   ],
+   "yaw": 0,
+   "scale": 2
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+.fx-root { position: absolute; flex-direction: column; padding: 26px 30px 24px 30px; gap: 12px; color: #14233a; font-size: 18px; letter-spacing: 1px; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-head { align-items: center; gap: 16px; height: 52px; }
+.fx-title { font-size: 44px; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-slashes { pointer-events: none; }
+.fx-ms { flex: 1; text-align: right; font-size: 24px; letter-spacing: 2px; color: #25608f; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-rule { width: 400px; height: 4px; background: #14233a; }
+.fx-rows { flex-direction: column; gap: 6px; }
+.fx-row { width: 400px; height: 36px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.fx-box { width: 28px; height: 28px; align-items: center; justify-content: center; border: 3px solid #14233a; border-radius: 3px; }
+.fx-box-on { background: #14233a; }
+.fx-tick { width: 12px; height: 12px; border-radius: 2px; background: #f6c12c; }
+.fx-tick-off { background: rgba(0, 0, 0, 0); }
+.fx-name { font-size: 24px; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-close { margin: 10px 0 0 0; width: 200px; height: 52px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 0 0 24px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.fx-close-text { font-size: 24px; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-key { width: 44px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; background: #f4e7c6; border: 2px solid #14233a; padding: 0 0 0 2px; }
+.fx-key-text { font-size: 24px; letter-spacing: 2px; line-height: 1; color: #14233a; font-family: "Anton-Regular"; font-weight: 400; }
+.fx-dim { color: #7a8490; }
+.fx-red { color: #d5402b; }

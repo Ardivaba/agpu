@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 1.0, 3.0], "target": [0, 1.0, 0], "fov": 50, "far": 1000 },
+  "entities": [
+    { "id": 10, "name": "Portal A", "position": [-0.635, 1.0, 0],
+      "components": [ { "type": "Portal", "Size": 15, "Exit": [2000, 25, 39.37] }, { "type": "Haze", "Radius": 18, "Strength": 0 } ] },
+    { "id": 11, "name": "Portal B", "position": [-0.635, 1.0, -53.34],
+      "components": [ { "type": "Portal", "Size": 60, "Exit": [4000, 25, 39.37] } ] },
+    { "id": 12, "name": "Ball", "position": [-0.635, 1.0, -104.14], "components": [ { "type": "Ball", "Radius": 90 } ] },
+    { "id": 20, "name": "Portal D", "position": [0.635, 1.0, 0],
+      "components": [ { "type": "Portal", "Size": 15, "Exit": [2000, -25, 39.37] } ] },
+    { "id": 21, "name": "Portal E", "position": [0.635, 1.0, -53.34],
+      "components": [ { "type": "Portal", "Size": 60, "Exit": [4000, -25, 39.37] } ] },
+    { "id": 22, "name": "Portal F", "position": [0.635, 1.0, -104.14], "components": [ { "type": "Portal", "Size": 90 } ] }
+  ]
+}

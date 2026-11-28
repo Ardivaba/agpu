@@ -1,0 +1,7646 @@
+{
+ "schema": 1,
+ "name": "Palm City Alley",
+ "camera": {
+  "position": [
+   -3,
+   1.6,
+   0
+  ],
+  "target": [
+   10,
+   1.2,
+   0
+  ],
+  "fov": 60,
+  "near": 0.05,
+  "far": 500
+ },
+ "environment": {
+  "sky_top": [
+   0.015,
+   0.02,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.11
+  ],
+  "sky_ground": [
+   0.02,
+   0.02,
+   0.03
+  ],
+  "sun": {
+   "direction": [
+    0.3,
+    -0.8,
+    0.4
+   ],
+   "color": [
+    0.5,
+    0.6,
+    1
+   ],
+   "intensity": 0.15,
+   "size": 0.5,
+   "shadows": true
+  },
+  "ambient": [
+   0.025,
+   0.03,
+   0.06
+  ],
+  "exposure": 0.2,
+  "tonemap": "agx",
+  "tonemapSaturation": 1.15,
+  "autoExposure": {
+   "enabled": false
+  },
+  "fog": {
+   "color": [
+    0.03,
+    0.03,
+    0.06
+   ],
+   "density": 0.012,
+   "start": 4,
+   "heightFalloff": 0.1
+  },
+  "shadows": {
+   "distance": 60,
+   "bias": 0.03,
+   "normalBias": 0.05,
+   "softness": 1.2,
+   "strength": 1
+  },
+  "bloom": {
+   "enabled": true,
+   "intensity": 0.22,
+   "threshold": 0.7,
+   "knee": 0.5
+  }
+ },
+ "materials": [
+  {
+   "name": "asphalt",
+   "texture": "models/palmcity/textures/sidewalk_02.png",
+   "color": [
+    0.2,
+    0.2,
+    0.23,
+    1
+   ],
+   "roughness": 0.15,
+   "metallic": 0
+  },
+  {
+   "name": "bricks",
+   "texture": "models/palmcity/textures/bricks_02.png",
+   "color": [
+    0.42,
+    0.34,
+    0.3,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0
+  },
+  {
+   "name": "bricks_dark",
+   "texture": "models/palmcity/textures/bricks_04.png",
+   "color": [
+    0.3,
+    0.28,
+    0.28,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0
+  },
+  {
+   "name": "concrete",
+   "texture": "models/palmcity/textures/concrete_triplaner_01.png",
+   "color": [
+    0.24,
+    0.24,
+    0.26,
+    1
+   ],
+   "roughness": 0.9,
+   "metallic": 0
+  },
+  {
+   "name": "fire",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    1,
+    0.45,
+    0.1
+   ],
+   "emissiveIntensity": 6,
+   "unlit": true,
+   "roughness": 1
+  },
+  {
+   "name": "decal_graffiti_01",
+   "texture": "models/palmcity/textures/decal_graffiti_01.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_03",
+   "texture": "models/palmcity/textures/decal_graffiti_03.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_05",
+   "texture": "models/palmcity/textures/decal_graffiti_05.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_08",
+   "texture": "models/palmcity/textures/decal_graffiti_08.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_12",
+   "texture": "models/palmcity/textures/decal_graffiti_12.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_big_01",
+   "texture": "models/palmcity/textures/decal_graffiti_big_01.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_graffiti_big_02",
+   "texture": "models/palmcity/textures/decal_graffiti_big_02.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_posters_01",
+   "texture": "models/palmcity/textures/decal_posters_01.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "decal_grunge_01",
+   "texture": "models/palmcity/textures/decal_grunge_01.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "alphaTest": true
+  },
+  {
+   "name": "cut_chain_link_fence_01",
+   "texture": "models/palmcity/textures/chain_link_fence_01.png",
+   "color": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "roughness": 0.9,
+   "alphaTest": true,
+   "twoSided": true
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitive": "plane",
+   "size": [
+    40,
+    16
+   ],
+   "uvScale": [
+    20,
+    8
+   ]
+  },
+  {
+   "name": "wall",
+   "primitive": "plane",
+   "size": [
+    26,
+    9
+   ],
+   "uvScale": [
+    65,
+    22.5
+   ]
+  },
+  {
+   "name": "wall_back",
+   "primitive": "plane",
+   "size": [
+    6,
+    9
+   ],
+   "uvScale": [
+    15,
+    22.5
+   ]
+  },
+  {
+   "name": "decal",
+   "primitive": "plane",
+   "size": [
+    1.8,
+    1.8
+   ],
+   "uvScale": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "decal_big",
+   "primitive": "plane",
+   "size": [
+    3.4,
+    3.4
+   ],
+   "uvScale": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "flame",
+   "primitive": "sphere",
+   "radius": 0.2
+  },
+  {
+   "name": "neon_11",
+   "gltf": "models/palmcity/neon_11.glb"
+  },
+  {
+   "name": "neon_7",
+   "gltf": "models/palmcity/neon_7.glb"
+  },
+  {
+   "name": "back_door",
+   "gltf": "models/palmcity/back_door.glb"
+  },
+  {
+   "name": "gutter",
+   "gltf": "models/palmcity/gutter.glb"
+  },
+  {
+   "name": "wall_light",
+   "gltf": "models/palmcity/wall_light.glb"
+  },
+  {
+   "name": "poster_shark",
+   "gltf": "models/palmcity/poster_shark.glb"
+  },
+  {
+   "name": "poster_rock",
+   "gltf": "models/palmcity/poster_rock.glb"
+  },
+  {
+   "name": "garage_door",
+   "gltf": "models/palmcity/garage_door.glb"
+  },
+  {
+   "name": "wall_light_2",
+   "gltf": "models/palmcity/wall_light_2.glb"
+  },
+  {
+   "name": "power_boxes",
+   "gltf": "models/palmcity/power_boxes.glb"
+  },
+  {
+   "name": "poster_burger",
+   "gltf": "models/palmcity/poster_burger.glb"
+  },
+  {
+   "name": "poster_mj",
+   "gltf": "models/palmcity/poster_mj.glb"
+  },
+  {
+   "name": "chain_fence",
+   "gltf": "models/palmcity/chain_fence.glb"
+  },
+  {
+   "name": "chain_fence__cut_chain_link_fence_01",
+   "gltf": "models/palmcity/chain_fence__cut_chain_link_fence_01.glb"
+  },
+  {
+   "name": "chain_fence_post",
+   "gltf": "models/palmcity/chain_fence_post.glb"
+  },
+  {
+   "name": "danger_sign",
+   "gltf": "models/palmcity/danger_sign.glb"
+  },
+  {
+   "name": "crate",
+   "gltf": "models/palmcity/crate.glb"
+  },
+  {
+   "name": "trash_bag",
+   "gltf": "models/palmcity/trash_bag.glb"
+  },
+  {
+   "name": "cone",
+   "gltf": "models/palmcity/cone.glb"
+  },
+  {
+   "name": "drum_bin",
+   "gltf": "models/palmcity/drum_bin.glb"
+  },
+  {
+   "name": "dumpster",
+   "gltf": "models/palmcity/dumpster.glb"
+  },
+  {
+   "name": "trash_bag_open",
+   "gltf": "models/palmcity/trash_bag_open.glb"
+  },
+  {
+   "name": "trash_bin",
+   "gltf": "models/palmcity/trash_bin.glb"
+  },
+  {
+   "name": "burn_barrel",
+   "gltf": "models/palmcity/burn_barrel.glb"
+  },
+  {
+   "name": "cardboard",
+   "gltf": "models/palmcity/cardboard.glb"
+  },
+  {
+   "name": "pizza_box",
+   "gltf": "models/palmcity/pizza_box.glb"
+  },
+  {
+   "name": "newspaper",
+   "gltf": "models/palmcity/newspaper.glb"
+  },
+  {
+   "name": "can_crushed",
+   "gltf": "models/palmcity/can_crushed.glb"
+  },
+  {
+   "name": "bottle",
+   "gltf": "models/palmcity/bottle.glb"
+  },
+  {
+   "name": "bottle_2",
+   "gltf": "models/palmcity/bottle_2.glb"
+  },
+  {
+   "name": "spray_can",
+   "gltf": "models/palmcity/spray_can.glb"
+  },
+  {
+   "name": "manhole",
+   "gltf": "models/palmcity/manhole.glb"
+  },
+  {
+   "name": "street_lamp",
+   "gltf": "models/palmcity/street_lamp.glb"
+  },
+  {
+   "name": "hydrant",
+   "gltf": "models/palmcity/hydrant.glb"
+  },
+  {
+   "name": "mailbox",
+   "gltf": "models/palmcity/mailbox.glb"
+  },
+  {
+   "name": "chr_moderncivilian_01",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_01"
+  },
+  {
+   "name": "chr_moderncivilian_02",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_02"
+  },
+  {
+   "name": "chr_moderncivilian_03",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_03"
+  },
+  {
+   "name": "chr_moderncivilian_04",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_04"
+  },
+  {
+   "name": "chr_moderncivilian_05",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_05"
+  },
+  {
+   "name": "chr_moderncivilian_06",
+   "gltf": "models/synty-chr/sidekick.glb",
+   "node": "moderncivilian_06"
+  },
+  {
+   "name": "phone",
+   "gltf": "models/palmcity/phone.glb"
+  },
+  {
+   "name": "stash_ammo",
+   "gltf": "models/palmcity/stash_ammo.glb"
+  },
+  {
+   "name": "stash_weapons",
+   "gltf": "models/palmcity/stash_weapons.glb"
+  },
+  {
+   "name": "stash_supplies",
+   "gltf": "models/palmcity/stash_supplies.glb"
+  },
+  {
+   "name": "pile",
+   "gltf": "models/palmcity/pile.glb"
+  },
+  {
+   "name": "vm_pistol",
+   "gltf": "models/viewmodel/vm_pistol.glb"
+  },
+  {
+   "name": "vm_rifle",
+   "gltf": "models/viewmodel/vm_rifle.glb"
+  },
+  {
+   "name": "pistol",
+   "gltf": "models/palmcity/pistol.glb"
+  },
+  {
+   "name": "pistol_slide",
+   "gltf": "models/palmcity/pistol_slide.glb"
+  },
+  {
+   "name": "pistol_mag",
+   "gltf": "models/palmcity/pistol_mag.glb"
+  },
+  {
+   "name": "rifle",
+   "gltf": "models/palmcity/rifle.glb"
+  },
+  {
+   "name": "item_silencer",
+   "gltf": "models/palmcity/item_silencer.glb"
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "floor",
+   "mesh": "floor",
+   "material": "asphalt",
+   "position": [
+    8,
+    0,
+    0
+   ],
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 3,
+   "name": "wall left",
+   "mesh": "wall",
+   "material": "bricks",
+   "position": [
+    10,
+    4.5,
+    -2.75
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 4,
+   "name": "wall right",
+   "mesh": "wall",
+   "material": "bricks_dark",
+   "position": [
+    10,
+    4.5,
+    2.75
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    -0.707107,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 5,
+   "name": "wall back",
+   "mesh": "wall_back",
+   "material": "concrete",
+   "position": [
+    19.5,
+    4.5,
+    0
+   ],
+   "rotation": [
+    0.5,
+    -0.5,
+    0.5,
+    0.5
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 893,
+   "name": "neon",
+   "mesh": "neon_11",
+   "position": [
+    4.5,
+    3.2,
+    -2.74
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true,
+   "scale": [
+    2.2,
+    2.2,
+    2.2
+   ]
+  },
+  {
+   "id": 894,
+   "name": "neon 2",
+   "mesh": "neon_7",
+   "position": [
+    8.5,
+    2.8,
+    -2.74
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": 895,
+   "name": "back_door",
+   "mesh": "back_door",
+   "position": [
+    12.5,
+    0,
+    -2.75
+   ],
+   "rotation": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 896,
+   "name": "gutter",
+   "mesh": "gutter",
+   "position": [
+    2,
+    0,
+    -2.6
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 897,
+   "name": "wall_light",
+   "mesh": "wall_light",
+   "position": [
+    11.5,
+    3.2,
+    -2.72
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 898,
+   "name": "decal_graffiti_big_01",
+   "mesh": "decal_big",
+   "material": "decal_graffiti_big_01",
+   "position": [
+    6.5,
+    1.6,
+    -2.72
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 899,
+   "name": "decal_graffiti_03",
+   "mesh": "decal",
+   "material": "decal_graffiti_03",
+   "position": [
+    2.4,
+    1.3,
+    -2.72
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 900,
+   "name": "decal_graffiti_08",
+   "mesh": "decal",
+   "material": "decal_graffiti_08",
+   "position": [
+    14.5,
+    1.8,
+    -2.72
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 901,
+   "name": "decal_posters_01",
+   "mesh": "decal",
+   "material": "decal_posters_01",
+   "position": [
+    9.8,
+    1.7,
+    -2.72
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 902,
+   "name": "poster_shark",
+   "mesh": "poster_shark",
+   "position": [
+    3.2,
+    1.9,
+    -2.74
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 903,
+   "name": "poster_rock",
+   "mesh": "poster_rock",
+   "position": [
+    14.2,
+    1.6,
+    -2.74
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 904,
+   "name": "garage_door",
+   "mesh": "garage_door",
+   "position": [
+    12.5,
+    0,
+    2.75
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 905,
+   "name": "wall_light_2",
+   "mesh": "wall_light_2",
+   "position": [
+    12.5,
+    2.8,
+    2.72
+   ],
+   "rotation": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 906,
+   "name": "power_boxes",
+   "mesh": "power_boxes",
+   "position": [
+    7.5,
+    0,
+    2.86
+   ],
+   "rotation": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 907,
+   "name": "gutter",
+   "mesh": "gutter",
+   "position": [
+    15.3,
+    0,
+    2.6
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 908,
+   "name": "decal_graffiti_big_02",
+   "mesh": "decal_big",
+   "material": "decal_graffiti_big_02",
+   "position": [
+    4.5,
+    1.7,
+    2.72
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    -0.707107,
+    0
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 909,
+   "name": "decal_graffiti_05",
+   "mesh": "decal",
+   "material": "decal_graffiti_05",
+   "position": [
+    10,
+    1.4,
+    2.72
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    -0.707107,
+    0
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 910,
+   "name": "decal_graffiti_12",
+   "mesh": "decal",
+   "material": "decal_graffiti_12",
+   "position": [
+    13,
+    1.6,
+    2.72
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    -0.707107,
+    0
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 911,
+   "name": "decal_grunge_01",
+   "mesh": "decal",
+   "material": "decal_grunge_01",
+   "position": [
+    9,
+    0.6,
+    2.72
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    -0.707107,
+    0
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 912,
+   "name": "poster_burger",
+   "mesh": "poster_burger",
+   "position": [
+    5.5,
+    1.8,
+    2.74
+   ],
+   "rotation": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 913,
+   "name": "poster_mj",
+   "mesh": "poster_mj",
+   "position": [
+    11,
+    1.5,
+    2.6
+   ],
+   "rotation": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 914,
+   "name": "chain_fence",
+   "mesh": "chain_fence",
+   "position": [
+    16,
+    0,
+    -2.5
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 915,
+   "name": "chain_fence",
+   "mesh": "chain_fence__cut_chain_link_fence_01",
+   "position": [
+    16,
+    0,
+    -2.5
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true,
+   "material": "cut_chain_link_fence_01"
+  },
+  {
+   "id": 916,
+   "name": "chain_fence",
+   "mesh": "chain_fence",
+   "position": [
+    16,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 917,
+   "name": "chain_fence",
+   "mesh": "chain_fence__cut_chain_link_fence_01",
+   "position": [
+    16,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true,
+   "material": "cut_chain_link_fence_01"
+  },
+  {
+   "id": 918,
+   "name": "chain_fence_post",
+   "mesh": "chain_fence_post",
+   "position": [
+    16,
+    0,
+    -2.5
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 919,
+   "name": "chain_fence_post",
+   "mesh": "chain_fence_post",
+   "position": [
+    16,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 920,
+   "name": "chain_fence_post",
+   "mesh": "chain_fence_post",
+   "position": [
+    16,
+    0,
+    2.5
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 921,
+   "name": "danger_sign",
+   "mesh": "danger_sign",
+   "position": [
+    15.95,
+    1.5,
+    0.3
+   ],
+   "rotation": [
+    0,
+    -0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true,
+   "scale": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": 922,
+   "name": "crate",
+   "mesh": "crate",
+   "position": [
+    17.5,
+    0,
+    -1.2
+   ],
+   "rotation": [
+    0,
+    0.173648,
+    0,
+    0.984808
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 923,
+   "name": "crate",
+   "mesh": "crate",
+   "position": [
+    17.6,
+    0.9,
+    -1.2
+   ],
+   "rotation": [
+    0,
+    0.573576,
+    0,
+    0.819152
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 924,
+   "name": "trash_bag",
+   "mesh": "trash_bag",
+   "position": [
+    17.5,
+    0,
+    1.5
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 925,
+   "name": "cone",
+   "mesh": "cone",
+   "position": [
+    18.5,
+    0,
+    0.6
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 926,
+   "name": "drum_bin",
+   "mesh": "drum_bin",
+   "position": [
+    18.2,
+    0,
+    -2
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 927,
+   "name": "dumpster",
+   "mesh": "dumpster",
+   "position": [
+    9,
+    0,
+    1.6
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 928,
+   "name": "trash_bag",
+   "mesh": "trash_bag",
+   "position": [
+    7.4,
+    0,
+    1.9
+   ],
+   "rotation": [
+    0,
+    0.258819,
+    0,
+    0.965926
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 929,
+   "name": "trash_bag_open",
+   "mesh": "trash_bag_open",
+   "position": [
+    10.6,
+    0,
+    1.8
+   ],
+   "rotation": [
+    0,
+    0.984808,
+    0,
+    0.173648
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 930,
+   "name": "trash_bag",
+   "mesh": "trash_bag",
+   "position": [
+    10.9,
+    0,
+    1.1
+   ],
+   "rotation": [
+    0,
+    0.819152,
+    0,
+    -0.573576
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 931,
+   "name": "trash_bin",
+   "mesh": "trash_bin",
+   "position": [
+    6.2,
+    0,
+    2.2
+   ],
+   "rotation": [
+    0,
+    0.984808,
+    0,
+    0.173648
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 932,
+   "name": "burn_barrel",
+   "mesh": "burn_barrel",
+   "position": [
+    5.5,
+    0,
+    -1.6
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 933,
+   "name": "fire",
+   "mesh": "flame",
+   "material": "fire",
+   "position": [
+    5.5,
+    1.05,
+    -1.6
+   ],
+   "castShadows": false
+  },
+  {
+   "id": 934,
+   "name": "cardboard",
+   "mesh": "cardboard",
+   "position": [
+    3.2,
+    0,
+    -1.7
+   ],
+   "rotation": [
+    0,
+    0.819152,
+    0,
+    0.573576
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 935,
+   "name": "cardboard",
+   "mesh": "cardboard",
+   "position": [
+    12.2,
+    0,
+    -0.8
+   ],
+   "rotation": [
+    0,
+    0.173648,
+    0,
+    0.984808
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 936,
+   "name": "crate",
+   "mesh": "crate",
+   "position": [
+    14.5,
+    0,
+    -2.1
+   ],
+   "rotation": [
+    0,
+    0.087156,
+    0,
+    0.996195
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 937,
+   "name": "pizza_box",
+   "mesh": "pizza_box",
+   "position": [
+    8.2,
+    0,
+    -0.6
+   ],
+   "rotation": [
+    0,
+    0.573576,
+    0,
+    0.819152
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 938,
+   "name": "newspaper",
+   "mesh": "newspaper",
+   "position": [
+    6.8,
+    0,
+    0.4
+   ],
+   "rotation": [
+    0,
+    0.173648,
+    0,
+    0.984808
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 939,
+   "name": "newspaper",
+   "mesh": "newspaper",
+   "position": [
+    13,
+    0,
+    1.4
+   ],
+   "rotation": [
+    0,
+    0.984808,
+    0,
+    -0.173648
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 940,
+   "name": "can_crushed",
+   "mesh": "can_crushed",
+   "position": [
+    4.2,
+    0,
+    0.3
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 941,
+   "name": "can_crushed",
+   "mesh": "can_crushed",
+   "position": [
+    9.6,
+    0,
+    -1.4
+   ],
+   "rotation": [
+    0,
+    0.422618,
+    0,
+    0.906308
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 942,
+   "name": "bottle",
+   "mesh": "bottle",
+   "position": [
+    7.6,
+    0,
+    -2.3
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 943,
+   "name": "bottle_2",
+   "mesh": "bottle_2",
+   "position": [
+    11.3,
+    0,
+    0.9
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 944,
+   "name": "spray_can",
+   "mesh": "spray_can",
+   "position": [
+    6.9,
+    0.05,
+    -2.2
+   ],
+   "rotation": [
+    0.707107,
+    0,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 945,
+   "name": "manhole",
+   "mesh": "manhole",
+   "position": [
+    10,
+    0.005,
+    0.2
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 946,
+   "name": "street_lamp",
+   "mesh": "street_lamp",
+   "position": [
+    -1.5,
+    0,
+    2.3
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 947,
+   "name": "hydrant",
+   "mesh": "hydrant",
+   "position": [
+    -1.5,
+    0,
+    -2.2
+   ],
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 948,
+   "name": "mailbox",
+   "mesh": "mailbox",
+   "position": [
+    -2.5,
+    0,
+    3.5
+   ],
+   "rotation": [
+    0,
+    0.707107,
+    0,
+    0.707107
+   ],
+   "castShadows": true
+  },
+  {
+   "id": 10,
+   "name": "Walker",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "FlatWalker",
+     "Start": [
+      -3,
+      0,
+      0.3
+     ],
+     "StartYaw": 90,
+     "StartPitch": 2,
+     "EyeHeight": 1.6,
+     "FieldOfView": 60
+    }
+   ]
+  },
+  {
+   "id": 7000,
+   "name": "lights",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyLights"
+    }
+   ]
+  },
+  {
+   "id": 7001,
+   "name": "fire barrel",
+   "position": [
+    5.5,
+    1.3,
+    -1.6
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      1,
+      0.45,
+      0.12,
+      1
+     ],
+     "Intensity": 3,
+     "Range": 7,
+     "Flicker": 0.8
+    }
+   ]
+  },
+  {
+   "id": 7002,
+   "name": "neon",
+   "position": [
+    4.5,
+    3.2,
+    -2
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      1,
+      0.15,
+      0.4,
+      1
+     ],
+     "Intensity": 2.5,
+     "Range": 6,
+     "Shadows": false
+    }
+   ]
+  },
+  {
+   "id": 7003,
+   "name": "neon 2",
+   "position": [
+    8.5,
+    2.8,
+    -2
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      1,
+      0.25,
+      0.35,
+      1
+     ],
+     "Intensity": 1.5,
+     "Range": 5,
+     "Shadows": false
+    }
+   ]
+  },
+  {
+   "id": 7004,
+   "name": "purple",
+   "position": [
+    12.5,
+    2.8,
+    2
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      0.45,
+      0.3,
+      1,
+      1
+     ],
+     "Intensity": 3,
+     "Range": 9
+    }
+   ]
+  },
+  {
+   "id": 7005,
+   "name": "sodium street lamp",
+   "position": [
+    -1.5,
+    4.6,
+    2.3
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      1,
+      0.68,
+      0.3,
+      1
+     ],
+     "Intensity": 4,
+     "Range": 14,
+     "Direction": [
+      0.2,
+      -1,
+      -0.3
+     ],
+     "Cone": 0.5736
+    }
+   ]
+  },
+  {
+   "id": 7006,
+   "name": "over the fence",
+   "position": [
+    14.5,
+    3,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyLamp",
+     "Tint": [
+      0.5,
+      0.65,
+      1,
+      1
+     ],
+     "Intensity": 2,
+     "Range": 9
+    }
+   ]
+  },
+  {
+   "id": 700999,
+   "name": "ragdoll_skin",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "RagdollSkin",
+     "Skin": "ragdoll/sidekick-skin.bin"
+    }
+   ]
+  },
+  {
+   "id": 700000,
+   "name": "moderncivilian_01_0",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 0,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 1165,
+   "name": "ragdolls",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "Ragdoll",
+     "SpawnCount": 0,
+     "DistanceLod": true,
+     "Build": "ragdoll/sidekick-build.bin",
+     "JointModel": "ragdoll/sidekick-joints.bin"
+    }
+   ]
+  },
+  {
+   "id": 1166,
+   "name": "ragdoll_brain",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "RagdollBrain",
+     "JointModel": "ragdoll/sidekick-joints.bin"
+    }
+   ]
+  },
+  {
+   "id": 1167,
+   "name": "ragdoll_play",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "RagdollPlay",
+     "BeachCount": 0,
+     "BeachChart": [
+      30,
+      0,
+      50
+     ],
+     "CityCount": 0,
+     "CityChart": [
+      7.5,
+      0,
+      0.4
+     ],
+     "CityRadius": 1.8,
+     "NearCount": 6
+    }
+   ]
+  },
+  {
+   "id": 700001,
+   "name": "moderncivilian_02_1",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 1,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700002,
+   "name": "moderncivilian_03_2",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 2,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700003,
+   "name": "moderncivilian_04_3",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 3,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700004,
+   "name": "moderncivilian_05_4",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 4,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700005,
+   "name": "moderncivilian_06_5",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 5,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700006,
+   "name": "moderncivilian_01_6",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 6,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700007,
+   "name": "moderncivilian_02_7",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 7,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700008,
+   "name": "moderncivilian_03_8",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 8,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700009,
+   "name": "moderncivilian_04_9",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 9,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700010,
+   "name": "moderncivilian_05_10",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 10,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700011,
+   "name": "moderncivilian_06_11",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 11,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700012,
+   "name": "moderncivilian_01_12",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 12,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700013,
+   "name": "moderncivilian_02_13",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 13,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700014,
+   "name": "moderncivilian_03_14",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 14,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700015,
+   "name": "moderncivilian_04_15",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 15,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700016,
+   "name": "moderncivilian_05_16",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 16,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700017,
+   "name": "moderncivilian_06_17",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 17,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700018,
+   "name": "moderncivilian_01_18",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 18,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700019,
+   "name": "moderncivilian_02_19",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 19,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700020,
+   "name": "moderncivilian_03_20",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 20,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700021,
+   "name": "moderncivilian_04_21",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 21,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700022,
+   "name": "moderncivilian_05_22",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 22,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700023,
+   "name": "moderncivilian_06_23",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 23,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700024,
+   "name": "moderncivilian_01_24",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 24,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700025,
+   "name": "moderncivilian_02_25",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 25,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700026,
+   "name": "moderncivilian_03_26",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 26,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700027,
+   "name": "moderncivilian_04_27",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 27,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700028,
+   "name": "moderncivilian_05_28",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 28,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700029,
+   "name": "moderncivilian_06_29",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 29,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700030,
+   "name": "moderncivilian_01_30",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 30,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700031,
+   "name": "moderncivilian_02_31",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 31,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700032,
+   "name": "moderncivilian_03_32",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 32,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700033,
+   "name": "moderncivilian_04_33",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 33,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700034,
+   "name": "moderncivilian_05_34",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 34,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700035,
+   "name": "moderncivilian_06_35",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 35,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700036,
+   "name": "moderncivilian_01_36",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 36,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700037,
+   "name": "moderncivilian_02_37",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 37,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700038,
+   "name": "moderncivilian_03_38",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 38,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700039,
+   "name": "moderncivilian_04_39",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 39,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700040,
+   "name": "moderncivilian_05_40",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 40,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700041,
+   "name": "moderncivilian_06_41",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 41,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700042,
+   "name": "moderncivilian_01_42",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 42,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700043,
+   "name": "moderncivilian_02_43",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 43,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700044,
+   "name": "moderncivilian_03_44",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 44,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700045,
+   "name": "moderncivilian_04_45",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 45,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700046,
+   "name": "moderncivilian_05_46",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 46,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700047,
+   "name": "moderncivilian_06_47",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 47,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700048,
+   "name": "moderncivilian_01_48",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 48,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700049,
+   "name": "moderncivilian_02_49",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 49,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700050,
+   "name": "moderncivilian_03_50",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 50,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700051,
+   "name": "moderncivilian_04_51",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 51,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700052,
+   "name": "moderncivilian_05_52",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 52,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700053,
+   "name": "moderncivilian_06_53",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 53,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700054,
+   "name": "moderncivilian_01_54",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 54,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700055,
+   "name": "moderncivilian_02_55",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 55,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700056,
+   "name": "moderncivilian_03_56",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 56,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700057,
+   "name": "moderncivilian_04_57",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 57,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700058,
+   "name": "moderncivilian_05_58",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 58,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700059,
+   "name": "moderncivilian_06_59",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 59,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700060,
+   "name": "moderncivilian_01_60",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 60,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700061,
+   "name": "moderncivilian_02_61",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 61,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700062,
+   "name": "moderncivilian_03_62",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 62,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700063,
+   "name": "moderncivilian_04_63",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 63,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700064,
+   "name": "moderncivilian_05_64",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 64,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700065,
+   "name": "moderncivilian_06_65",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 65,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700066,
+   "name": "moderncivilian_01_66",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 66,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700067,
+   "name": "moderncivilian_02_67",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 67,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700068,
+   "name": "moderncivilian_03_68",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 68,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700069,
+   "name": "moderncivilian_04_69",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 69,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700070,
+   "name": "moderncivilian_05_70",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 70,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700071,
+   "name": "moderncivilian_06_71",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 71,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700072,
+   "name": "moderncivilian_01_72",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 72,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700073,
+   "name": "moderncivilian_02_73",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 73,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700074,
+   "name": "moderncivilian_03_74",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 74,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700075,
+   "name": "moderncivilian_04_75",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 75,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700076,
+   "name": "moderncivilian_05_76",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 76,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700077,
+   "name": "moderncivilian_06_77",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 77,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700078,
+   "name": "moderncivilian_01_78",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 78,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700079,
+   "name": "moderncivilian_02_79",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 79,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700080,
+   "name": "moderncivilian_03_80",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 80,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700081,
+   "name": "moderncivilian_04_81",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 81,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700082,
+   "name": "moderncivilian_05_82",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 82,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700083,
+   "name": "moderncivilian_06_83",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 83,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700084,
+   "name": "moderncivilian_01_84",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 84,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700085,
+   "name": "moderncivilian_02_85",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 85,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700086,
+   "name": "moderncivilian_03_86",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 86,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700087,
+   "name": "moderncivilian_04_87",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 87,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700088,
+   "name": "moderncivilian_05_88",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 88,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700089,
+   "name": "moderncivilian_06_89",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 89,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700090,
+   "name": "moderncivilian_01_90",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 90,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700091,
+   "name": "moderncivilian_02_91",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 91,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700092,
+   "name": "moderncivilian_03_92",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 92,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700093,
+   "name": "moderncivilian_04_93",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 93,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700094,
+   "name": "moderncivilian_05_94",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 94,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700095,
+   "name": "moderncivilian_06_95",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 95,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700096,
+   "name": "moderncivilian_01_96",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 96,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700097,
+   "name": "moderncivilian_02_97",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 97,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700098,
+   "name": "moderncivilian_03_98",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 98,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700099,
+   "name": "moderncivilian_04_99",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 99,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700100,
+   "name": "moderncivilian_05_100",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 100,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700101,
+   "name": "moderncivilian_06_101",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 101,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700102,
+   "name": "moderncivilian_01_102",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 102,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700103,
+   "name": "moderncivilian_02_103",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 103,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700104,
+   "name": "moderncivilian_03_104",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 104,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700105,
+   "name": "moderncivilian_04_105",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 105,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700106,
+   "name": "moderncivilian_05_106",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 106,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700107,
+   "name": "moderncivilian_06_107",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 107,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700108,
+   "name": "moderncivilian_01_108",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 108,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700109,
+   "name": "moderncivilian_02_109",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 109,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700110,
+   "name": "moderncivilian_03_110",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 110,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700111,
+   "name": "moderncivilian_04_111",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 111,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700112,
+   "name": "moderncivilian_05_112",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 112,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700113,
+   "name": "moderncivilian_06_113",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 113,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700114,
+   "name": "moderncivilian_01_114",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 114,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700115,
+   "name": "moderncivilian_02_115",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 115,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700116,
+   "name": "moderncivilian_03_116",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 116,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700117,
+   "name": "moderncivilian_04_117",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 117,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700118,
+   "name": "moderncivilian_05_118",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 118,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700119,
+   "name": "moderncivilian_06_119",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 119,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700120,
+   "name": "moderncivilian_01_120",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 120,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700121,
+   "name": "moderncivilian_02_121",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 121,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 700122,
+   "name": "moderncivilian_03_122",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_03",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 122,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 2
+    }
+   ]
+  },
+  {
+   "id": 700123,
+   "name": "moderncivilian_04_123",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_04",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 123,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 3
+    }
+   ]
+  },
+  {
+   "id": 700124,
+   "name": "moderncivilian_05_124",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_05",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 124,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 4
+    }
+   ]
+  },
+  {
+   "id": 700125,
+   "name": "moderncivilian_06_125",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_06",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 125,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 5
+    }
+   ]
+  },
+  {
+   "id": 700126,
+   "name": "moderncivilian_01_126",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_01",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 126,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 0
+    }
+   ]
+  },
+  {
+   "id": 700127,
+   "name": "moderncivilian_02_127",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "mesh": "chr_moderncivilian_02",
+   "castShadows": true,
+   "components": [
+    {
+     "type": "RagdollFigure",
+     "Ragdoll": 127,
+     "ChartPosition": [
+      7.5,
+      0,
+      0.4
+     ],
+     "Yaw": 45,
+     "Clip": -1,
+     "ClipSpeed": 1,
+     "Lods": false,
+     "Body": 1
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "ambient occlusion",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyAmbientOcclusion"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "water reflections",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyWaterReflections"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "hand light",
+   "mesh": "phone",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyFlashlight"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "buoyancy",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyBuoyancy"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "carry",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyCarry"
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "inventory",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyInventory"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name": "effects",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyEffects"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "volumetrics",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyVolumetrics"
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name": "trails",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyTrails",
+     "Surface": 1
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "name": "shell tracer",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.08,
+      0.12
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Size": [
+      9,
+      8,
+      6,
+      3
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.025,
+     "Blend": "Additive",
+     "Brightness": 16,
+     "Lighting": 0,
+     "Color0": [
+      1,
+      0.95,
+      0.75,
+      1
+     ],
+     "Color1": [
+      1,
+      0.8,
+      0.45,
+      1
+     ],
+     "Color2": [
+      1,
+      0.55,
+      0.2,
+      0.8
+     ],
+     "Color3": [
+      1,
+      0.3,
+      0.1,
+      0
+     ],
+     "Reserve": 512
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "name": "shell fireball",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.35,
+      0.75
+     ],
+     "Shape": "Sphere",
+     "Radius": 30,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      200,
+      700
+     ],
+     "Drag": 2.5,
+     "Gravity": [
+      0,
+      0,
+      90
+     ],
+     "Turbulence": 250,
+     "TurbulenceSize": 60,
+     "Size": [
+      90,
+      240,
+      330,
+      350
+     ],
+     "SizeRandom": 0.4,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -120,
+      120
+     ],
+     "Blend": "Additive",
+     "Brightness": 5,
+     "Lighting": 0,
+     "Softness": 24,
+     "Color0": [
+      1,
+      0.75,
+      0.4,
+      1
+     ],
+     "Color1": [
+      1,
+      0.45,
+      0.1,
+      0.9
+     ],
+     "Color2": [
+      0.6,
+      0.12,
+      0.02,
+      0.5
+     ],
+     "Color3": [
+      0.2,
+      0.03,
+      0,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.22,
+      0.6,
+      1
+     ],
+     "Reserve": 200
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "name": "shell fireball (small)",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.35,
+      0.75
+     ],
+     "Shape": "Sphere",
+     "Radius": 12,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      120,
+      380
+     ],
+     "Drag": 2.5,
+     "Gravity": [
+      0,
+      0,
+      90
+     ],
+     "Turbulence": 250,
+     "TurbulenceSize": 60,
+     "Size": [
+      40,
+      100,
+      140,
+      150
+     ],
+     "SizeRandom": 0.4,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -120,
+      120
+     ],
+     "Blend": "Additive",
+     "Brightness": 5,
+     "Lighting": 0,
+     "Softness": 24,
+     "Color0": [
+      1,
+      0.75,
+      0.4,
+      1
+     ],
+     "Color1": [
+      1,
+      0.45,
+      0.1,
+      0.9
+     ],
+     "Color2": [
+      0.6,
+      0.12,
+      0.02,
+      0.5
+     ],
+     "Color3": [
+      0.2,
+      0.03,
+      0,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.22,
+      0.6,
+      1
+     ],
+     "Reserve": 100
+    }
+   ]
+  },
+  {
+   "id": 43,
+   "name": "shell smoke",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      4,
+      8
+     ],
+     "Shape": "Sphere",
+     "Radius": 30,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      80,
+      260
+     ],
+     "Drag": 1.3,
+     "Gravity": [
+      0,
+      0,
+      28
+     ],
+     "Turbulence": 140,
+     "TurbulenceSize": 90,
+     "TurbulenceSpeed": 0.7,
+     "Size": [
+      120,
+      280,
+      400,
+      480
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -18,
+      18
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 40,
+     "Color0": [
+      0.9,
+      0.45,
+      0.2,
+      0.3
+     ],
+     "Color1": [
+      0.22,
+      0.2,
+      0.18,
+      0.8
+     ],
+     "Color2": [
+      0.36,
+      0.35,
+      0.34,
+      0.55
+     ],
+     "Color3": [
+      0.5,
+      0.5,
+      0.5,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.1,
+      0.5,
+      1
+     ],
+     "Reserve": 160
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "name": "shell smoke (small)",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      2.5,
+      5
+     ],
+     "Shape": "Sphere",
+     "Radius": 12,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      60,
+      180
+     ],
+     "Drag": 1.3,
+     "Gravity": [
+      0,
+      0,
+      28
+     ],
+     "Turbulence": 140,
+     "TurbulenceSize": 90,
+     "TurbulenceSpeed": 0.7,
+     "Size": [
+      50,
+      120,
+      170,
+      200
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -18,
+      18
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 40,
+     "Color0": [
+      0.9,
+      0.45,
+      0.2,
+      0.3
+     ],
+     "Color1": [
+      0.22,
+      0.2,
+      0.18,
+      0.8
+     ],
+     "Color2": [
+      0.36,
+      0.35,
+      0.34,
+      0.55
+     ],
+     "Color3": [
+      0.5,
+      0.5,
+      0.5,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.1,
+      0.5,
+      1
+     ],
+     "Reserve": 80
+    }
+   ]
+  },
+  {
+   "id": 45,
+   "name": "shell dust",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1.6,
+      3.2
+     ],
+     "Shape": "Ring",
+     "Radius": 70,
+     "RingThickness": 0.35,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      500,
+      1000
+     ],
+     "Drag": 2.8,
+     "Gravity": [
+      0,
+      0,
+      -15
+     ],
+     "Size": [
+      80,
+      200,
+      300,
+      320
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -30,
+      30
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 30,
+     "Color0": [
+      0.6,
+      0.55,
+      0.45,
+      0.5
+     ],
+     "Color1": [
+      0.58,
+      0.53,
+      0.44,
+      0.55
+     ],
+     "Color2": [
+      0.55,
+      0.52,
+      0.46,
+      0.3
+     ],
+     "Color3": [
+      0.5,
+      0.5,
+      0.48,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.15,
+      0.6,
+      1
+     ],
+     "Reserve": 200
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "name": "shell dust (small)",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1.2,
+      2.4
+     ],
+     "Shape": "Ring",
+     "Radius": 30,
+     "RingThickness": 0.35,
+     "Direction": [
+      0,
+      0,
+      0
+     ],
+     "Speed": [
+      300,
+      600
+     ],
+     "Drag": 2.8,
+     "Gravity": [
+      0,
+      0,
+      -15
+     ],
+     "Size": [
+      40,
+      100,
+      150,
+      160
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -30,
+      30
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 30,
+     "Color0": [
+      0.6,
+      0.55,
+      0.45,
+      0.5
+     ],
+     "Color1": [
+      0.58,
+      0.53,
+      0.44,
+      0.55
+     ],
+     "Color2": [
+      0.55,
+      0.52,
+      0.46,
+      0.3
+     ],
+     "Color3": [
+      0.5,
+      0.5,
+      0.48,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.15,
+      0.6,
+      1
+     ],
+     "Reserve": 100
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "name": "shell sparks",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.5,
+      1.6
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 65,
+     "Speed": [
+      500,
+      2000
+     ],
+     "VelocityRandom": 0.3,
+     "Gravity": [
+      0,
+      0,
+      -386
+     ],
+     "Drag": 0.6,
+     "Size": [
+      3.5,
+      3,
+      2.2,
+      0.6
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.045,
+     "Blend": "Additive",
+     "Brightness": 12,
+     "Lighting": 0,
+     "Color0": [
+      1,
+      0.9,
+      0.6,
+      1
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.2,
+      1
+     ],
+     "Color2": [
+      1,
+      0.35,
+      0.1,
+      0.9
+     ],
+     "Color3": [
+      0.7,
+      0.12,
+      0.04,
+      0
+     ],
+     "CollideDepth": true,
+     "Bounce": 0.4,
+     "Friction": 0.3,
+     "CollisionRadius": 1,
+     "Reserve": 640
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "name": "shell debris",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1.5,
+      3.2
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 55,
+     "Speed": [
+      400,
+      1500
+     ],
+     "Gravity": [
+      0,
+      0,
+      -386
+     ],
+     "Drag": 0.25,
+     "Size": [
+      10,
+      10,
+      9,
+      8
+     ],
+     "SizeRandom": 0.5,
+     "Sprite": "builtin:soft",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -400,
+      400
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Color0": [
+      0.3,
+      0.25,
+      0.18,
+      1
+     ],
+     "Color1": [
+      0.3,
+      0.25,
+      0.18,
+      1
+     ],
+     "Color2": [
+      0.3,
+      0.25,
+      0.18,
+      1
+     ],
+     "Color3": [
+      0.3,
+      0.25,
+      0.18,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.3,
+      0.85,
+      1
+     ],
+     "CollideDepth": true,
+     "Bounce": 0.3,
+     "Friction": 0.5,
+     "CollisionRadius": 2,
+     "Reserve": 240
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "name": "gun smoke",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1.6,
+      3
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 20,
+     "Speed": [
+      200,
+      700
+     ],
+     "VelocityRandom": 0.3,
+     "Drag": 3.5,
+     "Gravity": [
+      0,
+      0,
+      18
+     ],
+     "Turbulence": 70,
+     "TurbulenceSize": 40,
+     "Size": [
+      36,
+      90,
+      140,
+      170
+     ],
+     "SizeRandom": 0.35,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -40,
+      40
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 20,
+     "Color0": [
+      0.85,
+      0.8,
+      0.72,
+      0.6
+     ],
+     "Color1": [
+      0.75,
+      0.73,
+      0.7,
+      0.45
+     ],
+     "Color2": [
+      0.7,
+      0.7,
+      0.7,
+      0.22
+     ],
+     "Color3": [
+      0.7,
+      0.7,
+      0.7,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.2,
+      0.6,
+      1
+     ],
+     "Reserve": 160
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "name": "barrel wisp",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.9,
+      1.6
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Drag": 1.8,
+     "Gravity": [
+      0,
+      0,
+      22
+     ],
+     "Turbulence": 40,
+     "TurbulenceSize": 30,
+     "Size": [
+      16,
+      40,
+      64,
+      76
+     ],
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -30,
+      30
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Color0": [
+      0.7,
+      0.7,
+      0.7,
+      0.5
+     ],
+     "Color1": [
+      0.7,
+      0.7,
+      0.7,
+      0.4
+     ],
+     "Color2": [
+      0.7,
+      0.7,
+      0.7,
+      0.2
+     ],
+     "Color3": [
+      0.7,
+      0.7,
+      0.7,
+      0
+     ],
+     "Reserve": 320
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "name": "muzzle flash",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.05,
+      0.08
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Size": [
+      20,
+      40,
+      30,
+      10
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:soft",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Blend": "Additive",
+     "Brightness": 4,
+     "Lighting": 0,
+     "Color0": [
+      1,
+      0.8,
+      0.45,
+      1
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.25,
+      1
+     ],
+     "Color2": [
+      1,
+      0.4,
+      0.12,
+      0.7
+     ],
+     "Color3": [
+      0.8,
+      0.2,
+      0.05,
+      0
+     ],
+     "Reserve": 32
+    }
+   ]
+  },
+  {
+   "id": 50,
+   "name": "shell splash",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1,
+      2.2
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 22,
+     "Speed": [
+      500,
+      1500
+     ],
+     "VelocityRandom": 0.3,
+     "Gravity": [
+      0,
+      0,
+      -386
+     ],
+     "Drag": 0.9,
+     "Size": [
+      18,
+      40,
+      55,
+      45
+     ],
+     "SizeRandom": 0.4,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 16,
+     "Color0": [
+      0.9,
+      0.95,
+      1,
+      0.9
+     ],
+     "Color1": [
+      0.85,
+      0.9,
+      0.95,
+      0.8
+     ],
+     "Color2": [
+      0.8,
+      0.85,
+      0.9,
+      0.4
+     ],
+     "Color3": [
+      0.8,
+      0.85,
+      0.9,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.2,
+      0.7,
+      1
+     ],
+     "Reserve": 200
+    }
+   ]
+  },
+  {
+   "id": 56,
+   "name": "jet flame",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.08,
+      0.16
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Drag": 2,
+     "Size": [
+      16,
+      30,
+      22,
+      8
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -200,
+      200
+     ],
+     "Blend": "Additive",
+     "Brightness": 8,
+     "Lighting": 0,
+     "Softness": 10,
+     "Color0": [
+      0.55,
+      0.7,
+      1,
+      1
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.25,
+      0.9
+     ],
+     "Color2": [
+      1,
+      0.3,
+      0.1,
+      0.4
+     ],
+     "Color3": [
+      0.5,
+      0.1,
+      0,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.25,
+      0.6,
+      1
+     ],
+     "Reserve": 400
+    }
+   ]
+  },
+  {
+   "id": 54,
+   "name": "vehicle fire",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.35,
+      0.7
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Drag": 1,
+     "Gravity": [
+      0,
+      0,
+      70
+     ],
+     "Turbulence": 90,
+     "TurbulenceSize": 24,
+     "Size": [
+      22,
+      38,
+      30,
+      10
+     ],
+     "SizeRandom": 0.4,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -90,
+      90
+     ],
+     "Blend": "Additive",
+     "Brightness": 4,
+     "Lighting": 0,
+     "Softness": 12,
+     "Color0": [
+      1,
+      0.65,
+      0.2,
+      1
+     ],
+     "Color1": [
+      1,
+      0.4,
+      0.08,
+      0.9
+     ],
+     "Color2": [
+      0.7,
+      0.15,
+      0.02,
+      0.5
+     ],
+     "Color3": [
+      0.3,
+      0.05,
+      0,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.3,
+      0.7,
+      1
+     ],
+     "Reserve": 600
+    }
+   ]
+  },
+  {
+   "id": 55,
+   "name": "vehicle smoke",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      2.5,
+      4
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Drag": 0.6,
+     "Gravity": [
+      0,
+      0,
+      40
+     ],
+     "Turbulence": 60,
+     "TurbulenceSize": 50,
+     "Size": [
+      20,
+      55,
+      95,
+      125
+     ],
+     "SizeRandom": 0.35,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -20,
+      20
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 30,
+     "Color0": [
+      0.08,
+      0.08,
+      0.08,
+      0.45
+     ],
+     "Color1": [
+      0.08,
+      0.08,
+      0.08,
+      0.5
+     ],
+     "Color2": [
+      0.1,
+      0.1,
+      0.1,
+      0.3
+     ],
+     "Color3": [
+      0.14,
+      0.14,
+      0.14,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.15,
+      0.6,
+      1
+     ],
+     "Reserve": 500
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "name": "casing",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      1.4,
+      2.2
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Gravity": [
+      0,
+      0,
+      -386
+     ],
+     "Drag": 0.25,
+     "Size": [
+      0.9,
+      0.9,
+      0.9,
+      0.8
+     ],
+     "SizeRandom": 0.1,
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.012,
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Color0": [
+      0.86,
+      0.66,
+      0.26,
+      1
+     ],
+     "Color1": [
+      0.86,
+      0.66,
+      0.26,
+      1
+     ],
+     "Color2": [
+      0.8,
+      0.6,
+      0.24,
+      1
+     ],
+     "Color3": [
+      0.8,
+      0.6,
+      0.24,
+      0
+     ],
+     "ColorTimes": [
+      0,
+      0.5,
+      0.9,
+      1
+     ],
+     "CollideDepth": true,
+     "Bounce": 0.45,
+     "Friction": 0.5,
+     "CollisionRadius": 0.5,
+     "Reserve": 96
+    }
+   ]
+  },
+  {
+   "id": 57,
+   "name": "bullet flash",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.03,
+      0.05
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      0
+     ],
+     "Size": [
+      1.6,
+      4.2,
+      3.2,
+      1
+     ],
+     "SizeRandom": 0.35,
+     "Sprite": "builtin:soft",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Blend": "Additive",
+     "Brightness": 5,
+     "Lighting": 0,
+     "Color0": [
+      1,
+      0.85,
+      0.55,
+      1
+     ],
+     "Color1": [
+      1,
+      0.65,
+      0.3,
+      1
+     ],
+     "Color2": [
+      1,
+      0.4,
+      0.12,
+      0.6
+     ],
+     "Color3": [
+      0.8,
+      0.2,
+      0.05,
+      0
+     ],
+     "Reserve": 32
+    }
+   ]
+  },
+  {
+   "id": 58,
+   "name": "bullet dust",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.5,
+      1.1
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 35,
+     "Speed": [
+      20,
+      90
+     ],
+     "Drag": 3,
+     "Gravity": [
+      0,
+      0,
+      6
+     ],
+     "Turbulence": 20,
+     "TurbulenceSize": 14,
+     "Size": [
+      3,
+      9,
+      14,
+      17
+     ],
+     "SizeRandom": 0.3,
+     "Sprite": "builtin:smoke",
+     "StartRotation": [
+      0,
+      360
+     ],
+     "Spin": [
+      -40,
+      40
+     ],
+     "Blend": "Alpha",
+     "Lighting": 1,
+     "Softness": 8,
+     "Color0": [
+      0.62,
+      0.58,
+      0.52,
+      0.5
+     ],
+     "Color1": [
+      0.62,
+      0.58,
+      0.52,
+      0.38
+     ],
+     "Color2": [
+      0.62,
+      0.58,
+      0.52,
+      0.18
+     ],
+     "Color3": [
+      0.62,
+      0.58,
+      0.52,
+      0
+     ],
+     "Reserve": 120
+    }
+   ]
+  },
+  {
+   "id": 59,
+   "name": "bullet sparks",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.15,
+      0.5
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 50,
+     "Speed": [
+      120,
+      600
+     ],
+     "VelocityRandom": 0.4,
+     "Gravity": [
+      0,
+      0,
+      -386
+     ],
+     "Drag": 1,
+     "Size": [
+      1.3,
+      1.1,
+      0.8,
+      0.25
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.04,
+     "Blend": "Additive",
+     "Brightness": 10,
+     "Lighting": 0,
+     "Color0": [
+      1,
+      0.92,
+      0.7,
+      1
+     ],
+     "Color1": [
+      1,
+      0.7,
+      0.3,
+      1
+     ],
+     "Color2": [
+      1,
+      0.4,
+      0.12,
+      0.9
+     ],
+     "Color3": [
+      0.7,
+      0.15,
+      0.05,
+      0
+     ],
+     "CollideDepth": true,
+     "Bounce": 0.35,
+     "Friction": 0.3,
+     "CollisionRadius": 0.5,
+     "Reserve": 240
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "name": "shells",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyShells",
+     "Tracer": 40,
+     "FireballBig": 41,
+     "FireballSmall": 42,
+     "SmokeBig": 43,
+     "SmokeSmall": 44,
+     "Dust": 45,
+     "Sparks": 46,
+     "Debris": 47,
+     "GunSmoke": 48,
+     "BarrelWisp": 49,
+     "Splash": 50,
+     "MuzzleFlash": 52,
+     "DustSmall": 53,
+     "Flames": 54,
+     "BurnSmoke": 55,
+     "BulletFlash": 57,
+     "BulletDust": 58,
+     "BulletSparks": 59,
+     "Casing": 38
+    }
+   ]
+  },
+  {
+   "id": 949,
+   "name": "stash",
+   "mesh": "stash_ammo",
+   "position": [
+    0.6,
+    0,
+    -1.9
+   ],
+   "rotation": [
+    0,
+    0.043619,
+    0,
+    0.999048
+   ],
+   "castShadows": true,
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1.403,
+     0.334,
+     0.86
+    ],
+    "center": [
+     0,
+     0.167,
+     0
+    ],
+    "friction": 0.6,
+    "restitution": 0.1
+   },
+   "components": [
+    {
+     "type": "SyntyStash",
+     "Index": 0,
+     "Loot": 0
+    }
+   ]
+  },
+  {
+   "id": 950,
+   "name": "stash",
+   "mesh": "stash_weapons",
+   "position": [
+    5.6,
+    0,
+    1.9
+   ],
+   "rotation": [
+    0,
+    0.999048,
+    0,
+    -0.043619
+   ],
+   "castShadows": true,
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     0.922,
+     0.229,
+     0.725
+    ],
+    "center": [
+     0,
+     0.114,
+     0
+    ],
+    "friction": 0.6,
+    "restitution": 0.1
+   },
+   "components": [
+    {
+     "type": "SyntyStash",
+     "Index": 1,
+     "Loot": 1
+    }
+   ]
+  },
+  {
+   "id": 951,
+   "name": "stash",
+   "mesh": "stash_supplies",
+   "position": [
+    9.6,
+    0,
+    -1.9
+   ],
+   "rotation": [
+    0,
+    -0.069756,
+    0,
+    0.997564
+   ],
+   "castShadows": true,
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     1.44,
+     0.462,
+     0.798
+    ],
+    "center": [
+     -0.007,
+     0.231,
+     -0.011
+    ],
+    "friction": 0.6,
+    "restitution": 0.1
+   },
+   "components": [
+    {
+     "type": "SyntyStash",
+     "Index": 2,
+     "Loot": 2
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "gun",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyGun"
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name": "hud",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyHud"
+    }
+   ]
+  },
+  {
+   "id": 19992,
+   "name": "subtitles",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntySubtitles"
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "name": "voices",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyVoices",
+     "Bodies": 6,
+     "FeminineBodies": 23
+    }
+   ]
+  },
+  {
+   "id": 19990,
+   "name": "steps",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntySteps"
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "name": "nav",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyNav"
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "name": "vitals",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyVitals"
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 0
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 1
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 2
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 3
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 4
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 5
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 6
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "name": "pile",
+   "mesh": "pile",
+   "castShadows": true,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyPile",
+     "Index": 7
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "name": "view model",
+   "mesh": "vm_pistol",
+   "castShadows": false,
+   "position": [
+    0,
+    -50,
+    0
+   ],
+   "animation": {
+    "clip": "idle",
+    "speed": 1,
+    "loop": true
+   },
+   "components": [
+    {
+     "type": "SyntyViewModel",
+     "Weapon": 4,
+     "ReloadClip": 2,
+     "ReloadEmptyClip": 2.03,
+     "DeployClip": 1.5
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "name": "view model",
+   "mesh": "vm_rifle",
+   "castShadows": false,
+   "position": [
+    0,
+    -50,
+    0
+   ],
+   "animation": {
+    "clip": "idle",
+    "speed": 1,
+    "loop": true
+   },
+   "components": [
+    {
+     "type": "SyntyViewModel",
+     "Weapon": 5,
+     "ReloadClip": 2.33,
+     "ReloadEmptyClip": 3,
+     "DeployClip": 1.17,
+     "FireHold": 0.14
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "name": "pistol",
+   "mesh": "pistol",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyGunModel",
+     "Weapon": 4,
+     "Part": 0,
+     "Turn": [
+      0,
+      180,
+      0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "name": "pistol_slide",
+   "mesh": "pistol_slide",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyGunModel",
+     "Weapon": 4,
+     "Part": 2,
+     "Turn": [
+      0,
+      180,
+      0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "name": "pistol_mag",
+   "mesh": "pistol_mag",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyGunModel",
+     "Weapon": 4,
+     "Part": 1,
+     "Turn": [
+      0,
+      180,
+      0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "name": "rifle",
+   "mesh": "rifle",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "components": [
+    {
+     "type": "SyntyGunModel",
+     "Weapon": 5,
+     "Part": 0,
+     "Turn": [
+      0,
+      180,
+      0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "name": "pistol_suppressor",
+   "mesh": "item_silencer",
+   "castShadows": false,
+   "position": [
+    0,
+    -5,
+    0
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ],
+   "components": [
+    {
+     "type": "SyntyGunModel",
+     "Weapon": 4,
+     "Part": 3,
+     "Turn": [
+      0,
+      180,
+      0
+     ],
+     "Offset": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "lights": []
+}

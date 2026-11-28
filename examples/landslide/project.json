@@ -1,0 +1,29 @@
+{
+  "info": {
+    "name": "Landslide",
+    "description": "10,000 GPU physics bodies tumbling down a 45 degree slope and pouring off the edge. Fly around, fire wrecking balls."
+  },
+  "renderpass": [
+    {
+      "type": "compute",
+      "name": "Rain",
+      "file": "rain.glsl",
+      "sgpu": { "rate": "tick", "dispatch": [157, 1, 1], "local": [64, 1, 1] }
+    },
+    {
+      "type": "image",
+      "name": "HUD",
+      "file": "image.glsl",
+      "inputs": [ { "channel": 0, "type": "scene", "sampler": { "filter": "linear", "wrap": "clamp", "vflip": "true" } } ],
+      "outputs": []
+    }
+  ],
+  "sgpu": {
+    "tickRate": 60,
+    "state": { "bytes": 1024 },
+    "scene": "scene.json",
+    "components": "Code",
+    "maxInstances": 10240,
+    "physics": { "maxBodies": 10240, "maxCommands": 32768, "substeps": 4 }
+  }
+}

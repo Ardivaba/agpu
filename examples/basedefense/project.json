@@ -1,0 +1,221 @@
+{
+  "info": {
+    "name": "Base Defense",
+    "description": "Hold the camp. A base-building wave defence on Synty's apocalypse packs."
+  },
+  "renderpass": [
+    {
+      "type": "image",
+      "name": "Image",
+      "file": "present.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "scene",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp"
+          }
+        },
+        {
+          "channel": 1,
+          "type": "texture",
+          "src": "textures/loading.png",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp"
+          }
+        }
+      ]
+    }
+  ],
+  "sgpu": {
+    "ui": {
+      "deferred": true,
+      "fonts": [
+        "fonts/Anton-Regular.ttf"
+      ]
+    },
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": {
+      "maxMeshTriangles": 524288,
+      "maxMeshes": 1024
+    },
+    "events": {
+      "sounds": [
+        "sounds/shot_1.wav",
+        "sounds/shot_2.wav",
+        "sounds/shot_3.wav",
+        "sounds/impactdirt_1.wav",
+        "sounds/impactdirt_2.wav",
+        "sounds/impactdirt_3.wav",
+        "sounds/impactwood_1.wav",
+        "sounds/impactwood_2.wav",
+        "sounds/place_1.wav",
+        "sounds/place_2.wav",
+        "sounds/place_3.wav",
+        "sounds/upgrade_1.wav",
+        "sounds/upgrade_2.wav",
+        "sounds/remove_1.wav",
+        "sounds/mount_1.wav",
+        "sounds/hover_1.wav",
+        "sounds/click_1.wav",
+        "sounds/click_2.wav",
+        "sounds/deny_1.wav",
+        "sounds/overheat_1.wav",
+        "sounds/cooled_1.wav",
+        "sounds/pistol_1.wav",
+        "sounds/pistol_2.wav",
+        "sounds/pistol_3.wav",
+        "sounds/rifle_1.wav",
+        "sounds/rifle_2.wav",
+        "sounds/rifle_3.wav",
+        "sounds/grenadelaunch_1.wav",
+        "sounds/grenadelaunch_2.wav",
+        "sounds/rocketlaunch_1.wav",
+        "sounds/rocketlaunch_2.wav",
+        "sounds/explosion_1.wav",
+        "sounds/explosion_2.wav",
+        "sounds/explosion_3.wav",
+        "sounds/explosion_4.wav",
+        "sounds/explosionbig_1.wav",
+        "sounds/explosionbig_2.wav",
+        "sounds/impactflesh_1.wav",
+        "sounds/impactflesh_2.wav",
+        "sounds/impactflesh_3.wav",
+        "sounds/repair_1.wav",
+        "sounds/repair_2.wav",
+        "sounds/repair_3.wav",
+        "sounds/recruit_1.wav",
+        "sounds/walkergroan_1.wav",
+        "sounds/walkergroan_2.wav",
+        "sounds/walkergroan_3.wav",
+        "sounds/walkergroan_4.wav",
+        "sounds/walkerattack_1.wav",
+        "sounds/walkerattack_2.wav",
+        "sounds/walkerattack_3.wav",
+        "sounds/walkerdeath_1.wav",
+        "sounds/walkerdeath_2.wav",
+        "sounds/walkerdeath_3.wav",
+        "sounds/runnerscreech_1.wav",
+        "sounds/runnerscreech_2.wav",
+        "sounds/runnerscreech_3.wav",
+        "sounds/runnerattack_1.wav",
+        "sounds/runnerattack_2.wav",
+        "sounds/runnerdeath_1.wav",
+        "sounds/runnerdeath_2.wav",
+        "sounds/bruteroar_1.wav",
+        "sounds/bruteroar_2.wav",
+        "sounds/bruteroar_3.wav",
+        "sounds/bruteattack_1.wav",
+        "sounds/bruteattack_2.wav",
+        "sounds/brutedeath_1.wav",
+        "sounds/brutedeath_2.wav",
+        "sounds/spitterhiss_1.wav",
+        "sounds/spitterhiss_2.wav",
+        "sounds/spitterhiss_3.wav",
+        "sounds/spitterattack_1.wav",
+        "sounds/spitterattack_2.wav",
+        "sounds/spitterdeath_1.wav",
+        "sounds/spitterdeath_2.wav",
+        "sounds/structurehit_1.wav",
+        "sounds/structurehit_2.wav",
+        "sounds/structurehit_3.wav",
+        "sounds/structurehit_4.wav",
+        "sounds/structurebreak_1.wav",
+        "sounds/structurebreak_2.wav",
+        "sounds/research_1.wav",
+        "sounds/research_2.wav",
+        "sounds/scrap_1.wav",
+        "sounds/scrap_2.wav",
+        "sounds/scrap_3.wav",
+        "sounds/select_1.wav",
+        "sounds/order_1.wav",
+        "sounds/panelopen_1.wav",
+        "sounds/panelclose_1.wav",
+        "sounds/wavestart_1.wav",
+        "sounds/wavecleared_1.wav",
+        "sounds/lost_1.wav",
+        "sounds/carddeal_1.wav",
+        "sounds/carddeal_2.wav",
+        "sounds/carddeal_3.wav",
+        "sounds/reward_1.wav",
+        "sounds/cardtake_1.wav",
+        "sounds/cardtake_2.wav",
+        "sounds/shine_1.wav",
+        "sounds/swish_1.wav",
+        "sounds/stamp_1.wav",
+        "sounds/stamp_2.wav",
+        "sounds/scrape_1.wav",
+        "sounds/klaxon_1.wav",
+        "sounds/tally_1.wav",
+        "sounds/rank_1.wav",
+        "sounds/nightforest_1.wav",
+        "sounds/campfire_1.wav",
+        "sounds/music/high_grade_calm.flac",
+        "sounds/music/high_grade_drive.flac",
+        "sounds/music/preamp_calm.flac",
+        "sounds/music/preamp_drive.flac"
+      ]
+    },
+    "saves": [
+      {
+        "slot": 0,
+        "component": "Game",
+        "fields": [
+          "SavedPrestige",
+          "SavedPoints",
+          "SavedPerks",
+          "SavedMore0",
+          "SavedMore1",
+          "SavedMore2",
+          "SavedBest"
+        ]
+      },
+      {
+        "slot": 1,
+        "component": "Profile",
+        "fields": [
+          "SavedA1",
+          "SavedB1",
+          "SavedC1",
+          "SavedX1",
+          "",
+          "",
+          ""
+        ]
+      },
+      {
+        "slot": 2,
+        "component": "Profile",
+        "fields": [
+          "SavedA2",
+          "SavedB2",
+          "SavedC2",
+          "SavedX2",
+          "SavedY2",
+          "SavedZ2",
+          "SavedW2"
+        ]
+      },
+      {
+        "slot": 3,
+        "component": "Profile",
+        "fields": [
+          "SavedA3",
+          "SavedB3",
+          "SavedC3",
+          "SavedX3",
+          "SavedY3",
+          "SavedZ3",
+          "SavedW3"
+        ]
+      }
+    ],
+    "web": {
+      "arenaMB": 256
+    }
+  }
+}

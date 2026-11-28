@@ -1,0 +1,4531 @@
+{
+ "about": "Delirium Physics kv!(N) constants reconstructed for the GPU port (GTA IV values are read at runtime from the game's exe in the reference; these are ours): slot -> value, type, confidence, provenance. Ported code names a constant Kv<N>.",
+ "count": 725,
+ "slots": {
+  "0": {
+   "value": 3,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1": {
+   "value": 4,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "2": {
+   "value": 5,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "3": {
+   "value": 3.4028234663852886e+38,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1e10 .. FLT_MAX"
+  },
+  "4": {
+   "value": 1e-7,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: same exe word as 575, so one value"
+  },
+  "5": {
+   "value": 3,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.angVelThreshold"
+  },
+  "6": {
+   "value": 6,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "7": {
+   "value": 32,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "8": {
+   "value": 0.63,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest verdict: not 0.5 (literal-only), typed decimal, shorter than the 1.3 override (moved off a value another slot holds)",
+   "range": "0.55 .. 1.2"
+  },
+  "9": {
+   "value": 0.15,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.turnAwayProb"
+  },
+  "10": {
+   "value": 0.45,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:armsWindmill.leftRadius1"
+  },
+  "11": {
+   "value": 40,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:braceForImpact.grabStrength"
+  },
+  "12": {
+   "value": 1.5,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:braceForImpact.grabReachAngle"
+  },
+  "13": {
+   "value": 1.75,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "reconciled: kv-rest verdict: the Average preset 1.75 m; how=0 dyadic; 0.9 is slot 28"
+  },
+  "14": {
+   "value": 1500,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "braceMaxTimeBeforeGunThreaten (brace.rs:23; min is literal 0.0), sent as ms ints (Set.gun: [i32;4]) and scaled by kv134=0.001 in PointGun::draw (nm.rs:2423). HOW=0 → integer. POOL: after 933 and the pelvis gains 261 (@+1676 > @+1644), before 227/228/762/761/244, so above every gain.",
+   "range": "500 .. 3999"
+  },
+  "15": {
+   "value": 200,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "Ped health 200: ped.rs START()=kv15, nm.rs:2865 Shot health default, damage.rs:31 clamp(kv63=80, kv15). Also braceMinTimeBetweenFireGun (ms) and nmcf limb_ik stiffness, extras_held soft-limit stiffness. HOW=0 integer."
+  },
+  "16": {
+   "value": 600,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "braceMaxTimeBetweenFireGun (brace.rs:24, ms, above kv15=200). damage.rs:211 fire(): the small-fire band -kv16 < engine < 0, below kv762/kv761/kv244 (4000). HOW=0 integer.",
+   "range": "300 .. 1000"
+  },
+  "17": {
+   "value": 0.25,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:pedalLegs.radius"
+  },
+  "18": {
+   "value": 0.75,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference",
+   "range": "0.7 .. 0.8"
+  },
+  "19": {
+   "value": 0.95,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: Delirium doc perStepReduction1 (0.95); brace H > L = 0.75; 0.7 is slot 74"
+  },
+  "20": {
+   "value": 0.8,
+   "type": "f32",
+   "confidence": "renamed",
+   "source": "gta5:pointArm.armStraightnessLeft"
+  },
+  "21": {
+   "value": 12,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:setStiffness.bodyStiffness"
+  },
+  "22": {
+   "value": 7,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "23": {
+   "value": 8,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "24": {
+   "value": 0.3,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:pedalLegs.angSpeedMultiplier4Dragging"
+  },
+  "25": {
+   "value": 20,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:softKeyframe.maxAcceleration"
+  },
+  "26": {
+   "value": 100,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:grab.grabHoldMaxTimer"
+  },
+  "27": {
+   "value": 30,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:shootDodge.oriStiff"
+  },
+  "28": {
+   "value": 0.9,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:stumble.forwardMaxArmOffset"
+  },
+  "29": {
+   "value": 0.66,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "Player area-damage cut: bump.rs:167 cut = player_cut ? kv29 : 1, ped.rs:207 player damage *= kv29 for area kinds 0..=2 (kv135 for the others). HOW=1 typed decimal.",
+   "range": "0.25 .. 0.9"
+  },
+  "30": {
+   "value": 15,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:catchFall.armsStiffness"
+  },
+  "31": {
+   "value": 10,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:headLook.stiffness"
+  },
+  "32": {
+   "value": 7,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: carried.neckStiffness (7); 14 is slot 126"
+  },
+  "33": {
+   "value": 2.5,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:braceForImpact.grabHoldTimer"
+  },
+  "34": {
+   "value": 9.81,
+   "type": "f64+f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "35": {
+   "value": 6,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:catchFall.legsStiffness"
+  },
+  "36": {
+   "value": 50,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "37": {
+   "value": 54,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "38": {
+   "value": 25,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "20 .. 35"
+  },
+  "39": {
+   "value": 250,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "40": {
+   "value": 520,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: quick Relax max (bump.rs:203, min kv39=250), gun-threat-failed and on-fire roll draws int_in_range(kv40, kv218) (nm.rs:2784, onfire.rs:184), fall.rs COOLDOWN_MS, melee SEEK_FIRST_LOOK_MS; onfire.rs:183 chance kv40/32767 per tick. The same int is the action-table result field offset after sync=kv182=512 and start_time (actiontable.rs:401..403), which puts it at 520 if fields are 4-byte contiguous.",
+   "range": "516 .. 1000"
+  },
+  "41": {
+   "value": 1000,
+   "type": "int",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "42": {
+   "value": 500,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: RollUp roll range end with kv41=1000 (bump.rs:206/247), falldown.rs:115 push grace, getup network wait limit (vs kv799). Kind-1 ints sit outside 3..255 (those all have their own kind-0 slots).",
+   "range": "256 .. 1500"
+  },
+  "43": {
+   "value": 2000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: the Made min time of every bump reaction (bump.rs:206..273), fall CAR_HIT_MS, climbgrab COMPLEX_MS[0], getup timer/limit and random delay [kv43, kv798]; RollUp in [kv41=1000, kv43] (bump.rs:259) needs > 1000.",
+   "range": "1200 .. 3000"
+  },
+  "44": {
+   "value": 10000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: the Made max time of every bump reaction (bump.rs:206..273), paired with kv43; NM task max durations.",
+   "range": "4000 .. 20000"
+  },
+  "45": {
+   "value": 1.44,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "bump.rs:231 squared distance to the player (d2 < kv45) to count him as the cause; next to kv38 (25 = 5 m, in car). HOW=1.",
+   "range": "1 .. 9"
+  },
+  "46": {
+   "value": 110,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "47": {
+   "value": 140,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "115 .. 160"
+  },
+  "48": {
+   "value": 500,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "bump.rs:258 hard-impact impulse threshold (RollUp vs Brace), nmfow.rs:58 FallOverWall initial force, shottask.rs:125 shotMaxBlindFireTimeL ms (H = kv82 = 1000). HOW=0 integer.",
+   "range": "250 .. 900"
+  },
+  "49": {
+   "value": 16384,
+   "type": "int",
+   "confidence": "strong",
+   "source": "A coin: rand.next() is a 15-bit draw ((seed>>16) & kv566=0x7FFF, rng.rs:19), and explosion.rs:77 coin(), meleetask.rs:141 left = rand.next() < kv49, bump.rs:267/268 say chances. Half of 32768."
+  },
+  "50": {
+   "value": 0.000001,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "51": {
+   "value": 0.01,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "52": {
+   "value": 8192,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 13: the vehicles.ide flag list (vehicles.rs:222 tallship), pedpersonality tickboxes (smoker) and the 16 pad buttons (pad.rs:50..67 is a permutation of the 16 bits). Also bvh.rs CAP (node budget 8192)."
+  },
+  "53": {
+   "value": 65535,
+   "type": "int",
+   "confidence": "strong",
+   "source": "16-bit mask: bvh.rs:17 clamp of u16 quantised coords, pedgroups handle & kv53 with >> kv54=16 generation, rng.rs:79 (draw & kv53) * kv968."
+  },
+  "54": {
+   "value": 16,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "55": {
+   "value": 12,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "56": {
+   "value": 14,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "57": {
+   "value": 0.875,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: how=0 dyadic between 0.868 (kv248) and kv744"
+  },
+  "58": {
+   "value": 1232,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag R_HAND (climbgrab HANDS, actiontable BONES). The PC bone table at 0xC3C7xx lists Spine..Head as consecutive entries (776,212,777,213,210,209) then R clavicle/upperarm/forearm/hand (779,606,607,58); tags follow the BONETAG 1100/12xx scheme.",
+   "range": "1200 .. 1299"
+  },
+  "59": {
+   "value": 1272,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag L_HAND (climbgrab HANDS); the left arm block (778,608,609,59) sits 20 entries after the right one.",
+   "range": "1200 .. 1299"
+  },
+  "60": {
+   "value": 0.2,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:leanInDirection.leanAmount"
+  },
+  "61": {
+   "value": 3000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: climbgrab BALANCE_MS[1] (after kv41=1000), shottask.rs:60 max task time when slow or below ground (vs kv604), learned WALK_STEP_BUDGET.",
+   "range": "1500 .. 6000"
+  },
+  "62": {
+   "value": 4000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: climbgrab COMPLEX_MS[1] (after kv43), route STAND_MS.",
+   "range": "2500 .. 8000"
+  },
+  "63": {
+   "value": 80,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "64": {
+   "value": 5,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:carried.trunkStiffness"
+  },
+  "65": {
+   "value": 8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:pedalLegs.speedAsymmetry"
+  },
+  "66": {
+   "value": 1.7,
+   "type": "f32",
+   "confidence": "renamed",
+   "source": "gta5:shotHeadLook.headLookAtHeadPosMaxTimer"
+  },
+  "67": {
+   "value": 58.86,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "68": {
+   "value": 0.05,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:highFall.footVelCompScale"
+  },
+  "69": {
+   "value": 16,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1 .. 25"
+  },
+  "70": {
+   "value": 1e-12,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: 70 < 256 < 250 < 527 < 601 < 1e-6, distinct (sorted pool); 1e-9 is slot 76"
+  },
+  "71": {
+   "value": 0.999,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "collision.rs:184/201 cosine 'same direction' threshold. POOL: just above kv268 (@+808 vs @+804) and below kv267 and 1.0666667, so in (kv268, 1).",
+   "range": "0.995 .. 0.9999"
+  },
+  "72": {
+   "value": 0.0001,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "73": {
+   "value": 3000,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "collision.rs:289 AABB sanity bound (reject bodies larger than kv73 m), meleetask leanMaxTimeH ms (L = kv82 = 1000), damage FIRE_STEPS rung between kv757 and kv758. HOW=0 integer.",
+   "range": "1500 .. 10000"
+  },
+  "74": {
+   "value": 0.7,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.bendElbowsGait"
+  },
+  "75": {
+   "value": 0.00001,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "collision.rs:637 degenerate area cut (area >= kv75 else Err). HOW=1.",
+   "range": "1e-7 .. 1e-4"
+  },
+  "76": {
+   "value": 1e-9,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "77": {
+   "value": 0.0625,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "1/16: mathrt.rs:345 sixteenth = round(v*kv139)*kv77 with kv139 = 16; collision.rs:741/756 squared length < kv77 = 0.25 m squared. HOW=0 dyadic."
+  },
+  "78": {
+   "value": 0.1,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:configureBalance.stepHeight"
+  },
+  "79": {
+   "value": 50,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyRelax.relaxation"
+  },
+  "80": {
+   "value": 1.3,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyRollUp.useArmToSlowDown"
+  },
+  "81": {
+   "value": 10,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "82": {
+   "value": 1000,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "ms per second: nm.rs:2488/2549/2591/2855 ms += dt*kv82, falldown.rs:79 (now-t0)/kv82, getup/fall/movement (ped.dt()*kv82) as i32, room car clock; vehicle health 1000 (damage.rs:17 body/engine/petrol). nm.rs:439 Agent seed: Random::new((seed*1000) as u32 + 1). HOW=0."
+  },
+  "83": {
+   "value": 2000,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "collision.rs:821 ground probe length from z = kv82 = 1000 down. HOW=0 integer.",
+   "range": "1000 .. 5000"
+  },
+  "84": {
+   "value": 4,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.angVelMultiplier"
+  },
+  "85": {
+   "value": 28,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "86": {
+   "value": 268435455,
+   "type": "int",
+   "confidence": "strong",
+   "source": "0x0FFFFFFF: resource pointers p >> kv85 (28) == 5, offset = p & kv86 (curved.rs:31, sphere.rs:47, anim.rs:44)."
+  },
+  "87": {
+   "value": 144,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "88": {
+   "value": 160,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "89": {
+   "value": 200,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "90": {
+   "value": 236,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "91": {
+   "value": 176,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "92": {
+   "value": 228,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "93": {
+   "value": 48,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "94": {
+   "value": 36,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "95": {
+   "value": 40,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "96": {
+   "value": 256,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 8: drivesbigcar/liveryextra position in the flag lists, the 16th pad button (pad.rs:67), grabhelper flag (grabhelper.rs:57/59), curved.rs:60 header minimum."
+  },
+  "97": {
+   "value": 180,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "98": {
+   "value": 1342177280,
+   "type": "int",
+   "confidence": "strong",
+   "source": "0x50000000: curved.rs:65/66 writes resource pointers as kv98 | offset, the inverse of the 'p >> 28 == 5' check."
+  },
+  "99": {
+   "value": 232,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "100": {
+   "value": 0.000030517578125,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "1/32768 (f32): rng.rs:74 unit = draw * kv100 with draw = 15-bit rand; nmrollrelax.rs:16; curved.rs:81 16-bit quantisation scale. ADDR = slot 765. HOW=0."
+  },
+  "101": {
+   "value": 0.000001,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "ADDR: same PC (12483164) and disc (111776) address as slot 50 (1e-6), used as f32: curved.rs:151, gjk.rs:27 length-squared epsilons."
+  },
+  "102": {
+   "value": 41.9,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "103": {
+   "value": 60,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "104": {
+   "value": 9,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "105": {
+   "value": 22,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "106": {
+   "value": 23,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "107": {
+   "value": 24,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "108": {
+   "value": 25,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "109": {
+   "value": 26,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "110": {
+   "value": 17,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "111": {
+   "value": 21,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "112": {
+   "value": 0.07,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:electrocute.stunInterval"
+  },
+  "113": {
+   "value": 11,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "114": {
+   "value": 13,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "115": {
+   "value": 9.8,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "Gravity: room world gravity -kv115, HOMER_N = kg*kv115, extras_fall/extras_held weight m*kv115. HOW=1 typed; 9.81 is slot 34 (UNIQ), so 9.8."
+  },
+  "116": {
+   "value": 0.4,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:pedalLegs.radiusVariance"
+  },
+  "117": {
+   "value": 11,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:upperBodyFlinch.bodyStiffness"
+  },
+  "118": {
+   "value": 0.02,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:highFall.fowardVelRotation"
+  },
+  "119": {
+   "value": 0.6,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:configureBalance.balanceAbortThreshold"
+  },
+  "120": {
+   "value": 12345,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "extras_fall.rs:502 the behaviour's RNG seed (any non-zero int reproduces the behaviour shape).",
+   "range": "any u32"
+  },
+  "121": {
+   "value": 1664525,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "122": {
+   "value": 1013904223,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "123": {
+   "value": 3.14,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:smartFall.armPhase"
+  },
+  "124": {
+   "value": 0.9,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.85 .. 0.95"
+  },
+  "125": {
+   "value": 0.35,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.25 .. 0.5"
+  },
+  "126": {
+   "value": 14,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:grab.armStiffness"
+  },
+  "127": {
+   "value": 20,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "128": {
+   "value": 1.25,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "extras_fall.rs:1039 cycle period ((t-1)/kv128).floor() with a 0.7 s push inside, highfall.rs:14 hfLegAngularSpeed task default, room SWING_DAMP and wall half-heights. HOW=0, non-f32 uses → dyadic.",
+   "range": "0.75 .. 3.5"
+  },
+  "129": {
+   "value": 0.14,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "extras_fall.rs:1042 strong-variant torque scale (vs kv130 for the normal one). HOW=1.",
+   "range": "0.09 .. 0.3"
+  },
+  "130": {
+   "value": 0.08,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.05 .. 0.12"
+  },
+  "131": {
+   "value": 0.03,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.02 .. 0.05"
+  },
+  "132": {
+   "value": 0.55,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:upperBodyFlinch.backBendAmount"
+  },
+  "133": {
+   "value": 0.06,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.03 .. 0.1"
+  },
+  "134": {
+   "value": 0.001,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "135": {
+   "value": 0.33,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "'third' (ped.rs:227 friendly-fire cut a*kv135, ped.rs:209 player non-area damage), extras_held.rs:488 arm/spine relax factor. HOW=1 typed; f32(1/3) is slot 535/553 (UNIQ), so a typed 0.33 (or 0.333).",
+   "range": "0.3 .. 0.34"
+  },
+  "136": {
+   "value": 1.2,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.angVelThreshold"
+  },
+  "137": {
+   "value": 9,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyFoetal.stiffness"
+  },
+  "138": {
+   "value": 1.1,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:buoyancy.buoyancy"
+  },
+  "139": {
+   "value": 16,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "16: mathrt.rs:345/356 'sixteenth(s)' v*kv139, and the Euphoria stiffness ceiling: nmru.rs:126 clamp(1, kv139), extras_held.rs:879 wrist/ankle muscle stiffness, nmshot.rs:917 legs, jump STIFF. HOW=0 dyadic."
+  },
+  "140": {
+   "value": 0.35,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:catchFall.forwardMaxArmOffset"
+  },
+  "141": {
+   "value": 2.25,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:wave.time"
+  },
+  "142": {
+   "value": 0.18,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:highFall.aimAngleBase"
+  },
+  "143": {
+   "value": 0.012,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "extras_held.rs:1297 inertia per mass i = m*kv143. HOW=1.",
+   "range": "0.005 .. 0.05"
+  },
+  "144": {
+   "value": 2.1,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "extras_held.rs:1404 per-joint phase offset in sin(t*1.7 + k*kv144). HOW=1.",
+   "range": "0.5 .. 3"
+  },
+  "145": {
+   "value": 0.11,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "extras_held.rs:1587 hand spacing across (0.35 - kv145*i); nmfow.rs:184 offset. HOW=1.",
+   "range": "0.05 .. 0.2"
+  },
+  "146": {
+   "value": 0.06,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:upperBodyFlinch.handDistanceFrontBack"
+  },
+  "147": {
+   "value": 70,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "falldown.rs:107 bodyRelax relaxation (0..100 %), damage wreck-keep distance, weapons.rs:254 u8 ramp 50 + kv147 (so <= 205). HOW=0 integer.",
+   "range": "55 .. 95"
+  },
+  "148": {
+   "value": 6000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "falldown.rs:118 hard timeout ms (now > t0 + kv148).",
+   "range": "3000 .. 10000"
+  },
+  "149": {
+   "value": 0.723606798,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs:70 SPHERE icosahedron lower/upper ring x of (r cos36, r sin36, -1/sqrt5), r = 2/sqrt5."
+  },
+  "150": {
+   "value": 0.525731112,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE ring y = r sin36."
+  },
+  "151": {
+   "value": 0.447213595,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE ring z = 1/sqrt5 (one of three roundings: 151, 155, 156)."
+  },
+  "152": {
+   "value": 0.276393202,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE ring x = r cos108 (magnitude)."
+  },
+  "153": {
+   "value": 0.850650808,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE ring y = r sin108."
+  },
+  "154": {
+   "value": 0.894427191,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE ring radius 2/sqrt5 (vertex at 180°)."
+  },
+  "155": {
+   "value": 0.447213595,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE 1/sqrt5, second rounding."
+  },
+  "156": {
+   "value": 0.447213595,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs SPHERE 1/sqrt5, third rounding."
+  },
+  "157": {
+   "value": 0.425325404,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs:74 edge midpoint pole-ring, normalised: x."
+  },
+  "158": {
+   "value": 0.309016994,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint y (sin18)."
+  },
+  "159": {
+   "value": 0.850650808,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint z."
+  },
+  "160": {
+   "value": 0.162459848,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint x for the 108° vertex."
+  },
+  "161": {
+   "value": 0.49999997,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint y for the 108° vertex: 0.5 up to rounding (a slot, so the stored float is an ulp away from 0.5)."
+  },
+  "162": {
+   "value": 0.262865556,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint x."
+  },
+  "163": {
+   "value": 0.809016994,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint y (cos36)."
+  },
+  "164": {
+   "value": 0.525731112,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint z."
+  },
+  "165": {
+   "value": 0.850650808,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint x (on the x axis)."
+  },
+  "166": {
+   "value": 0.525731112,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint z."
+  },
+  "167": {
+   "value": 0.525731112,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint x for the 180° vertex."
+  },
+  "168": {
+   "value": 0.850650808,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs pole-ring midpoint z for the 180° vertex."
+  },
+  "169": {
+   "value": 0.68819096,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint x."
+  },
+  "170": {
+   "value": 0.49999997,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs ring-ring midpoint y: 0.5 up to rounding."
+  },
+  "171": {
+   "value": 0.951056516,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs equator midpoint x (cos18)."
+  },
+  "172": {
+   "value": 0.309016994,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs equator midpoint y (sin18)."
+  },
+  "173": {
+   "value": 0.587785252,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs equator midpoint x (cos54)."
+  },
+  "174": {
+   "value": 0.809016994,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "gjk.rs equator midpoint y (sin54)."
+  },
+  "175": {
+   "value": 1.42e-14,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "176": {
+   "value": 400,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "GrabHelper defaultGrabStrength (grabhelper.rs:8 BLOCK[0]; GTA V grab.grabStrength -1 = off), room GRAB_STRENGTH, shotMaxTimeToStopLeanL ms (shottask.rs:131, H = kv605). HOW=0 integer.",
+   "range": "200 .. 1000"
+  },
+  "177": {
+   "value": 0.85,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "GrabHelper grabDistance (BLOCK[2]); the neighbours match GTA V's grab message (reachAngle 2.8 = kv178, oneSideReachAngle 1.4 = kv179), whose grabDistance is 1 (LIT, so GTA IV differs). HOW=1.",
+   "range": "0.6 .. 1.5"
+  },
+  "178": {
+   "value": 2.8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:grab.reachAngle"
+  },
+  "179": {
+   "value": 1.4,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyRollUp.armReachAmount"
+  },
+  "180": {
+   "value": 2048,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "grabhelper.rs:48 flag bit (also fall.rs drown ClipDef flags); an unused bit of the 32-bit flag word.",
+   "range": "a single bit >= 0x100"
+  },
+  "181": {
+   "value": 4096,
+   "type": "int",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: bit 12 from four flag lists"
+  },
+  "182": {
+   "value": 512,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 9: 'sports' / 'drivesmotorcycle' in the flag lists, pad button permutation; grabhelper left-success flag."
+  },
+  "183": {
+   "value": 1024,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 10: 'delivery' / 'drivesboat'; grabhelper right-success flag."
+  },
+  "184": {
+   "value": 65536,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 16: 'ext_gang' / 'givebummoney' in the flag lists; grabhelper.rs:154 flag."
+  },
+  "185": {
+   "value": 131072,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "grabhelper.rs:157 flag bit (single bit, unused by the others in that word).",
+   "range": "a single bit >= 0x100"
+  },
+  "186": {
+   "value": 3.5,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "jump DIVE_SPEED (m/s), nmshot.rs:950 clamp, room 'highledge'. POOL: between kv767 and kv252, so in (3.0415928, 6.28); HOW=0 with non-f32 uses → dyadic; 4/5/6 are slots 84/64/35.",
+   "range": "3.25 .. 4.5"
+  },
+  "187": {
+   "value": 1023,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "learned STEPS (unused) and the vehicle colour-set mask in vehicles.rs:259..276 (a = kv187, d = !kv187). Kind-1 ints sit outside 3..255.",
+   "range": "256 .. 65535"
+  },
+  "188": {
+   "value": 64,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "189": {
+   "value": 15,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "190": {
+   "value": 2.75,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "learned.rs:171 'drunk' bodyBalance armsOutOnPushTimeout (GTA V default 1.1), room DRUNK_TIMEOUT. HOW=0, non-f32 → dyadic, longer than the sober default.",
+   "range": "1.25 .. 4"
+  },
+  "191": {
+   "value": 127,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "192": {
+   "value": 1.9,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.elbowAngleOnContact"
+  },
+  "193": {
+   "value": 0.125,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.turnLeftProb"
+  },
+  "194": {
+   "value": 9.9,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyBalance.armsOutMinLean2"
+  },
+  "195": {
+   "value": 85,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: fallOverWall twist x45 / x85 (msg.rs:218)"
+  },
+  "196": {
+   "value": 8388607,
+   "type": "int",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "197": {
+   "value": 4294967295,
+   "type": "int",
+   "confidence": "strong",
+   "source": "0xFFFFFFFF: nm.rs:24 MWC step (x & kv197)*kv198 + (x >> 32), tyre.rs:263 the same generator."
+  },
+  "198": {
+   "value": 4294957665,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "any MWC multiplier < 2^32"
+  },
+  "199": {
+   "value": 0.09,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm.rs FOOT: the fallback stepper's support half-size beyond the foot line (nm.rs:1927 outside = off - dir*min(|off|, FOOT), 1937/1960 step and abort tests with STEP_SLACK kv146 = 0.06, STEP_REACH kv74 = 0.7). Room melee LINES thigh radius (calf 0.07 = kv112, forearm 0.06 = kv146), so above 0.07. HOW=1; 0.1 is slot 78 (UNIQ).",
+   "range": "0.08 .. 0.13"
+  },
+  "200": {
+   "value": 0.32,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm.rs STEP_TIME: swing duration (s += dt/STEP_TIME) and the LIPM capture factor exp(sqrt(g/h)*STEP_TIME) (nm.rs:1945); melee PLAYING chance. Between the 0.4 (kv116) and 0.7 (kv74) fields of its data struct. HOW=1; 0.3/0.35 are slots 24/140 (UNIQ).",
+   "range": "0.25 .. 0.38"
+  },
+  "201": {
+   "value": 13,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:bodyWrithe.armStiffness"
+  },
+  "202": {
+   "value": 14.14,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:armsWindmillAdaptive.armStiffness"
+  },
+  "203": {
+   "value": 100,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "204": {
+   "value": 19,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "205": {
+   "value": 77.69,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "206": {
+   "value": 0.075,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "lean_bias = -kv206 (nm.rs:442/609/1431): the DBM lean integrator starts at -kv206 and is clamped to lean_bias ± 0.1 (nmdbm.rs:555/1178), so |kv206| < 0.1. The room 'kerb' box has centre z = half-height = kv206, a 2*kv206 kerb (~15 cm). HOW=1; 0.05/0.06/0.07/0.08 are slots 68/146/112/130.",
+   "range": "0.06 .. 0.1"
+  },
+  "207": {
+   "value": 1.8,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest verdict: four of five uses are body sizes (1.8 m); GTA V's 7.85 fits only its message default"
+  },
+  "208": {
+   "value": 10.5,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "NMShot_Standing shotBodyStiffness default (nm.rs:2313 bodyBalance on shot, nm.rs:2452 catch-fall k, shottask.rs:100). HOW=0 with non-f32 uses → dyadic; 9..14 integers are other slots (137, 31, 117, 21, 201, 126), GTA V shot.bodyStiffness 11 = kv117.",
+   "range": "8.5 .. 13.5"
+  },
+  "209": {
+   "value": 1205,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag HEAD (nm.rs:2375/2400, ped HEAD, actiontable). Consecutive table entry after NECK.",
+   "range": "1200 .. 1299"
+  },
+  "210": {
+   "value": 1204,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag NECK (nm.rs:2375, ped NECK).",
+   "range": "1200 .. 1299"
+  },
+  "211": {
+   "value": 1100,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag PELVIS (nm.rs:2400 BONES[0], fall TORSO[0]).",
+   "range": "1000 .. 1199"
+  },
+  "212": {
+   "value": 1201,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag SPINE1 (nm.rs:2400; ped SPINE = [776, 212, 777, 213]).",
+   "range": "1200 .. 1299"
+  },
+  "213": {
+   "value": 1203,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "GTA IV bone tag SPINE3 (nm.rs:2400).",
+   "range": "1200 .. 1299"
+  },
+  "214": {
+   "value": 0.42,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm.rs:2425 PointGun twist low bound for non-gang peds (twist in [-kv214, kv215]; gang peds use [-0.4, 0.2]). Disc stores it negated. HOW=1.",
+   "range": "0.3 .. 0.8"
+  },
+  "215": {
+   "value": 0.12,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm.rs:2425 PointGun twist high bound for non-gang peds. HOW=1.",
+   "range": "0.05 .. 0.3"
+  },
+  "216": {
+   "value": 3000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "nm.rs:2530 OnFire task max time ms (min kv41 = 1000).",
+   "range": "2000 .. 8000"
+  },
+  "217": {
+   "value": 18,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "218": {
+   "value": 2000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "ms: gun-threat-failed and on-fire roll draw ends (nm.rs:2784, onfire.rs:184, start kv40), fall THROWN_FALL_MS.",
+   "range": "1000 .. 4000"
+  },
+  "219": {
+   "value": 150,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm.rs:2788 balance_bar health threshold (ped health is 200 = kv15). HOW=0 integer.",
+   "range": "100 .. 190"
+  },
+  "220": {
+   "value": 18,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nm/locomotion_drive.rs:26 leg stiffness validity range [kv35 = 6, kv220]. HOW=0 integer; 16 and 20 are slots 139 and 25 (UNIQ).",
+   "range": "17 .. 24"
+  },
+  "221": {
+   "value": 32,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmaw.rs:40, nmpd.rs:84/85 random start phase/time t = kv221*random. HOW=0 dyadic.",
+   "range": "5 .. 100"
+  },
+  "222": {
+   "value": 2.3,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmaw.rs:43 windmill elbow drive parameter (l0, l1, kv222, kv30 = 15). HOW=1.",
+   "range": "0.5 .. 3"
+  },
+  "223": {
+   "value": 0.985,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmaw.rs:70 per-tick decay of strength and damping once both arms stop. HOW=1.",
+   "range": "0.9 .. 0.999"
+  },
+  "224": {
+   "value": 0.6111111,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "225": {
+   "value": 1.1,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.9 .. 1.3"
+  },
+  "226": {
+   "value": 1.7,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1.3 .. 2.0"
+  },
+  "227": {
+   "value": 2200,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: after kv14 (1500) and before kv762 < kv761 < kv244 (4000): a ms window, not 1.09 (moved off a value another slot holds)",
+   "range": "1500 .. 4000"
+  },
+  "228": {
+   "value": 2600,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: as 227 (moved off a value another slot holds)",
+   "range": "2000 .. 4000"
+  },
+  "229": {
+   "value": 0.75,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.3 .. 1.5"
+  },
+  "230": {
+   "value": 1.1920929e-7,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "2^-23 (shortest decimal): nmbf.rs:32, nmfow.rs:212 (bits & kv196 = 2^23-1) * kv230 = a unit draw. ADDR = slot 766 (rng.rs ScriptRand float, the same scale)."
+  },
+  "231": {
+   "value": 1.65,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbf.rs:89 foetal elbow desired[0] (the wrist gets literal 2.0). HOW=1.",
+   "range": "1.2 .. 2.2"
+  },
+  "232": {
+   "value": 0.119,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: not 0.15 (slot 9); 0.08 stays slot 130's estimate (one value per slot), 0.1 is slot 78: 0.11 (moved off a value another slot holds)",
+   "range": "0.07 .. 0.12"
+  },
+  "233": {
+   "value": 95,
+   "type": "f32",
+   "confidence": "renamed",
+   "source": "gta5:braceForImpact.maxGrabCarVelocity"
+  },
+  "234": {
+   "value": 0.12,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:174 mode-2 side draw spread (side = kv232 + kv234*random). POOL: in (1/12, kv548) ⊂ (0.0833, 0.333).",
+   "range": "0.09 .. 0.15"
+  },
+  "235": {
+   "value": 0.17,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:174 normal-mode side draw base, nmbr.rs:381 head target weight on look; room stair riser (4 steps, top = 5*kv235). HOW=1; 0.15/0.18/0.2 are slots 9/142/60.",
+   "range": "0.16 .. 0.19"
+  },
+  "236": {
+   "value": 0.24,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:174 normal-mode side spread; room wind modulation sin(kv236*t + 1). POOL: in (kv539, kv555) ⊂ (0.0833, 0.333); HOW=1.",
+   "range": "0.2 .. 0.3"
+  },
+  "237": {
+   "value": 1.125,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:252 brace catch-fall arms = s*kv237 (torso 0.75 s, legs 0.5 s), nmru.rs:137 knee base, nmshot.rs:453 lean scale, room HAND. POOL: in (kv538, 1.3333334) and > 1.0666667; HOW=0, non-f32 → dyadic: 1.125 or 1.25.",
+   "range": "1.125 .. 1.25"
+  },
+  "238": {
+   "value": 2.9,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:317 arm angle limit (x = kv238 - a, against 0.25 on the other side). POOL: between kv554 = 2.8415928 and kv557 = 3.0415928.",
+   "range": "2.85 .. 3.04"
+  },
+  "239": {
+   "value": 1.1920929e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "240": {
+   "value": 1.788e-7,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:375 head re-target time = (bits & 2^23-1)*kv240 + 0.25, so kv240 = T/2^23 for a T-second spread (1.788e-7 → 1.5 s).",
+   "range": "6e-8 .. 3.6e-7"
+  },
+  "241": {
+   "value": 0.97,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:381 head target = pos*kv241 + look*kv235. POOL: in (kv517, kv510) inside (0.868, 1.0667).",
+   "range": "0.93 .. 0.99"
+  },
+  "242": {
+   "value": 0.6666667,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "243": {
+   "value": 3.2,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbr.rs:438 lean decay lean /= (1 + dt*kv243). POOL: in (kv1079, kv542) ⊂ (3.0416, 3.5).",
+   "range": "3.05 .. 3.33"
+  },
+  "244": {
+   "value": 4000,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "Vehicle engine health floor: damage.rs:166..243 clamp engine to -kv244 (GTA IV engines burn down to -4000); nmbw.rs:41/61, nmfl.rs:111 noise offset kv244*random. POOL: just below the top of the positive pool (after 761/762, before kv935 and 2^23). HOW=0 integer."
+  },
+  "245": {
+   "value": 0.62,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbw.rs:124 writhe back amplitude factor (f32 only). POOL: in (kv805, 0.868).",
+   "range": "0.43 .. 0.86"
+  },
+  "246": {
+   "value": 6.2832,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "nmbw.rs:128 phase g = t/leg_period * kv246, a typed 2π. POOL: right after f32(2π) = kv618 (@+1332 < @+1344) and below 13, which a typed 6.2832 (6.28320026) is. HOW=1."
+  },
+  "247": {
+   "value": 0.93,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbw.rs:134 leg phase scale sin(g*kv247 + 1). POOL: in (kv508, kv550) inside (0.868, 1.0667).",
+   "range": "0.9 .. 0.96"
+  },
+  "248": {
+   "value": 0.868,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "gta5:highFall.crashOrLandCutOff"
+  },
+  "249": {
+   "value": 250,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmbw.rs:144 roll force scale, getup.rs:280 health threshold, ped train RAMMEDBYCAR damage (others kv27 = 30). HOW=0 integer.",
+   "range": "200 .. 1000"
+  },
+  "250": {
+   "value": 1e-10,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: as 70"
+  },
+  "251": {
+   "value": 1.05,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmcf.rs:64 PROBE: catch-fall cast length (f32, a code immediate).",
+   "range": "0.6 .. 1.5"
+  },
+  "252": {
+   "value": 4.9,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmcf.rs:193 assumed downward speed added to the fall direction (≈ g*0.5 s); nmshot.rs:1158 since_hit clamp. POOL: in (kv186, kv533) ⊂ (3.5, 6.28); HOW=1.",
+   "range": "3.6 .. 6.2"
+  },
+  "253": {
+   "value": 4.7683716530855236e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "254": {
+   "value": 0.13,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmcf.rs:266 random clavicle lean amplitude (f32 code immediate).",
+   "range": "0.05 .. 0.3"
+  },
+  "255": {
+   "value": 7.152556946721234e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "256": {
+   "value": 1e-11,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: as 70"
+  },
+  "257": {
+   "value": 128,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "258": {
+   "value": 63,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "259": {
+   "value": 2.41,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: pool in (kv540, 2.8); 2.2 is kv536 (moved off a value another slot holds)",
+   "range": "1.8 .. 2.8"
+  },
+  "260": {
+   "value": 0.03,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.02 .. 0.1"
+  },
+  "261": {
+   "value": 720,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: pool order puts the forward P gain above the lateral one (262): 720",
+   "range": "576 .. 1500"
+  },
+  "262": {
+   "value": 576,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: the balancer's lateral P gain estimate kept: it fits 265 < 262 < 261",
+   "range": "288 .. 720"
+  },
+  "263": {
+   "value": 72,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest pool order: 263 in (13, kv567 = 128): the pelvis PID's lateral I gain (moved off a value another slot holds)",
+   "range": "13 .. 128"
+  },
+  "264": {
+   "value": 0.0034722222,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "265": {
+   "value": 288,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest pool order 128 < kv512 (144) < kv513 (160) < 265 < 262 < 261 < kv14 (1500): the forward I gain",
+   "range": "160 .. 576"
+  },
+  "266": {
+   "value": 0.0069,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.002 .. 0.01"
+  },
+  "267": {
+   "value": 1.04,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: pool between kv71 (0.999) and 16/15 (moved off a value another slot holds)",
+   "range": "0.999 .. 1.0667"
+  },
+  "268": {
+   "value": 0.99,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.98 .. 0.999"
+  },
+  "269": {
+   "value": 0.9898098,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "270": {
+   "value": 0.2392247,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "271": {
+   "value": 0.08312305,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "272": {
+   "value": 0.044633694,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "273": {
+   "value": 0.9895031,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "274": {
+   "value": 0.14375786,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "275": {
+   "value": 0.018068215,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "276": {
+   "value": 0.055556882,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "277": {
+   "value": 0.29640985,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "278": {
+   "value": 0.09639438,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "279": {
+   "value": 0.1285,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "280": {
+   "value": 6.5,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: pool between a typed 2 pi and 13, dyadic, 7..12 are other slots: 6.5 (the ankle-desired clamp phase3 applies)",
+   "range": "6.2832 .. 13 (dyadic)"
+  },
+  "281": {
+   "value": 1.218329,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "282": {
+   "value": 30,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "283": {
+   "value": 0.211,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: in (kv548 = 0.16, kv539 = 0.22), not 0.3; 0.2 is slot 60 and 0.18 slot 142 (moved off a value another slot holds)",
+   "range": "0.16 .. 0.22"
+  },
+  "284": {
+   "value": 151,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "285": {
+   "value": 137,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "286": {
+   "value": 91,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "287": {
+   "value": 90,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "288": {
+   "value": 131,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "289": {
+   "value": 201,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "290": {
+   "value": 95,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "291": {
+   "value": 96,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "292": {
+   "value": 53,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "293": {
+   "value": 194,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "294": {
+   "value": 233,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "295": {
+   "value": 225,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "296": {
+   "value": 140,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "297": {
+   "value": 103,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "298": {
+   "value": 69,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "299": {
+   "value": 142,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "300": {
+   "value": 99,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "301": {
+   "value": 37,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "302": {
+   "value": 240,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "303": {
+   "value": 190,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "304": {
+   "value": 148,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "305": {
+   "value": 247,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "306": {
+   "value": 120,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "307": {
+   "value": 234,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "308": {
+   "value": 75,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "309": {
+   "value": 197,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "310": {
+   "value": 62,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "311": {
+   "value": 94,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "312": {
+   "value": 252,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "313": {
+   "value": 219,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "314": {
+   "value": 203,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "315": {
+   "value": 117,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "316": {
+   "value": 35,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "317": {
+   "value": 57,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "318": {
+   "value": 177,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "319": {
+   "value": 33,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "320": {
+   "value": 88,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "321": {
+   "value": 237,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "322": {
+   "value": 149,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "323": {
+   "value": 56,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "324": {
+   "value": 87,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "325": {
+   "value": 174,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "326": {
+   "value": 125,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "327": {
+   "value": 136,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "328": {
+   "value": 171,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "329": {
+   "value": 168,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "330": {
+   "value": 68,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "331": {
+   "value": 175,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "332": {
+   "value": 74,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "333": {
+   "value": 165,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "334": {
+   "value": 71,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "335": {
+   "value": 134,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "336": {
+   "value": 139,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "337": {
+   "value": 27,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "338": {
+   "value": 166,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "339": {
+   "value": 77,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "340": {
+   "value": 146,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "341": {
+   "value": 158,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "342": {
+   "value": 231,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "343": {
+   "value": 83,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "344": {
+   "value": 111,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "345": {
+   "value": 229,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "346": {
+   "value": 122,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "347": {
+   "value": 60,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "348": {
+   "value": 211,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "349": {
+   "value": 133,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "350": {
+   "value": 230,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "351": {
+   "value": 220,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "352": {
+   "value": 105,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "353": {
+   "value": 92,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "354": {
+   "value": 41,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "355": {
+   "value": 55,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "356": {
+   "value": 46,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "357": {
+   "value": 245,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "358": {
+   "value": 244,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "359": {
+   "value": 102,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "360": {
+   "value": 143,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "361": {
+   "value": 65,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "362": {
+   "value": 161,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "363": {
+   "value": 216,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "364": {
+   "value": 80,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "365": {
+   "value": 73,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "366": {
+   "value": 209,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "367": {
+   "value": 76,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "368": {
+   "value": 132,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "369": {
+   "value": 187,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "370": {
+   "value": 208,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "371": {
+   "value": 89,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "372": {
+   "value": 169,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "373": {
+   "value": 196,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "374": {
+   "value": 135,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "375": {
+   "value": 130,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "376": {
+   "value": 116,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "377": {
+   "value": 188,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "378": {
+   "value": 159,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "379": {
+   "value": 86,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "380": {
+   "value": 164,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "381": {
+   "value": 109,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "382": {
+   "value": 198,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "383": {
+   "value": 173,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "384": {
+   "value": 186,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "385": {
+   "value": 52,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "386": {
+   "value": 217,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "387": {
+   "value": 226,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "388": {
+   "value": 124,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "389": {
+   "value": 123,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "390": {
+   "value": 202,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "391": {
+   "value": 38,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "392": {
+   "value": 147,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "393": {
+   "value": 118,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "394": {
+   "value": 126,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "395": {
+   "value": 255,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "396": {
+   "value": 82,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "397": {
+   "value": 85,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "398": {
+   "value": 212,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "399": {
+   "value": 207,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "400": {
+   "value": 206,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "401": {
+   "value": 59,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "402": {
+   "value": 227,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "403": {
+   "value": 47,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "404": {
+   "value": 58,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "405": {
+   "value": 182,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "406": {
+   "value": 189,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "407": {
+   "value": 42,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "408": {
+   "value": 223,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "409": {
+   "value": 183,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "410": {
+   "value": 170,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "411": {
+   "value": 213,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "412": {
+   "value": 119,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "413": {
+   "value": 248,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "414": {
+   "value": 152,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "415": {
+   "value": 44,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "416": {
+   "value": 154,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "417": {
+   "value": 163,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "418": {
+   "value": 70,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "419": {
+   "value": 221,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "420": {
+   "value": 153,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "421": {
+   "value": 101,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "422": {
+   "value": 155,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "423": {
+   "value": 167,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "424": {
+   "value": 43,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "425": {
+   "value": 172,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "426": {
+   "value": 129,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "427": {
+   "value": 39,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "428": {
+   "value": 253,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "429": {
+   "value": 98,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "430": {
+   "value": 108,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "431": {
+   "value": 110,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "432": {
+   "value": 79,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "433": {
+   "value": 113,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "434": {
+   "value": 224,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "435": {
+   "value": 178,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "436": {
+   "value": 185,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "437": {
+   "value": 112,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "438": {
+   "value": 104,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "439": {
+   "value": 218,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "440": {
+   "value": 246,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "441": {
+   "value": 97,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "442": {
+   "value": 251,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "443": {
+   "value": 34,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "444": {
+   "value": 242,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "445": {
+   "value": 193,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "446": {
+   "value": 238,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "447": {
+   "value": 210,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "448": {
+   "value": 191,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "449": {
+   "value": 179,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "450": {
+   "value": 162,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "451": {
+   "value": 241,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "452": {
+   "value": 81,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "453": {
+   "value": 51,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "454": {
+   "value": 145,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "455": {
+   "value": 235,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "456": {
+   "value": 249,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "457": {
+   "value": 239,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "458": {
+   "value": 107,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "459": {
+   "value": 49,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "460": {
+   "value": 192,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "461": {
+   "value": 214,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "462": {
+   "value": 31,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "463": {
+   "value": 181,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "464": {
+   "value": 199,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "465": {
+   "value": 106,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "466": {
+   "value": 157,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "467": {
+   "value": 184,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "468": {
+   "value": 84,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "469": {
+   "value": 204,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "470": {
+   "value": 115,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "471": {
+   "value": 121,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "472": {
+   "value": 45,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "473": {
+   "value": 150,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "474": {
+   "value": 254,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "475": {
+   "value": 138,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "476": {
+   "value": 205,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "477": {
+   "value": 93,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "478": {
+   "value": 222,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "479": {
+   "value": 114,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "480": {
+   "value": 67,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "481": {
+   "value": 29,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "482": {
+   "value": 72,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "483": {
+   "value": 243,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "484": {
+   "value": 141,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "485": {
+   "value": 195,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "486": {
+   "value": 78,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "487": {
+   "value": 66,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "488": {
+   "value": 215,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "489": {
+   "value": 61,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "490": {
+   "value": 156,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "491": {
+   "value": 1.6,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "492": {
+   "value": 0.95,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.8 .. 1.2"
+  },
+  "493": {
+   "value": 0.88,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:267 left-arm flinch l1 (the right arm uses kv124). HOW=1.",
+   "range": "0.6 .. 1.2"
+  },
+  "494": {
+   "value": 0.21,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:315 turned-away spine lean, spine joint 0 (f32 code immediate; sign as stored).",
+   "range": "-0.5 .. 0.5"
+  },
+  "495": {
+   "value": 0.31,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:315 turned-away spine lean, joint 1 (f32 code immediate).",
+   "range": "-0.5 .. 0.5"
+  },
+  "496": {
+   "value": 0.38,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:315 turned-away spine lean, joint 2. HOW=1.",
+   "range": "-0.5 .. 0.5"
+  },
+  "497": {
+   "value": 0.19,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:315 turned-away spine lean, joint 3 (f32 code immediate).",
+   "range": "-0.5 .. 0.5"
+  },
+  "498": {
+   "value": 0.85,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:318 'late' threshold on t_behind (s). HOW=1.",
+   "range": "0.3 .. 1.5"
+  },
+  "499": {
+   "value": 1.35,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:319 late right shoulder lean (normal 1.0); room portalwall offset. HOW=1.",
+   "range": "1.05 .. 1.8"
+  },
+  "500": {
+   "value": 1.15,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:319 late right elbow (normal 0.3), nmhf.rs:397 elbow desired. HOW=1.",
+   "range": "0.6 .. 1.8"
+  },
+  "501": {
+   "value": 1.38,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:320 late left shoulder lean (normal 1.0). HOW=1.",
+   "range": "1.05 .. 1.8"
+  },
+  "502": {
+   "value": 0.44,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfl.rs:320 late left elbow (normal 0.6). HOW=1.",
+   "range": "0.3 .. 1.2"
+  },
+  "503": {
+   "value": 45,
+   "type": "f32",
+   "confidence": "delirium-doc",
+   "source": "delirium-doc:fallOverWall.bodyTwist"
+  },
+  "504": {
+   "value": 5.5,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfow.rs:97 push force clamp ±kv504 (then ×scale×60); melee SEEK_BEYOND. HOW=0 dyadic; 4/5/6 are slots 84/64/35.",
+   "range": "3.5 .. 7.5"
+  },
+  "505": {
+   "value": 4.7683717e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "506": {
+   "value": 1.15,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1.1 .. 1.3"
+  },
+  "507": {
+   "value": 0.32,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfow.rs:184 second wall-side variant magnitude (f32 code immediate).",
+   "range": "0.1 .. 1"
+  },
+  "508": {
+   "value": 0.92,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfow.rs:184 s*kv508 - kv145 desired. POOL: in (kv744, kv247) inside (0.868, 1.0667).",
+   "range": "0.88 .. 0.95"
+  },
+  "509": {
+   "value": 0.58,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmfow.rs:184 desired s*(-kv509) - 1.1. HOW=1.",
+   "range": "0.3 .. 0.9"
+  },
+  "510": {
+   "value": 0.98,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmgr.rs:325 grab reach scale when only bracing (else kv10 = 0.45). POOL: in (kv241, kv268) inside (0.868, 1).",
+   "range": "0.97 .. 0.99"
+  },
+  "511": {
+   "value": 1.57,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmgr.rs:391 reach yaw clamp(0, kv511), a typed π/2. HOW=1.",
+   "range": "1.2 .. 1.6"
+  },
+  "512": {
+   "value": 144,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmgr.rs:422 wrist strength (muscle stiffness kv25 = 20, damping kv136 = 1.2); 12² like set_stiffness(12). POOL: in (kv567 = 128, kv513), HOW=0 dyadic.",
+   "range": "129 .. 255"
+  },
+  "513": {
+   "value": 160,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:240 highFall orientation P gain (angle*kv513 - angvel*60). POOL: in (kv512, kv265) and below the pelvis gains 265/262/261.",
+   "range": "145 .. 400"
+  },
+  "514": {
+   "value": 1.2727273,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "515": {
+   "value": 0.68,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:289 bodyBalance-style call (1.9, kv515, bodyStiffness, 0, 0.75, 'fb'). HOW=1.",
+   "range": "0.4 .. 1"
+  },
+  "516": {
+   "value": 1.8,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:303 knee muscle stiffness (f32 code immediate).",
+   "range": "1 .. 3"
+  },
+  "517": {
+   "value": 0.96,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:349 highFall balance bodyStiffness scale. POOL: in (kv550, kv241) inside (0.868, 1.0667).",
+   "range": "0.93 .. 0.98"
+  },
+  "518": {
+   "value": 0.083333336,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "ADDR: same PC (12483472) and disc (714492) word as slot 571 = f32(1/12); how=1 makes the double 0.083333336. nmhf.rs:365 leg strength clamp(1, 12)*kv518 = 0..1."
+  },
+  "519": {
+   "value": 0.42,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:408 desired x - kv519, nmshot.rs:962 (kv519 - flingWidth)*cos. HOW=1.",
+   "range": "0.3 .. 0.6"
+  },
+  "520": {
+   "value": 1.45,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhf.rs:428 highFall catch-fall arms = s*kv520 (legs 0.6 s, torso kv124 s). POOL: in (sqrt2, kv551).",
+   "range": "1.415 .. 1.55"
+  },
+  "521": {
+   "value": 0.27,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhl.rs:78 head-look rotation scale q_scaled(b * -kv521); stored negated in both exes; the only negative-pool slot here, so no pool bound. HOW=1.",
+   "range": "0.1 .. 0.5"
+  },
+  "522": {
+   "value": 0.85,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmhl.rs:123/125 spine twist limited to kv522 of the joint limits; nmst.rs:37. HOW=1; 0.8/0.9/0.95 are slots 20/28/19.",
+   "range": "0.7 .. 0.98"
+  },
+  "523": {
+   "value": 0.035,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmpd.rs:70 pedal radius offset (radius + noise*variance - kv523). HOW=1.",
+   "range": "0.01 .. 0.1"
+  },
+  "524": {
+   "value": 1103,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "nmpose.rs TYPE / tasks NM_POSE: a GTA IV task type id (identifier only; the NM task ids 797, 1010..1018, 524, 543, 563 form one enum block; any distinct values work for the port).",
+   "range": "1000 .. 1200"
+  },
+  "525": {
+   "value": 0.03,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.01 .. 0.05"
+  },
+  "526": {
+   "value": 0.0001,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "reconciled: kv-rest: same exe word as slot 72 = 0.0001"
+  },
+  "527": {
+   "value": 5e-9,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: as 70"
+  },
+  "528": {
+   "value": 1.4142135,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "529": {
+   "value": 4294967295,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "unknown 32-bit mask"
+  },
+  "530": {
+   "value": 4294950639,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "531": {
+   "value": 8388608,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "532": {
+   "value": 2147483647,
+   "type": "int",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "533": {
+   "value": 6.28,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "nmru.rs:80/81 roll rate base and phase = kv533*random, a typed 2π. POOL: just below f32(2π) = kv618 (@+1324 < @+1332). HOW=1."
+  },
+  "534": {
+   "value": 12.4,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "535": {
+   "value": 0.33333334,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "ADDR: same PC (12483592) and disc (10288) word as slot 553 = f32(1/3); how=1. nmru.rs:117 averaging (2*roll + sp)/3."
+  },
+  "536": {
+   "value": 2.2,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:125 slack = (clamp(v, 0.2, kv536) - 0.2)*0.5 spans exactly 0..1 when kv536 = 2.2; room gamenums mirrors it. HOW=1.",
+   "range": "2 .. 2.4"
+  },
+  "537": {
+   "value": 2.4,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:128 angular speed threshold for the asymmetric roll; room quake. HOW=1.",
+   "range": "1 .. 4"
+  },
+  "538": {
+   "value": 1.08,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:140 right-leg rate factor sin(rt*kv538 + phase). POOL: in (1.0666667, kv237); 1.1 is slot 138.",
+   "range": "1.07 .. 1.12"
+  },
+  "539": {
+   "value": 0.22,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:156 knee desired k*kv539 + 1.5. POOL: in (kv283, kv236) ⊂ (0.0833, 0.333). ADDR = slot 656.",
+   "range": "0.17 .. 0.24"
+  },
+  "540": {
+   "value": 1.8,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:185 downward bias of the roll direction. POOL: in (kv559, kv259) ⊂ (1.414, 2.8); disc stores it negated.",
+   "range": "1.6 .. 2.19"
+  },
+  "541": {
+   "value": 0.015,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmru.rs:186 small sideways offset. POOL: in (kv266, 0.017453292).",
+   "range": "0.008 .. 0.0174"
+  },
+  "542": {
+   "value": 3.333,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "nmru.rs:191/192 arm reach ramps (d - x)*kv542 over a 0.3 m band (1.3 - reach - 0.3 .. ), i.e. 1/0.3. POOL: in (kv243, kv767) ⊂ (3.0416, 3.5). HOW=1 typed (3.333 or 3.3333333)."
+  },
+  "543": {
+   "value": 1101,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "nmscript TYPE / NM_SCRIPT_CONTROL task id (identifier only).",
+   "range": "1000 .. 1200"
+  },
+  "544": {
+   "value": 90,
+   "type": "f32",
+   "confidence": "renamed",
+   "source": "gta5:shotShockSpin.shockSpinMax"
+  },
+  "545": {
+   "value": 0.90909094,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "546": {
+   "value": 1.8181819,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "547": {
+   "value": 3.6,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "km/h → m/s: vehicles.rs:80 top = top_kmh / kv547; nmshot.rs:344 t174 for non-fling shots. HOW=1."
+  },
+  "548": {
+   "value": 0.16,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:399 grab-front delay after the hit (s). POOL: in (kv234, kv283) ⊂ (0.0833, 0.333).",
+   "range": "0.12 .. 0.2"
+  },
+  "549": {
+   "value": 9.536744016713783e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "550": {
+   "value": 0.94,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:741 phase step when the hit is behind. POOL: in (kv247, kv517) inside (0.868, 1.0667).",
+   "range": "0.92 .. 0.96"
+  },
+  "551": {
+   "value": 1.55,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:741 phase step when in front (f32). POOL: in (kv520, kv559) ⊂ (1.4142, 2.8); f32(π/2) is slot 796 (UNIQ).",
+   "range": "1.45 .. 1.65"
+  },
+  "552": {
+   "value": 0.85,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:844/848 arm pose desired[1]; tyre.rs:300 scale. HOW=1.",
+   "range": "0.6 .. 1.2"
+  },
+  "553": {
+   "value": 0.33333334,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "554": {
+   "value": 2.8415928,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "π - 0.3: the disc map stores this slot as-is (kind 0) = 2.8415928 (f32 0x4035DB28); POOL agrees (just after 2.8). nmshot.rs:936 clamp."
+  },
+  "555": {
+   "value": 0.28,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:940/958 min(4 - x, kv555) arm drive. POOL: in (kv236, kv562) ⊂ (0.24, 0.333).",
+   "range": "0.25 .. 0.32"
+  },
+  "556": {
+   "value": 0.375,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:941 flingWidth*kv556 - 0.2. POOL: in (1/3, kv805); HOW=0 with non-f32 use → dyadic, and 0.5 is a literal: 0.375 (or 0.4375).",
+   "range": "0.375 .. 0.4375"
+  },
+  "557": {
+   "value": 3.0415928,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "π - 0.1: the disc map stores this slot as-is (kind 0) = 3.0415928; POOL agrees. nmshot.rs:954 clamp."
+  },
+  "558": {
+   "value": 1,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.5 .. 2"
+  },
+  "559": {
+   "value": 1.66,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: pool between kv551 (1.55) and kv540 (1.8) (moved off a value another slot holds)",
+   "range": "1.55 .. 1.8"
+  },
+  "560": {
+   "value": 0.65,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:1113 dbm_knee_scale (f32 code immediate).",
+   "range": "0.4 .. 0.9"
+  },
+  "561": {
+   "value": 3.25,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:1152 m228 filter rate dt*kv561. HOW=0 dyadic.",
+   "range": "1.25 .. 6.5"
+  },
+  "562": {
+   "value": 0.32,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "nmshot.rs:1158 relax ramp sin(t*kv562). POOL: in (kv555, kv579) just below 1/3.",
+   "range": "0.29 .. 0.333"
+  },
+  "563": {
+   "value": 1102,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "nmsit TYPE / NM_SIT task id (identifier only).",
+   "range": "1000 .. 1200"
+  },
+  "564": {
+   "value": 1104,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "onfire.rs:38 ACTIVITY id (identifier only).",
+   "range": "any distinct id"
+  },
+  "565": {
+   "value": 0.017453292,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "π/180: ipltext.rs:557 rot_degrees*kv565, onfire.rs:175 variance (degrees) to radians. POOL: in (kv266, kv580 = 0.025). ADDR = slot 616."
+  },
+  "566": {
+   "value": 32767,
+   "type": "int",
+   "confidence": "strong",
+   "source": "0x7FFF: rng.rs:19 next() = (seed >> 16) & kv566, onfire.rs:183 int_in_range(0, kv566)."
+  },
+  "567": {
+   "value": 128,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "Pad stick centre: playerctl.rs:12/14, controls.rs:264/269/310 (raw - kv567)*scale, pad HALF_RANGE. POOL: in (kv939, kv512), HOW=0 dyadic (128, or 127.5)."
+  },
+  "568": {
+   "value": 0.007874016,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "1/127: playerctl.rs:12 (raw - 128)*kv568 maps 1..255 to -1..1. ADDR = slot 741. HOW=1 (1/128 would be dyadic).",
+   "range": "0.00784 .. 0.00788"
+  },
+  "569": {
+   "value": 64,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "570": {
+   "value": 0.04,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference",
+   "range": "0.02 .. 0.06"
+  },
+  "571": {
+   "value": 0.083333336,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "572": {
+   "value": 1.3333334,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "573": {
+   "value": 1.0666667,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "574": {
+   "value": 0.00001,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1e-7 .. 1e-4"
+  },
+  "575": {
+   "value": 1e-7,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: same exe word as 4"
+  },
+  "576": {
+   "value": 0.005,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.001 .. 0.02"
+  },
+  "577": {
+   "value": 0.0025,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1e-4 .. 0.01"
+  },
+  "578": {
+   "value": 3.4028234663852886e+38,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "1e10 .. FLT_MAX"
+  },
+  "579": {
+   "value": 0.3333333,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "reconciled: kv-rest: the pool word just below f32(1/3)"
+  },
+  "580": {
+   "value": 0.025,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "0.02 .. 0.03"
+  },
+  "581": {
+   "value": 1.381,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: kv-rest: pool between 4/3 and sqrt 2; 1.4 is slot 179 (moved off a value another slot holds)",
+   "range": "1.3334 .. 1.4142"
+  },
+  "582": {
+   "value": -4.0765893351549374e-163,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "583": {
+   "value": 55,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "584": {
+   "value": 77,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "585": {
+   "value": 1.72,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "586": {
+   "value": 125,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "587": {
+   "value": 1.63,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "588": {
+   "value": 88,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv-balancer inference"
+  },
+  "589": {
+   "value": 95,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "80 .. 120"
+  },
+  "590": {
+   "value": 0.53,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "kv-balancer inference"
+  },
+  "591": {
+   "value": 0.47,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "592": {
+   "value": 1144803341,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "593": {
+   "value": 3279310408,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "594": {
+   "value": 1085567467,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "595": {
+   "value": 3211264934,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "596": {
+   "value": 1054368272,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "597": {
+   "value": 3159485255,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "598": {
+   "value": 3211264930,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "599": {
+   "value": 1054368269,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "600": {
+   "value": 511,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "kv181 - 1"
+  },
+  "601": {
+   "value": 1e-8,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "reconciled: as 70"
+  },
+  "602": {
+   "value": null,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "struct offset"
+  },
+  "603": {
+   "value": null,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "kv-balancer inference",
+   "range": "struct offset"
+  },
+  "604": {
+   "value": 5000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "shottask.rs:60 max shot task time when moving/above ground (vs kv61).",
+   "range": "3000 .. 10000"
+  },
+  "605": {
+   "value": 800,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "shottask.rs:131 shotMaxTimeToStopLeanH ms (L = kv176). HOW=0 integer.",
+   "range": "500 .. 2000"
+  },
+  "618": {
+   "value": 6.2831855,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "f32 2π: fall/getup TWO_PI, actiontable, tyre, pedgroups. POOL: between 6.28 (kv533) and 6.2832 (kv246)."
+  },
+  "676": {
+   "value": 16384,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 14: 'truckfx' / 'phoneuser' in the flag lists, pad button permutation; getup/runanim remove_blended_out flag."
+  },
+  "712": {
+   "value": 32768,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 15: 'truckenginefx' / 'buydrugs', pad button permutation; getup/runanim blend_out_at_end, tyre POWERED."
+  },
+  "722": {
+   "value": 2048,
+   "type": "int",
+   "confidence": "strong",
+   "source": "bit 11: 'noambocc' / 'onfoot', pad button permutation; room getup.rs:138 block size multiplier (2048-byte blocks)."
+  },
+  "745": {
+   "value": 0.8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "ADDR: same PC (11042164) and disc (10868) word as slot 20 (0.8), used as f32 (getup.rs:929 random base, controls FAR)."
+  },
+  "773": {
+   "value": 0.7853982,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "f32 π/4 (fall/getup QUARTER_PI)."
+  },
+  "774": {
+   "value": 3.1415927,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "f32 π (fall/getup PI, tyre)."
+  },
+  "790": {
+   "value": 1300,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:60 TRANS clip-group id (identifier).",
+   "range": "any id"
+  },
+  "791": {
+   "value": 1301,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:63 UP clip-group id (identifier).",
+   "range": "any id"
+  },
+  "792": {
+   "value": 258,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:66 IDLE_FLAGS clip flags (identifier/bits; read from the game).",
+   "range": "a clip flag word >= 0x100 (kind-1 ints sit outside 3..255)"
+  },
+  "793": {
+   "value": 272,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:78 inj_back_to_default clip flags (bits).",
+   "range": "a clip flag word >= 0x100 (kind-1 ints sit outside 3..255)"
+  },
+  "794": {
+   "value": 280,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:86/88 injured transition clip flags (bits).",
+   "range": "a clip flag word >= 0x100 (kind-1 ints sit outside 3..255)"
+  },
+  "795": {
+   "value": 282,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:87/89 injured idle clip flags (bits, looping).",
+   "range": "a clip flag word >= 0x100 (kind-1 ints sit outside 3..255)"
+  },
+  "796": {
+   "value": 1.5707964,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "f32 π/2 (getup HALF_PI)."
+  },
+  "797": {
+   "value": 1100,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup BALANCE / tasks NM_BALANCE task id (identifier).",
+   "range": "1000 .. 1200"
+  },
+  "798": {
+   "value": 3000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:288 random get-up delay bounds [kv43, kv798] and [kv798, kv799] by agility; ipltext MAX_OCCLUDERS.",
+   "range": "2000 .. 5000"
+  },
+  "799": {
+   "value": 5000,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:288 slow get-up delay end, getup.rs:787 offline wait limit (network uses kv42).",
+   "range": "3000 .. 10000"
+  },
+  "800": {
+   "value": 264,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:614 on-foot get-up clip flags (vehicle uses kv676).",
+   "range": "a clip flag word >= 0x100 (kind-1 ints sit outside 3..255)"
+  },
+  "801": {
+   "value": 500,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:746 player get-up time cut (limit = kv43 - kv801).",
+   "range": "250 .. 1500"
+  },
+  "802": {
+   "value": 1302,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:883 get-up variant id when not held (identifier).",
+   "range": "any id"
+  },
+  "803": {
+   "value": 1303,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "getup.rs:883 get-up variant id when held / stand helper (identifier).",
+   "range": "any id"
+  },
+  "804": {
+   "value": 0.1875,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "getup.rs:903 NODE_STEP z (x, y = 0.125). HOW=0 dyadic.",
+   "range": "0.0625 .. 0.375"
+  },
+  "805": {
+   "value": 0.42,
+   "type": "f32",
+   "confidence": "estimate",
+   "source": "getup.rs:929 random spread: 0.8 + kv805*U (f32). POOL: in (kv556, kv245) and above 1/3; not 0.4 (that word would be shared with slot 116).",
+   "range": "0.34 .. 0.6"
+  },
+  "827": {
+   "value": 1000000000000000000,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "828": {
+   "value": 0.3183098861837907,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "829": {
+   "value": 3.1415926534682512,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "830": {
+   "value": 1.2154201012607932e-10,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "831": {
+   "value": 220000000,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "832": {
+   "value": 2.7204790957888847e-15,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "833": {
+   "value": -7.642917806891047e-13,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "834": {
+   "value": 1.605893649037159e-10,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "835": {
+   "value": -2.5052106798274583e-8,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "836": {
+   "value": 0.0000027557319210152756,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "837": {
+   "value": -0.0001984126984120184,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "838": {
+   "value": 0.008333333333333165,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "842": {
+   "value": 0.2679491924311227,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "843": {
+   "value": 1.7320508075688772,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "844": {
+   "value": 0.8375829936815006,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "845": {
+   "value": 8.494624035132068,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "846": {
+   "value": 15.024001160028575,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "847": {
+   "value": 59.57843614259735,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "848": {
+   "value": 20.505855195861653,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "849": {
+   "value": 86.15734959713025,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "850": {
+   "value": 13.688768894191927,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "851": {
+   "value": 41.06630668257578,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "852": {
+   "value": 0.5235987755982989,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "853": {
+   "value": 1.0471975511965979,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "854": {
+   "value": -27.368494524164255,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "855": {
+   "value": 57.20822787789173,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "856": {
+   "value": -39.68886299750488,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "857": {
+   "value": 10.152522233806463,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "858": {
+   "value": -0.6967457344735065,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "859": {
+   "value": -164.2109671449856,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "860": {
+   "value": 417.14430248260413,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "861": {
+   "value": -381.8630336175015,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "862": {
+   "value": 150.95270841030606,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "863": {
+   "value": -23.823859153670238,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "866": {
+   "value": -2.225073858507201e-308,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "867": {
+   "value": 0.5,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "869": {
+   "value": 1,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "870": {
+   "value": 0.9576032806985737,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "871": {
+   "value": 0.9170040432046712,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "872": {
+   "value": 0.8781260801866497,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "873": {
+   "value": 0.8408964152537145,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "874": {
+   "value": 0.8052451659746271,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "875": {
+   "value": 0.7711054127039704,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "876": {
+   "value": 0.7384130729697497,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "877": {
+   "value": 0.7071067811865476,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "878": {
+   "value": 0.6771277734684463,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "879": {
+   "value": 0.6484197773255048,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "880": {
+   "value": 0.620928906036742,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "881": {
+   "value": 0.5946035575013605,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "882": {
+   "value": 0.5693943173783458,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "883": {
+   "value": 0.5452538663326288,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "884": {
+   "value": 0.5221368912137069,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "885": {
+   "value": -5.312590645178972e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "886": {
+   "value": 1.4799359654427136e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "887": {
+   "value": 1.2305694657710475e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "888": {
+   "value": -1.7401444868392346e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "889": {
+   "value": 3.848917712323541e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "890": {
+   "value": 2.3310346708438345e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "891": {
+   "value": 4.456070928915423e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "892": {
+   "value": 4.277177570455315e-17,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "897": {
+   "value": 16.383943563021536,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "898": {
+   "value": 0.7895611288749126,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "899": {
+   "value": 35.66797773903465,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "900": {
+   "value": 312.03222091924533,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "901": {
+   "value": 64.12494342374558,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "902": {
+   "value": 769.4993210849487,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "903": {
+   "value": 0.00021219444005469057,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "904": {
+   "value": 0.693359375,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "906": {
+   "value": 100000000000000000000,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "910": {
+   "value": 0.0004344577567216312,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "911": {
+   "value": 0.002232142128592426,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "912": {
+   "value": 0.012500000000503799,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "913": {
+   "value": 0.08333333333333322,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "914": {
+   "value": 0.4426950408889634,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "916": {
+   "value": 40928,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "917": {
+   "value": 0.000014928852680595609,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "918": {
+   "value": 0.00015400290440989765,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "919": {
+   "value": 0.0013333541313585784,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "920": {
+   "value": 0.009618129059517241,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "921": {
+   "value": 0.055504108664085595,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "922": {
+   "value": 0.24022650695909537,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "923": {
+   "value": 0.6931471805599453,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "931": {
+   "value": 8610048,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "966": {
+   "value": 214013,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "Rand::next LCG multiplier: seed * kv966 + kv967, then >> kv54 (16) & 32767: the MSVC rand() shape (214013, 2531011)"
+  },
+  "967": {
+   "value": 2531011,
+   "type": "int",
+   "confidence": "estimate",
+   "source": "Rand::next LCG increment (MSVC rand(): 2531011)"
+  },
+  "968": {
+   "value": 0.0000152587890625,
+   "type": "f32",
+   "confidence": "strong",
+   "source": "rng::int_from_draw unit: (draw & kv53) as f32 * kv968 with kv53 = 65535: 1/65536"
+  },
+  "1049": {
+   "value": 2192127408,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1074": {
+   "value": 305419896,
+   "type": "int",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1080": {
+   "value": 5.3,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1081": {
+   "value": 4.6,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1083": {
+   "value": 1.025,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1084": {
+   "value": 77.7,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1086": {
+   "value": 0.0305,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1088": {
+   "value": 2.52,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1091": {
+   "value": 0.099,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  },
+  "1092": {
+   "value": 1.18,
+   "type": "f32",
+   "confidence": "exact",
+   "source": "kv.map kind-0 record"
+  }
+ }
+}

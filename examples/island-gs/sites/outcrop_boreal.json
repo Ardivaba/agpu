@@ -1,0 +1,88 @@
+{
+ "id": "outcrop_boreal",
+ "name": "outcrop_boreal",
+ "tier": "formation",
+ "biomes": [
+  "Boreal",
+  "Tundra",
+  "Alpine"
+ ],
+ "outcrop": true,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.3,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "am_rock_03",
+   "at": [
+    0,
+    -0.4,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_rock_small",
+   "at": [
+    2.8,
+    0,
+    1
+   ],
+   "yaw": 50,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_rock_small",
+   "at": [
+    -2.6,
+    0,
+    -1
+   ],
+   "yaw": 200,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "am_moss",
+   "at": [
+    -1,
+    0,
+    2.4
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "am_pebbles",
+   "at": [
+    1.5,
+    0,
+    -2
+   ],
+   "yaw": 30
+  }
+ ]
+}

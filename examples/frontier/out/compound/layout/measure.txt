@@ -1,0 +1,32 @@
+projected box minus drawn box (px): left, top, right, bottom
+  tower        -2    -6    +9    +8
+  dome         +7    +1    +2   +13
+  pad          -2    +5    +4    -4
+  rover        -6   -12    -3    +2
+  hut_l        +0    -2    +1    +7
+  hut_r        -5    -1   +11    +6
+  crates_a     +1    +2    -5    -4
+  crates_b     +2    -5    -1    -1
+  crates_c     -1    -8    -3    -6
+  light        +2    -0    +2    -0
+  light        -4    -0    -3    +0
+  light        +5    -0    +8    +3
+  light        -8    -0    -5    +4
+walls (inner feet, x z in m): back left [-23.27 -82.48], back right [ 23.27 -82.48]; left wall on to [-24.74 -46.34], right wall on to [ 22.61 -49.  ]
+  far wall: inner foot row 243.0, top front edge row 178.9 (drawn 243 / 177-178), 3.50 m tall, 1.20 m thick, pillars 3.59 m
+  left wall: top front edge against 6 drawn points, rows ours minus drawn: +4.8 -1.2 +5.1 -0.0 -2.1 -0.8
+  right wall: top front edge against 6 drawn points, rows ours minus drawn: +0.1 +2.3 +4.7 -4.3 +6.4 -4.8
+  near wall: outer foot row 674.0, top outer edge row 607.0 (drawn 674 / 606), 1.86 m tall (the far wall is 3.50), 0.60 m thick; z of its middle -42.11; ends x -15.79 and 13.40
+  a 3.5 m near wall (the far wall's height) with the same foot would reach up to row 548
+  front gate: x -5.44 .. -2.20
+pad centre: x -1.78 z -62.96
+yard centre: x 0.00 z -62.30; half extents 23.27 (x, at the far wall) x 20.19 (z)
+farthest geometry by group (distance from the camera on the ground / from the yard centre, m; farthest z):
+  walls     87.3   32.6   z -83.8
+  tower     82.9   28.0   z -80.8
+  dome      84.6   23.3   z -84.2
+  poles     86.0   25.8   z -85.2
+  lights    81.8   26.5   z -79.5
+  rocks    137.9   84.9   z -127.5
+  cacti    103.7   49.4   z -98.2
+  stones   102.7   44.4   z -100.0

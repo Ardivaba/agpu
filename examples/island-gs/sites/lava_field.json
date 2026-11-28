@@ -1,0 +1,81 @@
+{
+ "id": "lava_field",
+ "name": "Lava field",
+ "tier": "natural",
+ "biomes": [
+  "Volcanic"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   100
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 28,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Caldera",
+   "Lava Field",
+   "Vents"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_lava_pool",
+   "at": [
+    0,
+    -0.2,
+    0
+   ],
+   "yaw": 0,
+   "scale": 2.4
+  },
+  {
+   "asset": "ad_lava_pool",
+   "at": [
+    12,
+    -0.2,
+    6
+   ],
+   "yaw": 60,
+   "scale": 1.8
+  },
+  {
+   "asset": "ad_sulphur",
+   "at": [
+    -10,
+    0,
+    8
+   ],
+   "yaw": 0,
+   "scale": 2
+  },
+  {
+   "asset": "ad_spikey",
+   "at": [
+    6,
+    0,
+    -12
+   ],
+   "yaw": 0,
+   "scale": 2.5
+  },
+  {
+   "asset": "ad_spikey",
+   "at": [
+    -14,
+    0,
+    -6
+   ],
+   "yaw": 90,
+   "scale": 2.2
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+/* The squad's card (Squad.gsx): shown on the right edge (420 x 644, top 290) while a deck is selected in build mode, clear of the
+   stronghold's card (bottom centre, 900 x 226). Same sheet, palette and tiles as stronghold.css; the root has no size
+   so the world behind stays pointable. */
+.sq-under { position: absolute; pointer-events: none; }
+.sq-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #14233a; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.sq-card { position: absolute; width: 420px; height: 690px; padding: 22px 22px 18px 22px; gap: 10px; }
+.sq-head { align-items: center; gap: 14px; height: 40px; padding: 0 0 0 0; }
+.sq-title { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; font-family: "Anton-Regular"; }
+.sq-num { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #25608f; font-family: "Anton-Regular"; }
+.sq-sub { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; font-family: "Anton-Regular"; }
+.sq-roster { align-items: center; gap: 11px; height: 86px; }
+.sq-seat { width: 86px; height: 86px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.sq-seat-hot { transform: translateY(-4px) scale(1.05); }
+.sq-pips { position: absolute; left: 0px; bottom: 9px; width: 86px; flex-direction: row; justify-content: center; gap: 4px; pointer-events: none; }
+.sq-pip { width: 8px; height: 4px; border-radius: 1px; background: #f6c12c; }
+.sq-pip-dark { background: #14233a; }
+.sq-detail { height: 64px; gap: 5px; pointer-events: none; }
+.sq-line { align-items: center; gap: 12px; height: 32px; }
+.sq-name { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; font-family: "Anton-Regular"; }
+.sq-stat { font-size: 18px; font-weight: 400; letter-spacing: 1px; white-space: nowrap; color: #25608f; font-family: "Anton-Regular"; }
+.sq-bar { width: 376px; height: 6px; border-radius: 2px; background: rgba(20, 35, 58, 0.28); overflow: hidden; }
+.sq-bar-fill { height: 6px; background: #4a5a70; }
+.sq-bar-ready { background: #d5402b; }
+.sq-tiles { width: 376px; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.sq-tile { width: 120px; height: 120px; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; padding: 28px 0 0 0; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.sq-tile-hot { transform: translateY(-6px) scale(1.06); }
+.sq-tile-text { font-size: 18px; font-weight: 400; letter-spacing: 1px; white-space: nowrap; color: #f4e7c6; font-family: "Anton-Regular"; }
+.sq-cost { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f6c12c; font-family: "Anton-Regular"; }
+.sq-key { position: absolute; right: 12px; top: 11px; width: 34px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; padding: 0 0 0 2px; background: #f4e7c6; border: 2px solid #14233a; pointer-events: none; }
+.sq-key-text { font-size: 24px; font-weight: 400; color: #14233a; font-family: "Anton-Regular"; letter-spacing: 2px; line-height: 1; }
+.sq-short { color: #e2543c; }
+.sq-dim { color: #e3e6ea; }
+.sq-note { font-family: "Anton-Regular"; font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; width: 376px; }
+.sq-stamp { align-items: center; justify-content: center; pointer-events: none; }

@@ -1,0 +1,31 @@
+{
+  "info": {
+    "name": "Tidewatch Landing",
+    "description": "Tidewatch Landing in a GPU-driven Solar System: eight planets, up to five moons per planet, precomputed orbits, Saturn rings, and seamless island-to-space flight in GSharp."
+  },
+  "renderpass": [
+    {
+      "type": "image",
+      "name": "Image",
+      "file": "present.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "scene",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp"
+          }
+        }
+      ]
+    }
+  ],
+  "sgpu": {
+    "tickRate": 60,
+    "particles": {
+      "capacity": 8192
+    },
+    "scene": "scene.json",
+    "components": "Code"
+  }
+}

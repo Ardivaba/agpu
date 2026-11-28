@@ -1,0 +1,79 @@
+/* Settings (Settings.gsx) */
+.st-root { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; font-family: "Anton-Regular"; color: #14233a; }
+.st-title { position: absolute; top: 52px; font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; pointer-events: none; }
+.st-motto { position: absolute; top: 82px; font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #f6c12c; white-space: nowrap; font-family: "Anton-Regular"; pointer-events: none; }
+.st-tab { position: absolute; top: 178px; width: 220px; height: 58px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-tab-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-navy { color: #14233a; }
+.st-body { position: absolute; top: 280px; width: 1100px; gap: 22px; }
+.st-row { align-items: center; gap: 26px; height: 100px; }
+.st-label { width: 340px; gap: 2px; }
+.st-name { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-sub { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #4a5a70; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-red { color: #d5402b; }
+.st-dim { color: #8a8f8c; }
+.st-cream { color: #f4e7c6; }
+.st-belt { align-items: center; gap: 8px; }
+.st-pip { width: 44px; height: 76px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.07s; }
+.st-round { width: 32px; height: 64px; align-items: center; justify-content: flex-start; padding: 5px 0 0 0; border-radius: 12px; background: #d8ccab; border: 3px solid #14233a; }
+.st-round-on { background: #f6c12c; }
+.st-round-hot { background: #d5402b; }
+.st-tip { width: 14px; height: 14px; border-radius: 7px; background: #c2b591; }
+.st-tip-on { background: #fff6dc; }
+.st-mute { width: 44px; height: 76px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.07s; }
+.st-mute-box { width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 3px; border: 3px solid #14233a; }
+.st-mute-on { background: #d5402b; }
+.st-mute-bar { width: 16px; height: 4px; background: #14233a; }
+.st-value { width: 60px; font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #d5402b; font-family: "Anton-Regular"; }
+.st-off { color: #8a8f8c; }
+.st-grades { gap: 30px; height: 110px; align-items: center; }
+.st-grade { width: 320px; height: 96px; flex-direction: column; align-items: center; justify-content: center; gap: 0px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-grade-name { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-grade-sub { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f6c12c; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-list { gap: 10px; }
+.st-toggle { height: 58px; width: 1000px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-burn { width: 460px; height: 78px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; padding: 0 0 0 30px; margin: 30px 0 0 0; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-burn-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-burn-sub { margin: -8px 0 0 6px; }
+.st-keys { flex-direction: row; flex-wrap: wrap; gap: 14px; width: 1120px; }
+.st-key { width: 520px; height: 46px; align-items: center; gap: 18px; }
+.st-cap { width: 150px; height: 40px; align-items: center; justify-content: center; border-radius: 4px; background: #14233a; border: 2px solid #14233a; }
+.st-cap-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #f6c12c; white-space: nowrap; font-family: "Anton-Regular"; }
+/* Medals (Medals.gsx) */
+.md-root { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; font-family: "Anton-Regular"; color: #14233a; }
+.md-count { position: absolute; top: 196px; height: 80px; align-items: center; gap: 16px; pointer-events: none; }
+.md-worn { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #d5402b; font-family: "Anton-Regular"; }
+.md-of { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-bar { width: 900px; height: 14px; margin: 0 0 0 30px; border-radius: 3px; background: rgba(20, 35, 58, 0.2); border: 2px solid #14233a; overflow: hidden; }
+.md-fill { height: 10px; background: #d5402b; }
+.md-pin { position: absolute; width: 164px; height: 180px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.md-icon { position: absolute; pointer-events: none; }
+.md-name { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-blank { color: #a39878; }
+.md-label { position: absolute; left: -18px; top: 150px; width: 200px; height: 24px; align-items: center; justify-content: center; pointer-events: none; }
+.md-told { position: absolute; top: 896px; height: 44px; align-items: center; gap: 16px; pointer-events: none; }
+.md-told-name { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-told-how { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #d5402b; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-toast { position: absolute; width: 440px; height: 104px; flex-direction: row; align-items: center; gap: 18px; padding: 0 0 0 34px; pointer-events: none; }
+.md-toast-words { gap: 0px; }
+.md-toast-top { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #d5402b; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-toast-name { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+/* The ledger (Ledger.gsx) */
+.lg-head { position: absolute; top: 204px; font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #d5402b; white-space: nowrap; font-family: "Anton-Regular"; pointer-events: none; }
+.lg-rule { position: absolute; top: 258px; height: 4px; background: #14233a; pointer-events: none; }
+.lg-hero { position: absolute; width: 540px; height: 160px; flex-direction: row; align-items: center; gap: 26px; padding: 0 0 0 44px; pointer-events: none; }
+.lg-hero-words { gap: 0px; }
+.lg-big { font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.lg-unit { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; margin: 0 14px 6px 4px; font-family: "Anton-Regular"; }
+.lg-time { align-items: flex-end; }
+.lg-what { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #f4e7c6; white-space: nowrap; font-family: "Anton-Regular"; }
+.lg-line { position: absolute; width: 740px; height: 44px; align-items: center; gap: 14px; pointer-events: none; }
+.lg-entry { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.lg-dots { flex-grow: 1; height: 3px; background: rgba(20, 35, 58, 0.22); }
+.lg-sum { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #d5402b; white-space: nowrap; font-family: "Anton-Regular"; }
+.lg-last { position: absolute; top: 890px; height: 44px; align-items: center; gap: 14px; padding: 0 0 0 76px; pointer-events: none; }
+.lg-navy { color: #14233a; }
+.lg-remark { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }
+.md-way { position: absolute; left: 44px; top: 98px; width: 76px; height: 8px; border-radius: 2px; background: rgba(20, 35, 58, 0.25); overflow: hidden; pointer-events: none; }
+.md-way-fill { height: 8px; background: #d5402b; }
+.md-told-far { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #14233a; white-space: nowrap; font-family: "Anton-Regular"; }

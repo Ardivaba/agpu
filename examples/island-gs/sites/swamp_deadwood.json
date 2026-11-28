@@ -1,0 +1,72 @@
+{
+ "id": "swamp_deadwood",
+ "name": "swamp_deadwood",
+ "tier": "formation",
+ "biomes": [
+  "Wetland"
+ ],
+ "outcrop": false,
+ "requirements": {
+  "height": [
+   1.2,
+   115
+  ],
+  "slope": 0.12,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 5,
+  "core": 3,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "parts": [
+  {
+   "asset": "sw_tree_dead",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "sw_log",
+   "at": [
+    2.5,
+    0,
+    0
+   ],
+   "yaw": 70,
+   "jitter": {
+    "at": 0.6,
+    "yaw": 40,
+    "scale": 0.2
+   }
+  },
+  {
+   "asset": "sw_stump",
+   "at": [
+    -2,
+    0,
+    1.5
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "sw_mossmound",
+   "at": [
+    1,
+    0,
+    -2.5
+   ],
+   "yaw": 0
+  }
+ ]
+}

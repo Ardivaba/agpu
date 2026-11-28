@@ -1,0 +1,4 @@
+meshoptimizer v1.3
+https://github.com/zeux/meshoptimizer
+commit 9e1f07b159d3cb777f1c67ed31fc11fd117986f4
+src/* and demo/clusterlod.h are unmodified upstream files, MIT licensed.

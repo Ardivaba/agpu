@@ -1,0 +1,476 @@
+{
+ "id": "pyramid_complex",
+ "name": "Pyramid complex",
+ "tier": "major",
+ "biomes": [
+  "Desert",
+  "Badlands",
+  "Savanna"
+ ],
+ "story": "A stepped pyramid behind a sphinx; a processional road between obelisks and broken columns; braziers burn at the sphinx; a dig camp off to the side.",
+ "requirements": {
+  "height": [
+   2,
+   60
+  ],
+  "slope": 0.1,
+  "weight": 1.5
+ },
+ "footprint": {
+  "clearing": 90,
+  "core": 70,
+  "flatten": 80,
+  "skirt": 34,
+  "maxTerraform": 7
+ },
+ "anchors": {
+  "landing": [
+   34,
+   70
+  ],
+  "entrances": [
+   [
+    0,
+    70
+   ]
+  ],
+  "lights": [
+   {
+    "at": [
+     -7,
+     1.6,
+     -18
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 12
+   },
+   {
+    "at": [
+     7,
+     1.6,
+     -18
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 12
+   },
+   {
+    "at": [
+     42,
+     0.5,
+     10
+    ],
+    "color": [
+     1,
+     0.55,
+     0.25
+    ],
+    "range": 9
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "flagstone",
+   "from": [
+    0,
+    70
+   ],
+   "to": [
+    0,
+    -16
+   ],
+   "width": 4.5
+  },
+  {
+   "type": "sand",
+   "at": [
+    0,
+    -60
+   ],
+   "radius": 34
+  },
+  {
+   "type": "trodden",
+   "at": [
+    42,
+    10
+   ],
+   "radius": 8
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    40
+   ],
+   "to": [
+    40,
+    12
+   ],
+   "width": 1.6
+  }
+ ],
+ "names": {
+  "feature": [
+   "Pyramid",
+   "Tomb",
+   "Necropolis",
+   "Sphinx"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    0,
+    -70.5
+   ],
+   "yaw": 0,
+   "scale": 2.1,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    0,
+    -49.5
+   ],
+   "yaw": 0,
+   "scale": 2.1,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    18.9,
+    -68
+   ],
+   "yaw": 0,
+   "scale": 1.6,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    18.9,
+    -52
+   ],
+   "yaw": 0,
+   "scale": 1.6,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    33.3,
+    -65.6
+   ],
+   "yaw": 0,
+   "scale": 1.12,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    33.3,
+    -54.4
+   ],
+   "yaw": 0,
+   "scale": 1.12,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    43.4,
+    -63.3
+   ],
+   "yaw": 0,
+   "scale": 0.66,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    43.4,
+    -56.7
+   ],
+   "yaw": 0,
+   "scale": 0.66,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    49.3,
+    -61.5
+   ],
+   "yaw": 0,
+   "scale": 0.3,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pyramid",
+   "at": [
+    0,
+    49.3,
+    -58.5
+   ],
+   "yaw": 0,
+   "scale": 0.3,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_sphinx",
+   "at": [
+    0,
+    0,
+    -24
+   ],
+   "yaw": 180,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_obelisk",
+   "at": [
+    -9,
+    0,
+    6
+   ],
+   "yaw": 0,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_obelisk",
+   "at": [
+    9,
+    0,
+    6
+   ],
+   "yaw": 0,
+   "seat": "flat"
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    -6.5,
+    0,
+    16
+   ],
+   "yaw": 0,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    6.5,
+    0,
+    16
+   ],
+   "yaw": 0,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    -6.5,
+    0,
+    28
+   ],
+   "yaw": 20,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    6.5,
+    0,
+    28
+   ],
+   "yaw": -15,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    -6.5,
+    0,
+    40
+   ],
+   "yaw": 40,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    6.5,
+    0,
+    40
+   ],
+   "yaw": -30,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    -6.5,
+    0,
+    52
+   ],
+   "yaw": 60,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_pillar_broken",
+   "at": [
+    6.5,
+    0,
+    52
+   ],
+   "yaw": -45,
+   "scale": 1.6,
+   "optional": 0.85,
+   "jitter": {
+    "yaw": 25
+   }
+  },
+  {
+   "asset": "eg_tent_02",
+   "at": [
+    42,
+    0,
+    4
+   ],
+   "yaw": -70
+  },
+  {
+   "asset": "eg_tent_01",
+   "at": [
+    47,
+    0,
+    14
+   ],
+   "yaw": -110
+  },
+  {
+   "asset": "rl_campfire",
+   "at": [
+    42,
+    0,
+    10
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "eg_jar_pile",
+   "at": [
+    38.5,
+    0,
+    6.5
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "eg_basket_pile",
+   "at": [
+    45.5,
+    0,
+    9
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "ad_artefact",
+   "at": [
+    -36,
+    0,
+    -40
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  },
+  {
+   "asset": "ad_rock_small",
+   "at": [
+    -14,
+    0,
+    -12
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "ad_rock_small",
+   "at": [
+    18,
+    0,
+    -44
+   ],
+   "yaw": 80
+  },
+  {
+   "asset": "ad_bones_01",
+   "at": [
+    -24,
+    0,
+    22
+   ],
+   "yaw": 40,
+   "optional": 0.6
+  },
+  {
+   "asset": "ad_tumbleweed",
+   "at": [
+    10,
+    0,
+    -40
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  }
+ ]
+}

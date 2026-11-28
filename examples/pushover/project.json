@@ -1,0 +1,57 @@
+{
+  "info": {
+    "name": "Pushover",
+    "description": "Shove crates off a floating platform with a force gun. 1-8 players. Gameplay (GPU components in Code/), physics and rendering all run on the GPU."
+  },
+  "renderpass": [
+    {
+      "type": "image",
+      "name": "HUD",
+      "file": "image.glsl",
+      "inputs": [
+        {
+          "channel": 0,
+          "type": "scene",
+          "sampler": {
+            "filter": "linear",
+            "wrap": "clamp",
+            "vflip": "true"
+          }
+        }
+      ],
+      "outputs": []
+    }
+  ],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 8,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": {
+      "maxBodies": 61440,
+      "maxCommands": 65536,
+      "substeps": 4
+    },
+    "events": {
+      "capacity": 256,
+      "sounds": [
+        "sounds/fire.wav",
+        "sounds/hit.wav",
+        "sounds/score.wav",
+        "sounds/round.wav"
+      ]
+    },
+    "net": {
+      "replicate": [
+        "components",
+        "physics"
+      ],
+      "rate": 20,
+      "port": 27015
+    },
+    "maxInstances": 61440,
+    "state": {
+      "bytes": 256
+    }
+  }
+}

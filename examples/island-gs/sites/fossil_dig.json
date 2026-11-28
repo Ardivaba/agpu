@@ -1,0 +1,79 @@
+{
+ "id": "fossil_dig",
+ "name": "Fossil dig",
+ "tier": "minor",
+ "biomes": [
+  "Boreal",
+  "Alpine",
+  "Tundra",
+  "Badlands"
+ ],
+ "requirements": {
+  "height": [
+   2,
+   110
+  ],
+  "slope": 0.15
+ },
+ "footprint": {
+  "clearing": 9,
+  "core": 5,
+  "flatten": 6,
+  "skirt": 6,
+  "maxTerraform": 1.5
+ },
+ "names": {
+  "feature": [
+   "Dig",
+   "Bonebed",
+   "Quarry"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "am_fossil",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "am_tent",
+   "at": [
+    5,
+    0,
+    -3
+   ],
+   "yaw": -120
+  },
+  {
+   "asset": "am_backpack",
+   "at": [
+    3,
+    0,
+    1
+   ],
+   "yaw": 20
+  },
+  {
+   "asset": "am_thermos",
+   "at": [
+    3.4,
+    0,
+    1.4
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "am_rock_small",
+   "at": [
+    -3,
+    0,
+    2
+   ],
+   "yaw": 0
+  }
+ ]
+}

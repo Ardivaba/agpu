@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 0.5, 0], "fov": 55 },
+  "meshes": [ { "name": "cube", "primitive": "box", "size": [0.5, 0.5, 0.5] } ],
+  "entities": [
+    { "id": 1, "name": "P0", "position": [-1, 0.5, 0], "mesh": "cube", "components": [ { "type": "Gamer", "Slot": 0 } ] },
+    { "id": 2, "name": "P1", "position": [1, 0.5, 0], "mesh": "cube", "components": [ { "type": "Gamer", "Slot": 1 } ] }
+  ]
+}

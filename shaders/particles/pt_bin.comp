@@ -1,0 +1,35 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_bin.comp — per render, one thread per pool slot: cull to the view frustum and give each visible particle a depth
+   bin (far first) and its rank inside the bin (one atomic), so pt_scatter places it without sorting. */
+#include "pt_common.glsl"
+#include "pt_frame.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = PT_B_PARTS) readonly buffer Parts { PtParticle parts[]; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(std430, binding = PT_B_KEYS) writeonly buffer Keys { uvec2 keys[]; };
+layout(std430, binding = PT_B_BINS) buffer Bins { uint bins[]; };
+layout(push_constant) uniform Push { uint capacity; uint emitterCount; float logNear; float logScale; } pc;
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.capacity) return;
+    vec4 p0 = parts[i].p0;
+    vec4 p1 = parts[i].p1;
+    uvec2 key = uvec2(PT_NONE, 0u);
+    if (p1.w > 0.0) {
+        uint e = parts[i].p2.x & 0xFFFFu;
+        if (e >= pc.emitterCount) e = 0u;
+        float r = max(emitters[e].sizeV.x, max(emitters[e].sizeV.y, max(emitters[e].sizeV.z, emitters[e].sizeV.w))) * parts[i].p3.x;
+        r = r + length(p1.xyz) * emitters[e].turb.w;
+        bool in_ = true;
+        for (int k = 0; k < 6; k++) if (dot(frame.frustum[k].xyz, p0.xyz) + frame.frustum[k].w < -r) in_ = false;
+        if (in_) {
+            float z = max(-(frame.view * vec4(p0.xyz, 1.0)).z, 1e-3);
+            float b = clamp((log2(z) - pc.logNear) * pc.logScale, 0.0, float(PT_BINS - 1u));
+            uint bin = PT_BINS - 1u - uint(b);   /* far first */
+            key = uvec2(bin, atomicAdd(bins[bin], 1u));
+        }
+    }
+    keys[i] = key;
+}

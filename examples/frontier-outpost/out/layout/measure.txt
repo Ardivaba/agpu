@@ -1,0 +1,11 @@
+object   chamfer   within 2px IoU     silhouette edges, layout minus reference (px)
+trike      0.48 px      96 %   0.67   left +14 right -5 top -1 bottom -1
+rider      2.96 px      53 %    -
+hover      0.71 px      96 %   0.62   left -3 right -20 top +10 bottom +6
+drifter    0.85 px      94 %    -
+gunner     1.58 px      77 %    -
+rig        0.87 px      88 %   0.64   left +4 right -3 top -1 bottom +0
+truck      0.97 px      91 %    -
+hand       0.95 px      85 %    -
+rig2       0.82 px      96 %    -
+rig3       1.07 px      86 %    -

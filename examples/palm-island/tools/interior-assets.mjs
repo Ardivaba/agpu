@@ -1,0 +1,36 @@
+// Owned Synty interiors. Keep source provenance explicit for repeatable imports.
+export const interiorAssets = {
+  suite_bed:['casino:SM_Prop_Bed_Double_01',{drop:'Pillow'}],
+  suite_bedside:'casino:SM_Prop_Bedside_Table_01', suite_bedside_2:'casino:SM_Prop_Bedside_Table_02',
+  suite_lamp:'casino:SM_Prop_Lamp_01', suite_lamp_2:'casino:SM_Prop_Lamp_02', suite_lamp_3:'casino:SM_Prop_Lamp_03',
+  suite_couch:'casino:SM_Prop_Couch_Suite_01', suite_armchair:'casino:SM_Prop_Chair_Suite_02',
+  suite_table:'casino:SM_Prop_Table_Suite_01', suite_table_2:'casino:SM_Prop_Table_Suite_02', suite_table_3:'casino:SM_Prop_Table_Suite_03',
+  suite_coffee:'casino:SM_Prop_Coffee_Table_01', suite_coffee_2:'casino:SM_Prop_Coffee_Table_02',
+  suite_desk:'casino:SM_Prop_Desk_01', suite_chair:'casino:SM_Prop_Chair_03',
+  suite_shower:'casino:SM_Prop_Shower_01', suite_shower_fitting:'casino:SM_Prop_Shower_Insert_01',
+  suite_vanity:'casino:SM_Prop_Sink_Suite_01', suite_mirror:'casino:SM_Prop_Hotel_Mirror_01',
+  suite_art:'casino:SM_Prop_Wall_Art_01', suite_art_2:'casino:SM_Prop_Wall_Art_02', suite_art_3:'casino:SM_Prop_Wall_Art_03',
+  suite_curtains:'casino:SM_Prop_Curtains_Suite_01',
+  kitchen_counter:'office:SM_Prop_Kitchen_Counter_01', kitchen_sink:'office:SM_Prop_Kitchen_CounterSink_01',
+  kitchen_cabinet:'office:SM_Prop_Kitchen_Cabinet_01', kitchen_fridge:'office:SM_Prop_Fridge_01',
+  interior_cabinet:'office:SM_Prop_Cabinets_01', interior_cabinet_2:'office:SM_Prop_Cabinets_02', interior_cabinet_3:'office:SM_Prop_Cabinets_03',
+  interior_rug:'office:SM_Prop_Rug_01', interior_rug_2:'office:SM_Prop_Rug_02', interior_rug_3:'office:SM_Prop_Rug_03',
+  interior_table:'office:SM_Prop_Table_01', interior_table_2:'office:SM_Prop_Table_02', interior_table_3:'office:SM_Prop_Table_03',
+  study_shelf:'office:SM_Prop_Shelf_01', study_shelf_2:'office:SM_Prop_Shelf_02', study_shelf_3:'office:SM_Prop_Shelf_03',
+  study_table:'office:SM_Prop_Desk_02', study_table_2:'office:SM_Prop_Desk_03',
+  coffee_machine:'office:SM_Prop_CoffeeMachine_Small_01', microwave:'office:SM_Prop_Microwave_01',
+  ceramic_cup:'office:SM_Prop_Cup_01', house_plant:'office:SM_Prop_Plant_04', house_flowers:'office:SM_Prop_Plant_Flowers_01',
+  study_lamp:'office:SM_Prop_DeskLamp_05', study_monitor:'office:SM_Prop_Computer_Monitor_05',
+  study_keyboard:'office:SM_Prop_Computer_Keyboard_01', study_mouse:'office:SM_Prop_Computer_Mouse_01',
+  house_wardrobe:'military:SM_Prop_Wardrobe_01',
+  wardrobe_door_1:'military:SM_Prop_Wardrobe_01_Door_01', wardrobe_door_2:'military:SM_Prop_Wardrobe_01_Door_02',
+  wardrobe_drawer_1:'military:SM_Prop_Wardrobe_01_Drawer_01', wardrobe_drawer_2:'military:SM_Prop_Wardrobe_01_Drawer_02',
+  bathroom_sink:'office:SM_Prop_Bathroom_Sink_01', bathroom_sink_2:'office:SM_Prop_Bathroom_Sink_02',
+  bathroom_mirror:'casino:SM_Prop_Bathroom_Mirror_01', house_painting:'realm:SM_Prop_Painting_01',
+  house_chandelier:'casino:SM_Prop_Chandelier_01', ceiling_light:'casino:SM_Prop_Lights_01',
+  ceiling_light_2:'casino:SM_Prop_Lights_02', ceiling_light_3:'casino:SM_Prop_Lights_03', ceiling_light_4:'casino:SM_Prop_Lights_04',
+  vanity_light:'casino:SM_Prop_Bathroom_Lights_01',
+};
+for(let i=1;i<=5;i++)interiorAssets['suite_pillow_'+i]=['casino:SM_Prop_Bed_Double_01',{keep:'_Pillow_0'+i+'$'}];
+for(const key of ['suite_lamp_3','house_chandelier','ceiling_light_2','ceiling_light_3','ceiling_light_4'])
+  interiorAssets[key]=[interiorAssets[key],{glow:'polygoncasino_emissive_01_a'}];

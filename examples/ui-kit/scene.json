@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2.2, 7.5], "target": [0, 1.0, 0], "fov": 60, "near": 0.1, "far": 500 },
+  "environment": {
+    "sky_top": [0.16, 0.30, 0.62],
+    "sky_horizon": [0.58, 0.68, 0.82],
+    "sun": { "direction": [-0.4, -0.8, -0.45], "color": [1.0, 0.92, 0.8], "intensity": 3.0 },
+    "ambient": [0.24, 0.27, 0.33]
+  },
+  "materials": [
+    { "name": "ground", "color": [0.30, 0.32, 0.30, 1], "roughness": 0.9 },
+    { "name": "stone", "color": [0.55, 0.53, 0.50, 1], "roughness": 0.8 },
+    { "name": "red", "color": [0.85, 0.12, 0.08, 1], "roughness": 0.5 },
+    { "name": "blue", "color": [0.10, 0.30, 0.90, 1], "roughness": 0.5 },
+    { "name": "gold", "color": [0.95, 0.70, 0.15, 1], "roughness": 0.35, "metallic": 0.6 },
+    { "name": "green", "color": [0.15, 0.70, 0.25, 1], "roughness": 0.5 },
+    { "name": "dark", "color": [0.06, 0.06, 0.07, 1], "roughness": 0.4 }
+  ],
+  "meshes": [
+    { "name": "ground", "primitive": "plane", "size": [60, 60] },
+    { "name": "box", "primitive": "box", "size": [1, 1, 1] },
+    { "name": "ball", "primitive": "sphere", "radius": 0.35 }
+  ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 2, "name": "Block A", "mesh": "box", "material": "stone", "position": [-4, 0.75, -3], "scale": [1.5, 1.5, 1.5] },
+    { "id": 3, "name": "Block B", "mesh": "box", "material": "red", "position": [4.5, 0.5, -5], "scale": [1, 1, 3] },
+    { "id": 4, "name": "Block C", "mesh": "box", "material": "blue", "position": [-1.5, 0.4, -8], "scale": [4, 0.8, 1] },
+    { "id": 5, "name": "Tower", "mesh": "box", "material": "gold", "position": [0, 1.5, -12], "scale": [1.2, 3, 1.2] },
+
+    { "id": 10, "name": "Runner Terry", "mesh": "ball", "material": "red", "position": [0, 0.35, 0],
+      "components": [ { "type": "Runner", "Radius": 110, "Speed": 40, "Phase": 0, "PlayerName": 0 } ] },
+    { "id": 11, "name": "Runner Garry", "mesh": "ball", "material": "blue", "position": [0, 0.35, 0],
+      "components": [ { "type": "Runner", "Radius": 170, "Speed": -28, "Phase": 120, "PlayerName": 1 } ] },
+    { "id": 12, "name": "Runner Layla", "mesh": "ball", "material": "green", "position": [0, 0.35, 0],
+      "components": [ { "type": "Runner", "Radius": 230, "Speed": 22, "Phase": 240, "PlayerName": 2 } ] },
+
+    { "id": 20, "name": "Map Camera", "position": [0, 0, -4],
+      "components": [ { "type": "MapCam", "View": 0, "Height": 900, "FieldOfView": 60 } ] },
+
+    { "id": 30, "name": "Kiosk Stand", "mesh": "box", "material": "dark", "position": [-3.2, 0.6, 1.2], "scale": [0.25, 1.2, 0.25] },
+    { "id": 31, "name": "Kiosk", "position": [-3.2, 1.75, 1.2],
+      "components": [ { "type": "Kiosk" } ] },
+
+    { "id": 40, "name": "Game UI",
+      "components": [ { "type": "GameUi", "Minimap": "view:0", "StartPage": 0 } ] }
+  ]
+}

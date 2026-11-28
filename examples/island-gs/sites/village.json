@@ -1,0 +1,419 @@
+{
+ "id": "village",
+ "name": "Village",
+ "tier": "site",
+ "biomes": [
+  "Temperate",
+  "Grassland",
+  "Mediterranean",
+  "Boreal"
+ ],
+ "story": "Four houses around a well on a trodden square; a market stall, a cart, washing on the line, a vegetable plot fenced off behind.",
+ "requirements": {
+  "height": [
+   2,
+   60
+  ],
+  "slope": 0.09,
+  "weight": 1.3
+ },
+ "footprint": {
+  "clearing": 27,
+  "core": 16,
+  "flatten": 20,
+  "skirt": 16,
+  "maxTerraform": 4
+ },
+ "anchors": {
+  "landing": [
+   0,
+   46
+  ],
+  "entrances": [
+   [
+    2,
+    24
+   ]
+  ],
+  "lights": [
+   {
+    "at": [
+     -8,
+     1.5,
+     -3.8
+    ],
+    "color": [
+     1,
+     0.7,
+     0.4
+    ],
+    "range": 6
+   },
+   {
+    "at": [
+     7.2,
+     1.5,
+     -5.8
+    ],
+    "color": [
+     1,
+     0.7,
+     0.4
+    ],
+    "range": 6
+   },
+   {
+    "at": [
+     9.4,
+     1.5,
+     4.4
+    ],
+    "color": [
+     1,
+     0.7,
+     0.4
+    ],
+    "range": 6
+   },
+   {
+    "at": [
+     4,
+     2.2,
+     6
+    ],
+    "color": [
+     1,
+     0.6,
+     0.3
+    ],
+    "range": 7
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "flagstone",
+   "at": [
+    0,
+    0
+   ],
+   "radius": 8.5
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    7
+   ],
+   "to": [
+    2,
+    24
+   ],
+   "width": 2.4
+  },
+  {
+   "type": "path",
+   "from": [
+    2,
+    24
+   ],
+   "to": [
+    0,
+    42
+   ],
+   "width": 2.4
+  },
+  {
+   "type": "path",
+   "from": [
+    -3,
+    -2
+   ],
+   "to": [
+    -8,
+    -4
+   ],
+   "width": 1.2
+  },
+  {
+   "type": "path",
+   "from": [
+    3,
+    -3
+   ],
+   "to": [
+    7,
+    -6
+   ],
+   "width": 1.2
+  },
+  {
+   "type": "trodden",
+   "at": [
+    -17.5,
+    -5
+   ],
+   "radius": 4.5
+  }
+ ],
+ "names": {
+  "feature": [
+   "Village",
+   "Hamlet",
+   "Steading",
+   "Crossing"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "adv_well",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 15
+  },
+  {
+   "asset": "adv_village_01",
+   "at": [
+    -9,
+    0,
+    -6
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "adv_village_03",
+   "at": [
+    8,
+    0,
+    -8.5
+   ],
+   "yaw": -25
+  },
+  {
+   "asset": "adv_village_01",
+   "at": [
+    11.5,
+    0,
+    5
+   ],
+   "yaw": -100
+  },
+  {
+   "asset": "adv_hut",
+   "at": [
+    -11.5,
+    0,
+    7.5
+   ],
+   "yaw": 120
+  },
+  {
+   "asset": "adv_stall",
+   "at": [
+    4,
+    0,
+    6.5
+   ],
+   "yaw": 200
+  },
+  {
+   "asset": "adv_cart",
+   "at": [
+    -4.5,
+    0,
+    7.5
+   ],
+   "yaw": 65
+  },
+  {
+   "asset": "adv_washing",
+   "at": [
+    -1.5,
+    0,
+    -11.5
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "adv_barrel",
+   "at": [
+    6.6,
+    0,
+    4.2
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_barrel",
+   "at": [
+    7.5,
+    0,
+    5.1
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "adv_barrel",
+   "at": [
+    -7.2,
+    0,
+    -2.8
+   ],
+   "yaw": 10,
+   "optional": 0.8
+  },
+  {
+   "asset": "adv_crate",
+   "at": [
+    6.1,
+    0,
+    7.9
+   ],
+   "yaw": 20
+  },
+  {
+   "asset": "adv_crate",
+   "at": [
+    -6.5,
+    0,
+    -1.9
+   ],
+   "yaw": 70,
+   "optional": 0.8
+  },
+  {
+   "asset": "adv_sack",
+   "at": [
+    2.9,
+    0,
+    8.3
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_sack",
+   "at": [
+    3.5,
+    0,
+    8.8
+   ],
+   "yaw": 50
+  },
+  {
+   "asset": "adv_roadsign",
+   "at": [
+    3.6,
+    0,
+    23.5
+   ],
+   "yaw": 180
+  },
+  {
+   "asset": "adv_logpile",
+   "at": [
+    -13.5,
+    0,
+    -9.5
+   ],
+   "yaw": 30
+  },
+  {
+   "asset": "adv_fence",
+   "at": [
+    -15,
+    0,
+    -1.5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_fence",
+   "at": [
+    -18.1,
+    0,
+    -1.5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_fence",
+   "at": [
+    -20,
+    0,
+    -3.4
+   ],
+   "yaw": 90
+  },
+  {
+   "asset": "adv_fence",
+   "at": [
+    -20,
+    0,
+    -6.5
+   ],
+   "yaw": 90
+  },
+  {
+   "asset": "adv_fence",
+   "at": [
+    -15,
+    0,
+    -8.4
+   ],
+   "yaw": 0,
+   "optional": 0.7
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    -16.4,
+    0,
+    -5
+   ],
+   "yaw": 90,
+   "scale": 0.42
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    -16.4,
+    0,
+    -6.4
+   ],
+   "yaw": 90,
+   "scale": 0.42
+  },
+  {
+   "asset": "em_crop_rows",
+   "at": [
+    -16.4,
+    0,
+    -3.6
+   ],
+   "yaw": 90,
+   "scale": 0.42
+  },
+  {
+   "asset": "adv_stump",
+   "at": [
+    -21,
+    0,
+    3
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_mushroom",
+   "at": [
+    -20.6,
+    0,
+    3.6
+   ],
+   "yaw": 0,
+   "optional": 0.6
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* Auto-exposure, step 2 (one workgroup): meter the histogram like an eye. The mean log luminance of the pixels between
+   the lowPct and highPct percentiles (dark corners and the sun's disc don't steer it) is brought to `key`, limited to
+   [minAdapt, maxAdapt] EV around the scene's authored exposure, and approached over time (faster towards darker, like a
+   pupil closing, slower towards brighter). Writes the scale the composite multiplies by, then clears the histogram. */
+#include "scene_common.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(std430, set = 0, binding = B_EXPOSURE) buffer Exposure { uint bins[256]; float scale; float target; uint ready; float average; } ex;
+layout(push_constant) uniform Params {
+    float minEv, evRange, key, dt;
+    float minAdapt, maxAdapt, speedUp, speedDown;
+    float lowPct, highPct;
+    float darkAdapt;
+} pc;
+
+shared float counts[256];
+
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    counts[i] = float(ex.bins[i]);
+    barrier();
+    if (i == 0u) {
+        float total = 0.0;
+        for (int k = 0; k < 256; k++) total += counts[k];
+        float lo = total * pc.lowPct, hi = total * pc.highPct;
+        float acc = 0.0, sum = 0.0, weight = 0.0;
+        for (int k = 0; k < 256; k++) {
+            float c = counts[k];
+            float inside = max(min(acc + c, hi) - max(acc, lo), 0.0);
+            acc += c;
+            /* black pixels meter as the bottom of the range */
+            float ev = k == 0 ? pc.minEv : pc.minEv + (float(k - 1) + 0.5) / 254.0 * pc.evRange;
+            sum += inside * ev;
+            weight += inside;
+        }
+        float averageEv = weight > 0.0 ? sum / weight : log2(pc.key);
+        /* a scene darker than authored is lifted by only darkAdapt of the gap: like an eye, dusk and storms stay dark */
+        float fullEv = log2(pc.key) - averageEv;
+        float targetEv = clamp(fullEv > 0.0 ? fullEv * pc.darkAdapt : fullEv, pc.minAdapt, pc.maxAdapt);
+        float currentEv = ex.ready != 0u ? log2(max(ex.scale, 1e-6)) : targetEv;
+        float speed = targetEv < currentEv ? pc.speedDown : pc.speedUp;
+        float ev = currentEv + (targetEv - currentEv) * (1.0 - exp(-max(pc.dt, 0.0) * speed));
+        ex.scale = exp2(ev);
+        ex.target = exp2(targetEv);
+        ex.average = exp2(averageEv);
+        ex.ready = 1u;
+    }
+    barrier();
+    ex.bins[i] = 0u;
+}

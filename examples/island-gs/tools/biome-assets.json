@@ -1,0 +1,1368 @@
+{
+ "name": "biomes",
+ "out": "Assets/biomes",
+ "minTile": 128,
+ "maxTile": 1024,
+ "about": "Curated Synty assets for composed biomes (docs/biomes.md, workstream F): props and POI kits, landmarks, formations, ambient-life FX. Converted data is committed; raw packs are not.",
+ "packs": {
+  "am": {
+   "folder": "POLYGON_NatureBiomes_AlpineMountain_SourceFiles_v3",
+   "list": [
+    "MaterialList_PNB_Alpine_Mountain.txt",
+    "MaterialList_PNB_Core.txt"
+   ],
+   "page": "https://syntystore.com/products/polygon-nature-biomes-alpine-mountain"
+  },
+  "ad": {
+   "folder": "POLYGON_NatureBiomes_AridDesert_SourceFiles_v3",
+   "list": [
+    "MaterialList_PNB_Arid_Desert.txt",
+    "MaterialList_PNB_Core.txt"
+   ],
+   "page": "https://syntystore.com/products/polygon-nature-biomes-arid-desert"
+  },
+  "sw": {
+   "folder": "POLYGON_NatureBiomes_SwampMarshland_SourceFiles_v4",
+   "list": [
+    "MaterialList_PNB_Swamp_Marshland.txt",
+    "MaterialList_PNB_Core.txt"
+   ],
+   "page": "https://syntystore.com/products/polygon-nature-biomes-swamp-marshland"
+  },
+  "eg": {
+   "folder": "POLYGON_AncientEgypt_SourceFiles_v3",
+   "list": "MaterialList_PolygonAncientEgypt.txt",
+   "page": "https://syntystore.com/products/polygon-ancient-egypt-pack"
+  },
+  "em": {
+   "folder": "POLYGON_AncientEmpire_SourceFiles_v4",
+   "list": "MaterialList_PolygonAncientEmpire.txt",
+   "page": "https://syntystore.com/products/polygon-ancient-empire"
+  },
+  "adv": {
+   "folder": "POLYGON_Adventure_Pack_SourceFiles_v6",
+   "list": "MaterialList_PolygonAdventure.txt",
+   "page": "https://syntystore.com/products/polygon-adventure-pack"
+  },
+  "realm": {
+   "folder": "POLYGON_Pirate_Realm_SourceFiles_v2",
+   "list": "MaterialList_PolygonPirateRealm.txt",
+   "page": "https://syntystore.com/products/polygon-pirate-realm"
+  },
+  "pirate": {
+   "folder": "POLYGON_Pirate_Pack_SourceFiles_v5",
+   "list": "MaterialList_PolygonPirates.txt",
+   "page": "https://syntystore.com/products/polygon-pirate-pack",
+   "scale": 100
+  },
+  "sfo": {
+   "folder": "POLYGON_SciFi_Outpost_Map_SourceFiles_v1",
+   "list": "MaterialList_PolygonMapsSciFiOutpost.txt",
+   "page": "https://syntystore.com/products/polygon-sci-fi-outpost-map"
+  }
+ },
+ "selected": [
+  [
+   "am_cabin",
+   "am",
+   "SM_Prop_Cabin_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_jetty",
+   "am",
+   "SM_Prop_Jetty_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_canoe",
+   "am",
+   "SM_Prop_Canoe_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_oar",
+   "am",
+   "SM_Prop_Oar_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_bench",
+   "am",
+   "SM_Prop_Bench_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_campfire",
+   "am",
+   "SM_Prop_Campfire_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_tent",
+   "am",
+   "SM_Prop_Tent_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_backpack",
+   "am",
+   "SM_Prop_Backpack_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_thermos",
+   "am",
+   "SM_Prop_Thermos_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_woodpile",
+   "am",
+   "SM_Prop_Wood_Pile_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_lookout",
+   "am",
+   "SM_Prop_Lookout_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_chair_log",
+   "am",
+   "SM_Prop_Chair_Log_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_fish_rack",
+   "am",
+   "SM_Prop_Fish_Rack_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_sleeping_bag",
+   "am",
+   "SM_Prop_Sleeping_Bag_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_rod_stand",
+   "am",
+   "SM_Prop_Fishing_Rod_Stand_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_ice_hut",
+   "am",
+   "SM_Prop_Ice_Fishing_Hut_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_fossil",
+   "am",
+   "SM_Prop_Fossil_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "am_arch",
+   "am",
+   "SM_Env_Rock_Cliff_Arch_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "am_cliff_02",
+   "am",
+   "SM_Env_Rock_Cliff_02",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "am_cliff_05",
+   "am",
+   "SM_Env_Rock_Cliff_05",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "am_icesheet",
+   "am",
+   "SM_Env_Ice_Sheet_03",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "am_mountain",
+   "am",
+   "SM_Env_MountainRange_02",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "am_rock_03",
+   "am",
+   "SM_Env_Rock_03",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_rock_07",
+   "am",
+   "SM_Env_Rock_07",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_rock_small",
+   "am",
+   "SM_Env_Rock_Small_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_pebbles",
+   "am",
+   "SM_Env_Rock_Pebbles_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_pine_stump",
+   "am",
+   "SM_Env_Pine_Stump_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_branch",
+   "am",
+   "SM_Env_Branch_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_pine_dead",
+   "am",
+   "SM_Env_Pine_NoLeaves_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_moss",
+   "am",
+   "SM_Env_Moss_Lumps_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_snow_mound",
+   "am",
+   "SM_Env_Snow_Mound_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "am_hawk",
+   "am",
+   "FX_Hawk_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "am_butterfly",
+   "am",
+   "FX_Butterfly_Mesh_Alpine_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "am_leaf",
+   "am",
+   "FX_Leaf_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "am_aurora",
+   "am",
+   "FX_Aurora_Mesh_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "ad_tent",
+   "ad",
+   "SM_Prop_Tent_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_survey",
+   "ad",
+   "SM_Prop_Survey_Level_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_solar",
+   "ad",
+   "SM_Prop_Solar_Panels_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_satellite",
+   "ad",
+   "SM_Prop_Satellite_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_sign",
+   "ad",
+   "SM_Prop_Sign_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_beacon",
+   "ad",
+   "SM_Prop_Marker_Beacon_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_turbine",
+   "ad",
+   "SM_Prop_Wind_Turbine_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_bones_01",
+   "ad",
+   "SM_Prop_Bones_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_bones_04",
+   "ad",
+   "SM_Prop_Bones_04",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_artefact",
+   "ad",
+   "SM_Prop_Artefact_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_hose",
+   "ad",
+   "SM_Prop_Hose_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_pipe",
+   "ad",
+   "SM_Prop_Pipe_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "ad_arch",
+   "ad",
+   "SM_Env_Rock_Arch_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_spikes_01",
+   "ad",
+   "SM_Env_Rocks_Spikes_Large_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_spikes_02",
+   "ad",
+   "SM_Env_Rocks_Spikes_Large_02",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_mesa",
+   "ad",
+   "SM_Env_Rock_Cliff_05",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_cliff_10",
+   "ad",
+   "SM_Env_Rock_Cliff_10",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_crater",
+   "ad",
+   "SM_Env_Crater_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_lava_pool",
+   "ad",
+   "SM_Env_Lava_Pool_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_sulphur",
+   "ad",
+   "SM_Env_Sulphur_Pool_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_pool",
+   "ad",
+   "SM_Env_Pool_Water_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "ad_rock_04",
+   "ad",
+   "SM_Env_Rock_04",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_rock_09",
+   "ad",
+   "SM_Env_Rock_09",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_rock_small",
+   "ad",
+   "SM_Env_Rock_Small_03",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_spikey",
+   "ad",
+   "SM_Env_Rocks_Spikey_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_pebbles",
+   "ad",
+   "SM_Env_Rock_Pebbles_03",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_cactus_01",
+   "ad",
+   "SM_Env_Cactus_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_cactus_02",
+   "ad",
+   "SM_Env_Cactus_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_cactus_03",
+   "ad",
+   "SM_Env_Cactus_03",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_tree_dead",
+   "ad",
+   "SM_Env_Tree_Dead_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_bramble",
+   "ad",
+   "SM_Env_Bush_Bramble_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_succulent",
+   "ad",
+   "SM_Env_Succulent_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "ad_vulture",
+   "ad",
+   "FX_Vulture_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "ad_tumbleweed",
+   "ad",
+   "SM_Prop_Tumbleweed_01",
+   {
+    "layer": "fx"
+   }
+  ],
+  [
+   "eg_pyramid",
+   "eg",
+   "SM_Bld_Pyramid_Block_Full_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "eg_sphinx",
+   "eg",
+   "SM_Bld_Sphinx_Large_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "eg_obelisk",
+   "eg",
+   "SM_Bld_Obelisk_Large_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "eg_tent_01",
+   "eg",
+   "SM_Bld_Tent_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_tent_02",
+   "eg",
+   "SM_Bld_Tent_02",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_basket_pile",
+   "eg",
+   "SM_Prop_Basket_Pile_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_jar_pile",
+   "eg",
+   "SM_Prop_Jar_Pile_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_pillar_broken",
+   "eg",
+   "SM_Bld_Pillar_Ornate_Damaged_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_crop_wheat",
+   "eg",
+   "SM_Env_Crop_Wheat_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "eg_palm",
+   "eg",
+   "SM_Env_Tree_Palm_01",
+   {
+    "layer": "formation",
+    "foliage": true
+   }
+  ],
+  [
+   "eg_papyrus",
+   "eg",
+   "SM_Env_Papyrus_02",
+   {
+    "layer": "formation",
+    "foliage": true
+   }
+  ],
+  [
+   "em_fountain",
+   "em",
+   "SM_Prop_Fountain_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_pillar_broken",
+   "em",
+   "SM_Bld_Pillar_Monument_01_Damaged_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_rubble",
+   "em",
+   "SM_Prop_Marble_Rubble_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_marble_pile",
+   "em",
+   "SM_Prop_Marble_Pile_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_cart",
+   "em",
+   "SM_Prop_Cart_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_plinth",
+   "em",
+   "SM_Prop_Plinth_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_crop_rows",
+   "em",
+   "SM_Env_Crop_Rows_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "em_amphitheatre",
+   "em",
+   "SM_Bld_Amphitheatre_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "em_cliff_layers",
+   "em",
+   "SM_Env_Rock_Cliff_Layers_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "em_cypress",
+   "em",
+   "SM_Env_Tree_Thin_01",
+   {
+    "layer": "formation",
+    "foliage": true
+   }
+  ],
+  [
+   "adv_village_01",
+   "adv",
+   "SM_Bld_Village_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_village_03",
+   "adv",
+   "SM_Bld_Village_03",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_stall",
+   "adv",
+   "SM_Bld_Stall_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_cart",
+   "adv",
+   "SM_Prop_Cart_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_well",
+   "adv",
+   "SM_Bld_Well_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_washing",
+   "adv",
+   "SM_Prop_Washingline_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_campfire",
+   "adv",
+   "SM_Env_CampFire_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_fence",
+   "adv",
+   "SM_Bld_Fence_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_logpile",
+   "adv",
+   "SM_Prop_Logpile_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_barrel",
+   "adv",
+   "SM_Prop_Barrel_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_crate",
+   "adv",
+   "SM_Prop_Crate_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_sack",
+   "adv",
+   "SM_Prop_Sack_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_roadsign",
+   "adv",
+   "SM_Prop_RoadSign_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_hut",
+   "adv",
+   "SM_Bld_Hut_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_hut_snow",
+   "adv",
+   "SM_Bld_Hut_01_Snow",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "adv_hill_01",
+   "adv",
+   "SM_Env_Hill_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "adv_hill_03",
+   "adv",
+   "SM_Env_Hill_03",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "adv_treelog",
+   "adv",
+   "SM_Env_TreeLog_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_stump",
+   "adv",
+   "SM_Env_TreeStump_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_rock_02",
+   "adv",
+   "SM_Env_Rock_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_rock_08",
+   "adv",
+   "SM_Env_Rock_08",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_rock_snow",
+   "adv",
+   "SM_Env_Rock_04_Snow",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_mushroom",
+   "adv",
+   "SM_Env_Mushroom_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_treedead",
+   "adv",
+   "SM_Env_TreeDead_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_treedead_snow",
+   "adv",
+   "SM_Env_TreeDead_02_Snow",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "adv_snowpile",
+   "adv",
+   "SM_Env_SnowPile_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "sw_shack",
+   "sw",
+   "SM_Bld_Shack_Swamp_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_outhouse",
+   "sw",
+   "SM_Bld_Outhouse_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_jetty",
+   "sw",
+   "SM_Prop_Jetty_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_canoe",
+   "sw",
+   "SM_Prop_Canoe_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_lantern",
+   "sw",
+   "SM_Prop_Swamp_Lantern_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_effigy",
+   "sw",
+   "SM_Prop_Effigy_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_tombstone",
+   "sw",
+   "SM_Prop_Tombstone_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_barrel",
+   "sw",
+   "SM_Prop_Barrel_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_airboat",
+   "sw",
+   "SM_Veh_Airboat_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_wreckage",
+   "sw",
+   "SM_Prop_Wreckage_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sw_mangrove",
+   "sw",
+   "SM_Env_Tree_Mangrove_01",
+   {
+    "layer": "landmark",
+    "foliage": true
+   }
+  ],
+  [
+   "sw_roots",
+   "sw",
+   "SM_Env_Swamp_Tree_Root_Preset_01",
+   {
+    "layer": "landmark",
+    "foliage": true
+   }
+  ],
+  [
+   "sw_log",
+   "sw",
+   "SM_Prop_Swamp_Log_02",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "sw_stump",
+   "sw",
+   "SM_Prop_Stump_01",
+   {
+    "layer": "formation",
+    "albedo": "PolygonExplorers_Texture_01_Cameron.png"
+   }
+  ],
+  [
+   "sw_tree_dead",
+   "sw",
+   "SM_Env_Tree_Dead_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "sw_mossmound",
+   "sw",
+   "SM_Env_MossMound_01",
+   {
+    "layer": "formation"
+   }
+  ],
+  [
+   "rl_wreck_front",
+   "realm",
+   "SM_Prop_Wreck_Large_Front_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_wreck_rowboat",
+   "realm",
+   "SM_Prop_Wreck_Rowboat_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_campfire",
+   "realm",
+   "SM_Prop_Campfire_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_skull",
+   "realm",
+   "SM_Prop_Skull_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_barrel",
+   "realm",
+   "SM_Prop_Barrel_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_crate",
+   "realm",
+   "SM_Prop_Crate_03",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_chest",
+   "realm",
+   "SM_Prop_Treasure_Chest_02",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "rl_rock_stack",
+   "realm",
+   "SM_Env_Rock_Stack_01",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "rl_cliff",
+   "realm",
+   "SM_Env_Cliff_02",
+   {
+    "layer": "landmark"
+   }
+  ],
+  [
+   "pi_tent",
+   "pirate",
+   "SM_Bld_Tent_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sf_container",
+   "sfo",
+   "SM_Prop_Container_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sf_fuel",
+   "sfo",
+   "SM_Prop_Fuel_Tank_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sf_floodlight",
+   "sfo",
+   "SM_Prop_Floodlight_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sf_barricade",
+   "sfo",
+   "SM_Prop_Barricade_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_wall",
+   "sfo",
+   "SM_Bld_Military_Wall_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_wall_45",
+   "sfo",
+   "SM_Bld_Military_Wall_45_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_wall_half",
+   "sfo",
+   "SM_Bld_Military_Wall_Half_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_wall_cover",
+   "sfo",
+   "SM_Bld_Military_Wall_Cover_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_pillar",
+   "sfo",
+   "SM_Bld_Military_Pillar_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_pillar_45",
+   "sfo",
+   "SM_Bld_Military_Pillar_45_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_smokestack_01",
+   "sfo",
+   "SM_Bld_Smokestack_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_smokestack_02",
+   "sfo",
+   "SM_Bld_Smokestack_02",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_smokestack_03",
+   "sfo",
+   "SM_Bld_Smokestack_03",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_awning",
+   "sfo",
+   "SM_Prop_Awning_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_cage",
+   "sfo",
+   "SM_Prop_Cage_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_floodlight_02",
+   "sfo",
+   "SM_Prop_Floodlight_02",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_floodlight_03",
+   "sfo",
+   "SM_Prop_Floodlight_03",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_ramp",
+   "sfo",
+   "SM_Prop_Ramp_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_searchlight",
+   "sfo",
+   "SM_Prop_Searchlight_01",
+   {
+    "layer": "poi"
+   }
+  ],
+  [
+   "sfo_trailer",
+   "sfo",
+   "SM_Veh_Trailer_01",
+   {
+    "layer": "poi"
+   }
+  ]
+ ]
+}

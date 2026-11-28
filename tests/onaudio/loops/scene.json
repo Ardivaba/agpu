@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 1, 0], "fov": 55 },
+  "meshes": [ { "name": "ball", "primitive": "sphere", "radius": 0.25 } ],
+  "entities": [
+    { "id": 2, "name": "Looper", "position": [0, 1, 0], "mesh": "ball", "components": [ { "type": "Looper" } ] }
+  ]
+}

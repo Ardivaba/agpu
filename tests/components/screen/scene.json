@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 3.2, 6], "target": [0, 0.6, 0], "fov": 50 },
+  "environment": {
+    "sky_top": [0.2, 0.35, 0.7], "sky_horizon": [0.6, 0.7, 0.85],
+    "sun": { "direction": [-0.45, -1, -0.25], "color": [1, 1, 1], "intensity": 3, "shadows": true },
+    "ambient": [0.15, 0.15, 0.15]
+  },
+  "materials": [
+    { "name": "ground", "color": [0.6, 0.6, 0.6, 1], "roughness": 0.9 },
+    { "name": "white", "color": [0.8, 0.8, 0.8, 1], "roughness": 0.5 }
+  ],
+  "meshes": [
+    { "name": "ground", "primitive": "plane", "size": [20, 20] },
+    { "name": "ball", "primitive": "sphere", "radius": 0.5, "segments": 48 }
+  ],
+  "entities": [
+    { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground" },
+    { "id": 2, "name": "Ball", "position": [0, 1.1, 0], "mesh": "ball", "material": "white" },
+    { "id": 3, "name": "Local FX", "components": [ { "type": "ScreenFx", "Slot": 0, "Vignette": 0.9 } ] },
+    { "id": 4, "name": "Other player's FX", "components": [ { "type": "ScreenFx", "Slot": 1, "Add": [1, 0, 0] } ] }
+  ]
+}

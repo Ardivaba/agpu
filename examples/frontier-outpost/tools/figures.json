@@ -1,0 +1,529 @@
+{
+ "CHR_Rider_Trike": {
+  "what": "rider in a long sleeveless coat and an orange angular helmet, bent over the trike's luggage with both arms forward",
+  "ref": "the rider standing at the rear of the red trike",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Female_03",
+  "atlas": "05_B",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Space_Helmet_01",
+    "bone": "Head",
+    "atlas": "01_A"
+   }
+  ],
+  "pose": {
+   "Spine_01": [
+    [
+     "x",
+     10
+    ]
+   ],
+   "Spine_02": [
+    [
+     "x",
+     8
+    ]
+   ],
+   "Spine_03": [
+    [
+     "x",
+     6
+    ]
+   ],
+   "Neck": [
+    [
+     "x",
+     -6
+    ]
+   ],
+   "Head": [
+    [
+     "x",
+     -6
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "y",
+     78
+    ],
+    [
+     "x",
+     -12
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     10
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "y",
+     -78
+    ],
+    [
+     "x",
+     18
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "z",
+     13
+    ],
+    [
+     "x",
+     -6
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "z",
+     -13
+    ],
+    [
+     "x",
+     5
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -18
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     18
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -12
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -65,
+   "crop": [
+    840,
+    770,
+    1080,
+    1230
+   ],
+   "frame": 1.3,
+   "with": [
+    {
+     "gltf": "models/SM_Veh_Bike_01_Alt03B.glb",
+     "position": [
+      -0.6,
+      0,
+      2.6
+     ],
+     "yaw": 20
+    }
+   ]
+  }
+ },
+ "CHR_Drifter_Lean": {
+  "what": "figure in a hat with goggles, a face scarf and a long brown coat, leaning back with the arms hanging",
+  "ref": "the figure leaning against the hover bike",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Male_02",
+  "atlas": "03_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Hat_01",
+    "bone": "Head",
+    "atlas": "03_A"
+   }
+  ],
+  "pose": {
+   "Hips": [
+    [
+     "x",
+     -12
+    ],
+    [
+     "z",
+     -4
+    ]
+   ],
+   "Spine_02": [
+    [
+     "x",
+     4
+    ]
+   ],
+   "Head": [
+    [
+     "y",
+     -30
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -80
+    ],
+    [
+     "x",
+     -8
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -22
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     80
+    ],
+    [
+     "x",
+     10
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     8
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "x",
+     -20
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "x",
+     -27
+    ]
+   ],
+   "LowerLeg_R": [
+    [
+     "x",
+     6
+    ]
+   ],
+   "Ankle_L": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "Ankle_R": [
+    [
+     "x",
+     22
+    ]
+   ],
+   "*Finger_0?_L": [
+    [
+     "z",
+     -55
+    ]
+   ],
+   "*Finger_0?_R": [
+    [
+     "z",
+     55
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -20,
+   "crop": [
+    1280,
+    760,
+    1470,
+    1150
+   ],
+   "frame": 1.25
+  }
+ },
+ "CHR_Hand_Standing": {
+  "what": "standing figure in a brimmed hat with a backpack, arms at the sides",
+  "ref": "the figure standing beside the truck",
+  "fbx": "PolygonSciFiFrontier_Characters",
+  "body": "SM_Chr_Male_01",
+  "atlas": "03_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Attach_Hat_02",
+    "bone": "Head",
+    "atlas": "03_A"
+   },
+   {
+    "fbx": "SM_Chr_Attach_Backpack_03",
+    "bone": "Spine_03",
+    "atlas": "01_A"
+   }
+  ],
+  "pose": {
+   "Shoulder_L": [
+    [
+     "z",
+     -76
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     76
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -8
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     8
+    ]
+   ]
+  },
+  "view": {
+   "yaw": 175,
+   "crop": [
+    375,
+    735,
+    430,
+    840
+   ],
+   "frame": 1.2
+  }
+ },
+ "CHR_Robot_Gunner": {
+  "what": "walker robot mid-stride with a backpack, holding the blower gun low in both hands",
+  "ref": "the near robot on the right, carrying a gun",
+  "fbx": "PolygonSciFiFrontier_BRCharacters",
+  "body": "SM_Chr_Robot_02",
+  "atlas": "01_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Robot_02_Backpack_01",
+    "bone": "Spine_03",
+    "atlas": "01_A"
+   },
+   {
+    "fbx": "SM_Wep_Blower_01",
+    "bone": "Root",
+    "atlas": "01_A",
+    "offset": [
+     -0.02,
+     0.6,
+     0.62
+    ],
+    "rot": [
+     [
+      "x",
+      4
+     ]
+    ],
+    "scale": 0.67
+   }
+  ],
+  "pose": {
+   "Spine_01": [
+    [
+     "x",
+     16
+    ]
+   ],
+   "Spine_02": [
+    [
+     "x",
+     12
+    ]
+   ],
+   "Head": [
+    [
+     "x",
+     -10
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "x",
+     16
+    ]
+   ],
+   "LowerLeg_L": [
+    [
+     "x",
+     8
+    ]
+   ],
+   "Ankle_L": [
+    [
+     "x",
+     -24
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "x",
+     -18
+    ]
+   ],
+   "LowerLeg_R": [
+    [
+     "x",
+     8
+    ]
+   ],
+   "Ankle_R": [
+    [
+     "x",
+     10
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -84
+    ],
+    [
+     "x",
+     -10
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -42
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     84
+    ],
+    [
+     "x",
+     -22
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     48
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -100,
+   "crop": [
+    2250,
+    750,
+    2500,
+    990
+   ],
+   "frame": 1.25
+  },
+  "scale_note": "the art's robot is about 1.5x this size: scale the entity 1.5 (the gun is made 0.67x so it comes out true size)"
+ },
+ "CHR_Robot_Walker": {
+  "what": "walker robot mid-stride with a backpack, arms swinging",
+  "ref": "the far robot near the irrigation rigs",
+  "fbx": "PolygonSciFiFrontier_BRCharacters",
+  "body": "SM_Chr_Robot_02",
+  "atlas": "01_A",
+  "attach": [
+   {
+    "fbx": "SM_Chr_Robot_02_Backpack_01",
+    "bone": "Spine_03",
+    "atlas": "01_A"
+   }
+  ],
+  "pose": {
+   "Hips": [
+    [
+     "x",
+     6
+    ]
+   ],
+   "UpperLeg_L": [
+    [
+     "x",
+     -26
+    ]
+   ],
+   "LowerLeg_L": [
+    [
+     "x",
+     18
+    ]
+   ],
+   "UpperLeg_R": [
+    [
+     "x",
+     20
+    ]
+   ],
+   "LowerLeg_R": [
+    [
+     "x",
+     26
+    ]
+   ],
+   "Shoulder_R": [
+    [
+     "z",
+     80
+    ],
+    [
+     "x",
+     -22
+    ]
+   ],
+   "Elbow_R": [
+    [
+     "y",
+     20
+    ]
+   ],
+   "Shoulder_L": [
+    [
+     "z",
+     -80
+    ],
+    [
+     "x",
+     20
+    ]
+   ],
+   "Elbow_L": [
+    [
+     "y",
+     -15
+    ]
+   ]
+  },
+  "view": {
+   "yaw": -40,
+   "crop": [
+    1440,
+    735,
+    1505,
+    845
+   ],
+   "frame": 1.2
+  },
+  "scale_note": "the art's robot is about 1.5x this size: scale the entity 1.5"
+ }
+}

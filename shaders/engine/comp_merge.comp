@@ -1,0 +1,64 @@
+#version 450
+// Owner-predicted component fields (src/components, net snapshot restore on a client).
+// One thread per instance record: records not owned by this machine's player (or whose entity differs) take the
+// snapshot as they are; owned records keep their [Predicted] words, except fields whose local value drifted further
+// than their tolerance from the host's, which take the host value (whole field, so a vec3 snaps at once).
+//
+// meta (per type): mask words (1 bit per record word, set = predicted), then tolCount uvec4 (first word, word count,
+// floatBits(tolerance), 0).
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(local_size_x = 64) in;
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+
+layout(push_constant) uniform Push {
+    uvec2 src;          // snapshot records (count * words)
+    uvec2 dst;          // the type's instance buffer
+    uvec2 meta;
+    uint  count;
+    uint  words;        // record size in 32-bit words
+    uint  ownerWord;
+    uint  ownerSigned;
+    int   localSlot;
+    uint  maskWords;
+    uint  tolCount;
+    uint  pad;
+} pc;
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.count) return;
+    Words src = Words(pc.src);
+    Words dst = Words(pc.dst);
+    Words meta = Words(pc.meta);
+    uint base = i * pc.words;
+
+    bool owned = false;
+    if (src.w[base] == dst.w[base]) {   // word 0 = entity id: the same instance on both machines
+        uint ov = src.w[base + pc.ownerWord];
+        owned = pc.ownerSigned != 0u ? int(ov) == pc.localSlot : ov == uint(pc.localSlot);
+    }
+
+    if (owned) {
+        // predicted fields that diverged too far: the host wins for the whole field
+        for (uint t = 0u; t < pc.tolCount; t++) {
+            uint e = pc.maskWords + t * 4u;
+            uint first = meta.w[e], n = meta.w[e + 1u];
+            float tol = uintBitsToFloat(meta.w[e + 2u]);
+            bool far = false;
+            for (uint k = 0u; k < n; k++) {
+                float a = uintBitsToFloat(src.w[base + first + k]), b = uintBitsToFloat(dst.w[base + first + k]);
+                if (!(abs(a - b) <= tol)) far = true;   // NaN counts as far
+            }
+            if (far)
+                for (uint k = 0u; k < n; k++) dst.w[base + first + k] = src.w[base + first + k];
+        }
+    }
+
+    for (uint k = 0u; k < pc.words; k++) {
+        bool keep = owned && ((meta.w[k >> 5u] >> (k & 31u)) & 1u) != 0u;
+        if (!keep) dst.w[base + k] = src.w[base + k];
+    }
+}

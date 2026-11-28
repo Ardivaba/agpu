@@ -1,0 +1,109 @@
+# A&GPU: what git leaves out. Everything else in the tree is tracked.
+
+# The toolchain (glslang, dxc, zig, Vulkan headers, emsdk): node tools/fetch-toolchain.mjs
+/.toolchain
+/.toolchain/
+
+# Build output: libsgpu / sgpu-player (node build.mjs), the GPU# compiler (build/gsharp), the web runtime
+/build/
+/web/build/
+*.exe
+*.pdb
+*.lib
+*.ilk
+*.o
+*.obj
+!/examples/**/*.obj
+
+# .NET (tools/gsharp)
+/tools/gsharp/**/bin/
+/tools/gsharp/**/obj/
+.vs/
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Per-project caches and editor scratch output (SPIR-V, compiled GPU#, the exported play scene)
+.sgpu/
+.sgpu-play.json
+.sbox/
+
+# Test and tool output
+**/out/
+
+# ...except the scene-fitting sources of the Frontier scenes, which live in their out/ folders: the scripts, their
+# notes and the reference pictures are tracked; what they render is not
+!/examples/frontier/out/
+/examples/frontier/out/**
+!/examples/frontier/out/**/
+!/examples/frontier/out/**/*.py
+!/examples/frontier/out/**/*.sh
+!/examples/frontier/out/**/*.md
+!/examples/frontier/out/**/reference.png
+!/examples/frontier/out/**/reference_1288.png
+!/examples/frontier/out/**/environment.json
+!/examples/frontier/out/**/measure.txt
+!/examples/frontier-outpost/out/
+/examples/frontier-outpost/out/**
+!/examples/frontier-outpost/out/**/
+!/examples/frontier-outpost/out/**/*.py
+!/examples/frontier-outpost/out/**/*.sh
+!/examples/frontier-outpost/out/**/reference.png
+!/examples/frontier-outpost/out/**/reference_1288.png
+!/examples/frontier-outpost/out/**/measure.txt
+/examples/frontier/out/**/.sgpu/
+/examples/frontier-outpost/out/**/.sgpu/
+# ...and two launch scripts
+!/tests/out/
+/tests/out/**
+!/tests/out/standalone/
+!/tests/out/standalone/*.ps1
+
+# Example data that is downloaded or generated, not committed
+/examples/island/textures/
+/examples/island-gs/tools/node_modules/
+/examples/island-gs/textures/planet/src-biome/
+/examples/island-gs/dust2/
+/examples/synty/models/palmcity/.cache/
+/examples/synty/scene-catalog.json
+/examples/synty/project-catalog.json
+/examples/synty/models/synty-chr/.src/
+/examples/synty/models/viewmodel/
+/examples/palm-island/models/viewmodel/
+
+# Synty assets (licensed: they stay on the developer's machine and out of the public repository; the examples that use
+# them need the packs converted locally: see tools/synty-assets and each example's tools)
+/examples/party/models/
+/examples/basedefense/models/
+/examples/palm-island/models/
+/examples/synty/models/
+/examples/island-gs/models/synty/
+/examples/island-gs/models/virtual/
+/examples/island-gs/Assets/biomes/
+/examples/ringgate/Assets/ringdata/
+/examples/frontier/models/
+/examples/frontier/outpost/
+/examples/frontier/harvest/models/
+/examples/frontier/compound/models/
+/examples/frontier/town/models/
+/examples/frontier-outpost/models
+/examples/frontier-outpost/ground
+# Synty key art the first three Frontier scenes were fitted to
+/examples/frontier/out/reference*.png
+/examples/frontier/out/harvest/reference*.png
+/examples/frontier-outpost/out/reference*.png
+# sprite sheets cut from Synty interface and icon packs
+/examples/synty/textures/ui-kit.png
+/examples/synty/textures/items.png
+/examples/palm-island/textures/ui-kit.png
+/examples/palm-island/textures/items.png
+/examples/basedefense/textures/hud-kit.png
+# data baked from Synty Sidekick characters
+/examples/*/ragdoll/sidekick-*

@@ -1,0 +1,29 @@
+diff --git a/native/examples/island-gs/Code/Sky.gs b/native/examples/island-gs/Code/Sky.gs
+index a054d2799..7614bb8af 100644
+--- a/native/examples/island-gs/Code/Sky.gs
++++ b/native/examples/island-gs/Code/Sky.gs
+@@ -67,10 +67,12 @@ public sealed class Sky : GpuComponent
+ 	/// shading follows the clouds' big shapes smoothly instead of printing shifted copies of their detail.</summary>
+ 	static float DensitySoft( Vector3 p, float cov, Vector3 drift )
+ 	{
+-		var q = CloudDomain( p, drift );
+-		float n = (Isl.Noise3( q ) * 0.5f + 0.1875f) / 0.875f;
+ 		float h = Math.Clamp( (p.y - CB) / (CT - CB), 0f, 1f );
+ 		float shape = smoothstep( 0f, 0.12f, h ) * smoothstep( 1f, 0.45f, h );
++		// Light-march samples outside the layer have exactly zero density.
++		if ( shape == 0f && cov <= 1f ) return 0f;
++		var q = CloudDomain( p, drift );
++		float n = (Isl.Noise3( q ) * 0.5f + 0.1875f) / 0.875f;
+ 		return MathF.Max( n * shape - (1f - cov), 0f ) * mix( 0.022f, 0.05f, h );
+ 	}
+ 	static float HG( float c, float g ) { float g2 = g * g; return (1f - g2) / (4f * 3.14159f * MathF.Pow( 1f + g2 - 2f * g * c, 1.5f )); }
+@@ -131,7 +133,8 @@ public sealed class Sky : GpuComponent
+ 					a *= 0.5f; b *= 0.35f;
+ 				}
+ 				var S = Ssun * mix( 1f, powder, 0.5f ) + ambTop * (0.35f + 0.65f * h) * (1f - e.RainAmount * 0.4f);
+-				S += e.Lightning * new Vector3( 0.8f, 0.85f, 1f ) * 30f * (0.4f + 0.6f * Isl.Hash12( floor( new Vector2( p.x, p.z ) / 400f ) ));
++				if ( e.Lightning != 0f )
++					S += e.Lightning * new Vector3( 0.8f, 0.85f, 1f ) * 30f * (0.4f + 0.6f * Isl.Hash12( floor( new Vector2( p.x, p.z ) / 400f ) ));
+ 				float st = MathF.Exp( -d * dt );
+ 				L += T * S * (1f - st);
+ 				T *= st;

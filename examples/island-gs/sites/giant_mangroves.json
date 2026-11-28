@@ -1,0 +1,81 @@
+{
+ "id": "giant_mangroves",
+ "name": "Mangroves",
+ "tier": "natural",
+ "biomes": [
+  "Wetland"
+ ],
+ "requirements": {
+  "height": [
+   0.6,
+   10
+  ],
+  "slope": 0.2,
+  "weight": 1
+ },
+ "footprint": {
+  "clearing": 22,
+  "core": 10,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Mangroves",
+   "Roots",
+   "Old Trees"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "sw_mangrove",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0,
+   "scale": 3.2
+  },
+  {
+   "asset": "sw_mangrove",
+   "at": [
+    9,
+    0,
+    5
+   ],
+   "yaw": 80,
+   "scale": 2.6
+  },
+  {
+   "asset": "sw_mangrove",
+   "at": [
+    -8,
+    0,
+    6
+   ],
+   "yaw": 160,
+   "scale": 2.8
+  },
+  {
+   "asset": "sw_roots",
+   "at": [
+    3,
+    0,
+    -8
+   ],
+   "yaw": 0,
+   "scale": 2.5
+  },
+  {
+   "asset": "sw_tree_dead",
+   "at": [
+    -10,
+    0,
+    -6
+   ],
+   "yaw": 0,
+   "scale": 1.6
+  }
+ ]
+}

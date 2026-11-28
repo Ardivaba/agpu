@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 3, 7], "target": [0, 0.5, 0], "fov": 50 },
+  "environment": { "sun": { "direction": [-0.4, -0.8, -0.45], "color": [1, 0.95, 0.9], "intensity": 3, "shadows": true }, "ambient": [0.2, 0.22, 0.25] },
+  "materials": [ { "name": "white", "color": [0.8, 0.8, 0.8, 1], "roughness": 0.7 },
+                 { "name": "red", "color": [0.8, 0.1, 0.05, 1], "roughness": 0.4 } ],
+  "meshes": [
+    { "name": "floor", "primitive": "box", "size": [12, 0.2, 12] },
+    { "name": "cube", "primitive": "box", "size": [1, 1, 1] }
+  ],
+  "entities": [
+    { "id": 1, "name": "Floor", "mesh": "floor", "material": "white", "position": [0, -0.1, 0] },
+    { "id": 2, "name": "Block", "mesh": "cube", "material": "red", "position": [0, 0.5, 0] },
+    { "id": 3, "name": "Bent", "mesh": "cube", "material": "white", "position": [3, 0.5, 0], "components": [ { "type": "Bender" } ] },
+    { "id": 4, "name": "Probe", "position": [0, 0, 0], "components": [ { "type": "GiProbe" } ] }
+  ],
+  "lights": []
+}

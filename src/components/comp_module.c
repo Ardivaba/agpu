@@ -1,0 +1,6808 @@
+/* comp_module.c — the "components" runtime module: discovers Code/*.glsl component types, compiles one compute pipeline
+   per (type, lifecycle event), builds per-type instance buffers from the scene's entities, dispatches the lifecycle
+   events (OnStart/OnFixedUpdate before the tick passes, OnUpdate before the frame passes, OnDestroy on removal),
+   rebuilds on scene changes, hot-reloads changed files, precompiles for publishing, and exports the schema API. */
+#include "comp.h"
+#include "comp_cpu.h"
+#include "comp_gsharp.h"
+#include "game/module.h"
+#include "shadertoy/project.h"
+#include "shadertoy/textures.h"
+#include "scene/scene.h"
+#include "scene/scene_vg_gpu.h"
+#include "physics/physics.h"
+#include "audio/audio.h"
+#include "particles/particles.h"
+#include "sg_engine_shaders.h"
+#include "game/sched.h"
+#include "core/spv_access.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+sg_scene* sg_scene_module_get(sg_game* game);   /* scene_module.c */
+sg_physics* sg_physics_module_get(sg_game* game);   /* physics_module.c */
+sg_audio* sg_audio_module_get(sg_game* game, int open);   /* audio_module.c */
+#ifdef __EMSCRIPTEN__
+/* vkweb: shaders here store to readback slots through their addresses, which the web build must be told about */
+void vkweb_cmd_wrote(VkCommandBuffer cmd, VkBuffer buf, VkDeviceSize off, VkDeviceSize size);
+#define COMP_WROTE(cmd, b) vkweb_cmd_wrote((cmd), (b).buffer, 0, VK_WHOLE_SIZE)
+/* WGSL names a storage texture's format in the shader, and the texture table is one array: every image is half float */
+#define COMP_IMAGE_FORMAT VK_FORMAT_R16G16B16A16_SFLOAT
+#define COMP_STORE_SLOTS 48   /* the slots a web shader can address (spvweb/lower.js) */
+#else
+#define COMP_WROTE(cmd, b) ((void)0)
+#define COMP_IMAGE_FORMAT VK_FORMAT_R32G32B32A32_SFLOAT
+#endif
+
+#define COMP_BINDING_TABLE SG_BINDING_MODULES   /* 24 */
+#define COMP_LINK_PIPES 7
+#define COMP_LINK_RESOLVE 6   /* the traced passes' generic resolve (compiled from the plan's last rendering type) */
+#define COMP_SCHED_TEX_FIELDS 16   /* Texture fields per type whose slots the scheduler tracks */
+
+typedef struct comp_rt {
+    comp_file   f;
+    sg_pipeline pipe[COMP_EV_COUNT];
+    bool        has[COMP_EV_COUNT];
+    sg_pipeline rpipe[COMP_RPIPES]; /* OnRenderPixel: 0 = the lone type's DIRECT pass (scene opaque pass), 1 = into accumulators;
+                                       2 = OnUpAt (compute), 3 = messages (compute), 4 = screen hooks */
+    sg_buffer   buf, map;
+    sg_buffer   lbuf;              /* [Local] fields (SgCompL_<Type>), never replicated */
+    sg_buffer   heads;             /* messages: list head per instance (SG_NONE = empty) */
+    sg_buffer   predict_meta;   /* owner prediction: mask words + tolerance table (host visible), built on first restore */
+    uint32_t    count, map_pairs;
+    uint32_t*   ents;              /* CPU copy: entity id of each instance (0 = destroy-pending / dead) */
+    bool        start_pending, destroy_pending;
+    bool        heads_reset;       /* progressive load: the type went live, its message lists hold stale links (messages_apply clears them) */
+    /* OnAudio: aux records [2][acap] (oscillators, position; sgpu_audio.glsl SgAudioAux) and the previous block's copy
+       of the instance buffer (fields blend from it across the next block) */
+    sg_buffer   abuf, aprev;
+    uint32_t    acap;
+    /* [Kernel] functions (file order of the type's kernel methods) and the [Buffer] blocks (bcap instances of
+       f.buffer_size bytes, zeroed; kept across rebuilds while the layout and the instances' places match) */
+    sg_pipeline kpipe[COMP_MAX_KERNELS];
+    sg_buffer   bbuf;
+    uint32_t    bcap;
+    /* dispatch scheduling ("dispatch scheduling"): block name hashes, and the texture slots each Texture field holds
+       over the instances (tex_dynamic: a program may write one, so its slots are unknown) */
+    uint32_t    sh_buf, sh_lbuf, sh_bfield[COMP_MAX_FIELDS];
+    uint32_t    tex_field[COMP_SCHED_TEX_FIELDS], tex_n;
+    uint64_t    tex_mask[COMP_SCHED_TEX_FIELDS][COMP_TEX_WORDS];
+    bool        tex_dynamic;
+    /* a CPU component (comp_cpu.c): the instance records as the CPU code changes them (uploaded to buf every tick and
+       frame), each instance's transform in s&box space (position 3, rotation 4, scale 3) with the entity it belongs
+       to, and the library's functions (resolved again when the library changes) */
+    uint8_t*    cpu_img;
+    uint32_t    cpu_count;
+    float*      cpu_xf;
+    uint32_t*   cpu_xf_ent;
+    uint32_t    cpu_xf_count;
+    comp_cpu_fn cpu_fn[COMP_EV_COUNT];
+    uint64_t    cpu_sig;
+    /* a mixed component: the GPU's record read back (a few frames late) for the fields the GPU owns */
+    struct { sg_buffer buf; uint64_t value; bool pending; } cpu_rb[3];
+} comp_rt;
+
+/* a Texture field's slot on one instance, for the scheduler (more fields than tracked: tex_n grows past the table) */
+static void sched_note_slot(comp_rt* rt, const comp_field* fl, uint32_t slot)
+{
+    uint32_t h = sg_access_hash(fl->name), n = rt->tex_n < COMP_SCHED_TEX_FIELDS ? rt->tex_n : COMP_SCHED_TEX_FIELDS, k = 0;
+    while (k < n && rt->tex_field[k] != h) k++;
+    if (k == n) {
+        rt->tex_n++;   /* past the table: the type's slots count as unknown (sched_prepare) */
+        if (k >= COMP_SCHED_TEX_FIELDS) return;
+        rt->tex_field[k] = h;
+        for (uint32_t w = 0; w < COMP_TEX_WORDS; w++) rt->tex_mask[k][w] = 0;
+    }
+    if (slot < COMP_MAX_TEXTURES) rt->tex_mask[k][slot >> 6] |= 1ull << (slot & 63);
+    else for (uint32_t w = 0; w < COMP_TEX_WORDS; w++) rt->tex_mask[k][w] = ~0ull;
+}
+
+typedef struct comp_tex_slot { char key[1100]; sg_image* image; VkSampler sampler; bool owned; } comp_tex_slot;   /* owned: an "image:" texture */
+
+/* per view: ping-pong accumulators when more than one type renders */
+typedef struct comp_acc { const void* key; bool used; uint32_t w, h, planes; uint64_t last; sg_buffer buf, args; } comp_acc;
+
+/* per view: the second HDR image the screen hooks ping-pong with */
+typedef struct comp_post { const void* key; bool used; uint32_t w, h; uint64_t last; sg_image img; } comp_post;
+
+/* per view: the [Draw(Deferred)] capture attachments (comp.h COMP_BINDING_CAPTURE) */
+typedef struct comp_capture { const void* key; bool used; uint32_t w, h; uint64_t last; sg_image img; VkImageView layer[COMP_CAPTURES];
+                              sg_buffer tiles; } comp_capture;   /* tiles: COMP_DEFER_TILE mask, one uint per tile */
+
+typedef struct comp_up_slot { sg_buffer buf; uint64_t value; bool pending; } comp_up_slot;
+
+/* [Draw(Field)] mesh hooks: one variant per (type, drawn mesh field); variant v draws the scene's hook lists of v + 1 */
+typedef struct comp_variant {
+    uint32_t    type;
+    int         target_field;      /* -1 = the component's own GameObject */
+    int         vm, pm, bm;        /* vertex / pixel / conservative bounds method (-1 = default) */
+    bool        two_sided;         /* a hook is [Draw(Field, TwoSided)]: no back-face culling */
+    int         trace;             /* the ray scene: 1 = deformed geometry (vertex hook + Trace), 0 = the mesh as authored,
+                                      -1 = left out (Trace = false, or a vertex hook without Trace) */
+    sg_pipeline claim, fwd, shadow, depth, geometry, debug;
+    sg_pipeline fwd_eq;            /* fwd with an EQUAL depth test and no depth write: the variant's virtual draws in opaque
+                                      passes whose camera depth holds the final cut (SG_SCENE_RENDER_DEPTH_COMPLETE) */
+    sg_pipeline deform;            /* trace == 1: the vertex hook into the ray scene's vertices (comp_mesh_deform_code) */
+    sg_pipeline vcache;            /* vertex + bounds hooks: the vertex hook for cached procedural VG tiles (comp_vg_shade_code) */
+    bool        deferred;          /* the pixel hook is [Draw(Field, Deferred)]: main camera renders use capture + resolve
+                                      (fwd stays for views); see "deferred mesh pixels" */
+    sg_pipeline capture, resolve, tiles;   /* tiles: comp_defer_tile_mask_code */
+    sg_spirv    debug_vertex;      /* unchanged forward VS, retained only until the debug pipeline is requested */
+    char*       debug_source;      /* separate coverage fragment; never compiled while debug is disabled */
+    bool        debug_attempted;
+} comp_variant;
+typedef struct comp_variants { comp_variant v[COMP_MAX_VARIANTS]; uint32_t count; } comp_variants;
+
+static void free_draw_debug_source(comp_variant* v)
+{
+    sg_spirv_free(&v->debug_vertex);
+    free(v->debug_source);
+    v->debug_source = NULL;
+}
+
+static void destroy_draw_variant(sg_context* ctx, comp_variant* v)
+{
+    sg_pipeline_destroy(ctx, &v->claim); sg_pipeline_destroy(ctx, &v->fwd); sg_pipeline_destroy(ctx, &v->fwd_eq);
+    sg_pipeline_destroy(ctx, &v->shadow); sg_pipeline_destroy(ctx, &v->depth);
+    sg_pipeline_destroy(ctx, &v->geometry); sg_pipeline_destroy(ctx, &v->debug);
+    sg_pipeline_destroy(ctx, &v->deform); sg_pipeline_destroy(ctx, &v->vcache);
+    sg_pipeline_destroy(ctx, &v->capture); sg_pipeline_destroy(ctx, &v->resolve); sg_pipeline_destroy(ctx, &v->tiles);
+    free_draw_debug_source(v);
+}
+
+/* host-visible slot written/read by the GPU in a recorded frame (value = its timeline value) */
+typedef struct comp_io_slot { sg_buffer buf; uint64_t value; bool pending; uint32_t bytes; } comp_io_slot;
+
+/* OnAudio: one rendered block (stereo float, `frames` samples starting at `cursor`) */
+#define COMP_AUDIO_SLOTS 8
+typedef struct comp_audio_slot { sg_buffer buf; uint64_t value, cursor; uint32_t frames, gen; bool pending; } comp_audio_slot;
+
+typedef struct comp_garbage {sg_buffer buf; sg_pipeline pipe; sg_image img; uint64_t value; bool armed; } comp_garbage;
+
+/* the camera level of the traced passes: groups of the render list sharing one fused pass (plan_fused_groups) */
+typedef struct comp_fused_groups {
+    sg_pipeline pipe[COMP_FUSED_MAX];   /* the camera level's groups of two or more types (one pass each) */
+    uint32_t    first[COMP_FUSED_MAX], n[COMP_FUSED_MAX];
+    uint32_t    count;                  /* groups, singles included (pipe empty): they cover the render list in order */
+    /* fused screen passes (compile_screen_groups): the compiled screen list and its runs, singles included */
+    sg_pipeline spipe[64];
+    uint32_t    sfirst[64], sn[64], scount;
+    uint32_t    splan[64], splan_n;
+} comp_fused_groups;
+
+/* ---- progressive load (comp_pending): the first load's pipelines still being created by the queue's workers after
+   load_types returned; each type goes live (its pipelines copied into its comp_rt) once every one of its programs
+   exists (pending_poll). */
+typedef struct comp_pending {
+    sg_pipeline* pipes;              /* [type * COMP_EV_COUNT + ev] (as load_types_ex builds them) */
+    sg_pipeline* rpipes;             /* [type * COMP_RPIPES + k] */
+    sg_pipeline* kpipes;             /* [type * COMP_MAX_KERNELS + k] */
+    sg_pipeline  link[COMP_LINK_PIPES];
+    comp_variants draws;             /* the variants' pipelines (their descriptions are already in st->draws) */
+    comp_fused_groups groups;        /* the fused screen passes' pipelines */
+    uint32_t     count;              /* types */
+    bool*        live;               /* per type */
+    bool*        failed;             /* per type: a pipeline of it failed, it never goes live (reported once) */
+    uint8_t*     refs;               /* [count * count]: type a's code addresses type b (T_Send_* / T_Get_* / T_Find ...): a goes live
+                                        only once b is ready too, so a cluster of types that talk to each other goes live together
+                                        (a sender never runs before its targets can receive: the synchronous semantics) */
+    bool         link_live[COMP_LINK_PIPES];
+    bool         spipe_live[64];
+    uint32_t     live_count, failed_count;
+    double       t0;                 /* load_types' start (the trace's clock) */
+    uint32_t     jobs;               /* pipelines queued */
+} comp_pending;
+
+typedef struct comp_state {
+    sg_game*      game;
+    sg_context*   ctx;
+    char          dir[1024];
+    char          rel_prefix[256];
+    char          cache_dir[1024];
+    comp_rt*      types; uint32_t type_count;
+    comp_cpu_lib* cpu_lib;       /* the CPU components' library, for the types signed cpu_sig (0 = not loaded) */
+    uint64_t      cpu_sig;
+    comp_cpu_lib* cpu_next;      /* the library a reload built for its types before they were swapped in (cpu_prebuild) */
+    uint64_t      cpu_next_sig;
+    bool          cpu_failed;    /* that signature didn't build: said once */
+    double        cpu_frame_time;
+    uint32_t*     order;             /* execution order (by //@ order, then name) */
+    sg_buffer     table;
+    sg_buffer     frame_user;     /* GPU#'s frame invariants: written by the Prelude kernels, read by graphics programs from
+                                     the scene's frame uniform buffer (sg_scene_set_frame_user), SG_FRAME_BASE_T per type */
+    uint32_t      scene_gen;
+    bool          bootstrap_closed;    /* initial-value overrides are allowed only before the first game frame */
+    char          editor_preview[2048]; /* comma-delimited explicit visual callback allowlist */
+    double        poll_acc;
+    uint64_t      source_stamp;
+    bool          source_stamp_valid;
+    struct reload_job* reload;       /* a hot reload compiling on its own thread (non-blocking reload) */
+    comp_pending* pending;           /* a progressive first load still creating pipelines (types go live as they finish) */
+    bool          first_load;        /* comp_start's load_types (the one that may be progressive) */
+    bool          lazy_pending;      /* a type left uncompiled (comp_file.lazy_skip) has instances now: reload with it */
+    bool          need_g, need_ray;  /* what the loaded files need from the scene (a reload with other needs blocks) */
+    comp_garbage* garbage; uint32_t garbage_count, garbage_cap;
+    sg_pipeline   merge;             /* owner-prediction snapshot merge (shaders/engine/comp_merge.comp) */
+    /* Texture / DataTexture properties: one array of COMP_MAX_TEXTURES combined image samplers (set 1), append-only
+       slots (instances store the slot), each distinct (file, kind, filter, wrap) loaded once */
+    st_texture_cache      tex_cache;
+    comp_tex_slot         tex[COMP_MAX_TEXTURES];
+    uint32_t              tex_count;
+    VkDescriptorSetLayout tex_layout;
+    VkDescriptorPool      tex_pool;
+    VkDescriptorSet       tex_set;
+#ifdef __EMSCRIPTEN__
+    sg_image              store_more[COMP_STORE_SLOTS - 1];   /* WebGPU: no texture twice among one group's writable bindings */
+#endif
+    sg_image              store_dummy;   /* binding 1's stand-in in the slots that aren't "image:" textures */
+    char                  root_dir[1024];    /* scene-only editor games: the project folder (Code/'s parent) ... */
+    char                  asset_dir[1024];   /* ... and its assets folder, which texture paths resolve against */
+    /* OnRenderPixel (scene render hook) */
+    bool          hooked;
+    double        edit_poll;
+    /* Surface Up (sg_game_query_up): the editor camera's position, answered by the OnUpAt programs in the next render;
+       results land in host-visible slots read back a few frames later */
+    float         up_pos[3];
+    uint32_t      up_flags;
+    bool          up_requested;
+    comp_up_slot  up_slots[4];
+    uint32_t      up_next;
+    float         up_result[3];
+    bool          up_valid;
+    sg_buffer     render_ubo;
+    sg_bind       render_binds[SG_BINDING_MAX + 4];
+    uint32_t      render_nb;
+    sg_bind       view_binds[SG_BINDING_MAX + 6];   /* AfterOpaque kernels: render_binds + the sun shadow map */
+    uint32_t      view_nb;
+    bool          render_active;
+    bool          opaque_depth;      /* a traced type reads this camera's opaque mesh depth */
+    uint64_t      render_acc;        /* this render's accumulator buffer (0 = DIRECT) */
+    uint32_t      render_mode;
+    comp_acc      accs[4];           /* per view */
+    uint64_t      acc_clock;
+    /* [Message] / [Rpc] (comp_codegen.c "messages", sgpu_components.glsl): two inboxes swapped every tick, the link
+       program, the outgoing RPC ring and the CPU queues the net module drains / fills */
+    bool          msg_on;            /* some type has message functions */
+    comp_fused_groups fgroups;       /* the camera level's fused groups (link_pipe[4] draws the continuation levels) */
+    sg_pipeline   link_pipe[COMP_LINK_PIPES];   /* [0] message link, [1] collide, [2] draw gate args, [3] kernel Count args,
+                                                   [4] the fused traced pass (comp_render_fused_code), [5] the trace bounds tiles */
+    sg_buffer     kernel_args;       /* one GPU-written indirect dispatch record, reused after its indirect read */
+    bool          kernel_indirect_off; /* SGPU_KERNEL_INDIRECT=0: original fixed dispatch, for A/B measurements */
+    sg_buffer     inbox[2];
+    uint32_t      write_box;         /* inbox being written; the other one is applied at the next tick */
+    sg_buffer     rpc_ring;
+    comp_io_slot  rb[4];             /* frame readbacks: both inbox headers + the RPC ring */
+    uint32_t      rb_next;
+    comp_io_slot  net_slots[4];      /* RPC records received over the net, uploaded for one tick */
+    uint32_t      net_next;
+    uint8_t*      net_in;  uint32_t net_in_count, net_in_cap;     /* received, not yet uploaded */
+    uint8_t*      net_out; uint32_t net_out_count, net_out_cap;   /* produced by the GPU, not yet shipped */
+    uint32_t      net_arrivals;
+    uint32_t      lost_reported;
+    comp_variants draws;             /* [Draw(Field)] mesh hooks */
+    comp_post     posts[4];          /* [Draw(AfterLighting)] screen hooks, per view */
+    comp_capture  captures[4];       /* [Draw(Deferred)] capture attachments, per view */
+    bool          defer_skip;        /* the main opaque pass: deferred variants draw in render_draw_deferred instead */
+    uint64_t      post_clock;
+    bool          binds_ready;       /* render_binds built for the render in progress */
+    bool          gbuffer;           /* the programs were compiled for the scene's G-buffer mode */
+    /* ray scene: [Draw(Trace)] variants' deformed instances. The claims are read back now and then (which slot each
+       variant draws, with which component instance); records (uvec4 slot, instance, vertices, first vertex) per variant
+       in variant order; the deform programs write every record's vertices every ray_every renders, then the scene
+       refits their BLASes (scene.h sg_scene_ray_set_deformed) */
+    comp_io_slot  ray_rb;
+    bool          prepass_skip_virtual; /* render_draw_prepass on a seeded camera depth */
+    bool          prepass_vg_only;   /* render_draw_prepass: the overflow redraw (virtual geometry only) */
+    bool          depth_complete;    /* the opaque pass: virtual draws use fwd_eq (SG_SCENE_RENDER_DEPTH_COMPLETE) */
+    bool          ray_dirty;         /* instances changed: read the claims again */
+    uint32_t      ray_renders;       /* renders seen (cadence) */
+    uint32_t      ray_every;         /* SGPU_RAY_DEFORM_EVERY, default 2 */
+    uint32_t*     ray_recs; uint32_t ray_rec_count;      /* COMP_RAY_RECORD_WORDS each */
+    uint32_t      ray_first[COMP_MAX_VARIANTS], ray_count[COMP_MAX_VARIANTS], ray_maxv[COMP_MAX_VARIANTS];
+    sg_buffer     ray_vbuf, ray_rbuf;   /* deformed vertices (BUILD_INPUT), records (host visible) */
+    void*         phys_hooked;       /* the sg_physics whose substep hook is ours (physics is created lazily) */
+    void*         ev_phys;           /* the sg_physics whose contact events we turned on (OnCollisionStart/Stop, sgContact*) */
+    uint64_t      ev_seen;           /* its event steps already delivered by the collide program */
+    /* OnAudio (audio_render / audio_collect): blocks of samples rendered each frame into host-visible slots, pushed in
+       order to the audio module's component stream once their frame finished */
+    comp_audio_slot aslots[COMP_AUDIO_SLOTS];
+    uint32_t      aslot_next;        /* next slot to render into */
+    uint32_t      aslot_push;        /* next slot to push (blocks are pushed strictly in cursor order) */
+    uint64_t      acursor;           /* absolute sample index of the next block */
+    uint32_t      aside;             /* aux / listener half the next block reads */
+    bool          ablend;            /* the previous block's aux / prev copies are valid */
+    uint32_t      agen;              /* bumped by reset: older blocks are dropped */
+    sg_buffer     aglob;             /* listener records [2] */
+    double        adt;               /* smoothed frame time (render-ahead target) */
+    /* draw gate (types with screen / traced draws): GPU words + indirect draw records (comp_codegen.c comp_gate_args_code),
+       written every play frame before rendering; the copy pipeline ends a gated screen chain in the HDR image */
+    sg_buffer     gate;
+    bool          gate_on;           /* the records are this frame's (play mode): screen / traced passes draw indirect */
+    bool          bounds_logged;     /* "trace bounds on" logged for this type set */
+    /* trace bounds issued by this render's prepare (trace_bounds_issue) for render_prepare_lit: the render, its
+       accumulator, the render list's length and each type's camera level push pad */
+    bool          bounds_on;
+    const void*   bounds_key;
+    const void*   bounds_acc;
+    uint32_t      bounds_n, bounds_pads[64];
+    uint32_t      gate_screens, gate_traced;   /* the lists the records were made for */
+    sg_pipeline   copy_pipe;
+    bool          gate_off;          /* SGPU_DRAW_GATE=0 (read once): every pass draws, for A/B measurements */
+    /* dispatch scheduling: the batch recorder, and the message blocks' name hashes (refreshed after a rebuild) */
+    sg_sched*     sched;
+    bool          sched_dirty;
+    uint32_t      sh_msg[3];
+    uint32_t      sh_instances, sh_slot, sh_frame_user;
+    uint32_t      sched_window;      /* resolving a Prelude kernel: its type's frame invariants window + 1 (0 = none) */   /* "sg_instances" (the scene's per-entity records), "_sgSlot" */
+    uint8_t*      share;             /* [type][type]: the two types have an instance on one GameObject */
+    uint32_t      share_n;
+    uint32_t      canon[64];         /* this batch: binding -> the first binding of the same buffer (+1, 0 = unbound) */
+} comp_state;
+
+#define COMP_GATE_BYTES        4096u
+#define COMP_GATE_SCREEN(k, s) ((VkDeviceSize)(128u + 8u * (k) + 4u * (s)) * 4u)   /* s = 0 into the second image, 1 back */
+#define COMP_GATE_COPY         ((VkDeviceSize)640u * 4u)
+#define COMP_GATE_TRACED(k)    ((VkDeviceSize)(644u + 4u * (k)) * 4u)
+
+/* header (count, dropped, lost, scratch used), records, next pointers (inbox + net records), sort scratch */
+#define COMP_INBOX_BYTES ((VkDeviceSize)16 + (VkDeviceSize)COMP_MSG_CAPACITY * COMP_MSG_BYTES + (VkDeviceSize)6 * COMP_MSG_CAPACITY * 4)
+#define COMP_RING_BYTES  ((VkDeviceSize)16 + (VkDeviceSize)COMP_RPC_CAPACITY * COMP_MSG_BYTES)
+
+/* ------------------------------------------------------------------ helpers */
+
+static const cJSON* jget(const cJSON* o, const char* k) { return o ? cJSON_GetObjectItemCaseSensitive(o, k) : NULL; }
+
+static void retire(comp_state* st, sg_buffer* b, sg_pipeline* p)
+{
+    if ((!b || !b->buffer) && (!p || !p->pipeline)) return;
+    if (st->garbage_count == st->garbage_cap) {
+        uint32_t cap = st->garbage_cap ? st->garbage_cap * 2 : 16;
+        comp_garbage* g = realloc(st->garbage, cap * sizeof *g);
+        if (!g) { vkDeviceWaitIdle(st->ctx->device); if (b) sg_buffer_destroy(st->ctx, b); if (p) sg_pipeline_destroy(st->ctx, p); return; }
+        st->garbage = g;
+        st->garbage_cap = cap;
+    }
+    comp_garbage g = { 0 };
+    if (b) { g.buf = *b; memset(b, 0, sizeof *b); }
+    if (p) { g.pipe = *p; memset(p, 0, sizeof *p); }
+    st->garbage[st->garbage_count++] = g;
+}
+
+static void collect(comp_state* st, bool force)
+{
+    if (force && st->garbage_count) vkDeviceWaitIdle(st->ctx->device);
+    uint64_t last = sg_timeline_last_submitted(st->ctx);
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < st->garbage_count; i++) {
+        comp_garbage* g = &st->garbage[i];
+        /* Three steps. A retire can come before this collect inside one frame's recording (reset runs before
+           begin_frame), and that frame's command buffer, which may still reference the object, isn't submitted yet: so the
+           first collect only notes the object, the next one (a frame later) stamps it with the latest submission, and it
+           dies once that has finished. (Destroying it a frame early lost the device on Metal.) */
+        if (!force && !g->armed) { g->armed = true; g->value = 0; st->garbage[n++] = *g; continue; }
+        if (!force && !g->value) { g->value = last ? last : 1; st->garbage[n++] = *g; continue; }
+        if (force || sg_timeline_reached(st->ctx, g->value)) { sg_buffer_destroy(st->ctx, &g->buf); sg_pipeline_destroy(st->ctx, &g->pipe); sg_image_destroy(st->ctx, &g->img); }
+        else st->garbage[n++] = *g;
+    }
+    st->garbage_count = n;
+}
+
+static void components_dir(const cJSON* project, const char* project_dir, char* dir, size_t cap, char* rel, size_t rcap, bool* explicit_key)
+{
+    const cJSON* sg = jget(project, "sgpu");
+    const cJSON* c = jget(sg, "components");
+    const char* sub = "Code";
+    *explicit_key = false;
+    if (cJSON_IsString(c) && c->valuestring[0]) { sub = c->valuestring; *explicit_key = true; }
+    else if (cJSON_IsObject(c)) { const cJSON* d = jget(c, "dir"); if (cJSON_IsString(d)) sub = d->valuestring; *explicit_key = true; }
+    bool abs = sub[0] == '/' || sub[0] == '\\' || (sub[0] && sub[1] == ':');
+    if (abs) snprintf(dir, cap, "%s", sub); else snprintf(dir, cap, "%s/%s", project_dir, sub);
+    snprintf(rel, rcap, "%s/", abs ? "" : sub);
+    if (abs) rel[0] = 0;
+}
+
+static comp_rt* g_sort_types;
+static int cmp_order(const void* a, const void* b)
+{
+    const comp_rt* x = &g_sort_types[*(const uint32_t*)a];
+    const comp_rt* y = &g_sort_types[*(const uint32_t*)b];
+    if (x->f.order != y->f.order) return x->f.order < y->f.order ? -1 : 1;
+    return strcmp(x->f.name, y->f.name);
+}
+
+/* ------------------------------------------------------------------ compiling */
+
+/* Keep driver pipeline timings separate from GLSL cache lookup/compilation. A stage trace alone cannot distinguish
+   the opaque and accumulator variants, or a mesh's forward and shadow pipelines. Disabled in normal launches. */
+static double pipeline_trace_begin(const char* name, const char* variant)
+{
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    if (!trace || trace[0] != '1') return -1.0;
+    fprintf(stderr, "[pipeline] begin %s (%s)\n", name, variant);
+    fflush(stderr);
+    return sg_time_seconds();
+}
+
+static void pipeline_trace_end(double start, const char* name, const char* variant, sg_result result)
+{
+    if (start < 0.0) return;
+    double elapsed_ms = (sg_time_seconds() - start) * 1000.0;
+    fprintf(stderr, "[pipeline] %s %s (%s) in %.3f ms\n", result == SG_OK ? "complete" : "failed", name, variant, elapsed_ms);
+    fflush(stderr);
+}
+
+/* ---- deferred, parallel pipeline creation
+ * While compile_programs runs, pipeline creations are queued (deep copies of their SPIR-V, bindings and state) and
+ * created by a bounded pool of threads that starts with the first job: the driver compiles pipelines while the walk
+ * is still generating and compiling the GLSL of later programs, the largest queued module first. The flush closes
+ * the queue, helps with what is left and waits. Driver compilation of independent pipelines is the dominant
+ * cold-start cost and the core's pipeline/cache code is thread-safe (program.c already compiles in parallel). The
+ * created pipelines are byte-for-byte the same objects as before; only their creation overlaps. The output pointer
+ * of every job must stay valid until the flush. SGPU_PIPELINE_JOBS=1 restores sequential creation. */
+typedef struct pipe_job {
+    bool             graphics;
+    sg_spirv         vs, fs;          /* compute: vs = the shader */
+    bool             has_fs;
+    sg_binding_layout bindings[SG_BINDING_MAX];
+    uint32_t         nb, push_bytes;
+    VkDescriptorSetLayout set1, set2;
+    sg_graphics_desc desc;            /* graphics: pointers re-targeted at this job's copies */
+    sg_pipeline*     out;
+    char             name[192], variant[32];
+    sg_result        result;
+    char             error[512];
+    int32_t          group;           /* the type whose program this is (-1 = shared: link programs, fused passes) */
+    bool             done;            /* ran (result valid); set under the queue's lock */
+} pipe_job;
+
+/* the group of the jobs this thread queues next (compile_programs sets it per type; -1 = shared) */
+static _Thread_local int32_t g_pipe_group = -1;
+/* a progressive load: a module this large (SPIR-V bytes, or a pending module's GLSL length) is a giant the driver
+   takes tens of seconds on (the ragdoll brain's kernels are 0.8-1.4 MB; ordinary programs 10-150 KB) */
+#define PIPE_GIANT_BYTES (256u * 1024u)
+
+/* set 2 of the compute pipelines this thread is creating (AfterOpaque kernels); per thread: a background reload
+   compiles while the render thread creates its own pipelines directly */
+static _Thread_local VkDescriptorSetLayout g_compute_set2;
+
+typedef struct pipe_queue {
+    bool          active;
+    DWORD         owner;              /* the thread whose compile_programs queues (another one creates directly) */
+    sg_context*   ctx;
+    SRWLOCK       lock;
+    CONDITION_VARIABLE cv;
+    pipe_job**    pending;            /* committed, not started */
+    uint32_t      pending_count, pending_cap;
+    pipe_job**    all;                /* every committed job of this batch (results, freeing) */
+    uint32_t      count, cap;
+    HANDLE        threads[64];
+    uint32_t      threads_n, idle;
+    bool          closing;
+    /* a progressive load (pipe_queue_detach): the walk returned without waiting; the workers go on, the smallest ready
+       job first (cheap types go live first), and pending_poll copies finished pipelines out until all are done */
+    bool          detached;
+    bool          progressive;        /* the pick order of this batch */
+    double        t0;
+} pipe_queue;
+
+static pipe_queue g_pipe_queue = { .lock = SRWLOCK_INIT, .cv = CONDITION_VARIABLE_INIT };
+
+static bool spirv_copy(sg_spirv* dst, const sg_spirv* src)
+{
+    dst->words = NULL; dst->bytes = 0;
+    if (!src || !src->words) return true;
+    dst->words = malloc(src->bytes);
+    if (!dst->words) return false;
+    memcpy(dst->words, src->words, src->bytes);
+    dst->bytes = src->bytes;
+    return true;
+}
+
+/* a new job for the caller to fill, then pipe_job_commit (or free) */
+static pipe_job* pipe_job_push(void) { return calloc(1, sizeof(pipe_job)); }
+
+static void pipe_job_free(pipe_job* j)
+{
+    if (!j) return;
+    sg_spirv_free(&j->vs); sg_spirv_free(&j->fs);
+    free(j);
+}
+
+static bool grow_jobs(pipe_job*** arr, uint32_t count, uint32_t* cap)
+{
+    if (count < *cap) return true;
+    uint32_t n = *cap ? *cap * 2 : 64;
+    pipe_job** a = realloc(*arr, (size_t)n * sizeof *a);
+    if (!a) return false;
+    *arr = a; *cap = n;
+    return true;
+}
+
+static DWORD WINAPI pipe_worker(void* arg);
+static uint32_t pipe_worker_count(void);
+
+static void pipe_job_run(sg_context* ctx, pipe_job* j)
+{
+    double start = pipeline_trace_begin(j->name, j->variant);
+    sg_pipeline_dump_label(j->name, j->variant);   /* worker threads: the label is per thread */
+    if (j->graphics) {
+        j->desc.vs = &j->vs;
+        j->desc.fs = j->has_fs ? &j->fs : NULL;
+        j->desc.bindings = j->bindings;
+        j->result = sg_graphics_pipeline_create(ctx, &j->desc, j->out);
+    } else {
+        j->result = sg_compute_pipeline_create_sets(ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, j->out);
+    }
+    if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error());
+    pipeline_trace_end(start, j->name, j->variant, j->result);
+}
+
+/* module size (a pending module: its GLSL length) for the largest-first order */
+static size_t pipe_job_cost(const pipe_job* j) { return sg_spirv_cost(&j->vs) + sg_spirv_cost(&j->fs); }
+static bool pipe_job_ready(const pipe_job* j) { return sg_spirv_ready(&j->vs) && sg_spirv_ready(&j->fs); }
+
+/* runs queued jobs, the largest module first (the longest compiles start first); returns once the queue is closed
+   and empty */
+static DWORD WINAPI pipe_worker(void* arg)
+{
+    pipe_queue* q = arg;
+    /* a progressive load: the game runs meanwhile (its first frame compiles the physics world's kernels on the main
+       thread), so the background creations yield the CPU to it */
+    if (q->progressive) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    AcquireSRWLockExclusive(&q->lock);
+    for (;;) {
+        while (!q->pending_count && !q->closing) {
+            q->idle++;
+            SleepConditionVariableSRW(&q->cv, &q->lock, INFINITE, 0);
+            q->idle--;
+        }
+        if (!q->pending_count) break;
+        uint32_t best = UINT32_MAX;
+        if (q->progressive) {
+            /* a progressive load: the smallest job first, ready or not (resolving a small pending module is milliseconds
+               of glslang; a giant that is ready would hold this worker for a minute), so the cheap types go live while
+               the giant kernels compile; and no giant before the walk has committed everything (the walk is a second,
+               a giant a minute: a giant taken now would delay the small programs the walk has yet to queue) */
+            for (uint32_t i = 0; i < q->pending_count; i++)
+                if (best == UINT32_MAX || pipe_job_cost(q->pending[i]) < pipe_job_cost(q->pending[best])) best = i;
+            if (!q->closing && pipe_job_cost(q->pending[best]) >= PIPE_GIANT_BYTES) {
+                SleepConditionVariableSRW(&q->cv, &q->lock, 50, 0);
+                continue;
+            }
+        } else {
+            /* the largest job whose modules are compiled; only when none is, the largest (its resolve waits or compiles) */
+            for (uint32_t i = 0; i < q->pending_count; i++)
+                if (pipe_job_ready(q->pending[i]) && (best == UINT32_MAX || pipe_job_cost(q->pending[i]) > pipe_job_cost(q->pending[best]))) best = i;
+            if (best == UINT32_MAX) {
+                best = 0;
+                for (uint32_t i = 1; i < q->pending_count; i++) if (pipe_job_cost(q->pending[i]) > pipe_job_cost(q->pending[best])) best = i;
+            }
+        }
+        pipe_job* j = q->pending[best];
+        q->pending[best] = q->pending[--q->pending_count];
+        ReleaseSRWLockExclusive(&q->lock);
+        pipe_job_run(q->ctx, j);
+        AcquireSRWLockExclusive(&q->lock);
+        j->done = true;
+    }
+    ReleaseSRWLockExclusive(&q->lock);
+    return 0;
+}
+
+/* hands a filled job to the workers (starting one when none is idle); false: not queued, the caller still owns it */
+static bool pipe_job_commit(pipe_job* j)
+{
+    pipe_queue* q = &g_pipe_queue;
+    AcquireSRWLockExclusive(&q->lock);
+    bool ok = grow_jobs(&q->all, q->count, &q->cap) && grow_jobs(&q->pending, q->pending_count, &q->pending_cap);
+    if (ok) {
+        if (!q->count) q->t0 = sg_time_seconds();
+        j->group = g_pipe_group;
+        q->all[q->count++] = j;
+        q->pending[q->pending_count++] = j;
+        if (q->idle < q->pending_count && q->threads_n < pipe_worker_count() && q->threads_n < 64) {
+            HANDLE th = CreateThread(NULL, 8u << 20, pipe_worker, q, 0, NULL);
+            if (th) q->threads[q->threads_n++] = th;
+        }
+    }
+    ReleaseSRWLockExclusive(&q->lock);
+    if (ok) WakeConditionVariable(&q->cv);
+    return ok;
+}
+
+static uint32_t pipe_worker_count(void)
+{
+    const char* env = getenv("SGPU_PIPELINE_JOBS");
+    if (env && env[0]) { int n = atoi(env); return n < 1 ? 1u : n > 64 ? 64u : (uint32_t)n; }
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    uint32_t n = info.dwNumberOfProcessors > 1 ? info.dwNumberOfProcessors - 1 : 1;
+    return n > 12 ? 12 : n;
+}
+
+static void pipe_queue_begin(sg_context* ctx, bool progressive)
+{
+    const char* env = getenv("SGPU_PIPELINE_JOBS");
+    /* a detached batch still running (another game's progressive load): this walk creates its pipelines directly */
+    if (g_pipe_queue.detached) { g_pipe_queue.active = false; return; }
+    g_pipe_queue.active = ctx && !(env && atoi(env) == 1);
+    g_pipe_queue.owner = GetCurrentThreadId();
+    g_pipe_queue.ctx = ctx;
+    g_pipe_queue.count = 0;
+    g_pipe_queue.pending_count = 0;
+    g_pipe_queue.closing = false;
+    g_pipe_queue.progressive = progressive;
+}
+
+/* Closes the queue without waiting: the workers go on creating the queued pipelines (pipe_queue_detached_poll reads
+   their results), and this thread's later creations are direct (active = false). */
+static void pipe_queue_detach(void)
+{
+    pipe_queue* q = &g_pipe_queue;
+    AcquireSRWLockExclusive(&q->lock);
+    q->closing = true;
+    q->detached = q->count > 0;
+    q->active = false;
+    ReleaseSRWLockExclusive(&q->lock);
+    WakeAllConditionVariable(&q->cv);
+    if (!q->detached) q->ctx = NULL;
+}
+
+/* A detached batch: calls fn(job, user) for every job under the lock (done ones hold a valid result and output);
+   returns the number still running or queued. */
+static uint32_t pipe_queue_detached_poll(void (*fn)(const pipe_job* j, void* user), void* user)
+{
+    pipe_queue* q = &g_pipe_queue;
+    if (!q->detached) return 0;
+    AcquireSRWLockExclusive(&q->lock);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < q->count; i++) {
+        if (!q->all[i]->done) left++;
+        else if (fn) fn(q->all[i], user);
+    }
+    ReleaseSRWLockExclusive(&q->lock);
+    return left;
+}
+
+/* Ends a detached batch: waits for the workers (every job is done after it) and frees the jobs. */
+static void pipe_queue_detached_finish(void)
+{
+    pipe_queue* q = &g_pipe_queue;
+    if (!q->detached) return;
+    for (uint32_t i = 0; i < q->threads_n; i++) { WaitForSingleObject(q->threads[i], INFINITE); CloseHandle(q->threads[i]); }
+    q->threads_n = 0;
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    if (trace && trace[0] == '1') {
+        fprintf(stderr, "[pipeline] created %u pipelines in the background in %.3f s\n", q->count, sg_time_seconds() - q->t0);
+        fflush(stderr);
+    }
+    for (uint32_t i = 0; i < q->count; i++) pipe_job_free(q->all[i]);
+    q->count = 0;
+    q->closing = false;
+    q->detached = false;
+    q->ctx = NULL;
+}
+
+/* Create every queued pipeline. Failures are appended to diag and returned (first failure wins). */
+static sg_result pipe_queue_flush(sg_str* diag)
+{
+    pipe_queue* q = &g_pipe_queue;
+    if (!q->count) return SG_OK;
+    const double t_flush = sg_time_seconds();
+    AcquireSRWLockExclusive(&q->lock);
+    q->closing = true;
+    uint32_t left = q->pending_count, workers = q->threads_n + 1;
+    ReleaseSRWLockExclusive(&q->lock);
+    WakeAllConditionVariable(&q->cv);
+    pipe_worker(q);   /* this thread helps with what is left */
+    for (uint32_t i = 0; i < q->threads_n; i++) { WaitForSingleObject(q->threads[i], INFINITE); CloseHandle(q->threads[i]); }
+    q->threads_n = 0;
+    q->closing = false;
+    sg_result result = SG_OK;
+    for (uint32_t i = 0; i < q->count; i++) {
+        pipe_job* j = q->all[i];
+        if (j->result) {
+            if (diag) sg_str_appendf(diag, "components:0: error: %s (%s) pipeline: %s\n", j->name, j->variant, j->error);
+            if (result == SG_OK) result = j->result;
+        }
+        pipe_job_free(j);
+    }
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    if (trace && trace[0] == '1') {
+        const double now = sg_time_seconds();
+        fprintf(stderr, "[pipeline] created %u pipelines with %u threads in %.3f s (%u left at the flush, which waited %.3f s)\n",
+                q->count, workers, now - q->t0, left, now - t_flush);
+        fflush(stderr);
+    }
+    q->count = 0;
+    return result;
+}
+
+static void pipe_queue_end(void)
+{
+    g_pipe_queue.active = false;
+    if (!g_pipe_queue.detached) g_pipe_queue.ctx = NULL;   /* (a detached batch's workers still use it) */
+}
+
+/* this thread's last compile_programs detached its batch (a progressive load) */
+static _Thread_local bool g_compile_detached;
+
+static sg_result traced_compute_pipeline_create(sg_context* ctx, const sg_spirv* spv,
+                                                const sg_binding_layout* bindings, uint32_t nb, uint32_t push_bytes,
+                                                VkDescriptorSetLayout set1, sg_pipeline* out, const char* name)
+{
+    if (g_pipe_queue.active && ctx == g_pipe_queue.ctx && GetCurrentThreadId() == g_pipe_queue.owner && nb <= SG_BINDING_MAX) {
+        pipe_job* j = pipe_job_push();
+        if (j && spirv_copy(&j->vs, spv)) {
+            if (nb) memcpy(j->bindings, bindings, nb * sizeof *bindings);
+            j->nb = nb; j->push_bytes = push_bytes; j->set1 = set1; j->set2 = g_compute_set2; j->out = out;
+            snprintf(j->name, sizeof j->name, "%s", name);
+            snprintf(j->variant, sizeof j->variant, "compute");
+            if (pipe_job_commit(j)) return SG_OK;
+        }
+        pipe_job_free(j);
+    }
+    double start = pipeline_trace_begin(name, "compute");
+    sg_pipeline_dump_label(name, "compute");
+    sg_result result = sg_compute_pipeline_create_sets(ctx, spv, "main", bindings, nb, push_bytes, set1, g_compute_set2, out);
+    pipeline_trace_end(start, name, "compute", result);
+    return result;
+}
+
+static sg_result traced_graphics_pipeline_create(sg_context* ctx, const sg_graphics_desc* desc, sg_pipeline* out,
+                                                 const char* name, const char* variant)
+{
+    if (g_pipe_queue.active && ctx == g_pipe_queue.ctx && GetCurrentThreadId() == g_pipe_queue.owner && desc->binding_count <= SG_BINDING_MAX) {
+        pipe_job* j = pipe_job_push();
+        if (j && spirv_copy(&j->vs, desc->vs) && spirv_copy(&j->fs, desc->fs)) {
+            j->graphics = true;
+            j->has_fs = desc->fs != NULL;
+            j->desc = *desc;
+            if (desc->binding_count) memcpy(j->bindings, desc->bindings, desc->binding_count * sizeof *desc->bindings);
+            j->out = out;
+            snprintf(j->name, sizeof j->name, "%s", name);
+            snprintf(j->variant, sizeof j->variant, "%s", variant);
+            if (pipe_job_commit(j)) return SG_OK;
+        }
+        pipe_job_free(j);
+    }
+    double start = pipeline_trace_begin(name, variant);
+    sg_pipeline_dump_label(name, variant);
+    sg_result result = sg_graphics_pipeline_create(ctx, desc, out);
+    pipeline_trace_end(start, name, variant, result);
+    return result;
+}
+
+/* glslang output of one program into diag, without the follow-up noise ("Linking ... Missing entry point") */
+static void add_diagnostics(const char* raw, sg_str* diag)
+{
+    if (!raw || !raw[0]) return;
+    sg_str fmt = { 0 };
+    st_format_diagnostics(raw, &fmt);
+    for (char* line = fmt.data; line && *line;) {
+        char* nl = strchr(line, '\n');
+        size_t n = nl ? (size_t)(nl - line + 1) : strlen(line);
+        const char* noise = strstr(line, "Missing entry point");
+        if (!noise || (nl && noise > nl)) sg_str_appendn(diag, line, n);
+        line += n;
+    }
+    sg_str_free(&fmt);
+}
+
+/* ---- G-buffer / ray scene compile options (comp_codegen_options): the scene's mode at compile time. The opaque pass's
+   attachment formats, the view set layout of screen / AfterOpaque programs (NULL = no G-buffer). Set by load_types /
+   comp_precompile before compile_programs. */
+typedef struct comp_compile_opts {
+    bool gbuffer, ray_query;
+    VkDescriptorSetLayout view_layout;
+    VkFormat formats[SG_MAX_COLOR_ATTACHMENTS];
+    uint32_t nformats;
+} comp_compile_opts;
+static comp_compile_opts g_copts = { false, false, VK_NULL_HANDLE, { SG_SCENE_FORMAT_HDR, SG_SCENE_FORMAT_IDS }, 2 };
+
+static void set_compile_opts(bool gbuffer, bool ray_query, VkDescriptorSetLayout view_layout, const VkFormat* formats, uint32_t nformats)
+{
+    g_copts.gbuffer = gbuffer;
+    g_copts.ray_query = ray_query;
+    g_copts.view_layout = gbuffer ? view_layout : VK_NULL_HANDLE;
+    g_copts.nformats = nformats ? nformats : 2;
+    g_copts.formats[0] = SG_SCENE_FORMAT_HDR; g_copts.formats[1] = SG_SCENE_FORMAT_IDS;
+    if (formats) memcpy(g_copts.formats, formats, g_copts.nformats * sizeof *formats);
+    comp_codegen_options(gbuffer, ray_query);
+}
+
+/* what the discovered files need from the scene: the G-buffer (G-buffer / history reads, AfterOpaque kernels) and the
+   ray scene (traces) */
+static void files_needs(const comp_file* files, uint32_t n, bool* gbuffer, bool* ray)
+{
+    *gbuffer = *ray = false;
+    for (uint32_t t = 0; t < n; t++) {
+        *gbuffer |= files[t].uses_gbuffer;
+        *ray |= files[t].uses_ray;
+        for (uint32_t k = 0; k < files[t].method_count; k++)
+            *gbuffer |= files[t].methods[k].kind == COMP_METHOD_KERNEL && files[t].methods[k].stage == COMP_STAGE_AFTER_OPAQUE;
+    }
+}
+
+static void opaque_desc_formats(sg_graphics_desc* d)
+{
+    memcpy(d->color_formats, g_copts.formats, g_copts.nformats * sizeof g_copts.formats[0]);
+    d->color_count = g_copts.nformats;
+}
+
+/* One OnRenderPixel pipeline: opaque for a single direct type or the shared resolve; otherwise accumulator-only. */
+static sg_result render_pipeline(sg_context* ctx, const sg_spirv* fs, const sg_binding_layout* game_bindings, uint32_t nb,
+                                 VkDescriptorSetLayout set1, bool opaque_depth, bool accumulate, sg_pipeline* out, const char* name,
+                                 uint32_t push_bytes, const sg_spirv* vertex)
+{
+    sg_binding_layout b[SG_BINDING_MAX];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < nb && n < SG_BINDING_MAX - (opaque_depth ? 3u : 2u); i++) b[n++] = game_bindings[i];
+    b[n++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+    b[n++] = (sg_binding_layout){ COMP_BINDING_SHADOW_MAP, SG_BIND_SAMPLED_IMAGE };   /* sgLightingStandard: the sun's shadow */
+    if (opaque_depth) b[n++] = (sg_binding_layout){ COMP_BINDING_SCENE_DEPTH, SG_BIND_SAMPLED_IMAGE };
+    sg_spirv vs = { (uint32_t*)sg_spv_fullscreen_vert, sizeof sg_spv_fullscreen_vert };
+    sg_graphics_desc d = {
+        .vs = vertex ? vertex : &vs, .fs = fs, .bindings = b, .binding_count = n, .push_bytes = push_bytes,
+        .depth_format = SG_SCENE_FORMAT_DEPTH,
+        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_NONE,
+        .depth_test = true, .depth_write = true, .set1 = set1,
+    };
+    opaque_desc_formats(&d);   /* hdr, ids (+ the G-buffer) */
+    /* accumulate: only the buffer; the scene's hdr/ids are attached write-masked (no writes, no warnings) */
+    if (accumulate) {
+        d.no_color_writes = true;
+        d.depth_format = VK_FORMAT_UNDEFINED;
+        d.depth_test = d.depth_write = false;
+    }
+    return traced_graphics_pipeline_create(ctx, &d, out, name, accumulate ? "accumulator" : "opaque");
+}
+
+/* the per-type accumulate passes' vertex program (comp_trace_vertex_code), compiled once per process */
+static const sg_spirv* trace_vertex(const char* tool_dir, const char* cache_dir, sg_str* diag)
+{
+    static sg_spirv spv;
+    if (spv.words) return &spv;
+    char* code = comp_trace_vertex_code();
+    char* raw = NULL;
+    sg_result r = code ? sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, code, "vert", "components.TraceVertex", &spv, &raw) : SG_ERROR;
+    if (r == SG_OK && sg_spirv_pending(&spv)) {   /* kept for the process: the words, not an asynchronous compile's marker */
+        sg_spirv real;
+        r = sg_spirv_resolve(&spv, &real);
+        sg_spirv_free(&spv);
+        if (r == SG_OK) spv = real;
+    }
+    add_diagnostics(raw, diag);
+    if (r) sg_str_appendf(diag, "components:0: error: components.TraceVertex: %s\n", raw && raw[0] ? raw : sg_last_error());
+    free(raw);
+    free(code);
+    return r ? NULL : &spv;
+}
+
+/* Match render_types: the first 64 traced types in (Order, name) order, independent of instance counts/draw gates.
+   Scene edits cannot change this plan; source edits rebuild all pipelines before replacing the old type set. */
+/* SGPU_TRACE_FUSE=0: one traced pass per type (A/B) */
+static bool fuse_disabled(void)
+{
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("SGPU_TRACE_FUSE"); off = e && e[0] == '0'; }
+    return off != 0;
+}
+
+/* SGPU_TRACE_FUSE=groups: the camera level in register-compatible groups (plan_fused_groups) */
+static bool fuse_groups(void)
+{
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SGPU_TRACE_FUSE"); on = e && strcmp(e, "groups") == 0; }
+    return on != 0;
+}
+
+static uint32_t plan_render_types(const comp_file* files, uint32_t count, uint32_t out[64], bool* accumulate)
+{
+    uint32_t n = 0;
+    bool opaque_depth = false, continues = false;
+    for (uint32_t t = 0; t < count; t++) {
+        opaque_depth |= files[t].uses_opaque_depth;
+        if (!files[t].has_render) continue;
+        uint32_t at = 0;
+        while (at < n) {
+            const comp_file* before = &files[out[at]];
+            if (before->order > files[t].order ||
+                (before->order == files[t].order && strcmp(before->name, files[t].name) > 0)) break;
+            at++;
+        }
+        if (at == 64) continue;
+        if (n < 64) n++;
+        for (uint32_t k = n - 1; k > at; k--) out[k] = out[k - 1];
+        out[at] = t;
+    }
+    for (uint32_t k = 0; k < n; k++) continues |= files[out[k]].continues;
+    *accumulate = n > 1 || continues || opaque_depth;
+    return n;
+}
+
+/* One generated compute program (module GLSL + prefix, pass code) into *out (ctx NULL / out NULL = SPIR-V only). */
+static sg_result compile_compute_local(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj,
+                                       const char* glsl, char* code, const char* name, const char* rel,
+                                       const sg_binding_layout* bindings, uint32_t nb, uint32_t push_bytes, VkDescriptorSetLayout set1,
+                                       uint32_t local, sg_pipeline* out, sg_str* diag)
+{
+    st_pass pass;
+    memset(&pass, 0, sizeof pass);
+    pass.kind = ST_PASS_COMPUTE;
+    snprintf(pass.name, sizeof pass.name, "%s", name);
+    snprintf(pass.file, sizeof pass.file, "%s", rel);
+    pass.code = code;
+    pass.local[0] = local; pass.local[1] = 1; pass.local[2] = 1;
+    char* source = comp_prune_shared(st_pass_source(proj, &pass, glsl ? glsl : ""));
+    sg_spirv spv = { 0 };
+    char* raw = NULL;
+    sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "comp-O", pass.name, &spv, &raw);
+    add_diagnostics(raw, diag);
+    if (r) {
+        if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", rel, pass.name, sg_last_error());
+    } else if (ctx && out) {
+        r = traced_compute_pipeline_create(ctx, &spv, bindings, nb, push_bytes, set1, out, name);
+        if (r) sg_str_appendf(diag, "%s:0: error: %s: %s\n", rel, pass.name, sg_last_error());
+    }
+    free(raw);
+    sg_spirv_free(&spv);
+    free(source);
+    free(code);
+    return r;
+}
+
+static sg_result compile_compute(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj,
+                                 const char* glsl, char* code, const char* name, const char* rel,
+                                 const sg_binding_layout* bindings, uint32_t nb, uint32_t push_bytes, VkDescriptorSetLayout set1,
+                                 sg_pipeline* out, sg_str* diag)
+{
+    return compile_compute_local(ctx, tool_dir, cache_dir, proj, glsl, code, name, rel, bindings, nb, push_bytes, set1, 64, out, diag);
+}
+
+/* One generated graphics stage ("vert" / "frag") of a component program into spv (caller frees). */
+static sg_result compile_stage(const char* tool_dir, const char* cache_dir, const st_project* proj, const char* glsl, char* code,
+                               const char* name, const char* rel, const char* stage, sg_spirv* spv, sg_str* diag)
+{
+    st_pass pass;
+    memset(&pass, 0, sizeof pass);
+    pass.kind = ST_PASS_IMAGE;
+    pass.custom_main = true;
+    snprintf(pass.name, sizeof pass.name, "%s", name);
+    snprintf(pass.file, sizeof pass.file, "%s", rel);
+    pass.code = code;
+    char* source = comp_prune_shared(st_pass_source(proj, &pass, glsl ? glsl : ""));
+    char* raw = NULL;
+    sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, stage, pass.name, spv, &raw);
+    add_diagnostics(raw, diag);
+    if (r && (!raw || !raw[0])) sg_str_appendf(diag, "%s:0: error: %s: %s\n", rel, pass.name, sg_last_error());
+    free(raw);
+    free(source);
+    free(code);
+    return r;
+}
+
+/* [Draw(Field)] mesh hooks: groups each type's vertex / pixel functions by drawn mesh field into variants and builds
+   per variant the claim program, the forward pipeline (scene opaque pass formats) and the shadow pipeline (depth). */
+static sg_result compile_draws(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj,
+                               comp_file* files, comp_file** list, uint32_t count, const char* modules,
+                               const sg_binding_layout* bindings, uint32_t nb, VkDescriptorSetLayout set1, comp_variants* out, bool direct, sg_str* diag)
+{
+    /* direct: build in *out, which outlives compile_programs' pipeline queue, so the variants' pipelines are created
+       with every other pipeline at its one flush (no barrier between the draw programs and the rest) */
+    direct = direct && ctx && out && g_pipe_queue.active;
+    comp_variants local;
+    comp_variants* vs = direct ? out : &local;
+    memset(vs, 0, sizeof *vs);
+    for (uint32_t t = 0; t < count; t++) {
+        const comp_file* f = &files[t];
+        for (uint32_t k = 0; k < f->method_count; k++) {
+            const comp_method* m = &f->methods[k];
+            if (m->kind != COMP_METHOD_DRAW_VERTEX && m->kind != COMP_METHOD_DRAW_PIXEL && m->kind != COMP_METHOD_DRAW_BOUNDS) continue;
+            comp_variant* v = NULL;
+            for (uint32_t q = 0; q < vs->count && !v; q++) if (vs->v[q].type == t && vs->v[q].target_field == m->target_field) v = &vs->v[q];
+            if (!v) {
+                if (vs->count >= COMP_MAX_VARIANTS) {
+                    sg_str_appendf(diag, "%s:%d: error: more than %d meshes drawn by [Draw] hooks in the project\n", f->rel, m->line, COMP_MAX_VARIANTS);
+                    return SG_ERROR_COMPILE;
+                }
+                v = &vs->v[vs->count++];
+                v->type = t; v->target_field = m->target_field; v->vm = v->pm = v->bm = -1;
+            }
+            if (m->kind == COMP_METHOD_DRAW_VERTEX) v->vm = (int)k;
+            else if (m->kind == COMP_METHOD_DRAW_BOUNDS) v->bm = (int)k;
+            else v->pm = (int)k;
+            v->two_sided |= m->two_sided;
+            if (m->kind == COMP_METHOD_DRAW_PIXEL) v->deferred = m->deferred;
+            if (m->trace) v->trace = v->trace == -1 ? -1 : m->trace;   /* any Trace = false wins */
+        }
+    }
+    sg_result result = SG_OK;
+    sg_binding_layout b[SG_BINDING_MAX];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < nb && n < SG_BINDING_MAX - 5; i++) b[n++] = bindings[i];
+    b[n++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+    b[n++] = (sg_binding_layout){ COMP_BINDING_MATERIAL_TEX, SG_BIND_SAMPLED_IMAGE };
+    b[n++] = (sg_binding_layout){ COMP_BINDING_MATERIAL_NORMAL_TEX, SG_BIND_SAMPLED_IMAGE };
+    b[n++] = (sg_binding_layout){ COMP_BINDING_MATERIAL_ORM_TEX, SG_BIND_SAMPLED_IMAGE };
+    uint32_t n_shadow = n;
+    b[n++] = (sg_binding_layout){ COMP_BINDING_SHADOW_MAP, SG_BIND_SAMPLED_IMAGE };
+    /* Deferred variants draw forward only inside views (direct views: sgShowView; texture views need a view camera:
+       sgSetViewCamera). A project without either never uses their forward pipeline: it isn't built (cold compile). */
+    bool views = false;
+    for (uint32_t t = 0; t < count && !views; t++)
+        views = files[t].code && (strstr(files[t].code, "sgShowView") || strstr(files[t].code, "sgSetViewCamera"));
+    const char* defer_env = getenv("SGPU_DEFERRED");
+    bool defer_forced_off = (defer_env && defer_env[0] == '0') || getenv("SGPU_DEFERRED_TYPES");
+    for (uint32_t q = 0; q < vs->count && result == SG_OK; q++) {
+        comp_variant* v = &vs->v[q];
+        const comp_file* f = &files[v->type];
+        if (f->lazy_skip) {
+            /* no instance in the scene: the variant keeps its number (every other program's text is unchanged) and
+               gets no programs; its ray-scene mode as below */
+            v->trace = v->trace > 0 ? (v->vm >= 0 ? 1 : 0) : v->trace < 0 ? -1 : (v->vm >= 0 ? -1 : 0);
+            continue;
+        }
+        g_pipe_group = (int32_t)v->type;   /* its pipelines belong to the type (progressive load) */
+        char name[192];
+        /* claim (compute, shared GLSL only) */
+        char* shared = comp_shared_glsl(list, count);
+        sg_str cg = { 0 };
+        sg_str_append(&cg, modules ? modules : "");
+        sg_str_append(&cg, shared);
+        free(shared);
+        snprintf(name, sizeof name, "%s.DrawClaim%u", f->name, q);
+        sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, cg.data, comp_claim_code(f, v->type, v->target_field), name, f->rel,
+                                      bindings, nb, COMP_CLAIM_PUSH_BYTES, set1, ctx ? &v->claim : NULL, diag);
+        sg_str_free(&cg);
+        if (r) { result = r; break; }
+        /* Bounds share ordinary component/G# state and the generic GPU queue algorithm. */
+        char* geometry_prefix = comp_prefix_ex(list, count, v->type, COMP_PROG_MESH_BOUNDS);
+        sg_str geometry_glsl = { 0 };
+        sg_str_append(&geometry_glsl, modules ? modules : "");
+        sg_str_append(&geometry_glsl, geometry_prefix); free(geometry_prefix);
+        sg_binding_layout geometry_bindings[SG_BINDING_MAX];
+        uint32_t geometry_nb = 0;
+        for (uint32_t i = 0; i < nb; i++) geometry_bindings[geometry_nb++] = bindings[i];
+        geometry_bindings[geometry_nb++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+        geometry_bindings[geometry_nb++] = (sg_binding_layout){ 27, SG_BIND_SAMPLED_IMAGE };
+        geometry_bindings[geometry_nb++] = (sg_binding_layout){ 28, SG_BIND_SAMPLED_IMAGE };
+        snprintf(name, sizeof name, "%s.DrawBounds%u", f->name, q);
+        r = compile_compute(ctx, tool_dir, cache_dir, proj, geometry_glsl.data,
+            comp_geometry_select_code(f, v->type, v->bm, v->vm >= 0), name, f->rel,
+            geometry_bindings, geometry_nb, 24, set1, ctx ? &v->geometry : NULL, diag);
+        sg_str_free(&geometry_glsl);
+        if (r) { result = r; break; }
+        /* Shared deformation, forward colour and depth-only shadow coverage. */
+        sg_spirv vspv = { 0 }, fspv = { 0 }, sspv = { 0 }, dspv = { 0 };
+        /* Deferred variants keep their forward colour program too: the virtual-geometry debug view and SGPU_DEFERRED=0
+           draw them forward like every other mesh (the debug view must show everything wired into that system). */
+        bool skip_forward = false;
+        (void)defer_forced_off;
+        for (int stage = 0; stage < 4 && result == SG_OK; stage++) {
+            if (stage == 1 && skip_forward) continue;
+            int mode = stage == 0 ? COMP_PROG_MESH_VERTEX : stage == 1 ? COMP_PROG_MESH_FRAGMENT : stage == 2 ? COMP_PROG_MESH_SHADOW : COMP_PROG_MESH_DEPTH;
+            char* pre = comp_prefix_ex(list, count, v->type, mode);
+            sg_str g = { 0 };
+            sg_str_append(&g, modules ? modules : "");
+            sg_str_append(&g, pre);
+            free(pre);
+            snprintf(name, sizeof name, "%s.Draw%s%u", f->name, stage == 0 ? "Vertex" : stage == 1 ? "Pixel" : stage == 2 ? "Shadow" : "Depth", q);
+            char* code = stage == 0 ? comp_mesh_vertex_code(f, v->type, v->vm) : stage == 3 ? comp_mesh_depth_code(f, v->type, v->pm) : comp_mesh_fragment_code(f, v->type, v->pm, stage == 2);
+            /* Shadow (2) and depth (3) programs only need coverage: their colour code is dead after the IsShadowPass /
+               IsDepthPass returns. glslang -O removes it (Ocean shadow: 412 KB -> 25 KB) so the driver never optimises it. */
+            r = compile_stage(tool_dir, cache_dir, proj, g.data, code, name, f->rel, stage == 0 ? "vert" : "frag-O", stage == 0 ? &vspv : stage == 1 ? &fspv : stage == 2 ? &sspv : &dspv, diag);
+            if (!r && ctx && stage == 3) {
+                /* Keep the exact vertex SPIR-V and a separate fragment source. Debug opt-in must not
+                   invalidate regular graphics shader hashes or add pipeline work to ordinary startup. */
+                st_pass debug_pass = { 0 };
+                debug_pass.kind = ST_PASS_IMAGE; debug_pass.custom_main = true;
+                snprintf(debug_pass.name, sizeof debug_pass.name, "%s.DrawDebug%u", f->name, q);
+                snprintf(debug_pass.file, sizeof debug_pass.file, "%s", f->rel);
+                debug_pass.code = comp_mesh_debug_code(f, v->type, v->pm);
+                sg_str debug_glsl = { 0 };
+                /* Engine buffer declarations precede user-code keyword renaming and component field macros. */
+                sg_str_append(&debug_glsl, "#include \"scene/scene_vg_debug.glsl\"\n");
+                sg_str_append(&debug_glsl, g.data);
+                v->debug_source = comp_prune_shared(st_pass_source(proj, &debug_pass, debug_glsl.data));
+                sg_str_free(&debug_glsl);
+                free(debug_pass.code);
+            }
+            sg_str_free(&g);
+            if (r) result = r;
+        }
+        /* [Draw(Deferred)]: the capture (coverage + inputs, depth-pass prefix) and the fullscreen resolve (forward prefix) */
+        sg_spirv cspv = { 0 }, rspv = { 0 }, tspv = { 0 };
+        if (result == SG_OK && v->deferred && v->pm >= 0) {
+            char* tile = comp_defer_tile_vertex_code();
+            char* raw = NULL;
+            snprintf(name, sizeof name, "%s.DrawResolveTiles%u", f->name, q);
+            sg_result r2 = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, tile, "vert", name, &tspv, &raw);
+            add_diagnostics(raw, diag);
+            free(raw);
+            free(tile);
+            if (r2) result = r2;
+        }
+        for (int stage = 0; stage < 2 && result == SG_OK && v->deferred && v->pm >= 0; stage++) {
+            char* pre = comp_prefix_ex(list, count, v->type, stage == 0 ? COMP_PROG_MESH_DEPTH : COMP_PROG_MESH_FRAGMENT);
+            sg_str g = { 0 };
+            sg_str_append(&g, modules ? modules : "");
+            sg_str_append(&g, pre);
+            free(pre);
+            snprintf(name, sizeof name, "%s.Draw%s%u", f->name, stage == 0 ? "Capture" : "Resolve", q);
+            char* code = stage == 0 ? comp_mesh_capture_code(f, v->type, v->pm, q) : comp_mesh_resolve_code(f, v->type, v->pm, q);
+            sg_result r2 = compile_stage(tool_dir, cache_dir, proj, g.data, code, name, f->rel, "frag-O", stage == 0 ? &cspv : &rspv, diag);
+            sg_str_free(&g);
+            if (r2) result = r2;
+        }
+        if (result == SG_OK && ctx) {
+            sg_graphics_desc d = {
+                .vs = &vspv, .fs = &fspv, .bindings = b, .binding_count = n, .push_bytes = COMP_DRAW_PUSH_BYTES,
+                .depth_format = SG_SCENE_FORMAT_DEPTH,
+                .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+                /* as the scene's forward pipeline (its winding convention); TwoSided hooks draw both sides */
+                .cull = v->two_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_FRONT_BIT,
+                .depth_test = true, .depth_write = true, .set1 = set1,
+            };
+            opaque_desc_formats(&d);
+            snprintf(name, sizeof name, "%s.Draw%u", f->name, q);
+            r = skip_forward ? SG_OK : traced_graphics_pipeline_create(ctx, &d, &v->fwd, name, "mesh-forward");
+            if (!r && !skip_forward) {
+                /* Same programs; the depth pre-pass holds the exact surfaces: EQUAL, no write, so the driver tests depth
+                   before the pixel program even though it can discard (alpha-tested leaves stop costing overdraw). */
+                sg_graphics_desc ed = d;
+                ed.depth_write = false; ed.depth_equal = true;
+                r = traced_graphics_pipeline_create(ctx, &ed, &v->fwd_eq, name, "mesh-forward-equal");
+            }
+            if (!r) {
+                sg_graphics_desc sd = {
+                    .vs = &vspv, .fs = &sspv, .bindings = b, .binding_count = n_shadow, .push_bytes = COMP_DRAW_PUSH_BYTES,
+                    .color_count = 0, .depth_format = SG_SCENE_FORMAT_DEPTH, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+                    .cull = VK_CULL_MODE_NONE, .depth_test = true, .depth_write = true, .set1 = set1,
+                };
+                r = traced_graphics_pipeline_create(ctx, &sd, &v->shadow, name, "mesh-shadow");
+                if (!r) {
+                    sd.fs = &dspv; sd.binding_count = n; sd.cull = d.cull;
+                    r = traced_graphics_pipeline_create(ctx, &sd, &v->depth, name, "mesh-depth");
+                }
+            }
+            if (!r && v->deferred && cspv.bytes && rspv.bytes) {
+                sg_graphics_desc cd = d;
+                cd.fs = &cspv;
+                for (uint32_t k = 0; k < COMP_CAPTURES; k++) cd.color_formats[k] = COMP_CAPTURE_FORMAT;
+                cd.color_count = COMP_CAPTURES;
+                r = traced_graphics_pipeline_create(ctx, &cd, &v->capture, name, "mesh-capture");
+                if (!r) {
+                    sg_binding_layout rb[SG_BINDING_MAX];
+                    uint32_t rn = 0;
+                    for (uint32_t i = 0; i < n && rn < SG_BINDING_MAX - 2; i++) rb[rn++] = b[i];
+                    rb[rn++] = (sg_binding_layout){ COMP_BINDING_CAPTURE, SG_BIND_SAMPLED_IMAGE };
+                    rb[rn++] = (sg_binding_layout){ COMP_BINDING_TILE_MASK, SG_BIND_STORAGE_BUFFER };
+                    sg_graphics_desc rd = d;
+                    rd.vs = &tspv; rd.fs = &rspv; rd.bindings = rb; rd.binding_count = rn;
+                    rd.depth_format = VK_FORMAT_UNDEFINED; rd.depth_test = rd.depth_write = false; rd.cull = VK_CULL_MODE_NONE;
+                    r = traced_graphics_pipeline_create(ctx, &rd, &v->resolve, name, "mesh-resolve");
+                }
+                if (!r) {
+                    char* mask = comp_defer_tile_mask_code();
+                    char* raw = NULL;
+                    sg_spirv mspv = { 0 };
+                    char mname[200];
+                    snprintf(mname, sizeof mname, "%s.DrawResolveMask%u", f->name, q);
+                    r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, mask, "comp", mname, &mspv, &raw);
+                    add_diagnostics(raw, diag);
+                    free(raw);
+                    free(mask);
+                    sg_binding_layout mb[2] = { { 0, SG_BIND_SAMPLED_IMAGE }, { 1, SG_BIND_STORAGE_BUFFER } };
+                    if (!r) r = sg_compute_pipeline_create(ctx, &mspv, "main", mb, 2, 12, &v->tiles);
+                    sg_spirv_free(&mspv);
+                }
+            }
+            if (r) { sg_str_appendf(diag, "%s:0: error: %s draw pipelines: %s\n", f->rel, f->name, sg_last_error()); result = r; }
+        }
+        sg_spirv_free(&cspv);
+        sg_spirv_free(&rspv);
+        sg_spirv_free(&tspv);
+        if (result == SG_OK && ctx) { v->debug_vertex = vspv; memset(&vspv, 0, sizeof vspv); }
+        sg_spirv_free(&vspv);
+        sg_spirv_free(&fspv);
+        sg_spirv_free(&sspv);
+        sg_spirv_free(&dspv);
+        /* the ray scene: a vertex hook with Trace runs into per-instance vertices (only where ray queries are compiled
+           in); a vertex hook without it is left out; meshes without one trace as authored */
+        if (result == SG_OK) {
+            int mode = v->trace > 0 ? (v->vm >= 0 ? 1 : 0) : v->trace < 0 ? -1 : (v->vm >= 0 ? -1 : 0);
+            v->trace = mode;
+            if (mode == 1 && g_copts.ray_query) {
+                char* dprefix = comp_prefix_ex(list, count, v->type, COMP_PROG_MESH_DEFORM);
+                sg_str dg = { 0 };
+                sg_str_append(&dg, modules ? modules : "");
+                sg_str_append(&dg, dprefix);
+                free(dprefix);
+                sg_binding_layout db[SG_BINDING_MAX];
+                uint32_t dn = 0;
+                for (uint32_t i = 0; i < nb && dn < SG_BINDING_MAX - 1; i++) db[dn++] = bindings[i];
+                db[dn++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+                snprintf(name, sizeof name, "%s.TraceDeform%u", f->name, q);
+                sg_result r2 = compile_compute(ctx, tool_dir, cache_dir, proj, dg.data, comp_mesh_deform_code(f, v->type, v->vm), name, f->rel,
+                                               db, dn, COMP_DEFORM_PUSH_BYTES, set1, ctx ? &v->deform : NULL, diag);
+                sg_str_free(&dg);
+                if (r2) result = r2;
+            }
+        }
+        /* virtual-geometry vertex cache: types that bound their own deformation ([Draw] GeometryBounds, which procedural
+           grids need) run their vertex hook once per cached tile vertex of a render (SG_VG_SELECT_SHADE) */
+        if (result == SG_OK && v->vm >= 0 && v->bm >= 0) {
+            char* sprefix = comp_prefix_ex(list, count, v->type, COMP_PROG_MESH_DEFORM);
+            sg_str sgl = { 0 };
+            sg_str_append(&sgl, modules ? modules : "");
+            sg_str_append(&sgl, sprefix);
+            free(sprefix);
+            sg_binding_layout sb[SG_BINDING_MAX];
+            uint32_t sn = 0;
+            for (uint32_t i = 0; i < nb && sn < SG_BINDING_MAX - 1; i++) sb[sn++] = bindings[i];
+            sb[sn++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+            snprintf(name, sizeof name, "%s.DrawVertexCache%u", f->name, q);
+            sg_result r2 = compile_compute(ctx, tool_dir, cache_dir, proj, sgl.data, comp_vg_shade_code(f, v->type, v->vm), name, f->rel,
+                                           sb, sn, COMP_DEFORM_PUSH_BYTES, set1, ctx ? &v->vcache : NULL, diag);
+            sg_str_free(&sgl);
+            if (r2) result = r2;
+        }
+    }
+    g_pipe_group = -1;
+    if (direct) return result;   /* created at the flush; on failure compile_programs destroys them after it */
+    /* The variants live in this frame until they are copied out: create every queued pipeline now. */
+    if (ctx && g_pipe_queue.active) { sg_result r = pipe_queue_flush(diag); if (r && result == SG_OK) result = r; }
+    if (result != SG_OK && ctx)
+        for (uint32_t q = 0; q < vs->count; q++) destroy_draw_variant(ctx, &vs->v[q]);
+    if (out) *out = *vs;
+    return result;
+}
+
+/* Compiles every (type, event) program of `files` into pipes[t * COMP_EV_COUNT + ev], the per-type extra programs into
+   rpipes[t * COMP_RPIPES + k] (comp.h) and the message link program into *link. ctx NULL = SPIR-V only. set1: the
+   texture array layout. */
+static _Thread_local sg_game* g_compiling_game;   /* the live game whose components compile_programs is building (editor joint ids) */
+static _Thread_local const char* g_live_joints;   /* a reload thread: those ids, read on the main thread when it started */
+
+/* ---- fused traced programs (comp_render_fused_code): one program for render list entries [base, base + n). Optional:
+   when it does not compile the types draw one pass each, so failures are logged, not reported as diagnostics. */
+
+static bool compile_fused(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj, const char* modules,
+                          comp_file* const* list, uint32_t count, const comp_file* files, const uint32_t* order, uint32_t n,
+                          uint32_t base, const sg_binding_layout* bindings, uint32_t nb, VkDescriptorSetLayout set1, sg_pipeline* out)
+{
+    char* fprefix = comp_render_fused_prefix(list, count, order, n);
+    char* fcode = comp_render_fused_code_ex(list, count, order, n, base);
+    bool depth = false, ok = false;
+    for (uint32_t k = 0; k < n; k++) depth |= files[order[k]].uses_opaque_depth;
+    if (fprefix && fcode) {
+        sg_str fg = { 0 };
+        sg_str_append(&fg, modules ? modules : "");
+        sg_str_append(&fg, fprefix);
+        st_pass pass;
+        memset(&pass, 0, sizeof pass);
+        pass.kind = ST_PASS_IMAGE;
+        pass.custom_main = true;
+        snprintf(pass.name, sizeof pass.name, "components.TracedFused%u_%u", base, n);
+        snprintf(pass.file, sizeof pass.file, "%s", files[order[0]].rel);   /* includes resolve next to the sources */
+        pass.code = fcode;
+        char* source = comp_prune_shared(st_pass_source(proj, &pass, fg.data ? fg.data : ""));
+        sg_spirv spv = { 0 };
+        char* raw = NULL;
+        sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "frag-O", pass.name, &spv, &raw);
+        const char* dump = getenv("SGPU_TRACE_FUSE_DUMP");   /* debugging: the fused program's source */
+        if (dump && dump[0] && base == 0) { FILE* df = fopen(dump, "wb"); if (df) { fputs(source ? source : "", df); fclose(df); } }
+        sg_str names = { 0 };
+        for (uint32_t k = 0; k < n; k++) sg_str_appendf(&names, "%s%s", k ? ", " : "", files[order[k]].name);
+        if (r) {
+            const char* e = raw && raw[0] ? raw : sg_last_error();
+            if (ctx) sg_log(ctx, SG_LOG_WARN, "components: fused traced pass not built (%s; one pass per type): %.4000s", names.data, e);
+            else fprintf(stderr, "components: fused traced pass not built (%s): %.4000s\n", names.data, e);
+        } else if (ctx && out) {
+            r = render_pipeline(ctx, &spv, bindings, nb, set1, depth, true, out, pass.name, COMP_FUSED_PUSH_BYTES, NULL);
+            if (r) sg_log(ctx, SG_LOG_WARN, "components: fused traced pipeline: %s", sg_last_error());
+            else ok = true;
+        } else ok = true;
+        sg_str_free(&names);
+        free(raw);
+        sg_spirv_free(&spv);
+        free(source);
+        sg_str_free(&fg);
+    }
+    free(fprefix);
+    free(fcode);
+    return ok;
+}
+
+static void fused_groups_destroy(sg_context* ctx, comp_fused_groups* g)
+{
+    for (uint32_t i = 0; i < COMP_FUSED_MAX; i++) sg_pipeline_destroy(ctx, &g->pipe[i]);
+    for (uint32_t i = 0; i < 64; i++) sg_pipeline_destroy(ctx, &g->spipe[i]);
+}
+
+/* SGPU_SCREEN_FUSE=0: one screen pass per type (A/B) */
+static bool screen_fuse_disabled(void)
+{
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("SGPU_SCREEN_FUSE"); off = e && e[0] == '0'; }
+    return off != 0;
+}
+
+/* The screen list as the runtime builds it (screen_types: execution order = order, then name) from the compiled types */
+static uint32_t plan_screen_types(const comp_file* files, uint32_t count, uint32_t out[64])
+{
+    uint32_t n = 0;
+    for (uint32_t t = 0; t < count; t++) {
+        if (!files[t].has_screen || files[t].lazy_skip) continue;
+        uint32_t at = 0;
+        while (at < n) {
+            const comp_file* before = &files[out[at]];
+            if (before->order > files[t].order || (before->order == files[t].order && strcmp(before->name, files[t].name) > 0)) break;
+            at++;
+        }
+        if (n == 64) break;
+        n++;
+        for (uint32_t k = n - 1; k > at; k--) out[k] = out[k - 1];
+        out[at] = t;
+    }
+    return n;
+}
+
+/* Fused screen passes (comp_screen_fused_code): the screen list cut into runs of adjacent fusable types, a type that
+   samples the scene colour starting a new run; each run gets one fullscreen program (into the pipeline queue; a run of
+   one too, so that every pass of the chain is drawn and gated the same way), but only when some run merges two or
+   more types (otherwise the per-type gated passes are as good). The plan is stored with the groups: the runtime fuses
+   only while its screen list is exactly this one (every planned type live, with instances). Optional: a program that
+   does not compile is logged and the types draw one pass each. */
+static void compile_screen_groups(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj, const char* modules,
+                                  comp_file* const* list, uint32_t count, const comp_file* files, const sg_binding_layout* bindings,
+                                  uint32_t nb, VkDescriptorSetLayout set1, comp_fused_groups* g)
+{
+    uint32_t plan[64];
+    uint32_t n = plan_screen_types(files, count, plan);
+    g->splan_n = 0;
+    g->scount = 0;
+    if (n < 2 || screen_fuse_disabled()) return;
+    memcpy(g->splan, plan, n * sizeof *plan);
+    g->splan_n = n;
+    bool merges = false;
+    for (uint32_t k = 0; k < n;) {
+        uint32_t e = k + 1;
+        if (comp_screen_fusable(&files[plan[k]]))
+            while (e < n && e - k < COMP_FUSED_MAX && comp_screen_fusable(&files[plan[e]]) && !comp_screen_reads_color(&files[plan[e]])) e++;
+        uint32_t q = g->scount++;
+        g->sfirst[q] = k;
+        g->sn[q] = e - k;
+        merges |= e - k >= 2;
+        k = e;
+    }
+    if (!merges) { g->splan_n = 0; g->scount = 0; return; }
+    for (uint32_t q = 0; q < g->scount; q++) {
+        uint32_t k = g->sfirst[q], e = k + g->sn[q];
+        char* fprefix = comp_screen_fused_prefix(list, count, plan + k, e - k);
+        char* fcode = comp_screen_fused_code(list, count, plan + k, e - k, k);
+        if (fprefix && fcode) {
+            sg_str fg = { 0 };
+            sg_str_append(&fg, modules ? modules : "");
+            sg_str_append(&fg, fprefix);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_IMAGE;
+            pass.custom_main = true;
+            snprintf(pass.name, sizeof pass.name, "components.ScreenFused%u_%u", k, e - k);
+            snprintf(pass.file, sizeof pass.file, "%s", files[plan[k]].rel);
+            pass.code = fcode;
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, fg.data ? fg.data : ""));
+            const char* dump = getenv("SGPU_SCREEN_FUSE_DUMP");   /* debugging: the first merged group's source */
+            if (dump && dump[0] && e - k >= 2) { FILE* df = fopen(dump, "wb"); if (df) { fputs(source ? source : "", df); fclose(df); } }
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "frag-O", pass.name, &spv, &raw);
+            sg_str names = { 0 };
+            for (uint32_t j = k; j < e; j++) sg_str_appendf(&names, "%s%s", j > k ? ", " : "", files[plan[j]].name);
+            if (r) {
+                const char* em = raw && raw[0] ? raw : sg_last_error();
+                if (ctx) sg_log(ctx, SG_LOG_WARN, "components: fused screen pass not built (%s; one pass per type): %.4000s", names.data, em);
+                g->splan_n = 0;   /* (every run must exist for the chain to be fused) */
+            } else if (ctx) {
+                sg_binding_layout b[SG_BINDING_MAX];
+                uint32_t bn = 0;
+                for (uint32_t i = 0; i < nb && bn < SG_BINDING_MAX - 3; i++) b[bn++] = bindings[i];
+                b[bn++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+                b[bn++] = (sg_binding_layout){ COMP_BINDING_SCENE_COLOR, SG_BIND_SAMPLED_IMAGE };
+                b[bn++] = (sg_binding_layout){ COMP_BINDING_SCENE_DEPTH, SG_BIND_SAMPLED_IMAGE };
+                sg_spirv vs = { (uint32_t*)sg_spv_fullscreen_vert, sizeof sg_spv_fullscreen_vert };
+                sg_graphics_desc d = {
+                    .vs = &vs, .fs = &spv, .bindings = b, .binding_count = bn,
+                    .color_formats = { SG_SCENE_FORMAT_HDR }, .color_count = 1, .depth_format = VK_FORMAT_UNDEFINED,
+                    .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_NONE, .set1 = set1,
+                    .set2 = g_copts.view_layout, .push_bytes = COMP_SCREEN_FUSED_PUSH_BYTES,
+                };
+                if (traced_graphics_pipeline_create(ctx, &d, &g->spipe[q], pass.name, "screen") == SG_OK) {
+                    if (e - k >= 2) sg_log(ctx, SG_LOG_INFO, "components: fused screen pass built (%u types: %s)", e - k, names.data ? names.data : "");
+                } else { sg_log(ctx, SG_LOG_WARN, "components: fused screen pipeline: %s", sg_last_error()); g->splan_n = 0; }
+            }
+            sg_str_free(&names);
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            sg_str_free(&fg);
+        } else g->splan_n = 0;
+        free(fprefix);
+        free(fcode);
+    }
+    /* (a run that failed leaves splan_n 0: render_post never fuses; the runs that were queued are destroyed with the groups) */
+}
+
+/* fragment warps per SM a pipeline gets by its registers (the autotune's driver statistics); 0 = unknown */
+static uint32_t pipeline_warps(sg_context* ctx, const sg_pipeline* p)
+{
+    sg_autotune_stats s;
+    if (!ctx || !p->pipeline || !ctx->core->pipeline_stats || !sg_autotune_read(ctx, p->pipeline, true, 0, &s) || !s.regs) return 0;
+    return sg_autotune_warps(s.regs, 0);
+}
+
+/* The camera level: adjacent types share one fused pass while that costs no occupancy, i.e. the merged program's warps
+   per SM (driver statistics) are at least those of every program it replaces. Groups of one draw their own pass. */
+static void plan_fused_groups(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj, const char* modules,
+                              comp_file* const* list, uint32_t count, const comp_file* files, const uint32_t* order, uint32_t n,
+                              const sg_pipeline* rpipes, const sg_binding_layout* bindings, uint32_t nb, VkDescriptorSetLayout set1,
+                              comp_fused_groups* g)
+{
+    memset(g, 0, sizeof *g);
+    if (n > COMP_FUSED_MAX) return;
+    for (uint32_t k = 0; k < n; k++) { g->first[k] = k; g->n[k] = 1; }
+    g->count = n;
+    if (!ctx || !rpipes || n < 2) return;
+    uint32_t warps[COMP_FUSED_MAX];
+    for (uint32_t k = 0; k < n; k++) if (!(warps[k] = pipeline_warps(ctx, &rpipes[order[k] * COMP_RPIPES + 1]))) return;
+    uint32_t count2 = 0, start = 0, best = warps[0];
+    sg_pipeline cur = { 0 };   /* the current group's fused pipeline (groups of two or more) */
+    for (uint32_t k = 1; k <= n; k++) {
+        bool merged = false;
+        if (k < n && (k - start + 1) >= 2) {
+            sg_pipeline cand = { 0 };
+            uint32_t w = 0;
+            uint32_t need = best > warps[k] ? best : warps[k];   /* no member may lose occupancy */
+            if (compile_fused(ctx, tool_dir, cache_dir, proj, modules, list, count, files, order + start, k - start + 1, start,
+                              bindings, nb, set1, &cand) && (w = pipeline_warps(ctx, &cand)) >= need) {
+                sg_pipeline_destroy(ctx, &cur);
+                cur = cand;
+                best = need;
+                merged = true;
+            } else sg_pipeline_destroy(ctx, &cand);
+            sg_log(ctx, SG_LOG_INFO, "components: fused group %s+%s: %u warps (needs %u): %s", files[order[start]].name,
+                       files[order[k]].name, w, need, merged ? "merged" : "kept apart");
+        }
+        if (merged) continue;
+        /* close [start, k) */
+        g->first[count2] = start;
+        g->n[count2] = k - start;
+        g->pipe[count2] = cur;
+        memset(&cur, 0, sizeof cur);
+        count2++;
+        start = k;
+        if (k < n) best = warps[k];
+    }
+    g->count = count2;
+}
+
+/* detach: a progressive load (load_types_ex): the walk returns once every pipeline is queued; the queue's workers go on
+   and pending_poll collects them (no camera-level fused groups: they need the created pipelines' statistics). */
+static sg_result compile_programs(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj,
+                                  comp_file* files, uint32_t count, sg_pipeline* pipes, sg_pipeline* rpipes, sg_pipeline* kpipes,
+                                  sg_pipeline* link, comp_variants* draws, VkDescriptorSetLayout set1, sg_str* diag,
+                                  comp_fused_groups* groups, bool detach)
+{
+    comp_file** list = calloc(count ? count : 1, sizeof *list);
+    if (!list) return sg_fail(SG_ERROR, "out of memory");
+    for (uint32_t t = 0; t < count; t++) list[t] = &files[t];
+    char* modules = game_module_glsl(proj->json);
+    /* compile-time clip ids of the scene (the scene module's glsl_dir part; components need them for sgAnimPlay) */
+    char* clips = sg_scene_clip_defines(proj->json, proj->dir);
+    /* a live (editor) game: also the joint ids of the skeletons uploaded through the API (#ifndef-guarded, so the
+       scene document's own ids win) */
+    char* live = g_live_joints ? sg_strdup(g_live_joints) : g_compiling_game ? sg_scene_live_joint_defines(g_compiling_game) : NULL;
+    if (live) {
+        sg_str both = { 0 };
+        sg_str_append(&both, clips ? clips : "");
+        sg_str_append(&both, live);
+        free(clips);
+        free(live);
+        clips = sg_str_take(&both);
+    }
+    if (clips) {
+        sg_str joined = { 0 };
+        sg_str_append(&joined, modules ? modules : "");
+        sg_str_append(&joined, clips);
+        free(modules);
+        free(clips);
+        modules = sg_str_take(&joined);
+    }
+    sg_binding_layout bindings[SG_BINDING_MAX];
+    uint32_t nb = game_binding_layout(proj->json, bindings, SG_BINDING_MAX);
+    uint32_t render_order[64];
+    bool accumulate;
+    uint32_t render_count = plan_render_types(files, count, render_order, &accumulate);
+    sg_result result = SG_OK;
+    g_compile_detached = false;
+    pipe_queue_begin(ctx, detach);
+    detach = detach && g_pipe_queue.active;
+    for (uint32_t t = 0; t < count && result != SG_ERROR; t++) {
+        /* no instance in the scene: none of its programs (compile only what the scene uses) */
+        if (files[t].lazy_skip) continue;
+        g_pipe_group = (int32_t)t;   /* its pipelines belong to the type (progressive load) */
+        char* prefix = comp_program_prefix(list, count, t);
+        sg_str mg = { 0 };
+        sg_str_append(&mg, modules ? modules : "");
+        sg_str_append(&mg, prefix);
+        free(prefix);
+        for (int ev = 0; ev < COMP_EV_COUNT; ev++) {
+            if (!files[t].has_event[ev]) continue;
+            char* code = comp_program_code(&files[t], t, ev);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_COMPUTE;
+            snprintf(pass.name, sizeof pass.name, "%s.%s", files[t].name, comp_event_names[ev]);
+            snprintf(pass.file, sizeof pass.file, "%s", files[t].rel);
+            pass.code = code;
+            pass.local[0] = 64; pass.local[1] = 1; pass.local[2] = 1;
+            sg_str pg = { 0 };   /* OnPhysicsStep: the real sgStep* helpers and its push constants */
+            if (ev == COMP_EV_PHYSICS) { sg_str_append(&pg, "#define SG_COMP_PHYSICS_STEP 1\n"); sg_str_append(&pg, mg.data ? mg.data : ""); }
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, ev == COMP_EV_PHYSICS ? pg.data : (mg.data ? mg.data : "")));
+            sg_str_free(&pg);
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "comp-O", pass.name, &spv, &raw);
+            add_diagnostics(raw, diag);
+            if (r) {
+                if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error());
+                if (result == SG_OK) result = r;
+            } else if (ctx && pipes) {
+                r = traced_compute_pipeline_create(ctx, &spv, bindings, nb, ev == COMP_EV_PHYSICS ? COMP_STEP_PUSH_BYTES : 0, set1,
+                                                    &pipes[t * COMP_EV_COUNT + ev], pass.name);
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            free(code);
+        }
+        sg_str_free(&mg);
+        if (files[t].has_render && result != SG_ERROR) {
+            bool selected = false;
+            for (uint32_t k = 0; k < render_count; k++) selected |= render_order[k] == t;
+            char* rprefix = comp_render_prefix(list, count, t);
+            sg_str rg = { 0 };
+            sg_str_append(&rg, modules ? modules : "");
+            sg_str_append(&rg, rprefix);
+            free(rprefix);
+            char* code = comp_render_code(&files[t], t);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_IMAGE;
+            pass.custom_main = true;
+            snprintf(pass.name, sizeof pass.name, "%s.OnRenderPixel", files[t].name);
+            snprintf(pass.file, sizeof pass.file, "%s", files[t].rel);
+            pass.code = code;
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, rg.data ? rg.data : ""));
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "frag-O", pass.name, &spv, &raw);
+            add_diagnostics(raw, diag);
+            if (r) {
+                if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error());
+                if (result == SG_OK) result = r;
+            } else if (ctx && rpipes && selected) {
+                /* accumulate: the trace bounds' vertex program (the fullscreen triangle, or the pass's rect of tiles) */
+                const sg_spirv* vertex = accumulate ? trace_vertex(tool_dir, cache_dir, diag) : NULL;
+                r = accumulate && !vertex ? SG_ERROR
+                  : render_pipeline(ctx, &spv, bindings, nb, set1, files[t].uses_opaque_depth, accumulate,
+                                    &rpipes[t * COMP_RPIPES + (accumulate ? 1 : 0)], pass.name, 24, vertex);
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            free(code);
+            sg_str_free(&rg);
+        }
+        if (files[t].has_up && result != SG_ERROR) {
+            char* uprefix = comp_program_prefix(list, count, t);
+            sg_str ug = { 0 };
+            sg_str_append(&ug, modules ? modules : "");
+            sg_str_append(&ug, uprefix);
+            free(uprefix);
+            char* code = comp_up_code(&files[t], t);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_COMPUTE;
+            snprintf(pass.name, sizeof pass.name, "%s.OnUpAt", files[t].name);
+            snprintf(pass.file, sizeof pass.file, "%s", files[t].rel);
+            pass.code = code;
+            pass.local[0] = 64; pass.local[1] = 1; pass.local[2] = 1;
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, ug.data ? ug.data : ""));
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "comp-O", pass.name, &spv, &raw);
+            add_diagnostics(raw, diag);
+            if (r) {
+                if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error());
+                if (result == SG_OK) result = r;
+            } else if (ctx && rpipes) {
+                r = traced_compute_pipeline_create(ctx, &spv, bindings, nb, COMP_UP_PUSH_BYTES, set1, &rpipes[t * COMP_RPIPES + 2], pass.name);
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            free(code);
+            sg_str_free(&ug);
+        }
+        if (files[t].has_particle && result != SG_ERROR) {
+            /* OnParticle: one thread per particle slot (comp_particle_code), dispatched by src/particles in its simulation */
+            char* pprefix = comp_program_prefix(list, count, t);
+            sg_str pg = { 0 };
+            sg_str_append(&pg, "#define SG_PARTICLE_HOOK_PROGRAM 1\n");
+            sg_str_append(&pg, modules ? modules : "");
+            sg_str_append(&pg, pprefix);
+            free(pprefix);
+            char* code = comp_particle_code(&files[t], t);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_COMPUTE;
+            snprintf(pass.name, sizeof pass.name, "%s.OnParticle", files[t].name);
+            snprintf(pass.file, sizeof pass.file, "%s", files[t].rel);
+            pass.code = code;
+            pass.local[0] = 256; pass.local[1] = 1; pass.local[2] = 1;
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, pg.data ? pg.data : ""));
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "comp-O", pass.name, &spv, &raw);
+            add_diagnostics(raw, diag);
+            if (r) {
+                if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error());
+                if (result == SG_OK) result = r;
+            } else if (ctx && rpipes) {
+                r = traced_compute_pipeline_create(ctx, &spv, bindings, nb, COMP_PARTICLE_PUSH_BYTES, set1, &rpipes[t * COMP_RPIPES + 6], pass.name);
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            free(code);
+            sg_str_free(&pg);
+        }
+        if (files[t].has_audio && result != SG_ERROR) {
+            /* OnAudio: one thread per sample of the block (comp_audio_code), dispatched in the frame (audio_render) */
+            char* aprefix = comp_prefix_ex(list, count, t, COMP_PROG_AUDIO);
+            sg_str ag = { 0 };
+            sg_str_append(&ag, modules ? modules : "");
+            sg_str_append(&ag, aprefix);
+            free(aprefix);
+            char* code = comp_audio_code(&files[t], t);
+            st_pass pass;
+            memset(&pass, 0, sizeof pass);
+            pass.kind = ST_PASS_COMPUTE;
+            snprintf(pass.name, sizeof pass.name, "%s.OnAudio", files[t].name);
+            snprintf(pass.file, sizeof pass.file, "%s", files[t].rel);
+            pass.code = code;
+            pass.local[0] = 64; pass.local[1] = 1; pass.local[2] = 1;
+            char* source = comp_prune_shared(st_pass_source(proj, &pass, ag.data ? ag.data : ""));
+            sg_spirv spv = { 0 };
+            char* raw = NULL;
+            sg_result r = sg_compile_glsl_ex(tool_dir ? tool_dir : "", cache_dir, source, "comp-O", pass.name, &spv, &raw);
+            add_diagnostics(raw, diag);
+            if (r) {
+                if (!raw || !raw[0]) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error());
+                if (result == SG_OK) result = r;
+            } else if (ctx && rpipes) {
+                r = traced_compute_pipeline_create(ctx, &spv, bindings, nb, COMP_AUDIO_PUSH_BYTES, set1, &rpipes[t * COMP_RPIPES + 5], pass.name);
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, pass.name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            free(raw);
+            sg_spirv_free(&spv);
+            free(source);
+            free(code);
+            sg_str_free(&ag);
+        }
+        if (files[t].has_screen && result != SG_ERROR) {
+            char* sprefix = comp_prefix_ex(list, count, t, COMP_PROG_SCREEN);
+            sg_str sgl = { 0 };
+            sg_str_append(&sgl, modules ? modules : "");
+            sg_str_append(&sgl, sprefix);
+            free(sprefix);
+            char name[160];
+            snprintf(name, sizeof name, "%s.Screen", files[t].name);
+            sg_spirv fspv = { 0 };
+            sg_result r = compile_stage(tool_dir, cache_dir, proj, sgl.data, comp_screen_code(&files[t], t), name, files[t].rel, "frag-O", &fspv, diag);
+            sg_str_free(&sgl);
+            if (r) { if (result == SG_OK) result = r; }
+            else if (ctx && rpipes) {
+                sg_binding_layout b[SG_BINDING_MAX];
+                uint32_t n = 0;
+                for (uint32_t i = 0; i < nb && n < SG_BINDING_MAX - 3; i++) b[n++] = bindings[i];
+                b[n++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+                b[n++] = (sg_binding_layout){ COMP_BINDING_SCENE_COLOR, SG_BIND_SAMPLED_IMAGE };
+                b[n++] = (sg_binding_layout){ COMP_BINDING_SCENE_DEPTH, SG_BIND_SAMPLED_IMAGE };
+                sg_spirv vs = { (uint32_t*)sg_spv_fullscreen_vert, sizeof sg_spv_fullscreen_vert };
+                sg_graphics_desc d = {
+                    .vs = &vs, .fs = &fspv, .bindings = b, .binding_count = n,
+                    .color_formats = { SG_SCENE_FORMAT_HDR }, .color_count = 1, .depth_format = VK_FORMAT_UNDEFINED,
+                    .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_NONE, .set1 = set1,
+                    .set2 = g_copts.view_layout,   /* G-buffer mode: the view's G-buffer and history */
+                };
+                r = traced_graphics_pipeline_create(ctx, &d, &rpipes[t * COMP_RPIPES + 4], name, "screen");
+                if (r) { sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, name, sg_last_error()); if (result == SG_OK) result = r; }
+            }
+            sg_spirv_free(&fspv);
+        }
+        if (files[t].message_count && result != SG_ERROR) {
+            char* mprefix = comp_program_prefix(list, count, t);
+            sg_str mgl = { 0 };
+            sg_str_append(&mgl, modules ? modules : "");
+            sg_str_append(&mgl, mprefix);
+            free(mprefix);
+            char name[160];
+            snprintf(name, sizeof name, "%s.Messages", files[t].name);
+            sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, mgl.data, comp_message_code(&files[t], t), name, files[t].rel,
+                                          bindings, nb, 0, set1, rpipes ? &rpipes[t * COMP_RPIPES + 3] : NULL, diag);
+            if (r && result == SG_OK) result = r;
+            sg_str_free(&mgl);
+        }
+        if ((files[t].kernel_count || files[t].has_body_hook || files[t].has_screen || files[t].has_render) && result != SG_ERROR) {
+            char* kprefix = comp_program_prefix(list, count, t);
+            sg_str kg = { 0 };
+            sg_str_append(&kg, modules ? modules : "");
+            sg_str_append(&kg, kprefix);
+            free(kprefix);
+            /* [Kernel] functions: one program each, with the kernel's workgroup size. AfterOpaque kernels: the frame
+               constants and (G-buffer mode) the view set too (COMP_PROG_KERNEL_VIEW) */
+            uint32_t kn = 0;
+            char* vprefix = NULL;
+            sg_str vg = { 0 };
+            /* kernels run after their stage's Prelude: they load the frame invariants it computed (gsc wrappers);
+               lifecycle events, the Prelude itself and everything else evaluate them */
+            sg_str klg = { 0 };
+            sg_str_append(&klg, kg.data ? kg.data : "");
+            sg_str_append(&klg, "#define SG_LOAD_FRAME_INVARIANTS 1\n");
+            for (uint32_t k = 0; k < files[t].method_count && result != SG_ERROR; k++) {
+                const comp_method* m = &files[t].methods[k];
+                if (m->kind != COMP_METHOD_KERNEL || kn >= COMP_MAX_KERNELS) continue;
+                char name[160];
+                snprintf(name, sizeof name, "%s.%s", files[t].name, m->name);
+                sg_result r;
+                if (m->stage == COMP_STAGE_AFTER_OPAQUE) {
+                    if (!vprefix) {
+                        vprefix = comp_prefix_ex(list, count, t, COMP_PROG_KERNEL_VIEW);
+                        sg_str_append(&vg, modules ? modules : "");
+                        sg_str_append(&vg, vprefix);
+                        sg_str_append(&vg, "#define SG_LOAD_FRAME_INVARIANTS 1\n");
+                    }
+                    sg_binding_layout vb[SG_BINDING_MAX];
+                    uint32_t vn = 0;
+                    for (uint32_t i = 0; i < nb && vn < SG_BINDING_MAX - 1; i++) vb[vn++] = bindings[i];
+                    vb[vn++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+                    /* this render's sun shadow map (sgpu_draw.glsl SG_HAS_SUN_SHADOW: volumetric light) */
+                    if (vn < SG_BINDING_MAX) vb[vn++] = (sg_binding_layout){ COMP_BINDING_SHADOW_MAP, SG_BIND_SAMPLED_IMAGE };
+                    g_compute_set2 = g_copts.view_layout;
+                    r = compile_compute_local(ctx, tool_dir, cache_dir, proj, vg.data, comp_kernel_code(&files[t], t, k), name, files[t].rel,
+                                              vb, vn, 0, set1, m->local, kpipes ? &kpipes[t * COMP_MAX_KERNELS + kn] : NULL, diag);
+                    g_compute_set2 = VK_NULL_HANDLE;
+                } else if (m->stage == COMP_STAGE_PRELUDE) {
+                    /* the Prelude evaluates the frame invariants that every other compute program loads (gsc wrappers) */
+                    sg_str pg = { 0 };
+                    sg_str_append(&pg, kg.data ? kg.data : "");
+                    sg_str_append(&pg, "#define SG_PRELUDE_PROGRAM 1\n");
+                    r = compile_compute_local(ctx, tool_dir, cache_dir, proj, pg.data, comp_kernel_code(&files[t], t, k), name, files[t].rel,
+                                              bindings, nb, 0, set1, m->local, kpipes ? &kpipes[t * COMP_MAX_KERNELS + kn] : NULL, diag);
+                    sg_str_free(&pg);
+                } else
+                    r = compile_compute_local(ctx, tool_dir, cache_dir, proj, klg.data, comp_kernel_code(&files[t], t, k), name, files[t].rel,
+                                              bindings, nb, 0, set1, m->local, kpipes ? &kpipes[t * COMP_MAX_KERNELS + kn] : NULL, diag);
+                if (r && result == SG_OK) result = r;
+                kn++;
+            }
+            free(vprefix);
+            sg_str_free(&vg);
+            sg_str_free(&klg);
+            /* OnPhysicsBody: the physics substep's push constants and the real sgStep* helpers */
+            if (files[t].has_body_hook && result != SG_ERROR) {
+                sg_str bg = { 0 };
+                sg_str_append(&bg, "#define SG_COMP_PHYSICS_STEP 1\n");
+                sg_str_append(&bg, kg.data ? kg.data : "");
+                char name[160];
+                snprintf(name, sizeof name, "%s.OnPhysicsBody", files[t].name);
+                sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, bg.data, comp_body_code(&files[t], t), name, files[t].rel,
+                                              bindings, nb, COMP_STEP_PUSH_BYTES, set1, rpipes ? &rpipes[t * COMP_RPIPES + 7] : NULL, diag);
+                if (r && result == SG_OK) result = r;
+                sg_str_free(&bg);
+            }
+            /* the draw gate of a type with screen / traced passes */
+            if ((files[t].has_screen || files[t].has_render) && result != SG_ERROR) {
+                char name[160];
+                snprintf(name, sizeof name, "%s.DrawGate", files[t].name);
+                sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, kg.data, comp_gate_code(&files[t], t), name, files[t].rel,
+                                              bindings, nb, COMP_GATE_PUSH_BYTES, set1, rpipes ? &rpipes[t * COMP_RPIPES + 8] : NULL, diag);
+                if (r && result == SG_OK) result = r;
+            }
+            /* the trace bounds of a traced type: this render's camera (the frame constants, AfterOpaque kernels' prefix) */
+            if (files[t].has_render && files[t].has_trace_bounds && accumulate && result != SG_ERROR) {
+                char* tprefix = comp_prefix_ex(list, count, t, COMP_PROG_KERNEL_VIEW);
+                sg_str tg = { 0 };
+                sg_str_append(&tg, modules ? modules : "");
+                sg_str_append(&tg, tprefix);
+                free(tprefix);
+                sg_binding_layout vb[SG_BINDING_MAX];
+                uint32_t vn = 0;
+                for (uint32_t i = 0; i < nb && vn < SG_BINDING_MAX - 1; i++) vb[vn++] = bindings[i];
+                vb[vn++] = (sg_binding_layout){ COMP_BINDING_FRAME, SG_BIND_UNIFORM_BUFFER };
+                char name[160];
+                snprintf(name, sizeof name, "%s.TraceBounds", files[t].name);
+                g_compute_set2 = g_copts.view_layout;
+                sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, tg.data, comp_trace_bounds_code(&files[t], t), name, files[t].rel,
+                                              vb, vn, COMP_TRACE_PUSH_BYTES, set1, rpipes ? &rpipes[t * COMP_RPIPES + 9] : NULL, diag);
+                g_compute_set2 = VK_NULL_HANDLE;
+                if (r && result == SG_OK) result = r;
+                sg_str_free(&tg);
+            }
+            sg_str_free(&kg);
+        }
+    }
+    g_pipe_group = -1;
+    /* the traced passes' generic resolve (link[COMP_LINK_RESOLVE]), compiled from the plan's last rendering type (its
+       cache key), whether or not that type is compiled: it is shared by every type that accumulates */
+    if (accumulate && render_count && result != SG_ERROR) {
+        uint32_t t = render_order[render_count - 1];
+        char* rprefix = comp_render_prefix(list, count, t);
+        sg_str rg = { 0 };
+        sg_str_append(&rg, modules ? modules : "");
+        sg_str_append(&rg, rprefix);
+        free(rprefix);
+        char name[160];
+        snprintf(name, sizeof name, "%s.Resolve", files[t].name);
+        sg_spirv resolve_spv = { 0 };
+        sg_result r = compile_stage(tool_dir, cache_dir, proj, rg.data, comp_render_resolve_code(&files[t], t),
+                                    name, files[t].rel, "frag-O", &resolve_spv, diag);
+        if (!r && ctx && link) {
+            r = render_pipeline(ctx, &resolve_spv, bindings, nb, set1, false, false, &link[COMP_LINK_RESOLVE], name, 24, NULL);
+            if (r) sg_str_appendf(diag, "%s:0: error: %s: %s\n", files[t].rel, name, sg_last_error());
+        }
+        if (r && result == SG_OK) result = r;
+        sg_spirv_free(&resolve_spv);
+        sg_str_free(&rg);
+    }
+    bool any_draws = false;
+    for (uint32_t t = 0; t < count; t++) any_draws |= files[t].has_mesh_draw;
+    if (any_draws && result != SG_ERROR) {
+        sg_result r;
+        if (draws) r = compile_draws(ctx, tool_dir, cache_dir, proj, files, list, count, modules, bindings, nb, set1, draws, true, diag);
+        else {
+            comp_variants vs;
+            r = compile_draws(ctx, tool_dir, cache_dir, proj, files, list, count, modules, bindings, nb, set1, &vs, false, diag);
+        }
+        if (r && result == SG_OK) result = r;
+    }
+    /* the fused traced programs: every traced type's level in one pass (link[4], the continuation levels) and the camera
+       level's groups (plan_fused_groups) */
+    if (groups) memset(groups, 0, sizeof *groups);
+    /* the fused pass runs only while every planned type is listed (fused_ready): not with one left uncompiled */
+    bool plan_compiled = true;
+    for (uint32_t k = 0; k < render_count; k++) plan_compiled &= !files[render_order[k]].lazy_skip;
+    if (accumulate && plan_compiled && result != SG_ERROR && comp_render_fusable(list, render_order, render_count) && !fuse_disabled()) {
+        if (compile_fused(ctx, tool_dir, cache_dir, proj, modules, list, count, files, render_order, render_count, 0, bindings, nb, set1,
+                          link ? &link[4] : NULL) && ctx && link) {
+            sg_str names = { 0 };
+            for (uint32_t k = 0; k < render_count; k++) sg_str_appendf(&names, "%s%s", k ? ", " : "", files[render_order[k]].name);
+            sg_log(ctx, SG_LOG_INFO, "components: fused traced pass built (%u types: %s)", render_count, names.data ? names.data : "");
+            sg_str_free(&names);
+        }
+    }
+    /* the fused screen passes (compile_screen_groups) */
+    if (groups && result != SG_ERROR)
+        compile_screen_groups(ctx, tool_dir, cache_dir, proj, modules, list, count, files, bindings, nb, set1, groups);
+    bool any_gate = false;
+    for (uint32_t t = 0; t < count; t++) any_gate |= files[t].has_screen || files[t].has_render;
+    if (any_gate && result != SG_ERROR) {
+        char* shared = comp_shared_glsl(list, count);
+        sg_str gg = { 0 };
+        sg_str_append(&gg, modules ? modules : "");
+        sg_str_append(&gg, shared);
+        free(shared);
+        sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, gg.data, comp_gate_args_code(), "components.DrawGateArgs", "components",
+                                      bindings, nb, 16, set1, link ? &link[2] : NULL, diag);
+        if (r && result == SG_OK) result = r;
+        /* the trace bounds' tile words (comp.h), when a traced type has TraceBounds */
+        bool any_bounds = false;
+        for (uint32_t t = 0; t < count; t++) any_bounds |= files[t].has_render && files[t].has_trace_bounds;
+        if (any_bounds && accumulate && result != SG_ERROR) {
+            r = compile_compute(ctx, tool_dir, cache_dir, proj, gg.data, comp_trace_tiles_code(), "components.TraceTiles", "components",
+                                bindings, nb, COMP_TRACE_TILES_PUSH_BYTES, set1, link ? &link[5] : NULL, diag);
+            if (r && result == SG_OK) result = r;
+        }
+        sg_str_free(&gg);
+    }
+    bool any_count_kernel = false;
+    for (uint32_t t = 0; t < count; t++) for (uint32_t k = 0; k < files[t].method_count; k++) {
+        const comp_method* method = &files[t].methods[k];
+        any_count_kernel |= method->kind == COMP_METHOD_KERNEL && method->count_field >= 0
+            && (method->threads + method->local - 1) / method->local >= COMP_KERNEL_INDIRECT_MIN_GROUPS;
+    }
+    if (any_count_kernel && result != SG_ERROR) {
+        sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, modules, comp_kernel_args_code(), "components.KernelArgs", "components",
+                                      bindings, nb, COMP_KERNEL_ARGS_PUSH_BYTES, set1, link ? &link[3] : NULL, diag);
+        if (r && result == SG_OK) result = r;
+    }
+    bool any_messages = false;
+    for (uint32_t t = 0; t < count; t++) any_messages |= files[t].message_count > 0;
+    if (any_messages && result != SG_ERROR) {
+        char* shared = comp_shared_glsl(list, count);
+        sg_str lg = { 0 };
+        sg_str_append(&lg, modules ? modules : "");
+        sg_str_append(&lg, shared);
+        free(shared);
+        sg_result r = compile_compute(ctx, tool_dir, cache_dir, proj, lg.data, comp_link_code(), "components.MessageLink", "components",
+                                      bindings, nb, 0, set1, link, diag);
+        if (r && result == SG_OK) result = r;
+        /* OnCollisionStart / OnCollisionStop listeners: the collide program (link[1]) */
+        bool any_collide = false;
+        for (uint32_t t = 0; t < count; t++) any_collide |= files[t].has_collision[0] || files[t].has_collision[1];
+        if (any_collide && result != SG_ERROR) {
+            r = compile_compute(ctx, tool_dir, cache_dir, proj, lg.data, comp_collide_code(list, count), "components.Collide", "components",
+                                bindings, nb, COMP_COLLIDE_PUSH_BYTES, set1, link ? &link[1] : NULL, diag);
+            if (r && result == SG_OK) result = r;
+        }
+        sg_str_free(&lg);
+    }
+    if (detach && result == SG_OK) {
+        /* progressive: the walk is done, the workers go on; the caller collects the pipelines as they finish */
+        pipe_queue_detach();
+        g_compile_detached = g_pipe_queue.detached;
+        free(modules);
+        free(list);
+        return SG_OK;
+    }
+    if (g_pipe_queue.active) { sg_result r = pipe_queue_flush(diag); if (r && result == SG_OK) result = r; }
+    pipe_queue_end();
+    /* the camera level's groups, opt-in (the driver may round a merged program differently): after the queue, so the
+       per-type pipelines exist and their statistics can be read */
+    if (result == SG_OK && groups && link && link[4].pipeline && fuse_groups())
+        plan_fused_groups(ctx, tool_dir, cache_dir, proj, modules, list, count, files, render_order, render_count, rpipes,
+                          bindings, nb, set1, groups);
+    free(modules);
+    free(list);
+    if (result != SG_OK && ctx && pipes)
+        for (uint32_t i = 0; i < count * COMP_EV_COUNT; i++) sg_pipeline_destroy(ctx, &pipes[i]);
+    if (result != SG_OK && ctx && rpipes)
+        for (uint32_t i = 0; i < count * COMP_RPIPES; i++) sg_pipeline_destroy(ctx, &rpipes[i]);
+    if (result != SG_OK && ctx && link) for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(ctx, &link[i]);
+    if (result != SG_OK && ctx && groups) fused_groups_destroy(ctx, groups);
+    if (result != SG_OK && ctx && kpipes)
+        for (uint32_t i = 0; i < count * COMP_MAX_KERNELS; i++) sg_pipeline_destroy(ctx, &kpipes[i]);
+    if (result != SG_OK && ctx && draws)
+        for (uint32_t q = 0; q < draws->count; q++) destroy_draw_variant(ctx, &draws->v[q]);
+    return result;
+}
+
+/* compile_programs with asynchronous GLSL compiles (compile.c): the walk queues every cache miss to the glslang pool
+   and goes on, pipeline creation waits for each module it needs, so glslang, the driver and the walk all overlap. A
+   failed compile makes the walk fail at pipeline creation; it is then rerun synchronously, which reports the
+   diagnostics exactly as before. No compilers (a shipped game) or SGPU_COMPILE_ASYNC=0: the synchronous walk. */
+static sg_result compile_programs_async(sg_context* ctx, const char* tool_dir, const char* cache_dir, const st_project* proj,
+                                        comp_file* files, uint32_t count, sg_pipeline* pipes, sg_pipeline* rpipes, sg_pipeline* kpipes,
+                                        sg_pipeline* link, comp_variants* draws, VkDescriptorSetLayout set1, sg_str* diag,
+                                        comp_fused_groups* groups, bool detach)
+{
+    const char* env = getenv("SGPU_COMPILE_ASYNC");
+    if (!tool_dir || !tool_dir[0] || !cache_dir || !cache_dir[0] || (env && env[0] == '0'))
+        return compile_programs(ctx, tool_dir, cache_dir, proj, files, count, pipes, rpipes, kpipes, link, draws, set1, diag, groups, detach);
+    const size_t diag_len = diag ? diag->len : 0;
+    sg_compile_async_begin();
+    sg_result r = compile_programs(ctx, tool_dir, cache_dir, proj, files, count, pipes, rpipes, kpipes, link, draws, set1, diag, groups, detach);
+    sg_compile_async_end();
+    if (!ctx) sg_compile_async_wait();   /* SPIR-V only (precompile): every module in the cache before returning */
+    /* a detached (progressive) walk: its glslang failures surface as failed pipelines (pending_poll reports them) */
+    if (sg_compile_async_failures() && !(r == SG_OK && g_compile_detached)) {
+        if (r == SG_OK) {   /* (unreachable with a context: the failed module fails its pipeline) */
+            if (ctx && pipes) for (uint32_t i = 0; i < count * COMP_EV_COUNT; i++) sg_pipeline_destroy(ctx, &pipes[i]);
+            if (ctx && rpipes) for (uint32_t i = 0; i < count * COMP_RPIPES; i++) sg_pipeline_destroy(ctx, &rpipes[i]);
+            if (ctx && kpipes) for (uint32_t i = 0; i < count * COMP_MAX_KERNELS; i++) sg_pipeline_destroy(ctx, &kpipes[i]);
+            if (ctx && link) for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(ctx, &link[i]);
+            if (ctx && groups) fused_groups_destroy(ctx, groups);
+            if (ctx && draws) for (uint32_t q = 0; q < draws->count; q++) destroy_draw_variant(ctx, &draws->v[q]);
+        }
+        if (diag && diag->data) { diag->len = diag_len; diag->data[diag_len] = 0; }
+        r = compile_programs(ctx, tool_dir, cache_dir, proj, files, count, pipes, rpipes, kpipes, link, draws, set1, diag, groups, false);
+    }
+    return r;
+}
+
+/* ------------------------------------------------------------------ texture properties
+ *
+ * Texture / DataTexture fields hold a slot of one array of COMP_MAX_TEXTURES combined image samplers (set 1, binding 0
+ * of every component program). Slot 0 is a 1x1 black stand-in (empty or missing paths). Slots are append-only, so an
+ * instance's slot never changes meaning; the set is created update-after-bind, and a new slot is written while frames
+ * in flight can't be using it. Files load through the Shadertoy channel loader (textures.c): images as RGBA8 UNORM
+ * (no sRGB decode, no flip, mipmapped), .bin data as RGBA32F. */
+
+static const char* attr_string(const comp_field* f, const char* name)
+{
+    for (int a = 0; a < f->attr_count; a++)
+        if (strcmp(f->attrs[a].name, name) == 0 && f->attrs[a].argc >= 1) return f->attrs[a].args[0];
+    return NULL;
+}
+
+static sg_result textures_init(comp_state* st)
+{
+    VkDevice dev = st->ctx->device;
+    VkDescriptorBindingFlags bf[2] = { VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT |
+                                       VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT,
+                                       VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT |
+                                       VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT };
+    VkDescriptorSetLayoutBindingFlagsCreateInfo bfi = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+                                                       .bindingCount = 2, .pBindingFlags = bf };
+    /* binding 0: every slot as a sampler; binding 1: the same slots as storage images, for kernels writing "image:" textures */
+    VkDescriptorSetLayoutBinding b[2] = {
+        { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, COMP_MAX_TEXTURES,
+          VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+        { 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, COMP_MAX_TEXTURES, VK_SHADER_STAGE_COMPUTE_BIT, NULL } };
+    VkDescriptorSetLayoutCreateInfo lci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .pNext = &bfi,
+                                            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT, .bindingCount = 2, .pBindings = b };
+    SG_VK(vkCreateDescriptorSetLayout(dev, &lci, NULL, &st->tex_layout));
+    sg_pipeline_dump_set_layout(st->tex_layout, &lci);
+    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, COMP_MAX_TEXTURES }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, COMP_MAX_TEXTURES } };
+    VkDescriptorPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                       .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT, .maxSets = 1, .poolSizeCount = 2, .pPoolSizes = ps };
+    SG_VK(vkCreateDescriptorPool(dev, &pci, NULL, &st->tex_pool));
+    VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = st->tex_pool,
+                                       .descriptorSetCount = 1, .pSetLayouts = &st->tex_layout };
+    SG_VK(vkAllocateDescriptorSets(dev, &ai, &st->tex_set));
+    /* every slot starts as the black stand-in */
+    sg_image* black = st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE);
+    VkSampler samp = sg_sampler_get(st->ctx, &(sg_sampler_desc){ VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
+    VkDescriptorImageInfo ii[COMP_MAX_TEXTURES];
+    for (uint32_t i = 0; i < COMP_MAX_TEXTURES; i++) ii[i] = (VkDescriptorImageInfo){ samp, black->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .descriptorCount = COMP_MAX_TEXTURES,
+                               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = ii };
+    vkUpdateDescriptorSets(dev, 1, &w, 0, NULL);
+    /* the storage side: a 1x1 RGBA32F stand-in in every slot */
+    sg_image_desc sd = { .width = 1, .height = 1, .depth = 1, .mips = 1, .layers = 1, .format = COMP_IMAGE_FORMAT,
+                         .usage = VK_IMAGE_USAGE_STORAGE_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D };
+    if (sg_image_create(st->ctx, &sd, &st->store_dummy) == SG_OK) {
+        VkCommandBuffer cmd;
+        if (sg_immediate_begin(st->ctx, &cmd) == SG_OK) { sg_cmd_image_barrier(cmd, &st->store_dummy, VK_IMAGE_LAYOUT_GENERAL); sg_immediate_end(st->ctx, cmd); }
+        VkDescriptorImageInfo si[COMP_MAX_TEXTURES];
+        for (uint32_t i = 0; i < COMP_MAX_TEXTURES; i++) si[i] = (VkDescriptorImageInfo){ VK_NULL_HANDLE, st->store_dummy.view, VK_IMAGE_LAYOUT_GENERAL };
+#ifdef __EMSCRIPTEN__
+        for (uint32_t i = 1; i < COMP_STORE_SLOTS; i++) {
+            sg_image* more = &st->store_more[i - 1];
+            if (sg_image_create(st->ctx, &sd, more) != SG_OK) continue;
+            if (sg_immediate_begin(st->ctx, &cmd) == SG_OK) { sg_cmd_image_barrier(cmd, more, VK_IMAGE_LAYOUT_GENERAL); sg_immediate_end(st->ctx, cmd); }
+            si[i].imageView = more->view;
+        }
+#endif
+        VkWriteDescriptorSet ws = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 1, .descriptorCount = COMP_MAX_TEXTURES,
+                                    .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = si };
+        vkUpdateDescriptorSets(dev, 1, &ws, 0, NULL);
+    }
+    st->tex_count = 1;
+    snprintf(st->tex[0].key, sizeof st->tex[0].key, "<black>");
+    st->tex[0].image = black;
+    st->tex[0].sampler = samp;
+    return SG_OK;
+}
+
+static void textures_destroy(comp_state* st)
+{
+    VkDevice dev = st->ctx->device;
+    for (uint32_t i = 1; i < st->tex_count; i++)
+        if (st->tex[i].owned && st->tex[i].image) { sg_image_destroy(st->ctx, st->tex[i].image); free(st->tex[i].image); st->tex[i].image = NULL; st->tex[i].owned = false; }
+    if (st->store_dummy.image) sg_image_destroy(st->ctx, &st->store_dummy);
+#ifdef __EMSCRIPTEN__
+    for (uint32_t i = 0; i < COMP_STORE_SLOTS - 1; i++) if (st->store_more[i].image) sg_image_destroy(st->ctx, &st->store_more[i]);
+    memset(st->store_more, 0, sizeof st->store_more);
+#endif
+    memset(&st->store_dummy, 0, sizeof st->store_dummy);
+    if (st->tex_pool) vkDestroyDescriptorPool(dev, st->tex_pool, NULL);
+    if (st->tex_layout) vkDestroyDescriptorSetLayout(dev, st->tex_layout, NULL);
+    st->tex_pool = VK_NULL_HANDLE;
+    st->tex_layout = VK_NULL_HANDLE;
+    st->tex_set = VK_NULL_HANDLE;
+    st_texture_cache_clear(st->ctx, &st->tex_cache, false);
+    st->tex_count = 0;
+}
+
+/* Resolves a texture path like the project's other assets: absolute, the project folder, the assets root, the project
+   folder's parents (st_resolve_path). A scene-only editor game (sg_game_set_components_dir) has no project folder of its
+   own: the same order with the Code folder's parent and the editor's assets folder. Relative paths may use "..". */
+static bool resolve_texture(comp_state* st, const char* path, char* out, size_t cap)
+{
+    const st_project* proj = sg_game_st_project(st->game);
+    char found[ST_PATH];
+    bool ok = false;
+    if (st->root_dir[0]) {
+        st_project* p = calloc(1, sizeof *p);   /* large: only its folders are used */
+        if (!p) return false;
+        snprintf(p->dir, sizeof p->dir, "%s", st->root_dir);
+        snprintf(p->assets_root, sizeof p->assets_root, "%s", st->asset_dir);
+        ok = st_resolve_path(p, path, found, sizeof found);
+        free(p);
+    } else if (proj) {
+        ok = st_resolve_path(proj, path, found, sizeof found);
+    } else {
+        snprintf(found, sizeof found, "%s", path);
+        ok = sg_file_exists(found);
+    }
+    if (!ok) { snprintf(out, cap, "%s", found); return false; }
+    DWORD n = GetFullPathNameA(found, (DWORD)cap, out, NULL);
+    if (!n || n >= cap) snprintf(out, cap, "%s", found);
+    for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
+    return true;
+}
+
+/* The slot of a texture field's value (a path; "" = none). Loads the file the first time. 0 on any failure. */
+static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* path, const char* where, sg_str* diag)
+{
+    if (!path || !path[0] || !st->tex_set) return 0;
+    bool data = f->type->texture == COMP_TEX_DATA;
+    const char* filter = attr_string(f, "Filter");
+    const char* wrap = attr_string(f, "Wrap");
+    st_filter flt = data ? ST_FILTER_NEAREST : ST_FILTER_MIPMAP;
+    if (filter) flt = _stricmp(filter, "nearest") == 0 ? ST_FILTER_NEAREST : _stricmp(filter, "linear") == 0 ? ST_FILTER_LINEAR : ST_FILTER_MIPMAP;
+    bool repeat = !data;
+    if (wrap) repeat = _stricmp(wrap, "repeat") == 0;
+    if (_strnicmp(path, "image:", 6) == 0) {
+        /* "image:<name>:<w>x<h>": an RGBA32F texture that kernels write (Texture.Store = sgImageStore) and every program
+           samples (Filter / Wrap apply; no mips). Shared by name: every field naming it gets the same slot. Created zeroed.
+           Optional ":<option>" suffixes after the size: "rgba16f" (half floats: half the memory and bandwidth, full-rate
+           filtering; "rgba32f" is the default) and "aniso" (16x anisotropic filtering for SampleGrad, still without mips). */
+        char name[64] = { 0 };
+        unsigned w = 0, h = 0;
+        const char* c = strchr(path + 6, ':');
+        size_t nl = c ? (size_t)(c - (path + 6)) : 0;
+        VkFormat format = COMP_IMAGE_FORMAT;
+        bool aniso = false, options_ok = true;
+        for (const char* opt = c ? strchr(c + 1, ':') : NULL; opt && options_ok;) {
+            const char* next = strchr(opt + 1, ':');
+            size_t ol = next ? (size_t)(next - (opt + 1)) : strlen(opt + 1);
+            if (ol == 7 && _strnicmp(opt + 1, "rgba16f", 7) == 0) format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            else if (ol == 7 && _strnicmp(opt + 1, "rgba32f", 7) == 0) format = COMP_IMAGE_FORMAT;
+            else if (ol == 5 && _strnicmp(opt + 1, "aniso", 5) == 0) aniso = true;
+            else options_ok = false;
+            opt = next;
+        }
+        if (!c || nl == 0 || nl >= sizeof name || !options_ok || sscanf(c + 1, "%ux%u", &w, &h) != 2 || w == 0 || h == 0 || w > 16384 || h > 16384) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': expected image:<name>:<width>x<height>[:rgba16f][:aniso] (black stand-in)\n", where, f->name, path);
+            return 0;
+        }
+        memcpy(name, path + 6, nl);
+        for (uint32_t i = 1; i < st->tex_count; i++) {
+            const char* k = st->tex[i].key;
+            if (_strnicmp(k, "image|", 6) == 0 && _stricmp(strrchr(k, '|') + 1, name) == 0) {
+                if (diag && (st->tex[i].image->width != w || st->tex[i].image->height != h))
+                    sg_str_appendf(diag, "%s: warning: %s '%s': image '%s' is already %ux%u\n", where, f->name, path, name, st->tex[i].image->width, st->tex[i].image->height);
+                return i;
+            }
+        }
+        if (st->tex_count >= COMP_MAX_TEXTURES) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+            return 0;
+        }
+        sg_image* img = calloc(1, sizeof *img);
+        sg_image_desc d = { .width = w, .height = h, .depth = 1, .mips = 1, .layers = 1, .format = format,
+                            .usage = VK_IMAGE_USAGE_STORAGE_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D };
+        VkCommandBuffer cmd;
+        if (!img || sg_image_create(st->ctx, &d, img) != SG_OK) {
+            free(img);
+            if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': can't create the image (black stand-in)\n", where, f->name, path);
+            return 0;
+        }
+        if (sg_immediate_begin(st->ctx, &cmd) == SG_OK) {
+            sg_cmd_image_barrier(cmd, img, VK_IMAGE_LAYOUT_GENERAL);
+            VkClearColorValue zero = { { 0 } };
+            VkImageSubresourceRange rng = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+            vkCmdClearColorImage(cmd, img->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rng);
+            sg_cmd_barrier(cmd);
+            sg_immediate_end(st->ctx, cmd);
+        }
+        uint32_t slot = st->tex_count++;
+        comp_tex_slot* t = &st->tex[slot];
+        snprintf(t->key, sizeof t->key, "image|%d|%d|%s", (int)flt, (int)repeat, name);
+        t->image = img;
+        t->owned = true;
+        t->sampler = sg_sampler_get(st->ctx, &(sg_sampler_desc){ flt == ST_FILTER_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                                                                 repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false,
+                                                                 aniso && flt != ST_FILTER_NEAREST ? 16.0f : 0.0f });
+        VkDescriptorImageInfo ii = { t->sampler, img->view, VK_IMAGE_LAYOUT_GENERAL };
+        VkDescriptorImageInfo si = { VK_NULL_HANDLE, img->view, VK_IMAGE_LAYOUT_GENERAL };
+        VkWriteDescriptorSet w2[2] = {
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = slot,
+              .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii },
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 1, .dstArrayElement = slot,
+              .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = &si } };
+        vkUpdateDescriptorSets(st->ctx->device, 2, w2, 0, NULL);
+        sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = image '%s' (%ux%u %s%s, kernels write)", slot, name, w, h,
+               format == VK_FORMAT_R16G16B16A16_SFLOAT ? "RGBA16F" : "RGBA32F", aniso ? ", anisotropic" : "");
+        return slot;
+    }
+    if (_strnicmp(path, "view:", 5) == 0) {
+        /* "view:<k>": texture view k of the scene (sg_scene_view_texture: its last finished HDR image, linear) */
+        char* end = NULL;
+        long k = strtol(path + 5, &end, 10);
+        sg_scene* scene = sg_scene_module_get(st->game);
+        sg_image* img = end != path + 5 && *end == 0 && k >= 0 && k < (long)SG_SCENE_VIEWS && scene ? sg_scene_view_texture(scene, (uint32_t)k) : NULL;
+        if (!img) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': not a view (view:0 .. view:%u, needs the scene module; black stand-in)\n", where, f->name, path, SG_SCENE_VIEWS - 1);
+            return 0;
+        }
+        char vkey[64];
+        snprintf(vkey, sizeof vkey, "0|%d|%d|view:%ld", (int)flt, (int)repeat, k);
+        for (uint32_t i = 1; i < st->tex_count; i++) if (_stricmp(st->tex[i].key, vkey) == 0) return i;
+        if (st->tex_count >= COMP_MAX_TEXTURES) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+            return 0;
+        }
+        uint32_t slot = st->tex_count++;
+        comp_tex_slot* t = &st->tex[slot];
+        snprintf(t->key, sizeof t->key, "%s", vkey);
+        t->image = img;
+        t->sampler = sg_sampler_get(st->ctx, &(sg_sampler_desc){ flt == ST_FILTER_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                                                                 repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
+        VkDescriptorImageInfo ii = { t->sampler, img->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = slot,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
+        vkUpdateDescriptorSets(st->ctx->device, 1, &w, 0, NULL);
+        sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = view %ld (%ux%u RGBA16F)", slot, k, img->width, img->height);
+        return slot;
+    }
+    char full[ST_PATH];
+    if (!resolve_texture(st, path, full, sizeof full)) {
+        if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': file \"%s\" not found (black stand-in)\n", where, f->name, path, full);
+        return 0;
+    }
+    char key[1100];
+    snprintf(key, sizeof key, "%d|%d|%d|%s", (int)data, (int)flt, (int)repeat, full);
+    for (uint32_t i = 1; i < st->tex_count; i++) if (_stricmp(st->tex[i].key, key) == 0) return i;
+    if (st->tex_count >= COMP_MAX_TEXTURES) {
+        if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+        return 0;
+    }
+    st_channel ch;
+    memset(&ch, 0, sizeof ch);
+    ch.source = ST_CH_TEXTURE;
+    ch.filter = flt;
+    ch.repeat = repeat;
+    snprintf(ch.path, sizeof ch.path, "%s%s", data ? "data:" : "", full);
+    sg_str ld = { 0 };
+    sg_image* img = st_texture_get(st->ctx, &st->tex_cache, sg_game_st_project(st->game), &ch, &ld);
+    bool failed = img == st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE);
+    if (failed) {
+        if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': %s", where, f->name, path, ld.data ? ld.data : "can't load (black stand-in)\n");
+        sg_str_free(&ld);
+        return 0;
+    }
+    sg_str_free(&ld);
+    bool float32 = img->format == VK_FORMAT_R32G32B32A32_SFLOAT;
+    sg_sampler_desc sd = { VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false };
+    if (flt == ST_FILTER_NEAREST || float32) sd.filter = VK_FILTER_NEAREST;
+    else if (flt == ST_FILTER_MIPMAP && img->mips > 1) { sd.mip = VK_SAMPLER_MIPMAP_MODE_LINEAR; sd.mipmaps = true; sd.anisotropy = 16.0f; }
+    uint32_t slot = st->tex_count++;
+    comp_tex_slot* t = &st->tex[slot];
+    snprintf(t->key, sizeof t->key, "%s", key);
+    t->image = img;
+    t->sampler = sg_sampler_get(st->ctx, &sd);
+    VkDescriptorImageInfo ii = { t->sampler, img->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = slot,
+                               .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
+    vkUpdateDescriptorSets(st->ctx->device, 1, &w, 0, NULL);
+    sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = %s (%ux%u%s)", slot, full, img->width, img->height, float32 ? " RGBA32F" : "");
+    return slot;
+}
+
+/* the path a texture slot was loaded from ("" for slot 0) */
+static const char* texture_slot_path(comp_state* st, uint32_t slot)
+{
+    if (slot == 0 || slot >= st->tex_count) return "";
+    const char* k = st->tex[slot].key;
+    for (int bars = 0; *k && bars < 3; k++) if (*k == '|') bars++;
+    return k;
+}
+
+static void bind_textures(comp_state* st, VkCommandBuffer cmd, VkPipelineBindPoint bp, sg_pipeline* p)
+{
+    if (st->tex_set && p->layout) vkCmdBindDescriptorSets(cmd, bp, p->layout, 1, 1, &st->tex_set, 0, NULL);
+}
+
+/* set 2 of screen / AfterOpaque programs compiled in G-buffer mode: this render's view set (scene.h) */
+static void bind_view_set(comp_state* st, VkCommandBuffer cmd, VkPipelineBindPoint bp, sg_pipeline* p, const sg_scene_hook_info* info)
+{
+    if (st->gbuffer && info && info->view_set && p->layout) vkCmdBindDescriptorSets(cmd, bp, p->layout, 2, 1, &info->view_set, 0, NULL);
+}
+
+/* ---- dispatch scheduling (src/game/sched.h): the lifecycle events and [Kernel] functions of a tick or frame are one
+   batch. Each dispatch's reads and writes come from its SPIR-V (src/core/spv_access.h) resolved to this module's
+   resources: a type's instance block per field (SgCompBuf_<T>._sgD.<Field>), its [Local] block per field, each
+   [Buffer] field, the message blocks, texture slots (sampled and storage images of set 1, the slot traced to the
+   Texture field it is read from and resolved to the slots that field holds) and everything else as one engine
+   resource. Dispatches without a conflict run concurrently; dependent ones keep their order and barrier. */
+enum { SR_MEM = 0, SR_IMG = 2 };
+#define SR_ENGINE     0xE11E0001u   /* engine memory and storage descriptors (aliasing unknown: one resource) */
+#define SR_ENGINE_IMG 0xE11E0002u   /* images outside the component texture set */
+#define SR_TEX        0xE11E0003u   /* component texture slots: l1 = slot + 1 */
+#define SR_KARGS      0xE11E0004u   /* indirect kernel records: l1 = record + 1 */
+#define SR_FRAME_USER 0xE11E0006u   /* GPU#'s frame invariants buffer: l1 = type window + 1 */
+#define SR_INST       0xE11E0005u   /* the scene's per-entity records (kind SETS): l1 = member, l2 = owning type + 1 */
+#define SR_MAX        512u
+
+static void sched_hash_type(comp_rt* rt)
+{
+    char name[160];
+    snprintf(name, sizeof name, "SgCompBuf_%s", rt->f.name);
+    rt->sh_buf = sg_access_hash(name);
+    snprintf(name, sizeof name, "SgCompLBuf_%s", rt->f.name);
+    rt->sh_lbuf = sg_access_hash(name);
+    for (uint32_t k = 0; k < rt->f.field_count && k < COMP_MAX_FIELDS; k++) {
+        const comp_field* fl = &rt->f.fields[k];
+        if (fl->buffer) { snprintf(name, sizeof name, "SgCompB_%s_%s", rt->f.name, fl->name); rt->sh_bfield[k] = sg_access_hash(name); }
+        else rt->sh_bfield[k] = 0;
+    }
+}
+
+static bool sched_comp_block(comp_state* st, uint32_t root)
+{
+    if (root == st->sh_msg[0] || root == st->sh_msg[1] || root == st->sh_msg[2]) return true;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const comp_rt* rt = &st->types[t];
+        if (root == rt->sh_buf || root == rt->sh_lbuf) return true;
+        for (uint32_t k = 0; k < rt->f.field_count && k < COMP_MAX_FIELDS; k++) if (rt->sh_bfield[k] == root) return true;
+    }
+    return false;
+}
+
+/* a Texture field's slots (all instances); false = unknown (any slot) */
+static bool sched_field_slots(comp_state* st, uint32_t root, uint32_t field, uint64_t mask[COMP_TEX_WORDS])
+{
+    const char* why = "not a component block";
+    const comp_rt* rt = NULL;
+    for (uint32_t t = 0; t < st->type_count && !rt; t++) if (st->types[t].sh_buf == root) rt = &st->types[t];
+    if (rt) {
+        why = rt->tex_dynamic ? "a program may write the type's Texture fields" : "not a Texture field";
+        for (uint32_t k = 0; k < rt->tex_n && !rt->tex_dynamic && k < COMP_SCHED_TEX_FIELDS; k++)
+            if (rt->tex_field[k] == field) { for (uint32_t w = 0; w < COMP_TEX_WORDS; w++) mask[w] = rt->tex_mask[k][w]; return true; }
+    }
+    if (sg_sched_trace_level() >= 2) {
+        static uint64_t logged[256];
+        static uint32_t nlogged;
+        uint64_t key = (uint64_t)root << 32 | field;
+        bool seen = false;
+        for (uint32_t i = 0; i < nlogged; i++) seen |= logged[i] == key;
+        if (!seen && nlogged < 256) {
+            logged[nlogged++] = key;
+            const char* fname = "?";
+            for (uint32_t k = 0; rt && k < rt->f.field_count; k++) if (sg_access_hash(rt->f.fields[k].name) == field) fname = rt->f.fields[k].name;
+            sg_log(st->ctx, SG_LOG_INFO, "sched: texture slots of %s.%s unknown: %s", rt ? rt->f.name : "?", fname, why);
+        }
+    }
+    return false;
+}
+
+/* (after a rebuild) the name hashes, and the types whose Texture fields some program may write: their slots are not
+   known on the CPU */
+static void sched_name(void* user, const sg_sched_res* r, char* buf, size_t cap);
+static bool sched_sets(void* user, uint32_t a, uint32_t b)
+{
+    comp_state* st = user;
+    if (!st->share || a > st->share_n || b > st->share_n) return true;
+    return st->share[(a - 1) * st->share_n + (b - 1)] != 0;
+}
+static void sched_prepare(comp_state* st)
+{
+    if (!st->sched) { st->sched = sg_sched_create(); sg_sched_set_namer(st->sched, sched_name, st); sg_sched_set_sets(st->sched, sched_sets, st); }
+    if (!st->sched_dirty) return;
+    st->sched_dirty = false;
+    st->sh_msg[0] = sg_access_hash("SgCompMsgBuf");
+    st->sh_msg[1] = sg_access_hash("SgCompHeads");
+    st->sh_msg[2] = sg_access_hash("SgCompMap");
+    st->sh_instances = sg_access_hash("sg_instances");
+    st->sh_slot = sg_access_hash("_sgSlot");
+    st->sh_frame_user = sg_access_hash("SgFrameUserW");
+    /* which types share a GameObject (their own-transform accesses touch the same records) */
+    free(st->share);
+    st->share_n = st->type_count;
+    st->share = calloc((size_t)st->share_n * st->share_n + 1, 1);
+    for (uint32_t a = 0; a < st->type_count && st->share; a++)
+        for (uint32_t b = a; b < st->type_count; b++) {
+            const comp_rt* x = &st->types[a], *y = &st->types[b];
+            bool shared = a == b;
+            for (uint32_t i = 0; i < x->count && !shared; i++) {
+                if (!x->ents || !y->ents) { shared = true; break; }
+                for (uint32_t j = 0; j < y->count && !shared; j++) shared = x->ents[i] && x->ents[i] == y->ents[j];
+            }
+            st->share[a * st->share_n + b] = st->share[b * st->share_n + a] = shared;
+        }
+    for (uint32_t t = 0; t < st->type_count; t++) { sched_hash_type(&st->types[t]); st->types[t].tex_dynamic = st->types[t].tex_n > COMP_SCHED_TEX_FIELDS; }
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const comp_rt* w = &st->types[t];
+        const sg_pipeline* ps[COMP_EV_COUNT + COMP_MAX_KERNELS];
+        uint32_t np = 0;
+        for (int e = 0; e < COMP_EV_COUNT; e++) ps[np++] = &w->pipe[e];
+        for (int k = 0; k < COMP_MAX_KERNELS; k++) ps[np++] = &w->kpipe[k];
+        for (uint32_t i = 0; i < np; i++) {
+            const sg_access* a = ps[i]->access;
+            if (!ps[i]->pipeline) continue;
+            for (uint32_t j = 0; a && j < a->count; j++) {
+                const sg_access_item* it = &a->items[j];
+                if (it->kind != SG_ACC_MEM || !(it->flags & SG_ACC_WRITE)) continue;
+                for (uint32_t u = 0; u < st->type_count; u++) {
+                    comp_rt* rt = &st->types[u];
+                    if (rt->sh_buf != it->root || !rt->tex_n) continue;
+                    if (!it->l2) rt->tex_dynamic = true;
+                    for (uint32_t k = 0; k < rt->tex_n; k++) if (rt->tex_field[k] == it->l2) rt->tex_dynamic = true;
+                }
+            }
+        }
+    }
+}
+
+/* trace names of this module's resources */
+static void sched_name(void* user, const sg_sched_res* r, char* buf, size_t cap)
+{
+    comp_state* st = user;
+    if (r->root == SR_ENGINE) { if (r->l1) snprintf(buf, cap, "buffer binding %u%s", r->l1 - 1, r->l2 ? " (a member)" : ""); else snprintf(buf, cap, "engine memory"); return; }
+    if (r->root == SR_INST) { snprintf(buf, cap, "GameObjects of %s (%s)", r->l2 && r->l2 <= st->type_count ? st->types[r->l2 - 1].f.name : "any", r->l1 ? "a member" : "all"); return; }
+    if (r->root == SR_ENGINE_IMG) { snprintf(buf, cap, "engine image"); return; }
+    if (r->root == SR_TEX) { if (r->l1) snprintf(buf, cap, "texture slot %u '%s'", r->l1 - 1, r->l1 - 1 < st->tex_count ? st->tex[r->l1 - 1].key : "?"); else snprintf(buf, cap, "texture slots (any)"); return; }
+    if (r->root == SR_FRAME_USER) { if (r->l1) snprintf(buf, cap, "frame invariants window %u", r->l1 - 1); else snprintf(buf, cap, "frame invariants (all)"); return; }
+    if (r->root == SR_KARGS) { snprintf(buf, cap, "kernel record %u", r->l1 - 1); return; }
+    if (r->root == st->sh_msg[0] || r->root == st->sh_msg[1] || r->root == st->sh_msg[2]) { snprintf(buf, cap, "messages"); return; }
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const comp_rt* rt = &st->types[t];
+        const char* field = r->l2 ? "?" : "*";
+        for (uint32_t k = 0; k < rt->f.field_count && r->l2; k++) if (sg_access_hash(rt->f.fields[k].name) == r->l2) field = rt->f.fields[k].name;
+        if (r->root == rt->sh_buf) { snprintf(buf, cap, "%s.%s", rt->f.name, r->l1 ? field : "*"); return; }
+        if (r->root == rt->sh_lbuf) { snprintf(buf, cap, "%s[Local].%s", rt->f.name, r->l1 ? field : "*"); return; }
+        for (uint32_t k = 0; k < rt->f.field_count && k < COMP_MAX_FIELDS; k++)
+            if (rt->sh_bfield[k] == r->root) { snprintf(buf, cap, "%s[Buffer].%s", rt->f.name, rt->f.fields[k].name); return; }
+    }
+    snprintf(buf, cap, "%08x.%08x.%08x", r->root, r->l1, r->l2);
+}
+
+static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* out, uint32_t n, bool* opaque)
+{
+    if (!a || a->opaque) { *opaque = true; return n; }
+    for (uint32_t i = 0; i < a->count; i++) {
+        const sg_access_item* it = &a->items[i];
+        if (n + 1 >= SR_MAX) { *opaque = true; return n; }
+        uint8_t fl = it->flags;
+        if (it->kind == SG_ACC_MEM) {
+            if (it->root == st->sh_frame_user) {
+                /* GPU#'s frame invariants: one window of COMP_FRAME_USER_WORDS_PER_TYPE words per type (Prelude kernels write
+                   their own); a word offset that is not a known constant means the whole buffer */
+                bool known = it->slot_count > 0;
+                for (uint32_t s = 0; s < it->slot_count; s++) known &= it->slots[s].root == 0;
+                for (uint32_t s = 0; known && s < it->slot_count; s++) {
+                    uint32_t lo = it->slots[s].value / COMP_FRAME_USER_WORDS_PER_TYPE;
+                    uint32_t hi = (it->slots[s].field ? it->slots[s].field - 1u : it->slots[s].value) / COMP_FRAME_USER_WORDS_PER_TYPE;
+                    for (uint32_t w = lo; w <= hi && known; w++) {
+                        if (n + 1 >= SR_MAX || hi - lo > 64) { known = false; break; }
+                        out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_FRAME_USER, w + 1, 0 };
+                    }
+                }
+                /* a Prelude kernel (gsc-generated) writes only its own type's window, SG_FRAME_BASE_<T> onwards
+                   (comp_codegen.c): an offset the summary cannot pin down stays inside it */
+                if (!known && st->sched_window) out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_FRAME_USER, st->sched_window, 0 };
+                else if (!known) out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_FRAME_USER, 0, 0 };
+                continue;
+            }
+            if (sched_comp_block(st, it->root)) { out[n++] = (sg_sched_res){ SR_MEM, fl, 0, it->root, it->l1, it->l2 }; continue; }
+            /* engine memory through a raw address: may be any engine buffer, the scene's records included */
+            out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, 0, 0 };
+            out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_INST, 0, 0 };
+            continue;
+        }
+        if (it->kind == SG_ACC_DESC) {
+            if (it->l1 == st->sh_instances) {
+                /* the scene's per-entity records: an index read from instances' own _sgSlot fields touches only those
+                   types' GameObjects (resolved to entity sets), any other index all of them */
+                bool own = it->slot_count > 0;
+                for (uint32_t s = 0; s < it->slot_count && own; s++) own = it->slots[s].root && it->slots[s].field == st->sh_slot;
+                for (uint32_t s = 0; own && s < it->slot_count; s++) {
+                    uint32_t set = 0;
+                    for (uint32_t t = 0; t < st->type_count && !set; t++) if (st->types[t].sh_buf == it->slots[s].root) set = t + 1;
+                    if (n + 1 >= SR_MAX) { *opaque = true; return n; }
+                    out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_INST, it->l2, set };
+                }
+                if (!own) out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_INST, it->l2, 0 };
+                continue;
+            }
+            /* other storage buffers: per buffer (bindings of one buffer are one), per member pair */
+            uint32_t b = it->root & 0xFFFFu, set = it->root >> 16;
+            uint32_t canon = set == 0 && b < 64 && st->canon[b] ? st->canon[b] : (it->root + 1);
+            uint32_t part = it->l1 && it->l2 ? (it->l1 * 16777619u) ^ it->l2 : 0;
+            out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, canon, part ? part : 0 };
+            continue;
+        }
+        /* images: the component texture set (set 1: sampled 0, storage 1) per slot */
+        if (it->root != (1u << 16 | 0u) && it->root != (1u << 16 | 1u)) { out[n++] = (sg_sched_res){ SR_IMG, fl, 0, SR_ENGINE_IMG, 0, 0 }; continue; }
+        uint64_t mask[COMP_TEX_WORDS] = { 0 };
+        bool known = it->slot_count > 0;
+        for (uint32_t s = 0; s < it->slot_count && known; s++) {
+            const sg_access_slot* sl = &it->slots[s];
+            if (!sl->root) {
+                uint32_t hi = sl->field ? sl->field - 1u : sl->value;   /* a constant or a range of them */
+                if (hi >= COMP_MAX_TEXTURES) { known = false; continue; }
+                for (uint32_t v = sl->value; v <= hi; v++) mask[v >> 6] |= 1ull << (v & 63);
+                continue;
+            }
+            uint64_t m[COMP_TEX_WORDS];
+            if (!sched_field_slots(st, sl->root, sl->field, m)) known = false;
+            else for (uint32_t w = 0; w < COMP_TEX_WORDS; w++) mask[w] |= m[w];
+        }
+        if (!known) { out[n++] = (sg_sched_res){ SR_IMG, fl, 0, SR_TEX, 0, 0 }; continue; }
+        for (uint32_t s = 0; s < COMP_MAX_TEXTURES; s++) {
+            if (!(mask[s >> 6] >> (s & 63) & 1)) continue;
+            if (n + 1 >= SR_MAX) { *opaque = true; return n; }
+            out[n++] = (sg_sched_res){ SR_IMG, fl, 0, SR_TEX, s + 1, 0 };
+        }
+    }
+    return n;
+}
+
+/* SGPU_SCHED_TRACE=2: each program's access summary, once */
+static void sched_dump(comp_state* st, const sg_pipeline* p, const char* name)
+{
+    if (sg_sched_trace_level() < 2) return;
+    static VkPipeline dumped[1024];
+    static uint32_t ndumped;
+    for (uint32_t i = 0; i < ndumped; i++) if (dumped[i] == p->pipeline) return;
+    if (ndumped >= 1024) return;
+    dumped[ndumped++] = p->pipeline;
+    char* text = malloc(16384);
+    if (text) { sg_access_describe(p->access, text, 16384); sg_log(st->ctx, SG_LOG_INFO, "sched: %s: %s", name, text); free(text); }
+}
+
+typedef struct sched_dispatch {
+    comp_state*  st;
+    sg_pipeline* pipe;
+    uint32_t     g[3];
+    sg_buffer*   args;
+    VkDeviceSize offset;
+    uint32_t     push_bytes;
+    uint8_t      push[64];
+} sched_dispatch;
+
+static void record_dispatch(void* user, VkCommandBuffer cmd, const void* payload)
+{
+    (void)user;
+    const sched_dispatch* d = payload;
+    bind_textures(d->st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, d->pipe);
+    sg_game_dispatch_ex(d->st->game, cmd, d->pipe, d->push_bytes ? d->push : NULL, d->push_bytes, d->g[0], d->g[1], d->g[2],
+                        d->args, d->offset, false);
+}
+
+/* one dispatch with sg_game_dispatch's binds into the open batch (recorded at once with a barrier when none is open);
+   extra = engine-made resources beside the program's own */
+static void sched_begin(comp_state* st, VkCommandBuffer cmd);
+static void sched_end(comp_state* st);
+static void sched_dispatch_add(comp_state* st, VkCommandBuffer cmd, sg_pipeline* p, const void* push, uint32_t push_bytes,
+                               uint32_t gx, uint32_t gy, uint32_t gz, sg_buffer* args, VkDeviceSize offset, const char* name,
+                               bool profile, const sg_sched_res* extra, uint32_t nextra, bool resolve)
+{
+    sched_dispatch d = { st, p, { gx, gy, gz }, args, offset, push_bytes, { 0 } };
+    if (push_bytes > sizeof d.push) return;
+    sched_prepare(st);
+    if (!st->sched) return;
+    bool solo = !sg_sched_open(st->sched);   /* outside a batch: on its own, with its barrier */
+    if (solo) sched_begin(st, cmd);
+    if (push_bytes) memcpy(d.push, push, push_bytes);
+    sg_sched_res res[SR_MAX];
+    bool opaque = false;
+    uint32_t n = resolve ? sched_resolve(st, p->access, res, 0, &opaque) : 0;
+    for (uint32_t i = 0; i < nextra && n < SR_MAX; i++) res[n++] = extra[i];
+    if (resolve) sched_dump(st, p, name);
+    char why[300];
+    if (opaque && sg_sched_tracing()) { snprintf(why, sizeof why, "%s{%s}", name, p->access ? p->access->why : "no summary"); name = why; }
+    sg_sched_add(st->sched, record_dispatch, NULL, &d, sizeof d, name, profile, res, n, opaque);
+    if (solo) sched_end(st);
+}
+
+static void dispatch(comp_state* st, VkCommandBuffer cmd, comp_rt* rt, int ev)
+{
+    if (!rt->has[ev] || !rt->count || !rt->pipe[ev].pipeline) return;
+    /* the profiler is opt-in and emits no queries when disabled */
+    char name[160];
+    snprintf(name, sizeof name, "event:%s.%s", rt->f.name, comp_event_names[ev]);
+    sched_dispatch_add(st, cmd, &rt->pipe[ev], NULL, 0, (rt->count + 63) / 64, 1, 1, NULL, 0, name, true, NULL, 0, true);
+}
+
+/* the indirect records: one 16-byte record per (type, kernel), so the kernels of one batch never share one */
+static bool kernel_args_buffer(comp_state* st)
+{
+    VkDeviceSize need = (VkDeviceSize)(st->type_count ? st->type_count : 1) * COMP_MAX_KERNELS * 16;
+    if (st->kernel_args.buffer && st->kernel_args.size >= need) return true;
+    if (st->kernel_args.buffer) retire(st, &st->kernel_args, NULL);
+    return sg_buffer_create(st->ctx, need, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->kernel_args) == SG_OK;
+}
+
+static bool kernel_indirect(comp_state* st, VkCommandBuffer cmd, comp_rt* rt, uint32_t record, const comp_method* method, sg_pipeline* pipeline,
+                            const char* name)
+{
+    if (st->kernel_indirect_off || method->count_field < 0 || !st->link_pipe[3].pipeline
+        || (method->threads + method->local - 1) / method->local < COMP_KERNEL_INDIRECT_MIN_GROUPS) return false;
+    if ((uint32_t)method->count_field >= rt->f.field_count) return false;
+    const comp_field* field = &rt->f.fields[method->count_field];
+    uint32_t count_stride = field->local ? rt->f.local_size : rt->f.struct_size;
+    const sg_buffer* count_buffer = field->local ? &rt->lbuf : &rt->buf;
+    if (!field->type || (field->type->base != COMP_INT && field->type->base != COMP_UINT) || field->type->comps != 1
+        || field->array_len || field->buffer || field->shared || count_stride < 4 || field->offset > count_stride - 4
+        || (field->offset & 3u) || (count_stride & 3u) || rt->f.struct_size < 16 || (rt->f.struct_size & 3u)
+        || !rt->buf.address || !count_buffer->address || rt->buf.size < (VkDeviceSize)rt->count * rt->f.struct_size
+        || count_buffer->size < (VkDeviceSize)rt->count * count_stride) return false;
+    if (st->kernel_args.size < (VkDeviceSize)(record + 1) * 16) return false;   /* sized in sched_begin */
+    VkDeviceSize at = (VkDeviceSize)record * 16;
+    struct {
+        uint64_t instances, counts, args;
+        uint32_t instance_stride, count_stride, count_offset, count, threads, local, required_flags, signed_count;
+    } push = {
+        rt->buf.address, count_buffer->address, st->kernel_args.address + at,
+        rt->f.struct_size / 4, count_stride / 4, field->offset / 4, rt->count,
+        method->threads, method->local, COMP_FLAG_ALIVE | COMP_FLAG_ENABLED | (rt->f.has_event[COMP_EV_START] ? COMP_FLAG_STARTED : 0),
+        field->type->base == COMP_INT,
+    };
+    _Static_assert(sizeof push == COMP_KERNEL_ARGS_PUSH_BYTES, "comp_codegen.c SgKernelArgsPush");
+    /* the args program reads the instance words (flags) and the count field through raw addresses and writes this
+       kernel's record; the kernel reads the record as its dispatch size */
+    sg_sched_res args_res[3] = {
+        { SR_MEM, SG_ACC_READ, 0, rt->sh_buf, 0, 0 },
+        { SR_MEM, SG_ACC_READ, 0, field->local ? rt->sh_lbuf : rt->sh_buf, 0, 0 },
+        { SR_MEM, SG_ACC_WRITE, 0, SR_KARGS, record + 1, 0 },
+    };
+    char args_name[180];
+    snprintf(args_name, sizeof args_name, "%s.args", name);
+    sched_dispatch_add(st, cmd, &st->link_pipe[3], &push, sizeof push, 1, 1, 1, NULL, 0, args_name, false, args_res, 3, false);
+    sg_sched_res read_res = { SR_MEM, SG_ACC_READ, 0, SR_KARGS, record + 1, 0 };
+    sched_dispatch_add(st, cmd, pipeline, NULL, 0, 0, 0, 0, &st->kernel_args, at, name, true, &read_res, 1, true);
+    return true;
+}
+
+/* ---- [Kernel] functions of one stage: types in execution order, each type's kernels in file order, one dispatch of
+   (ceil(Threads / Local), instances, 1) each, scheduled into the open batch so a kernel sees everything an earlier
+   one wrote that it reads. Nothing runs in edit mode. */
+/* Which types' Preludes a point needs (kernels_ex prelude_for): PRELUDE_FOR_ALL, PRELUDE_FOR_GRAPHICS (programs that read
+   the frame user words after the last Prelude: draws, traced and screen passes, AfterOpaque kernels), or a kernel stage
+   (that stage's kernels load their own type's words). */
+enum { PRELUDE_FOR_ALL = -1, PRELUDE_FOR_GRAPHICS = -2 };
+static bool type_wants_prelude(const comp_rt* rt, int prelude_for)
+{
+    if (prelude_for == PRELUDE_FOR_ALL) return true;
+    if (prelude_for == PRELUDE_FOR_GRAPHICS && rt->f.has_render) return true;
+    for (uint32_t q = 0; q < rt->f.method_count; q++) {
+        const comp_method* m = &rt->f.methods[q];
+        if (prelude_for == PRELUDE_FOR_GRAPHICS) {
+            if (m->kind == COMP_METHOD_DRAW_VERTEX || m->kind == COMP_METHOD_DRAW_PIXEL || m->kind == COMP_METHOD_DRAW_RAY
+                || m->kind == COMP_METHOD_DRAW_SCREEN || m->kind == COMP_METHOD_DRAW_BOUNDS
+                || (m->kind == COMP_METHOD_KERNEL && m->stage == COMP_STAGE_AFTER_OPAQUE)) return true;
+        } else if (m->kind == COMP_METHOD_KERNEL && m->stage == prelude_for) return true;
+    }
+    return false;
+}
+
+static bool editor_preview_type(const comp_state* st, const char* name)
+{
+    const char* p = st->editor_preview;
+    size_t n = strlen(name);
+    while (*p) {
+        while (*p == ',' || *p == ' ') p++;
+        const char* end = strchr(p, ',');
+        if (!end) end = p + strlen(p);
+        const char* trimmed = end;
+        while (trimmed > p && trimmed[-1] == ' ') trimmed--;
+        if ((size_t)(trimmed - p) == n && !memcmp(p, name, n)) return true;
+        p = end;
+    }
+    return false;
+}
+
+static void kernels_ex(comp_state* st, VkCommandBuffer cmd, int stage, int prelude_for)
+{
+    sched_prepare(st);
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (stage == COMP_STAGE_FRAME && sg_game_is_editing(st->game) && !editor_preview_type(st, rt->f.name)) continue;
+        if (!rt->f.kernel_count || !rt->count) continue;
+        if (stage == COMP_STAGE_PRELUDE && !type_wants_prelude(rt, prelude_for)) continue;
+        uint32_t kn = 0;
+        for (uint32_t q = 0; q < rt->f.method_count && kn < COMP_MAX_KERNELS; q++) {
+            const comp_method* m = &rt->f.methods[q];
+            if (m->kind != COMP_METHOD_KERNEL) continue;
+            uint32_t record = st->order[k] * COMP_MAX_KERNELS + kn;
+            sg_pipeline* p = &rt->kpipe[kn++];
+            if (m->stage != stage || !p->pipeline) continue;
+            char name[160];
+            snprintf(name, sizeof name, "kernel:%s.%s", rt->f.name, m->name);
+            st->sched_window = m->stage == COMP_STAGE_PRELUDE && rt->f.type_id < COMP_FRAME_USER_TYPES ? rt->f.type_id + 1 : 0;
+            /* a Prelude computes per type: only instance 0 works (gsc), so one instance is dispatched */
+            uint32_t instances = m->stage == COMP_STAGE_PRELUDE ? 1u : rt->count;
+            if (!kernel_indirect(st, cmd, rt, record, m, p, name))
+                sched_dispatch_add(st, cmd, p, NULL, 0, (m->threads + m->local - 1) / m->local, instances, 1, NULL, 0, name, true, NULL, 0, true);
+            st->sched_window = 0;
+        }
+    }
+}
+static void kernels(comp_state* st, VkCommandBuffer cmd, int stage) { kernels_ex(st, cmd, stage, PRELUDE_FOR_ALL); }
+
+/* a batch: everything added until sched_end runs as early as its dependencies allow */
+static void sched_canon(comp_state* st, const sg_bind* binds, uint32_t nb)
+{
+    memset(st->canon, 0, sizeof st->canon);
+    for (uint32_t i = 0; i < nb; i++) {
+        uint32_t b = binds[i].binding;
+        if (b >= 64 || !binds[i].buffer) continue;
+        st->canon[b] = b + 1;
+        for (uint32_t k = 0; k < i; k++)
+            if (binds[k].buffer && binds[k].binding < 64 && binds[k].buffer->buffer == binds[i].buffer->buffer) { st->canon[b] = st->canon[binds[k].binding]; break; }
+    }
+}
+
+static void sched_begin(comp_state* st, VkCommandBuffer cmd)
+{
+    sched_prepare(st);
+    if (!st->sched) return;
+    {
+        sg_bind binds[SG_BINDING_MAX];
+        sched_canon(st, binds, sg_game_dispatch_binds(st->game, binds));
+    }
+    sg_sched_begin(st->sched, st->game, cmd);
+    if (!st->kernel_indirect_off && st->link_pipe[3].pipeline) kernel_args_buffer(st);   /* (re)made between batches only */
+    /* the previous batch's indirect reads of the kernel records come before this batch rewrites them */
+    if (st->kernel_args.buffer) {
+        VkBufferMemoryBarrier2 b = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, .srcAccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .dstAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .buffer = st->kernel_args.buffer, .offset = 0, .size = VK_WHOLE_SIZE,
+        };
+        VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .bufferMemoryBarrierCount = 1, .pBufferMemoryBarriers = &b };
+        vkCmdPipelineBarrier2(cmd, &di);
+    }
+}
+
+static void sched_end(comp_state* st) { if (st->sched) sg_sched_flush(st->sched); }
+
+/* ------------------------------------------------------------------ instances */
+
+typedef struct old_inst { uint32_t entity, ordinal; const uint8_t* data; const uint8_t* ldata; bool matched; uint32_t index; } old_inst;
+
+/* an entity's component list: the scene document's, or one set on a live entity (sg_game_set_entity_components) */
+static const cJSON* entity_components(const sg_scene_entity* ent)
+{
+    return ent->json ? jget((const cJSON*)ent->json, "components") : (const cJSON*)ent->components;
+}
+
+static int32_t type_index(comp_state* st, const char* name)
+{
+    for (uint32_t t = 0; t < st->type_count; t++) if (strcmp(st->types[t].f.name, name) == 0) return (int32_t)t;
+    return -1;
+}
+
+static uint32_t next_pow2(uint32_t v) { uint32_t p = 1; while (p < v) p <<= 1; return p; }
+
+/* old_* describe the previous buffer of this type (may be NULL). keep_all: hot reload (copy every matching field);
+   otherwise a scene change (properties from JSON, state + started flag from the old instance). */
+static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_file* old_f, const uint8_t* old_data,
+                            const uint8_t* old_ldata, uint32_t old_count, bool keep_all, sg_buffer* old_bbuf, uint32_t old_bcap,
+                            sg_str* diag)
+{
+    sg_scene* scene = sg_scene_module_get(st->game);
+    const comp_file* f = &rt->f;
+    uint32_t stride = f->struct_size;
+    uint32_t lstride = f->local_size;   /* [Local] fields: a parallel image (0 = none) */
+    /* old instances, keyed by (entity, ordinal among that entity's instances of this type) */
+    old_inst* olds = calloc(old_count ? old_count : 1, sizeof *olds);
+    uint32_t nold = 0;
+    for (uint32_t i = 0; old_data && i < old_count; i++) {
+        const uint8_t* d = old_data + (size_t)i * old_f->struct_size;
+        uint32_t ent, flags;
+        memcpy(&ent, d, 4);
+        memcpy(&flags, d + 8, 4);
+        if (!(flags & COMP_FLAG_ALIVE) || (flags & COMP_FLAG_DESTROY)) continue;
+        uint32_t ord = 0;
+        for (uint32_t k = 0; k < nold; k++) if (olds[k].entity == ent) ord++;
+        olds[nold++] = (old_inst){ ent, ord, d, (old_ldata && old_f->local_size) ? old_ldata + (size_t)i * old_f->local_size : NULL, false, i };
+    }
+    /* count instances in the scene */
+    uint32_t n = 0, ne = scene ? sg_scene_entity_count(scene) : 0;
+    for (uint32_t e = 0; e < ne; e++) {
+        const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+        const cJSON* comps = entity_components(ent);
+        const cJSON* c;
+        cJSON_ArrayForEach(c, comps) { const cJSON* ty = jget(c, "type"); if (cJSON_IsString(ty) && strcmp(ty->valuestring, f->name) == 0) n++; }
+    }
+    uint32_t cap = n + (f->has_event[COMP_EV_DESTROY] ? nold : 0);
+    rt->tex_n = 0;   /* the slots of this build's instances (sched_note_slot) */
+    memset(rt->tex_mask, 0, sizeof rt->tex_mask);
+    uint8_t* img = calloc(cap ? cap : 1, stride);
+    uint8_t* limg = calloc(cap ? cap : 1, lstride ? lstride : 16);
+    if (!img || !limg) { free(img); free(limg); free(olds); return sg_fail(SG_ERROR, "out of memory"); }
+    uint32_t count = 0;
+    bool any_new = false;
+    /* [Buffer] blocks: the old instance each new one continues (UINT32_MAX = new) */
+    uint32_t* bfrom = calloc(cap ? cap : 1, 4);
+    if (!bfrom) { free(img); free(limg); free(olds); return sg_fail(SG_ERROR, "out of memory"); }
+    for (uint32_t e = 0; e < ne; e++) {
+        const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+        const cJSON* comps = entity_components(ent);
+        uint32_t ord = 0;
+        const cJSON* c;
+        cJSON_ArrayForEach(c, comps) {
+            const cJSON* ty = jget(c, "type");
+            if (!cJSON_IsString(ty) || strcmp(ty->valuestring, f->name) != 0) continue;
+            uint8_t* d = img + (size_t)count * stride;
+            uint8_t* ld = limg + (size_t)count * lstride;
+            char where[256];
+            snprintf(where, sizeof where, "scene: entity %u '%s' %s", ent->id, ent->name ? ent->name : "", f->name);
+            /* unknown keys */
+            const cJSON* kv;
+            cJSON_ArrayForEach(kv, c) {
+                if (!kv->string || strcmp(kv->string, "type") == 0 || strcmp(kv->string, "enabled") == 0 || strcmp(kv->string, "id") == 0) continue;
+                bool known = false;
+                for (uint32_t k = 0; k < f->field_count && !known; k++) known = strcmp(f->fields[k].name, kv->string) == 0;
+                if (!known && diag) sg_str_appendf(diag, "%s: warning: unknown field '%s' ignored\n", where, kv->string);
+            }
+            const cJSON* en = jget(c, "enabled");
+            bool enabled = en ? cJSON_IsTrue(en) || (cJSON_IsNumber(en) && en->valuedouble != 0) : true;
+            uint32_t hdr[4] = { ent->id, ent->slot, COMP_FLAG_ALIVE | (enabled ? COMP_FLAG_ENABLED : 0), 0 };
+            for (uint32_t k = 0; k < f->field_count; k++) {
+                const comp_field* fl = &f->fields[k];
+                if (fl->buffer || fl->shared) continue;
+                if (fl->type->texture) {
+                    const cJSON* v = jget(c, fl->name);
+                    uint32_t slot = texture_slot(st, fl, cJSON_IsString(v) ? v->valuestring : fl->def_text, where, diag);
+                    memcpy(d + fl->offset, &slot, 4);
+                    sched_note_slot(rt, fl, slot);
+                    continue;
+                }
+                comp_write_value(fl, fl->property ? jget(c, fl->name) : NULL, fl->local ? ld : d, diag, where);
+            }
+            /* carry over from the previous instance */
+            old_inst* o = NULL;
+            for (uint32_t k = 0; k < nold && !o; k++) if (!olds[k].matched && olds[k].entity == ent->id && olds[k].ordinal == ord) o = &olds[k];
+            bfrom[count] = o ? o->index : UINT32_MAX;
+            if (o) {
+                o->matched = true;
+                uint32_t oflags;
+                memcpy(&oflags, o->data + 8, 4);
+                hdr[2] |= oflags & COMP_FLAG_STARTED;
+                /* never started (its type's programs did not exist yet: a lazy or progressive load): OnStart is still
+                   due (the program starts only alive, enabled, unstarted instances) */
+                if (f->has_event[COMP_EV_START] && !(oflags & COMP_FLAG_STARTED)) any_new = true;
+                if (keep_all) hdr[2] = (hdr[2] & ~COMP_FLAG_ENABLED) | (oflags & COMP_FLAG_ENABLED);
+                for (uint32_t k = 0; k < f->field_count; k++) {
+                    const comp_field* fl = &f->fields[k];
+                    if (!keep_all && fl->property) continue;
+                    if (fl->buffer || fl->shared) continue;
+                    for (uint32_t q = 0; q < old_f->field_count; q++) {
+                        const comp_field* of = &old_f->fields[q];
+                        if (of->buffer || of->shared) continue;
+                        if (strcmp(of->name, fl->name) || of->type != fl->type || of->array_len != fl->array_len) continue;
+                        const uint8_t* src = of->local ? o->ldata : o->data;
+                        if (src) memcpy((fl->local ? ld : d) + fl->offset, src + of->offset, fl->size);
+                    }
+                }
+            } else {
+                any_new = true;
+            }
+            memcpy(d, hdr, 16);
+            count++;
+            ord++;
+        }
+    }
+    /* removed instances get their OnDestroy */
+    bool destroying = false;
+    if (f->has_event[COMP_EV_DESTROY] && old_f && old_f->struct_size == stride) {
+        for (uint32_t k = 0; k < nold; k++) {
+            if (olds[k].matched) continue;
+            bfrom[count] = olds[k].index;
+            uint8_t* d = img + (size_t)count * stride;
+            memcpy(d, olds[k].data, stride);
+            if (lstride && olds[k].ldata && old_f->local_size == lstride) memcpy(limg + (size_t)count * lstride, olds[k].ldata, lstride);
+            uint32_t flags;
+            memcpy(&flags, d + 8, 4);
+            flags |= COMP_FLAG_DESTROY;
+            uint32_t slot = UINT32_MAX;
+            if (scene) { const sg_scene_entity* se = sg_scene_find_entity(scene, olds[k].entity); if (se) slot = se->slot; }
+            memcpy(d + 4, &slot, 4);
+            memcpy(d + 8, &flags, 4);
+            count++;
+            destroying = true;
+        }
+    }
+    free(olds);
+
+    /* entity -> instance map (live instances only) */
+    uint32_t pairs = next_pow2(count * 2 > 16 ? count * 2 : 16);
+    uint32_t* map = calloc((size_t)pairs * 2, 4);
+    if (!map) { free(img); return sg_fail(SG_ERROR, "out of memory"); }
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t ent, flags;
+        memcpy(&ent, img + (size_t)i * stride, 4);
+        memcpy(&flags, img + (size_t)i * stride + 8, 4);
+        if (!ent || (flags & COMP_FLAG_DESTROY)) continue;
+        uint32_t h = (ent * 2654435761u) & (pairs - 1);
+        while (map[h * 2] && map[h * 2] != ent) h = (h + 1) & (pairs - 1);
+        if (map[h * 2] == ent) continue;   /* first instance wins */
+        map[h * 2] = ent;
+        map[h * 2 + 1] = i;
+    }
+    uint32_t* ents = calloc(count ? count : 1, 4);
+    for (uint32_t i = 0; ents && i < count; i++) {
+        uint32_t ent, flags;
+        memcpy(&ent, img + (size_t)i * stride, 4);
+        memcpy(&flags, img + (size_t)i * stride + 8, 4);
+        ents[i] = (flags & COMP_FLAG_DESTROY) ? 0 : ent;
+    }
+    sg_buffer nb = { 0 }, nm = { 0 }, nl = { 0 }, nh = { 0 };
+    sg_result r = sg_buffer_create(st->ctx, (VkDeviceSize)(count ? count : 1) * stride, 0, SG_MEM_GPU, &nb);
+    if (!r) r = sg_buffer_create(st->ctx, (VkDeviceSize)pairs * 8, 0, SG_MEM_GPU, &nm);
+    if (!r && count) r = sg_immediate_upload(st->ctx, &nb, 0, img, (VkDeviceSize)count * stride);
+    if (!r) r = sg_immediate_upload(st->ctx, &nm, 0, map, (VkDeviceSize)pairs * 8);
+    if (!r && lstride) {
+        r = sg_buffer_create(st->ctx, (VkDeviceSize)(count ? count : 1) * lstride, 0, SG_MEM_GPU, &nl);
+        if (!r && count) r = sg_immediate_upload(st->ctx, &nl, 0, limg, (VkDeviceSize)count * lstride);
+    }
+    if (!r && f->message_count) {
+        /* message list heads, all empty (0xFFFFFFFF) */
+        uint32_t nh_count = count ? count : 1;
+        uint32_t* h = malloc((size_t)nh_count * 4);
+        r = h ? sg_buffer_create(st->ctx, (VkDeviceSize)nh_count * 4, SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &nh) : sg_fail(SG_ERROR, "out of memory");
+        if (!r) { memset(h, 0xFF, (size_t)nh_count * 4); r = sg_immediate_upload(st->ctx, &nh, 0, h, (VkDeviceSize)nh_count * 4); }
+        free(h);
+    }
+    if (f->cpu && !r) {
+        /* the CPU side works on this image from now on (old values were merged into it above, from the GPU readback) */
+        free(rt->cpu_img);
+        rt->cpu_img = img;
+        rt->cpu_count = count;
+        img = NULL;
+    }
+    free(img);
+    free(limg);
+    free(map);
+    /* [Buffer] blocks: kept as they are when the layout matches and every instance stays in its place, else a zeroed
+       buffer with the matching fields of continuing instances copied over (GPU copies, at rebuild only) */
+    sg_buffer nbb = { 0 };
+    uint32_t nbcap = rt->bcap;
+    bool keep_blocks = false;
+    if (!r && f->buffer_size) {
+        bool same = old_f && old_bbuf && old_bbuf->buffer && old_f->buffer_size == f->buffer_size && old_f->buffer_hash == f->buffer_hash &&
+                    count <= old_bcap;
+        for (uint32_t i = 0; same && i < count; i++) same = bfrom[i] == i;
+        if (same) { nbb = *old_bbuf; nbcap = old_bcap; keep_blocks = true; }
+        else {
+            nbcap = count ? count : 1;
+            VkDeviceSize bytes = (VkDeviceSize)nbcap * f->buffer_size;
+            if (bytes >= (64u << 20)) sg_log(st->ctx, SG_LOG_INFO, "components: %s: %u instance(s) x %u bytes of [Buffer] blocks = %llu MiB", f->name, count, f->buffer_size, (unsigned long long)(bytes >> 20));
+            r = sg_buffer_create(st->ctx, bytes, SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &nbb);
+            if (!r) r = sg_immediate_fill(st->ctx, &nbb, 0, bytes, 0);
+            if (!r && old_f && old_bbuf && old_bbuf->buffer && old_f->buffer_size) {
+                /* continuing instances: every [Buffer] field of the same name, type and length */
+                VkBufferCopy* regions = NULL;
+                uint32_t nr = 0, rcap = 0;
+                for (uint32_t i = 0; i < count; i++) {
+                    if (bfrom[i] == UINT32_MAX || bfrom[i] >= old_bcap) continue;
+                    for (uint32_t k = 0; k < f->field_count; k++) {
+                        const comp_field* fl = &f->fields[k];
+                        if (!fl->buffer) continue;
+                        for (uint32_t q = 0; q < old_f->field_count; q++) {
+                            const comp_field* of = &old_f->fields[q];
+                            if (!of->buffer || strcmp(of->name, fl->name) || of->type != fl->type || of->array_len != fl->array_len) continue;
+                            if (nr == rcap) { rcap = rcap ? rcap * 2 : 16; VkBufferCopy* nrg = realloc(regions, rcap * sizeof *regions); if (!nrg) break; regions = nrg; }
+                            if (nr < rcap) regions[nr++] = (VkBufferCopy){ (VkDeviceSize)bfrom[i] * old_f->buffer_size + of->offset,
+                                                                           (VkDeviceSize)i * f->buffer_size + fl->offset, (VkDeviceSize)fl->stride * fl->array_len };
+                        }
+                    }
+                }
+                if (nr) {
+                    VkCommandBuffer cmd;
+                    r = sg_immediate_begin(st->ctx, &cmd);
+                    if (!r) {
+                        vkCmdCopyBuffer(cmd, old_bbuf->buffer, nbb.buffer, nr, regions);
+                        r = sg_immediate_end(st->ctx, cmd);
+                    }
+                }
+                free(regions);
+            }
+        }
+    }
+    free(bfrom);
+    if (r) {
+        free(ents);
+        sg_buffer_destroy(st->ctx, &nb); sg_buffer_destroy(st->ctx, &nm); sg_buffer_destroy(st->ctx, &nl); sg_buffer_destroy(st->ctx, &nh);
+        if (!keep_blocks) sg_buffer_destroy(st->ctx, &nbb);
+        return r;
+    }
+    if (keep_blocks) { if (old_bbuf != &rt->bbuf) memset(old_bbuf, 0, sizeof *old_bbuf); }   /* taken over from the old types */
+    else if (rt->bbuf.buffer) retire(st, &rt->bbuf, NULL);
+    rt->bbuf = nbb;
+    rt->bcap = f->buffer_size ? nbcap : 0;
+    free(rt->ents);
+    rt->ents = ents;
+    retire(st, &rt->buf, NULL);
+    retire(st, &rt->map, NULL);
+    retire(st, &rt->lbuf, NULL);
+    retire(st, &rt->heads, NULL);
+    rt->buf = nb;
+    rt->map = nm;
+    rt->lbuf = nl;
+    rt->heads = nh;
+    rt->count = count;
+    rt->map_pairs = pairs;
+    rt->start_pending = rt->start_pending || any_new;
+    rt->destroy_pending = rt->destroy_pending || destroying;
+    (void)t;
+    return SG_OK;
+}
+
+/* the table's four global entries (sgpu_components.glsl): inboxes, RPC ring, net records of this tick */
+static void table_globals(comp_state* st, uint32_t g[16], const sg_buffer* net, uint32_t net_count)
+{
+    memset(g, 0, 64);
+    /* entries 0 and 1's w: the frame invariants buffer (sgFrameWordSet, sgpu_components.glsl) */
+    g[3] = (uint32_t)st->frame_user.address; g[7] = (uint32_t)(st->frame_user.address >> 32);
+    if (!st->msg_on || !st->inbox[0].buffer) return;
+    uint64_t w = st->inbox[st->write_box].address, a = st->inbox[st->write_box ^ 1].address, rr = st->rpc_ring.address;
+    g[0] = (uint32_t)w; g[1] = (uint32_t)(w >> 32); g[2] = COMP_MSG_CAPACITY;
+    g[4] = (uint32_t)a; g[5] = (uint32_t)(a >> 32); g[6] = COMP_MSG_CAPACITY;
+    g[8] = (uint32_t)rr; g[9] = (uint32_t)(rr >> 32); g[10] = COMP_RPC_CAPACITY;
+    if (net && net_count) { g[12] = (uint32_t)net->address; g[13] = (uint32_t)(net->address >> 32); g[14] = net_count; }
+}
+
+static sg_result upload_table(comp_state* st)
+{
+    /* 64-byte rows: globals, then one per type id (comp.h stable type ids; the rows of removed types stay zero: no
+       instances, so finds and messages addressed to them find nothing) */
+    uint32_t rows = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) if (st->types[t].f.type_id + 1 > rows) rows = st->types[t].f.type_id + 1;
+    uint32_t n = 1 + rows;
+    uint32_t* tab = calloc((size_t)n * 16, 4);
+    if (!tab) return sg_fail(SG_ERROR, "out of memory");
+    if (!st->frame_user.buffer) {
+        /* two halves: the views drawn flat (unrolled) read the second (sg_scene_set_frame_user) */
+        void* zero = calloc(2, SG_SCENE_FRAME_USER_BYTES);
+        sg_result fr = zero ? sg_buffer_create(st->ctx, 2u * SG_SCENE_FRAME_USER_BYTES, 0, SG_MEM_GPU, &st->frame_user) : sg_fail(SG_ERROR, "out of memory");
+        if (!fr) fr = sg_immediate_upload(st->ctx, &st->frame_user, 0, zero, 2u * SG_SCENE_FRAME_USER_BYTES);
+        free(zero);
+        if (fr) { free(tab); return fr; }
+    }
+    table_globals(st, tab, NULL, 0);
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        uint64_t a = rt->buf.address, m = rt->map.address, l = rt->lbuf.address, h = rt->heads.address;
+        uint32_t* e = tab + 16 + rt->f.type_id * 16;
+        e[0] = (uint32_t)a; e[1] = (uint32_t)(a >> 32); e[2] = rt->count; e[3] = rt->count;
+        e[4] = (uint32_t)m; e[5] = (uint32_t)(m >> 32); e[6] = rt->map_pairs; e[7] = 0;
+        e[8] = (uint32_t)l; e[9] = (uint32_t)(l >> 32);
+        e[10] = (uint32_t)rt->bbuf.address; e[11] = (uint32_t)(rt->bbuf.address >> 32);
+        e[12] = (uint32_t)h; e[13] = (uint32_t)(h >> 32);
+    }
+    sg_result r = SG_OK;
+    if (!st->table.buffer || st->table.size < (VkDeviceSize)n * 64) {
+        retire(st, &st->table, NULL);
+        r = sg_buffer_create(st->ctx, (VkDeviceSize)n * 64, 0, SG_MEM_GPU, &st->table);
+    }
+    if (!r) r = sg_immediate_upload(st->ctx, &st->table, 0, tab, (VkDeviceSize)n * 64);
+    free(tab);
+    return r;
+}
+
+static void lazy_check(comp_state* st);
+static void lazy_reload(comp_state* st);
+static void pending_poll(comp_state* st);
+static bool reload_poll(comp_state* st, bool wait);
+static bool reload_is_lazy(comp_state* st);   /* a background reload started for compile only what the scene uses */
+
+/* Rebuilds every type's instances. olds: the previous types (NULL = keep this state's own buffers as "old"). */
+static sg_result rebuild(comp_state* st, comp_rt* olds, uint32_t old_count, bool keep_all, sg_str* diag)
+{
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (scene) {
+        /* warn about component types the scene uses but no file defines */
+        for (uint32_t e = 0; e < sg_scene_entity_count(scene); e++) {
+            const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+            const cJSON* c;
+            cJSON_ArrayForEach(c, entity_components(ent)) {
+                const cJSON* ty = jget(c, "type");
+                if (cJSON_IsString(ty) && type_index(st, ty->valuestring) < 0 && diag && !sg_particles_is_builtin_type(ty->valuestring))
+                    sg_str_appendf(diag, "scene: warning: entity %u '%s': unknown component type '%s'\n", ent->id, ent->name ? ent->name : "", ty->valuestring);
+            }
+        }
+        st->scene_gen = sg_scene_generation(scene);
+        /* the textures kernels write take the lowest slots: a web shader binds only its device's few storage textures
+           (the first slots), so a written texture behind a row of plain ones would never be written there */
+        for (uint32_t e = 0; e < sg_scene_entity_count(scene); e++) {
+            const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+            const cJSON* c;
+            cJSON_ArrayForEach(c, entity_components(ent)) {
+                const cJSON* ty = jget(c, "type");
+                int32_t t = cJSON_IsString(ty) ? type_index(st, ty->valuestring) : -1;
+                if (t < 0) continue;
+                const comp_file* f = &st->types[t].f;
+                for (uint32_t k = 0; k < f->field_count; k++) {
+                    const comp_field* fl = &f->fields[k];
+                    if (fl->buffer || fl->shared || !fl->type->texture) continue;
+                    const cJSON* v = jget(c, fl->name);
+                    const char* path = cJSON_IsString(v) ? v->valuestring : fl->def_text;
+                    if (path && _strnicmp(path, "image:", 6) == 0) texture_slot(st, fl, path, "scene", NULL);
+                }
+            }
+        }
+    }
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        const comp_rt* old = NULL;
+        if (olds) { for (uint32_t k = 0; k < old_count && !old; k++) if (strcmp(olds[k].f.name, rt->f.name) == 0) old = &olds[k]; }
+        else old = rt;
+        uint8_t* data = NULL;
+        uint8_t* ldata = NULL;
+        uint32_t ocount = 0;
+        if (old && old->count && old->buf.buffer) {
+            data = malloc((size_t)old->count * old->f.struct_size);
+            if (data && sg_immediate_download(st->ctx, (sg_buffer*)&old->buf, 0, data, (VkDeviceSize)old->count * old->f.struct_size) == SG_OK) ocount = old->count;
+            if (ocount && old->f.local_size && old->lbuf.buffer) {
+                ldata = malloc((size_t)old->count * old->f.local_size);
+                if (ldata && sg_immediate_download(st->ctx, (sg_buffer*)&old->lbuf, 0, ldata, (VkDeviceSize)old->count * old->f.local_size) != SG_OK) { free(ldata); ldata = NULL; }
+            }
+        }
+        comp_file old_f_copy;
+        if (old) old_f_copy = old->f;
+        sg_result r = build_type(st, rt, t, old ? &old_f_copy : NULL, data, ldata, ocount, keep_all,
+                                 old ? (sg_buffer*)&old->bbuf : NULL, old ? old->bcap : 0, diag);
+        free(data);
+        free(ldata);
+        if (r) return r;
+    }
+    st->ray_dirty = true;   /* the ray scene's deformed instances: read the claims again */
+    st->sched_dirty = true;
+    lazy_check(st);
+    return upload_table(st);
+}
+
+static void compute_order(comp_state* st)
+{
+    free(st->order);
+    st->order = malloc((st->type_count ? st->type_count : 1) * sizeof *st->order);
+    for (uint32_t i = 0; i < st->type_count; i++) st->order[i] = i;
+    g_sort_types = st->types;
+    if (st->type_count > 1) qsort(st->order, st->type_count, sizeof *st->order, cmp_order);
+}
+
+/* ------------------------------------------------------------------ OnRenderPixel (scene render hook)
+ *
+ * A lone simple type has one fullscreen opaque pipeline [0]. Accumulation uses one pipeline [1] per type, which only
+ * reads and writes a per-view accumulator buffer (buffer device address, one vec4 plane per quantity, comp.h).
+ * The generic resolve (no component tracing code) is a shared program, link_pipe[COMP_LINK_RESOLVE], compiled from the
+ * plan's last rendering type: it serves whichever planned types are live or compiled (progressive and lazy loads).
+ * Inside each scene render (every view, edit mode included):
+ *   one rendering type, no continuations   draw() runs it DIRECT in the opaque pass; nothing else
+ *   otherwise                              prepare() runs, per ray level (camera ray, then each continuation level when a
+ *                                          type calls sgContinueRay), every rendering type in execution order into the
+ *                                          accumulators; draw() then RESOLVEs them into the opaque pass
+ * Pixels without a continuation leave the deeper levels after one load. */
+
+static uint32_t render_types(comp_state* st, uint32_t* out, bool* continues)
+{
+    uint32_t n = 0;
+    *continues = false;
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->f.has_render || (!rt->rpipe[0].pipeline && !rt->rpipe[1].pipeline) || n >= 64) continue;   /* callers pass out[64] */
+        out[n++] = st->order[k];
+        *continues |= rt->f.continues;
+    }
+    return n;
+}
+
+static comp_acc* acc_get(comp_state* st, const void* key, uint32_t w, uint32_t h, uint32_t planes)
+{
+    comp_acc* a = NULL;
+    for (int i = 0; i < 4 && !a; i++) if (st->accs[i].used && st->accs[i].key == key) a = &st->accs[i];
+    for (int i = 0; i < 4 && !a; i++) if (!st->accs[i].used) a = &st->accs[i];
+    if (!a) { a = &st->accs[0]; for (int i = 1; i < 4; i++) if (st->accs[i].last < a->last) a = &st->accs[i]; }
+    if (!a->used || a->key != key || a->w != w || a->h != h || a->planes < planes) {
+        retire(st, &a->buf, NULL);
+        retire(st, &a->args, NULL);
+        memset(a, 0, sizeof *a);
+        if (sg_buffer_create(st->ctx, (VkDeviceSize)w * h * 16 * planes, 0, SG_MEM_GPU, &a->buf)) return NULL;
+        /* draw arguments of continuation levels 1 and 2: instance count 0 unless a pixel of the level above continued;
+           then the trace bounds' tile masks (comp.h; zero between renders) */
+        VkDeviceSize args_bytes = (COMP_TRACE_BASE + (VkDeviceSize)COMP_TRACE_WORDS(w, h)) * 4u;
+        if (sg_buffer_create(st->ctx, args_bytes, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &a->args)
+            || sg_immediate_fill(st->ctx, &a->args, 0, args_bytes, 0)) {
+            sg_buffer_destroy(st->ctx, &a->buf);
+            sg_buffer_destroy(st->ctx, &a->args);
+            return NULL;
+        }
+        a->used = true;
+        a->key = key;
+        a->w = w;
+        a->h = h;
+        a->planes = planes;
+    }
+    a->last = ++st->acc_clock;
+    return a;
+}
+
+typedef struct render_push { uint64_t acc; uint32_t mode, pad; uint64_t args; } render_push;
+_Static_assert(sizeof(render_push) == 24, "render push constants (comp_codegen.c SgRenderPush)");
+
+static void comp_update(sg_game* game, void* state, double dt);
+
+/* ---- Surface Up: OnUpAt of every enabled instance at the editor camera, summed on the CPU (a few vec4) */
+
+static uint32_t up_types(comp_state* st)
+{
+    uint32_t n = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) if (st->types[t].f.has_up && st->types[t].rpipe[2].pipeline) n += st->types[t].count;
+    return n;
+}
+
+/* inside render_prepare (outside rendering, the game binds built): one dispatch per type into a host-visible slot */
+static void up_dispatch(comp_state* st, VkCommandBuffer cmd)
+{
+    comp_up_slot* slot = &st->up_slots[st->up_next % 4];
+    if (slot->pending && !sg_timeline_reached(st->ctx, slot->value)) return;   /* all slots in flight: next time */
+    uint32_t total = up_types(st);
+    VkDeviceSize bytes = (VkDeviceSize)(total ? total : 1) * 16;
+    if (slot->buf.size < bytes) {
+        retire(st, &slot->buf, NULL);
+        if (sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, &slot->buf)) return;
+    }
+    uint32_t base = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->f.has_up || !rt->rpipe[2].pipeline || !rt->count) continue;
+        struct { float pos[4]; uint64_t dst; uint32_t base, flags; } push = {
+            { st->up_pos[0], st->up_pos[1], st->up_pos[2], 0 }, slot->buf.address, base, st->up_flags };
+        _Static_assert(sizeof push == COMP_UP_PUSH_BYTES, "comp_codegen.c SgUpPush");
+        sg_cmd_bind(cmd, &rt->rpipe[2], st->render_binds, st->render_nb, &push, sizeof push);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[2]);
+        vkCmdDispatch(cmd, (rt->count + 63) / 64, 1, 1);
+        base += rt->count;
+    }
+    VkMemoryBarrier2 mb = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+    };
+    VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb };
+    vkCmdPipelineBarrier2(cmd, &di);
+    COMP_WROTE(cmd, slot->buf);   /* the uploaded values, stored through its address */
+    sg_cmd_barrier(cmd);
+    /* recording is sequential with submission here, so this command buffer is the next one submitted */
+    slot->value = sg_timeline_last_submitted(st->ctx) + 1;
+    slot->pending = true;
+    slot->buf.size = bytes;   /* what the CPU sums */
+    st->up_next++;
+    st->up_requested = false;
+}
+
+/* the binds of the render programs for this render: the game's (uniforms of this frame or the current clock) + frame */
+static bool build_render_binds(comp_state* st, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    if (!st->render_ubo.buffer && sg_buffer_create(st->ctx, 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, SG_MEM_GPU, &st->render_ubo)) return false;
+    uint32_t nb = sg_game_external_binds(st->game, cmd, &st->render_ubo, info->width, info->height, st->render_binds);
+    if (!nb) return false;
+    st->render_binds[nb++] = (sg_bind){ .binding = COMP_BINDING_FRAME, .buffer = info->frame };
+    st->render_nb = nb;
+    return true;
+}
+
+/* ---- [Draw(Field)] mesh hooks: claims before culling, then the variants' lists in the shadow and opaque passes */
+static void ray_deform(comp_state* st, VkCommandBuffer cmd, sg_scene* scene, const sg_scene_draw_data* dd, const sg_scene_hook_info* info);
+static uint32_t ray_exclude_mask(comp_state* st);
+
+static void render_pre_cull(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    if (!st->draws.count) return;
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (!scene || !build_render_binds(st, cmd, info)) return;
+    sg_scene_draw_data dd;
+    sg_scene_get_draw_data(scene, &dd);
+    if (!dd.claims) return;
+    sg_scene_ray_set_exclude_variants(scene, ray_exclude_mask(st));
+    for (uint32_t q = 0; q < st->draws.count; q++) {
+        comp_variant* v = &st->draws.v[q];
+        comp_rt* rt = &st->types[v->type];
+        if (!v->claim.pipeline || !rt->count) continue;
+        struct { uint64_t claims; uint32_t variant, capacity; } push = { dd.claims, q + 1, dd.claims_cap };
+        _Static_assert(sizeof push == COMP_CLAIM_PUSH_BYTES, "comp_codegen.c SgClaimPush");
+        sg_cmd_bind(cmd, &v->claim, st->render_binds, st->render_nb, &push, sizeof push);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &v->claim);
+        vkCmdDispatch(cmd, (rt->count + 63) / 64, 1, 1);
+    }
+    if (!(info->flags & SG_SCENE_RENDER_VIEW)) ray_deform(st, cmd, scene, &dd, info);
+}
+
+/* ---- the ray scene's deformed instances ([Draw(Field, Trace)] vertex hooks)
+ *
+ * The claims (which slot each variant draws, with which component instance) are GPU state; they are copied to a
+ * host-visible slot after the claim programs whenever the instances changed (and once a second), and once that frame
+ * finished the CPU turns the claimed slots of tracing variants into records with the slot's mesh (CPU mirror) and
+ * vertex count, one big vertex buffer for all of them, and hands them to the scene (sg_scene_ray_set_deformed). Every
+ * ray_every main renders each tracing variant's deform program writes all its records' vertices (one thread per
+ * vertex and record) and the scene refits their BLASes in the same render (before the TLAS build). A record reads its
+ * source vertices from the scene vertex buffer (ordinary meshes) or, for a virtual-geometry mesh (no vertices in the
+ * scene buffers), from the CPU source the ray scene uploaded for its BLAS (sg_scene_mesh_trace_source; word 4-5 of
+ * the record). Instances the GPU created after the last readback trace once the next readback saw them; until then
+ * they are left out: their rigid mesh is not where the vertex hook draws it (island props map onto the planet). */
+static uint32_t ray_exclude_mask(comp_state* st)
+{
+    uint32_t mask = 0;
+    for (uint32_t q = 0; q < st->draws.count; q++) if (st->draws.v[q].trace != 0) mask |= 1u << (q + 1);
+    return mask;
+}
+
+static void ray_records(comp_state* st, sg_scene* scene)
+{
+    const uint32_t* claims = st->ray_rb.buf.mapped;
+    uint32_t slots = st->ray_rb.bytes / 4;
+    uint32_t n = 0, cap = 0;
+    uint32_t* recs = NULL;
+    uint32_t first[COMP_MAX_VARIANTS] = { 0 }, cnt[COMP_MAX_VARIANTS] = { 0 }, maxv[COMP_MAX_VARIANTS] = { 0 };
+    uint64_t verts = 0;
+    for (uint32_t q = 0; q < st->draws.count; q++) {
+        first[q] = n;
+        if (st->draws.v[q].trace != 1 || !st->draws.v[q].deform.pipeline) continue;
+        for (uint32_t slot = 0; slot < slots; slot++) {
+            uint32_t c = claims[slot];
+            if ((c >> 24) != q + 1) continue;
+            uint32_t mesh = sg_scene_slot_mesh(scene, slot), vc = mesh == UINT32_MAX ? 0 : sg_scene_mesh_vertex_count(scene, mesh);
+            uint64_t source = 0;
+            if (!vc && mesh != UINT32_MAX) source = sg_scene_mesh_trace_source(scene, mesh, &vc);
+            if (!vc) continue;
+            if (n == cap) {
+                cap = cap ? cap * 2 : 256;
+                uint32_t* p = realloc(recs, (size_t)cap * COMP_RAY_RECORD_BYTES);
+                if (!p) { free(recs); return; }
+                recs = p;
+            }
+            uint32_t* r = &recs[n * COMP_RAY_RECORD_WORDS];
+            r[0] = slot; r[1] = c & 0xFFFFFFu; r[2] = vc; r[3] = (uint32_t)verts;
+            r[4] = (uint32_t)source; r[5] = (uint32_t)(source >> 32); r[6] = 0; r[7] = 0;
+            verts += vc;
+            if (vc > maxv[q]) maxv[q] = vc;
+            n++; cnt[q]++;
+        }
+    }
+    if (verts > (1u << 26)) { sg_log(st->ctx, SG_LOG_WARN, "components: %llu deformed vertices for the ray scene: too many, none traced", (unsigned long long)verts); n = 0; verts = 0; }
+    bool same = n == st->ray_rec_count && (!n || memcmp(recs, st->ray_recs, (size_t)n * COMP_RAY_RECORD_BYTES) == 0);
+    if (same) { free(recs); return; }
+    /* new geometry: the vertex buffer, the records, the scene's list */
+    retire(st, &st->ray_vbuf, NULL);
+    retire(st, &st->ray_rbuf, NULL);
+    free(st->ray_recs);
+    st->ray_recs = recs; st->ray_rec_count = n;
+    memcpy(st->ray_first, first, sizeof first); memcpy(st->ray_count, cnt, sizeof cnt); memcpy(st->ray_maxv, maxv, sizeof maxv);
+    sg_scene_ray_deform* list = n ? calloc(n, sizeof *list) : NULL;
+    if (n && (!list || sg_buffer_create(st->ctx, verts * 32u, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, SG_MEM_GPU, &st->ray_vbuf)
+              || sg_buffer_create(st->ctx, (VkDeviceSize)n * COMP_RAY_RECORD_BYTES, 0, SG_MEM_UPLOAD, &st->ray_rbuf))) {
+        free(list);
+        retire(st, &st->ray_vbuf, NULL); retire(st, &st->ray_rbuf, NULL);
+        st->ray_rec_count = 0;
+        sg_scene_ray_set_deformed(scene, NULL, 0);
+        return;
+    }
+    if (n) memcpy(st->ray_rbuf.mapped, recs, (size_t)n * COMP_RAY_RECORD_BYTES);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t* r = &recs[i * COMP_RAY_RECORD_WORDS];
+        list[i] = (sg_scene_ray_deform){ r[0], sg_scene_slot_mesh(scene, r[0]), st->ray_vbuf.address + (uint64_t)r[3] * 32u };
+    }
+    sg_scene_ray_set_deformed(scene, list, n);
+    free(list);
+    sg_log(st->ctx, SG_LOG_INFO, "components: %u deformed instance(s) in the ray scene (%llu vertices)", n, (unsigned long long)verts);
+}
+
+static void ray_deform(comp_state* st, VkCommandBuffer cmd, sg_scene* scene, const sg_scene_draw_data* dd, const sg_scene_hook_info* info)
+{
+    (void)info;
+    bool any = false;
+    for (uint32_t q = 0; q < st->draws.count; q++) any |= st->draws.v[q].trace == 1 && st->draws.v[q].deform.pipeline;
+    if (!any || !sg_scene_ray_tracing(scene)) return;
+    if (!st->ray_every) { const char* e = getenv("SGPU_RAY_DEFORM_EVERY"); st->ray_every = e && atoi(e) > 0 ? (uint32_t)atoi(e) : 2; }
+    /* a finished claims readback: the records */
+    if (st->ray_rb.pending && sg_timeline_reached(st->ctx, st->ray_rb.value)) {
+        st->ray_rb.pending = false;
+        VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = st->ray_rb.buf.memory, .size = VK_WHOLE_SIZE };
+        vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+        bool fresh = st->ray_rec_count == 0;
+        ray_records(st, scene);
+        if (fresh) st->ray_renders = 0;   /* new records deform at once */
+    }
+    /* a new readback: the instances changed, or once a second (GPU-created instances) */
+    st->ray_renders++;
+    if (!st->ray_rb.pending && (st->ray_dirty || st->ray_renders % 60 == 1)) {
+        VkDeviceSize bytes = (VkDeviceSize)dd->claims_cap * 4;
+        if (st->ray_rb.buf.size < bytes) {
+            retire(st, &st->ray_rb.buf, NULL);
+            if (sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, &st->ray_rb.buf)) memset(&st->ray_rb.buf, 0, sizeof st->ray_rb.buf);
+        }
+        if (st->ray_rb.buf.buffer && dd->claims) {
+            VkBuffer cb = sg_scene_claims_buffer(scene);
+            if (cb) {
+                sg_cmd_barrier(cmd);
+                VkBufferCopy c = { 0, 0, bytes };
+                vkCmdCopyBuffer(cmd, cb, st->ray_rb.buf.buffer, 1, &c);
+                sg_cmd_barrier(cmd);
+                st->ray_rb.value = sg_timeline_last_submitted(st->ctx) + 1;
+                st->ray_rb.pending = true;
+                st->ray_rb.bytes = (uint32_t)bytes;
+                st->ray_dirty = false;
+            }
+        }
+    }
+    if (!st->ray_rec_count || !st->ray_vbuf.buffer || (st->ray_renders % st->ray_every) != 0) return;
+    sg_cmd_barrier(cmd);   /* the claims of this render */
+    for (uint32_t q = 0; q < st->draws.count; q++) {
+        comp_variant* v = &st->draws.v[q];
+        if (v->trace != 1 || !v->deform.pipeline || !st->ray_count[q]) continue;
+        struct { uint64_t vertices, skinverts, skinmats, skins, records, out; uint32_t count, pad; } push = {
+            dd->vertices, dd->skinverts, dd->skinmats, dd->skins, st->ray_rbuf.address + (uint64_t)st->ray_first[q] * COMP_RAY_RECORD_BYTES,
+            st->ray_vbuf.address, st->ray_count[q], 0 };
+        _Static_assert(sizeof push == COMP_DEFORM_PUSH_BYTES, "comp_codegen.c SgDeformPush");
+        uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace-deform:%s", st->types[v->type].f.name);
+        sg_cmd_bind(cmd, &v->deform, st->render_binds, st->render_nb, &push, sizeof push);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &v->deform);
+        vkCmdDispatch(cmd, (st->ray_maxv[q] + 63) / 64, st->ray_count[q], 1);
+        sg_game_profile_end(st->game, cmd, profile);
+        sg_scene_ray_deformed_written(scene, st->ray_first[q], st->ray_count[q]);
+    }
+    sg_cmd_barrier(cmd);
+}
+
+static bool ensure_draw_debug(comp_state* st, comp_variant* v, uint32_t variant)
+{
+    if (v->debug.pipeline) return true;
+    if (v->debug_attempted || !v->fwd.pipeline) return false;
+    v->debug_attempted = true;
+    char name[192];
+    snprintf(name, sizeof name, "%s.DrawDebug%u", st->types[v->type].f.name, variant);
+    if (!v->debug_source || !v->debug_vertex.words) {
+        sg_log(st->ctx, SG_LOG_WARN, "%s: debug source unavailable; keeping normal material", name);
+        free_draw_debug_source(v);
+        return false;
+    }
+    sg_binding_layout bindings[SG_BINDING_MAX];
+    uint32_t count = v->fwd.binding_count;
+    for (uint32_t i = 0; i < count; i++) if (v->fwd.bindings[i].binding == 27) {
+        sg_log(st->ctx, SG_LOG_WARN, "%s: descriptor binding 27 is already occupied; keeping normal material", name);
+        free_draw_debug_source(v);
+        return false;
+    }
+    if (count >= SG_BINDING_MAX) {
+        sg_log(st->ctx, SG_LOG_WARN, "%s: no descriptor binding available for debug records", name);
+        free_draw_debug_source(v);
+        return false;
+    }
+    memcpy(bindings, v->fwd.bindings, count * sizeof *bindings);
+    bindings[count++] = (sg_binding_layout){ 27, SG_BIND_STORAGE_BUFFER };
+    sg_spirv fragment = { 0 };
+    char* diagnostics = NULL;
+    sg_result result = sg_compile_glsl_ex(st->ctx->tool_dir, st->cache_dir, v->debug_source, "frag", name, &fragment, &diagnostics);
+    if (!result) {
+        sg_graphics_desc desc = {
+            .vs = &v->debug_vertex, .fs = &fragment, .bindings = bindings, .binding_count = count,
+            .push_bytes = COMP_DRAW_PUSH_BYTES, .set1 = st->tex_layout,
+            .depth_format = SG_SCENE_FORMAT_DEPTH,
+            .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = v->two_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_FRONT_BIT,
+            .depth_test = true, .depth_write = true,
+        };
+        sg_scene* scene = sg_scene_module_get(st->game);
+        desc.color_count = sg_scene_opaque_formats(scene, desc.color_formats);
+        result = traced_graphics_pipeline_create(st->ctx, &desc, &v->debug, name, "mesh-debug");
+    }
+    if (result) sg_log(st->ctx, SG_LOG_WARN, "%s: geometry debug unavailable; keeping normal material: %s", name,
+        diagnostics && diagnostics[0] ? diagnostics : sg_last_error());
+    free(diagnostics);
+    sg_spirv_free(&fragment);
+    free_draw_debug_source(v);
+    return result == SG_OK;
+}
+
+static bool deferred_variant(comp_state* st, const comp_variant* v);
+static void draw_variants_mode_ex(comp_state* st, VkCommandBuffer cmd, bool shadow, bool depth, bool prepass, bool capture);
+static void draw_variants_mode(comp_state* st, VkCommandBuffer cmd, bool shadow, bool depth, bool prepass)
+{
+    draw_variants_mode_ex(st, cmd, shadow, depth, prepass, false);
+}
+/* capture: the deferred variants' capture pipelines (camera vertex programs as in the opaque pass: push pad 0) */
+static void draw_variants_mode_ex(comp_state* st, VkCommandBuffer cmd, bool shadow, bool depth, bool prepass, bool capture)
+{
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (!scene || !st->draws.count || !st->binds_ready) return;
+    sg_scene_draw_data dd;
+    sg_scene_get_draw_data(scene, &dd);
+    if (!dd.claims || !dd.draws) return;
+    sg_bind binds[SG_BINDING_MAX + 16   /* the render binds + shadow map, four material arrays, capture, tile mask */];
+    uint32_t nb = st->render_nb;
+    memcpy(binds, st->render_binds, nb * sizeof *binds);
+    if (!shadow) {
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SHADOW_MAP, .image = dd.shadow, .sampler = dd.shadow_sampler };
+    }
+    binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_TEX, .image = dd.textures, .sampler = dd.texture_sampler };
+    binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_NORMAL_TEX, .image = dd.normal_textures, .sampler = dd.texture_sampler };
+    binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_ORM_TEX, .image = dd.orm_textures, .sampler = dd.texture_sampler };
+    struct { uint64_t vertices, skinverts, skinmats, skins, drawinfo, claims; uint32_t shadow, pad; uint64_t drawaux, sourceids; } push = {
+        dd.vertices, dd.skinverts, dd.skinmats, dd.skins, dd.draw_info, dd.claims, shadow ? 1u : 0u, depth ? 1u : 0u, dd.draw_aux, dd.source_ids };
+    _Static_assert(sizeof push == COMP_DRAW_PUSH_BYTES, "comp_codegen.c SgDrawPush");
+    /* Match traced and screen hooks' component order. Keep variant/claim IDs stable: sorting the
+       variants themselves would change which hook owns an instance when several claim it. */
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        for (uint32_t q = 0; q < st->draws.count; q++) {
+            comp_variant* v = &st->draws.v[q];
+            if (v->type != st->order[k]) continue;
+            sg_pipeline* p = capture ? &v->capture : shadow ? &v->shadow : depth ? &v->depth : &v->fwd;
+            if (!p->pipeline) continue;
+            if (capture && !deferred_variant(st, v)) continue;
+            if (!capture && !shadow && !depth && st->defer_skip && deferred_variant(st, v)) continue;
+            /* Depth pre-pass: virtual geometry (dense clusters, cheap to rasterise) and ordinary meshes without a vertex
+               hook. Procedural carriers (terrain clipmaps, the sea grid, grass) cost a full vertex run to pre-pass and
+               barely occlude, so they only depth test against it (measured: island-gs, docs/virtual-geometry.md). */
+            bool ordinary = (!depth || (prepass && v->vm < 0)) && !(prepass && st->prepass_vg_only);
+            if (prepass && !ordinary && !sg_scene_get_virtual_draw_data(scene, &(sg_scene_draw_data){ 0 })) continue;
+            uint32_t list = SG_SCENE_HOOK_LIST(q + 1) + (shadow ? 1u : 0u);
+            uint32_t profile = sg_game_profile_begin(st->game, cmd, "%s:%s", capture ? "capture" : shadow ? "shadow" : prepass ? "prepass" : depth ? "depth" : "mesh", st->types[v->type].f.name);
+            /* SGPU_MOTION_FULL=1 (A/B): every vertex hook runs its motion-vector second run (comp_hook_motion_inputs) */
+            static int motion_full = -1;
+            if (motion_full < 0) { const char* e = getenv("SGPU_MOTION_FULL"); motion_full = e && e[0] == '1'; }
+            if (motion_full && !shadow && !depth) push.pad |= 4u;
+            sg_cmd_bind(cmd, p, binds, nb, &push, sizeof push);
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+            /* The provisional depth pass only feeds virtual-geometry occlusion: ordinary meshes are not redrawn there either
+               there (fewer occluders only makes that test more conservative; the final pass draws everything). */
+            if (ordinary) {
+                vkCmdBindIndexBuffer(cmd, dd.indices, 0, VK_INDEX_TYPE_UINT32);
+                sg_cmd_draw_indexed_indirect_count(sg_game_context(st->game), cmd, dd.draws, (VkDeviceSize)list * dd.draw_cap * 20, dd.counts, (VkDeviceSize)list * 4, dd.draw_cap, 20);
+            }
+            sg_scene_draw_data virtual_draw;
+            if (!(prepass && st->prepass_skip_virtual) && sg_scene_get_virtual_draw_data(scene, &virtual_draw)) {
+                push.vertices = virtual_draw.vertices; push.drawinfo = virtual_draw.draw_info;
+                push.drawaux = virtual_draw.draw_aux; push.sourceids = virtual_draw.source_ids;
+                sg_pipeline* virtual_pipeline = p;
+                if (!shadow && !depth && !capture && st->depth_complete && v->fwd_eq.pipeline && v->depth.pipeline) virtual_pipeline = &v->fwd_eq;
+                uint32_t virtual_nb = nb;
+                if (!shadow && !depth && virtual_draw.debug_mode && virtual_draw.debug_draw_info && virtual_draw.debug_records
+                    && (virtual_draw.debug_variant_mask & (1u << (q + 1u))) && ensure_draw_debug(st, v, q)) {
+                    virtual_pipeline = &v->debug;
+                    push.drawinfo = virtual_draw.debug_draw_info;
+                    push.pad = (virtual_draw.debug_mode << 8u) | 1u;
+                    binds[virtual_nb++] = (sg_bind){ .binding = 27, .buffer = virtual_draw.debug_records };
+                }
+                sg_cmd_bind(cmd, virtual_pipeline, binds, virtual_nb, &push, sizeof push);
+                if (virtual_pipeline != p) bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, virtual_pipeline);
+                vkCmdBindIndexBuffer(cmd, virtual_draw.indices, 0, VK_INDEX_TYPE_UINT32);
+                /* The overflow redraw (VG_ONLY pre-pass) reads the GPU-gated count row: the lists' counts only when the
+                   selection overflowed, else 0, so the command processor walks nothing (scene_vg_select.glsl SG_VG_SELECT_GATE). */
+                VkDeviceSize count_offset = (prepass && st->prepass_vg_only ? virtual_draw.counts_gated_offset : 0) + (VkDeviceSize)list * 4;
+                sg_cmd_draw_indexed_indirect_count(sg_game_context(st->game), cmd, virtual_draw.draws, (VkDeviceSize)list * virtual_draw.draw_cap * 20,
+                    virtual_draw.counts, count_offset, virtual_draw.draw_cap, 20);
+                push.vertices = dd.vertices; push.drawinfo = dd.draw_info; push.drawaux = dd.draw_aux; push.sourceids = dd.source_ids;
+                push.pad = depth ? 1u : 0u;
+            }
+            sg_game_profile_end(st->game, cmd, profile);
+        }
+    }
+}
+
+static void draw_variants(comp_state* st, VkCommandBuffer cmd, bool shadow) { draw_variants_mode(st, cmd, shadow, false, false); }
+
+static void render_draw_depth(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    uint32_t frame_binding = UINT32_MAX;
+    for (uint32_t i = 0; i < st->render_nb; i++) if (st->render_binds[i].binding == COMP_BINDING_FRAME) frame_binding = i;
+    if (frame_binding == UINT32_MAX) return;
+    sg_buffer* previous = st->render_binds[frame_binding].buffer;
+    st->render_binds[frame_binding].buffer = info->frame;
+    draw_variants_mode(st, cmd, false, true, false);
+    st->render_binds[frame_binding].buffer = previous;
+}
+
+/* the camera depth pre-pass: ordinary and virtual meshes through their depth programs (same vertex program and
+   push constants as their draw pass apart from IsDepthPass, so positions are bit-identical) */
+static void render_draw_prepass(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    /* A seeded camera depth already holds the virtual-geometry cut: draw only the hook-free ordinary meshes. */
+    st->prepass_skip_virtual = (info->flags & SG_SCENE_RENDER_VG_SEEDED) != 0;
+    st->prepass_vg_only = (info->flags & SG_SCENE_RENDER_VG_ONLY) != 0;
+    draw_variants_mode(user, cmd, false, true, true);
+    st->prepass_skip_virtual = false;
+    st->prepass_vg_only = false;
+}
+
+static void render_select_geometry(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info, const sg_scene_geometry_dispatch* dispatch)
+{
+    comp_state* st = user;
+    if (!st->binds_ready) return;
+    sg_bind binds[SG_BINDING_MAX + 8]; uint32_t count = 0;
+    for (uint32_t i = 0; i < st->render_nb; i++) {
+        sg_bind bind = st->render_binds[i];
+        if (bind.binding == SG_VG_HIZ_PREVIOUS_BINDING || bind.binding == SG_VG_HIZ_CURRENT_BINDING) continue;
+        if (bind.binding == COMP_BINDING_FRAME) bind.buffer = info->frame;
+        binds[count++] = bind;
+    }
+    if (dispatch->stage == SG_VG_SELECT_SHADE) {
+        /* the vertex cache: each variant's queued tiles (scene_vg_gpu.h), indirect args at 16 bytes per variant id */
+        if (!dispatch->indirect) return;
+        for (uint32_t i = 0; i < st->draws.count && i + 1 < SG_VG_VCACHE_VARIANTS; i++) {
+            sg_pipeline* pipeline = &st->draws.v[i].vcache;
+            if (!pipeline->pipeline) continue;
+            struct { uint64_t vertices, skinverts, skinmats, skins, records, out; uint32_t count, pad; } push = {
+                0, 0, 0, 0, dispatch->vcache_lists + (uint64_t)(i + 1) * dispatch->vcache_capacity * 4u, dispatch->vcache_pool,
+                dispatch->vcache_capacity, i + 1 };
+            _Static_assert(sizeof push == COMP_DEFORM_PUSH_BYTES, "comp_codegen.c SgDeformPush");
+            sg_cmd_bind(cmd, pipeline, binds, count, &push, sizeof push);
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdDispatchIndirect(cmd, dispatch->indirect->buffer, dispatch->indirect_offset + (VkDeviceSize)(i + 1) * 16u);
+        }
+        return;
+    }
+    binds[count++] = (sg_bind){ .binding = SG_VG_HIZ_PREVIOUS_BINDING, .image = dispatch->previous_hiz, .sampler = dispatch->sampler };
+    binds[count++] = (sg_bind){ .binding = SG_VG_HIZ_CURRENT_BINDING, .image = dispatch->current_hiz, .sampler = dispatch->sampler };
+    for (uint32_t i = 0; i < st->draws.count; i++) {
+        sg_pipeline* pipeline = &st->draws.v[i].geometry;
+        if (!pipeline->pipeline) continue;
+        sg_vg_select_push push = { dispatch->root, dispatch->stage, dispatch->pass, dispatch->level, i + 1 };
+        sg_cmd_bind(cmd, pipeline, binds, count, &push, sizeof push);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        if (dispatch->indirect) vkCmdDispatchIndirect(cmd, dispatch->indirect->buffer, dispatch->indirect_offset);
+        else vkCmdDispatch(cmd, dispatch->groups, 1, 1);
+    }
+}
+
+static uint32_t render_geometry_shade_mask(void* user)
+{
+    comp_state* st = user;
+    uint32_t mask = 0;
+    if (st->binds_ready) for (uint32_t i = 0; i < st->draws.count && i + 1 < SG_VG_VCACHE_VARIANTS; i++)
+        if (st->draws.v[i].vcache.pipeline) mask |= 1u << (i + 1);
+    return mask;
+}
+
+static uint32_t render_geometry_programs(void* user)
+{
+    comp_state* st = user;
+    uint32_t n = 0;
+    if (st->binds_ready) for (uint32_t i = 0; i < st->draws.count; i++) if (st->draws.v[i].geometry.pipeline) n++;
+    return n;
+}
+
+static void render_draw_shadow(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    (void)info;
+    draw_variants(user, cmd, true);
+}
+
+/* ---- [Draw(AfterLighting)] screen hooks: each type with screen functions draws a fullscreen pass from the current image
+   into the other one (hdr <-> the view's post image); an odd number of passes ends with a copy back into hdr */
+static uint32_t screen_types(comp_state* st, uint32_t* out)
+{
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < st->type_count && n < 64; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (rt->f.has_screen && rt->rpipe[4].pipeline && rt->count) out[n++] = st->order[k];
+    }
+    return n;
+}
+
+static void capture_destroy(comp_state* st, comp_capture* a)
+{
+    for (uint32_t k = 0; k < COMP_CAPTURES; k++) {
+        if (a->layer[k]) vkDestroyImageView(st->ctx->device, a->layer[k], NULL);
+        a->layer[k] = VK_NULL_HANDLE;
+    }
+    sg_image_destroy(st->ctx, &a->img);
+    sg_buffer_destroy(st->ctx, &a->tiles);
+}
+
+/* the view's capture attachments for [Draw(Deferred)] pixel hooks (created on first use and on resize) */
+static comp_capture* capture_images(comp_state* st, const void* key, uint32_t w, uint32_t h)
+{
+    comp_capture* a = NULL;
+    for (int i = 0; i < 4 && !a; i++) if (st->captures[i].used && st->captures[i].key == key) a = &st->captures[i];
+    for (int i = 0; i < 4 && !a; i++) if (!st->captures[i].used) a = &st->captures[i];
+    if (!a) {
+        a = &st->captures[0];
+        for (int i = 1; i < 4; i++) if (st->captures[i].last < a->last) a = &st->captures[i];
+    }
+    if (a->key != key || a->w != w || a->h != h || !a->img.image) {
+        a->used = false;
+        if (a->img.image) {   /* a resize: rare, so simply wait for the GPU before replacing the layer views */
+            vkDeviceWaitIdle(st->ctx->device);
+            capture_destroy(st, a);
+        }
+        sg_image_desc d = { .width = w, .height = h, .depth = 1, .mips = 1, .layers = COMP_CAPTURES, .format = COMP_CAPTURE_FORMAT,
+                            .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D_ARRAY };
+        if (sg_image_create(st->ctx, &d, &a->img)) return NULL;
+        VkDeviceSize tiles = (VkDeviceSize)((w + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE) * ((h + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE);
+        if (sg_buffer_create(st->ctx, tiles * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, SG_MEM_GPU, &a->tiles)) { capture_destroy(st, a); return NULL; }
+        for (uint32_t k = 0; k < COMP_CAPTURES; k++) {
+            VkImageViewCreateInfo vi = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = a->img.image,
+                .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = COMP_CAPTURE_FORMAT,
+                .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, k, 1 } };
+            if (vkCreateImageView(st->ctx->device, &vi, NULL, &a->layer[k]) != VK_SUCCESS) { capture_destroy(st, a); return NULL; }
+        }
+        a->key = key; a->w = w; a->h = h; a->used = true;
+    }
+    a->last = ++st->post_clock;
+    return a;
+}
+
+/* a deferred variant draws through capture + resolve in this render (main renders; views draw it forward) */
+static bool deferred_type(comp_state* st, const comp_variant* v);
+static bool deferred_variant(comp_state* st, const comp_variant* v) { return v->deferred && v->capture.pipeline && v->resolve.pipeline && v->tiles.pipeline && deferred_type(st, v); }
+/* SGPU_DEFERRED_TYPES=Name,Name (A/B): only these types' deferred methods draw deferred, the rest forward */
+static bool deferred_type(comp_state* st, const comp_variant* v)
+{
+    static char list[512];
+    static int init = 0;
+    if (!init) { const char* e = getenv("SGPU_DEFERRED_TYPES"); snprintf(list, sizeof list, ",%s,", e ? e : "*"); init = 1; }
+    if (!strcmp(list, ",*,")) return true;
+    char key[128];
+    snprintf(key, sizeof key, ",%s,", st->types[v->type].f.name);
+    return strstr(list, key) != NULL;
+}
+static bool deferred_render(comp_state* st, const sg_scene_hook_info* info)
+{
+    if (!info || (info->flags & SG_SCENE_RENDER_VIEW)) return false;
+    static int off = -1;   /* SGPU_DEFERRED=0 (A/B): deferred variants shade forward like every other mesh */
+    if (off < 0) { const char* e = getenv("SGPU_DEFERRED"); off = e && e[0] == '0'; }
+    if (off) return false;
+    /* The virtual-geometry debug view: every type draws forward through the cluster debug pipeline. */
+    sg_scene* debug_scene = sg_scene_module_get(st->game);
+    sg_scene_draw_data debug_draw;
+    if (debug_scene && sg_scene_get_virtual_draw_data(debug_scene, &debug_draw) && debug_draw.debug_mode) return false;
+    bool any = false;
+    for (uint32_t q = 0; q < st->draws.count; q++) any |= deferred_variant(st, &st->draws.v[q]);
+    return any && capture_images(st, info->key, info->width, info->height) != NULL;
+}
+
+static sg_image* post_image(comp_state* st, const void* key, uint32_t w, uint32_t h)
+{
+    comp_post* a = NULL;
+    for (int i = 0; i < 4 && !a; i++) if (st->posts[i].used && st->posts[i].key == key) a = &st->posts[i];
+    for (int i = 0; i < 4 && !a; i++) if (!st->posts[i].used) a = &st->posts[i];
+    if (!a) {   /* least recently used */
+        a = &st->posts[0];
+        for (int i = 1; i < 4; i++) if (st->posts[i].last < a->last) a = &st->posts[i];
+    }
+    if (a->key != key || a->w != w || a->h != h || !a->img.image) {
+        if (a->img.image) {
+            if (st->garbage_count == st->garbage_cap) { vkDeviceWaitIdle(st->ctx->device); sg_image_destroy(st->ctx, &a->img); }
+            else { comp_garbage g = { 0 }; g.img = a->img; memset(&a->img, 0, sizeof a->img); st->garbage[st->garbage_count++] = g; }
+        }
+        sg_image_desc d = { .width = w, .height = h, .depth = 1, .mips = 1, .layers = 1, .format = SG_SCENE_FORMAT_HDR,
+                            .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D };
+        if (sg_image_create(st->ctx, &d, &a->img)) { a->used = false; return NULL; }
+        a->key = key; a->w = w; a->h = h; a->used = true;
+    }
+    a->last = ++st->post_clock;
+    return &a->img;
+}
+
+/* one screen pass of a gated chain: src sampled, dst loaded (a skipped draw leaves it as it was), drawn when the
+   record at `rec` of the gate buffer says so (pipe = the type's screen pipeline, or the copy pipeline: rt NULL) */
+static void gated_screen_pass(comp_state* st, VkCommandBuffer cmd, const sg_scene_hook_info* info, const sg_scene_draw_data* dd,
+                              comp_rt* rt, sg_image* src, sg_image* dst, VkDeviceSize rec)
+{
+    sg_bind binds[SG_BINDING_MAX + 8];
+    VkViewport vp = { 0, 0, (float)info->width, (float)info->height, 0, 1 };
+    VkRect2D sc = { { 0, 0 }, { info->width, info->height } };
+    sg_cmd_image_barrier(cmd, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    sg_cmd_image_barrier(cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkSampler lin = sg_sampler_get(st->ctx, &(sg_sampler_desc){ VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
+    uint32_t nb = 0;
+    if (rt) {
+        nb = st->render_nb;
+        memcpy(binds, st->render_binds, nb * sizeof *binds);
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_COLOR, .image = src, .sampler = lin };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_DEPTH, .image = info->depth, .sampler = dd->shadow_sampler };
+    } else binds[nb++] = (sg_bind){ .binding = 0, .image = src, .sampler = lin };
+    VkRenderingAttachmentInfo att = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = dst->view,
+                                      .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                      .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
+    VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1,
+                           .colorAttachmentCount = 1, .pColorAttachments = &att };
+    vkCmdBeginRendering(cmd, &ri);
+    vkCmdSetViewport(cmd, 0, 1, &vp);
+    vkCmdSetScissor(cmd, 0, 1, &sc);
+    sg_pipeline* p = rt ? &rt->rpipe[4] : &st->copy_pipe;
+    sg_cmd_bind(cmd, p, binds, nb, NULL, 0);
+    if (rt) bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    if (rt) bind_view_set(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p, info);
+    vkCmdDrawIndirect(cmd, st->gate.buffer, rec, 1, 16);
+    vkCmdEndRendering(cmd);
+    sg_cmd_barrier(cmd);
+}
+
+static void render_post(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    uint32_t list[64];
+    uint32_t n = screen_types(st, list);
+    if (!n || !st->binds_ready) return;
+    sg_scene* scene = sg_scene_module_get(st->game);
+    sg_image* other = post_image(st, info->key, info->width, info->height);
+    if (!scene || !other) return;
+    sg_scene_draw_data dd;
+    sg_scene_get_draw_data(scene, &dd);
+    /* fused screen passes (compile_screen_groups): while the screen list is the compiled plan, one pass per run of
+       types, px.color chained in registers; asleep types skip their region (gate words) */
+    const comp_fused_groups* fg = &st->fgroups;
+    bool fused = fg->scount > 0 && fg->splan_n == n && memcmp(fg->splan, list, n * sizeof *list) == 0;
+    for (uint32_t q = 0; fused && q < fg->scount; q++) fused = fg->spipe[q].pipeline != VK_NULL_HANDLE;
+    if (fused) {
+        bool gated = st->gate_on && !sg_game_is_editing(st->game) && st->gate_screens == n;
+        struct { uint64_t gate; uint32_t pad0, pad1; } push = { gated ? st->gate.address : 0, 0, 0 };
+        _Static_assert(sizeof push == COMP_SCREEN_FUSED_PUSH_BYTES, "comp_codegen.c SgScreenFusedPush");
+        VkSampler lin = sg_sampler_get(st->ctx, &(sg_sampler_desc){ VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
+        VkViewport vp = { 0, 0, (float)info->width, (float)info->height, 0, 1 };
+        VkRect2D sc = { { 0, 0 }, { info->width, info->height } };
+        sg_image* cur = info->hdr;
+        for (uint32_t q = 0; q < fg->scount; q++) {
+            sg_image* dst = cur == info->hdr ? other : info->hdr;
+            sg_pipeline* p = (sg_pipeline*)&fg->spipe[q];
+            uint32_t profile = fg->sn[q] > 1 ? sg_game_profile_begin(st->game, cmd, "screen:fused%u+%u", fg->sfirst[q], fg->sn[q])
+                                             : sg_game_profile_begin(st->game, cmd, "screen:%s", st->types[list[fg->sfirst[q]]].f.name);
+            sg_cmd_image_barrier(cmd, cur, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            sg_cmd_image_barrier(cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            sg_bind binds[SG_BINDING_MAX + 8];
+            uint32_t nb = st->render_nb;
+            memcpy(binds, st->render_binds, nb * sizeof *binds);
+            binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_COLOR, .image = cur, .sampler = lin };
+            binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_DEPTH, .image = info->depth, .sampler = dd.shadow_sampler };
+            VkRenderingAttachmentInfo att = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = dst->view,
+                                              .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                              .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
+            VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1,
+                                   .colorAttachmentCount = 1, .pColorAttachments = &att };
+            vkCmdBeginRendering(cmd, &ri);
+            vkCmdSetViewport(cmd, 0, 1, &vp);
+            vkCmdSetScissor(cmd, 0, 1, &sc);
+            sg_cmd_bind(cmd, p, binds, nb, &push, sizeof push);
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+            bind_view_set(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p, info);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+            vkCmdEndRendering(cmd);
+            sg_cmd_barrier(cmd);
+            sg_game_profile_end(st->game, cmd, profile);
+            cur = dst;
+        }
+        if (cur != info->hdr) {
+            uint32_t profile = sg_game_profile_begin(st->game, cmd, "screen:copy");
+            sg_cmd_image_barrier(cmd, cur, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            sg_cmd_image_barrier(cmd, info->hdr, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkImageCopy c = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                              .extent = { info->width, info->height, 1 } };
+            vkCmdCopyImage(cmd, cur->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, info->hdr->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+            sg_game_profile_end(st->game, cmd, profile);
+        }
+        sg_cmd_image_barrier(cmd, info->hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        return;
+    }
+    if (st->gate_on && !sg_game_is_editing(st->game) && st->gate_screens == n && st->copy_pipe.pipeline) {
+        /* gated (play mode): type k draws hdr -> other when an even number of the types before it drew, other -> hdr when
+           an odd number did (the GPU knows which: comp_gate_args_code); a skipped type touches nothing, and an odd total
+           ends with a copy back. Asleep types cost two empty passes instead of a full-screen one. */
+        for (uint32_t k = 0; k < n; k++) {
+            comp_rt* rt = &st->types[list[k]];
+            uint32_t profile = sg_game_profile_begin(st->game, cmd, "screen:%s", rt->f.name);
+            gated_screen_pass(st, cmd, info, &dd, rt, info->hdr, other, COMP_GATE_SCREEN(k, 0));
+            gated_screen_pass(st, cmd, info, &dd, rt, other, info->hdr, COMP_GATE_SCREEN(k, 1));
+            sg_game_profile_end(st->game, cmd, profile);
+        }
+        uint32_t profile = sg_game_profile_begin(st->game, cmd, "screen:copy");
+        gated_screen_pass(st, cmd, info, &dd, NULL, other, info->hdr, COMP_GATE_COPY);
+        sg_game_profile_end(st->game, cmd, profile);
+        sg_cmd_image_barrier(cmd, info->hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        return;
+    }
+    sg_image* cur = info->hdr;
+    sg_bind binds[SG_BINDING_MAX + 8];
+    VkViewport vp = { 0, 0, (float)info->width, (float)info->height, 0, 1 };
+    VkRect2D sc = { { 0, 0 }, { info->width, info->height } };
+    for (uint32_t k = 0; k < n; k++) {
+        comp_rt* rt = &st->types[list[k]];
+        sg_image* dst = cur == info->hdr ? other : info->hdr;
+        sg_cmd_image_barrier(cmd, cur, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        sg_cmd_image_barrier(cmd, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        uint32_t nb = st->render_nb;
+        memcpy(binds, st->render_binds, nb * sizeof *binds);
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_COLOR, .image = cur, .sampler = sg_sampler_get(st->ctx, &(sg_sampler_desc){ VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false }) };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_DEPTH, .image = info->depth, .sampler = dd.shadow_sampler };
+        VkRenderingAttachmentInfo att = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = dst->view,
+                                          .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                          .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
+        VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1,
+                               .colorAttachmentCount = 1, .pColorAttachments = &att };
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        sg_cmd_bind(cmd, &rt->rpipe[4], binds, nb, NULL, 0);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, &rt->rpipe[4]);
+        bind_view_set(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, &rt->rpipe[4], info);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+        sg_cmd_barrier(cmd);
+        cur = dst;
+    }
+    if (cur != info->hdr) {
+        sg_cmd_image_barrier(cmd, cur, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        sg_cmd_image_barrier(cmd, info->hdr, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkImageCopy c = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                          .extent = { info->width, info->height, 1 } };
+        vkCmdCopyImage(cmd, cur->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, info->hdr->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    }
+    sg_cmd_image_barrier(cmd, info->hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
+/* types with AfterOpaque kernels and instances */
+static uint32_t after_opaque_types(comp_state* st)
+{
+    uint32_t n = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->count) continue;
+        for (uint32_t q = 0; q < rt->f.method_count; q++)
+            if (rt->f.methods[q].kind == COMP_METHOD_KERNEL && rt->f.methods[q].stage == COMP_STAGE_AFTER_OPAQUE) { n++; break; }
+    }
+    return n;
+}
+
+static void trace_bounds_issue(comp_state* st, VkCommandBuffer cmd, const sg_scene_hook_info* info);
+
+static void render_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    st->render_active = false;
+    st->binds_ready = false;
+    /* edit mode: nobody calls update(), so hot reload of the component files is polled here */
+    if (sg_game_is_editing(st->game)) {
+        double now = sg_time_seconds();
+        if (now - st->edit_poll > 0.5) { st->edit_poll = now; comp_update(st->game, st, 1.0); }
+    }
+    /* edit mode: the game records no frames of its own (no begin_frame), so scene edits are picked up here, before
+       anything decides whether there is something to draw (a type left uncompiled gets its first instance here) */
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (scene && sg_scene_generation(scene) != st->scene_gen) {
+        sg_str diag = { 0 };
+        sg_result r = rebuild(st, NULL, 0, false, &diag);
+        if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
+        if (r) sg_log(st->ctx, SG_LOG_ERROR, "components: rebuild failed: %s", sg_last_error());
+        sg_str_free(&diag);
+    }
+    /* a progressive load's finished types, and the types whose first instance just appeared (compile only what the
+       scene uses: synchronous headless, in the background with a window while the editor keeps drawing) */
+    if (st->pending) pending_poll(st);
+    if (reload_is_lazy(st)) reload_poll(st, false);
+    else if (st->lazy_pending && !st->reload && !st->pending) lazy_reload(st);
+    uint32_t list[64];
+    bool cont;
+    uint32_t n = render_types(st, list, &cont);
+    bool up = st->up_requested && up_types(st) > 0;
+    uint32_t slist[64];
+    if (!n && !up && !st->draws.count && !screen_types(st, slist) && !after_opaque_types(st)) return;
+    if (!build_render_binds(st, cmd, info)) return;
+    st->binds_ready = true;
+    if (up) up_dispatch(st, cmd);
+    trace_bounds_issue(st, cmd, info);
+}
+
+/* the render programs' binds: the game's + frame + this render's sun shadow map (sgLightingStandard) */
+static uint32_t render_pixel_binds(comp_state* st, sg_bind* out, sg_image* opaque_depth)
+{
+    uint32_t nb = st->render_nb;
+    memcpy(out, st->render_binds, nb * sizeof *out);
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (scene) {
+        sg_scene_draw_data dd;
+        sg_scene_get_draw_data(scene, &dd);
+        if (dd.shadow) {
+            out[nb++] = (sg_bind){ .binding = COMP_BINDING_SHADOW_MAP, .image = dd.shadow, .sampler = dd.shadow_sampler };
+            /* The shared bind list uses a read-only placeholder during opaque draw, never its depth attachment.
+               The generic resolve has no depth binding; sg_cmd_bind ignores this unused entry. */
+            if (st->opaque_depth) out[nb++] = (sg_bind){ .binding = COMP_BINDING_SCENE_DEPTH,
+                .image = opaque_depth ? opaque_depth : dd.shadow, .sampler = dd.shadow_sampler };
+        }
+    }
+    return nb;
+}
+
+/* ---- [Kernel(Stage = AfterOpaque)]: inside every main render after the opaque pass, the traced draws and the direct
+   views (scene hook after_opaque, G-buffer mode): types in execution order, each type's kernels in file order, with
+   the render's binds (frame constants = this render's camera), the texture array and the view set. Threads = 0: one
+   thread per pixel of the view, groups folded into z past 65535. Play mode only, like every kernel. */
+/* an AfterOpaque kernel: this render's binds, the texture array and the view set */
+typedef struct sched_view_dispatch {
+    comp_state* st;
+    sg_pipeline* pipe;
+    const sg_scene_hook_info* info;   /* valid until the batch is flushed (inside the hook) */
+    uint32_t g[3];
+} sched_view_dispatch;
+
+static void record_view_dispatch(void* user, VkCommandBuffer cmd, const void* payload)
+{
+    (void)user;
+    const sched_view_dispatch* d = payload;
+    sg_cmd_bind(cmd, d->pipe, d->st->view_binds, d->st->view_nb, NULL, 0);
+    bind_textures(d->st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, d->pipe);
+    bind_view_set(d->st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, d->pipe, d->info);
+    vkCmdDispatch(cmd, d->g[0], d->g[1], d->g[2]);
+}
+
+static void render_after_opaque(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    if (!st->binds_ready || sg_game_is_editing(st->game) || !info->view_set) return;
+    /* one batch (scheduled like the frame's kernels, src/game/sched.h) */
+    sched_prepare(st);
+    if (!st->sched) return;
+    sg_sched_begin(st->sched, st->game, cmd);
+    sched_canon(st, st->render_binds, st->render_nb);
+    /* the render's binds + its sun shadow map (volumetric light marches it per froxel) */
+    st->view_nb = render_pixel_binds(st, st->view_binds, NULL);
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->f.kernel_count || !rt->count) continue;
+        uint32_t kn = 0;
+        for (uint32_t q = 0; q < rt->f.method_count && kn < COMP_MAX_KERNELS; q++) {
+            const comp_method* m = &rt->f.methods[q];
+            if (m->kind != COMP_METHOD_KERNEL) continue;
+            sg_pipeline* p = &rt->kpipe[kn++];
+            if (m->stage != COMP_STAGE_AFTER_OPAQUE || !p->pipeline) continue;
+            uint64_t threads = m->threads ? m->threads : (uint64_t)info->width * info->height;
+            uint64_t groups = (threads + m->local - 1) / m->local;
+            if (!groups) continue;
+            uint32_t gx = groups > 65535u ? 65535u : (uint32_t)groups;
+            uint32_t gz = (uint32_t)((groups + gx - 1) / gx);
+            char name[160];
+            snprintf(name, sizeof name, "kernel:%s.%s", rt->f.name, m->name);
+            sched_view_dispatch v = { st, p, info, { gx, rt->count, gz } };
+            sg_sched_res res[SR_MAX];
+            bool opaque = false;
+            uint32_t n = sched_resolve(st, p->access, res, 0, &opaque);
+            sched_dump(st, p, name);
+            sg_sched_add(st->sched, record_view_dispatch, NULL, &v, sizeof v, name, true, res, n, opaque);
+        }
+    }
+    sg_sched_flush(st->sched);
+}
+
+/* the fused traced pipeline was built for exactly this render list (the compile-time plan: types with OnRenderPixel /
+   [Draw] ray functions by order, then name) */
+static bool fuse_all(void)
+{
+    static int all = -1;
+    if (all < 0) { const char* e = getenv("SGPU_TRACE_FUSE"); all = e && strcmp(e, "all") == 0; }
+    return all != 0;
+}
+
+static bool fused_ready(comp_state* st, const uint32_t* list, uint32_t n)
+{
+    if (!st->link_pipe[4].pipeline || n < 2 || n > COMP_FUSED_MAX || fuse_disabled()) return false;
+    uint32_t plan[64], m = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const comp_file* f = &st->types[t].f;
+        if (!f->has_render) continue;
+        uint32_t at = 0;
+        while (at < m) {
+            const comp_file* b = &st->types[plan[at]].f;
+            if (b->order > f->order || (b->order == f->order && strcmp(b->name, f->name) > 0)) break;
+            at++;
+        }
+        if (m >= 64) return false;
+        for (uint32_t k = m++; k > at; k--) plan[k] = plan[k - 1];
+        plan[at] = t;
+    }
+    if (m != n) return false;
+    for (uint32_t k = 0; k < n; k++) if (plan[k] != list[k]) return false;
+    return true;
+}
+
+/* SGPU_TRACE_BOUNDS=0: the traced passes ignore TraceBounds (A/B) */
+static bool trace_bounds_off(void)
+{
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("SGPU_TRACE_BOUNDS"); off = e && e[0] == '0'; }
+    return off != 0;
+}
+
+/* SGPU_TRACE_BOUNDS=empty: every box draws nothing (measures what a culled pass still costs; the image is wrong) */
+static bool trace_bounds_empty(void)
+{
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SGPU_TRACE_BOUNDS"); on = e && strcmp(e, "empty") == 0; }
+    return on != 0;
+}
+
+/* ---- trace bounds (comp.h): in the render's prepare hook (after the GPU camera; the dispatches overlap the shadow
+   pass), each traced type with TraceBounds ORs its boxes' tiles into its slot's mask in the view's args buffer; the
+   camera level's passes (render_prepare_lit) read the masks behind a barrier, then clear them for the next render. */
+static void trace_bounds_issue(comp_state* st, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    st->bounds_on = false;
+    if (trace_bounds_off() || !st->link_pipe[5].pipeline || info->width > 0xFFFFu || info->height > 0xFFFFu) return;
+    uint32_t list[64];
+    bool cont;
+    uint32_t n = render_types(st, list, &cont);
+    if (!(n > 1 || cont || st->opaque_depth) || n > COMP_TRACE_TYPES) return;   /* one DIRECT pass: nothing to skip */
+    bool any = false;
+    for (uint32_t k = 0; k < n; k++) {
+        const comp_rt* rt = &st->types[list[k]];
+        if (rt->f.has_trace_bounds && !rt->rpipe[9].pipeline) return;   /* (the fused pass reads every bounded slot) */
+        if (rt->f.has_trace_bounds && (uint64_t)rt->count * (rt->f.trace_parts ? COMP_TRACE_PARTS : 1u) > 65535u) return;
+        any |= rt->f.has_trace_bounds && rt->count;
+    }
+    if (!any) return;
+    /* the accumulator render_prepare_lit takes for this render (same key, size and planes) */
+    comp_acc* a = acc_get(st, info->key, info->width, info->height, (cont ? COMP_ACC_PLANES : COMP_ACC_PLANES_LITE) + (st->gbuffer ? 1u : 0u));
+    if (!a) return;
+    if (!st->bounds_logged) {
+        st->bounds_logged = true;
+        sg_str names = { 0 };
+        for (uint32_t k = 0; k < n; k++)
+            if (st->types[list[k]].f.has_trace_bounds) sg_str_appendf(&names, "%s%s", names.len ? ", " : "", st->types[list[k]].f.name);
+        sg_log(st->ctx, SG_LOG_INFO, "components: trace bounds on (%s)", names.data ? names.data : "");
+        sg_str_free(&names);
+    }
+    uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace:bounds");
+    uint32_t flags = ((info->flags & SG_SCENE_RENDER_UNROLLED) ? 1u : 0u) | (trace_bounds_empty() ? 2u : 0u);
+    uint32_t slot_words = COMP_TRACE_SLOT_WORDS(info->width, info->height);
+    for (uint32_t k = 0; k < n; k++) {
+        comp_rt* rt = &st->types[list[k]];
+        st->bounds_pads[k] = k + 1;   /* render_code: 1 + the slot */
+        if (!rt->f.has_trace_bounds) {   /* no bounds: every tile */
+            vkCmdFillBuffer(cmd, a->args.buffer, (COMP_TRACE_BASE + COMP_TRACE_MASKS + (VkDeviceSize)k * slot_words) * 4u,
+                            (VkDeviceSize)slot_words * 4u, 0xFFFFFFFFu);
+            continue;
+        }
+        if (!rt->count) continue;   /* no instances: its clear mask is exact */
+        struct { uint64_t words; uint32_t slot, flags; } push = { a->args.address + (COMP_TRACE_BASE + COMP_TRACE_MASKS) * 4u, k, flags };
+        _Static_assert(sizeof push == COMP_TRACE_PUSH_BYTES, "comp_codegen.c SgTraceBoundsPush");
+        sg_cmd_bind(cmd, &rt->rpipe[9], st->render_binds, st->render_nb, &push, sizeof push);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[9]);
+        bind_view_set(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[9], info);
+        /* a workgroup per (instance, part) */
+        vkCmdDispatch(cmd, rt->count * (rt->f.trace_parts ? COMP_TRACE_PARTS : 1u), 1, 1);
+    }
+    sg_game_profile_end(st->game, cmd, profile);
+    st->bounds_on = true;
+    st->bounds_key = info->key;
+    st->bounds_acc = a;
+    st->bounds_n = n;
+}
+
+/* After shadows (and opaque meshes when depth is requested): traced accumulation reads current lighting/depth.
+   One type without continuations or opaque-depth queries draws DIRECT in render_draw. */
+static void render_prepare_lit(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    if (!st->binds_ready) return;
+    uint32_t list[64];
+    bool cont;
+    uint32_t n = render_types(st, list, &cont);
+    if (!n) return;
+    sg_bind binds[SG_BINDING_MAX + 8];
+    uint32_t nb = render_pixel_binds(st, binds, st->opaque_depth ? info->depth : NULL);
+    st->render_acc = 0;
+    uint32_t unrolled = (info->flags & SG_SCENE_RENDER_UNROLLED) ? COMP_RP_UNROLLED : 0u;
+    st->render_mode = COMP_RP_DIRECT | COMP_RP_FIRST | unrolled;
+    /* the programs were compiled for the project's plan (plan_render_types): one listed type that was compiled into the
+       accumulators (the plan's other types are not live or not compiled) still accumulates and resolves */
+    if (n > 1 || cont || st->opaque_depth || !st->types[list[0]].rpipe[0].pipeline) {
+        /* G-buffer mode: + the camera ray's surface plane (COMP_ACC_GPLANE*) */
+        comp_acc* a = acc_get(st, info->key, info->width, info->height, (cont ? COMP_ACC_PLANES : COMP_ACC_PLANES_LITE) + (st->gbuffer ? 1u : 0u));
+        if (!a) return;
+        uint32_t levels = cont ? COMP_RAY_LEVELS : 1;
+        /* the opaque pass's attachment set (with the G-buffer in G-buffer mode), write-masked */
+        VkRenderingAttachmentInfo none[5];
+        sg_image* att[5] = { info->hdr, info->ids, info->gnormal, info->galbedo, info->gvelocity };
+        uint32_t natt = st->gbuffer && info->gnormal ? 5u : 2u;
+        for (uint32_t i = 0; i < natt; i++) sg_cmd_image_barrier(cmd, att[i], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        for (uint32_t i = 0; i < natt; i++)
+            none[i] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = att[i]->view,
+                                                   .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                   .loadOp = (info->flags & SG_SCENE_RENDER_OPAQUE_READY) ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                                   .storeOp = (info->flags & SG_SCENE_RENDER_OPAQUE_READY) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE };
+        VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = { { 0, 0 }, { info->width, info->height } }, .layerCount = 1,
+                               .colorAttachmentCount = natt, .pColorAttachments = none };
+        VkViewport vp = { 0, 0, (float)info->width, (float)info->height, 0, 1 };
+        VkRect2D sc = { { 0, 0 }, { info->width, info->height } };
+        if (cont) {
+            static const uint32_t args[8] = { 3, 0, 0, 0, 3, 0, 0, 0 };
+            vkCmdUpdateBuffer(cmd, a->args.buffer, 0, sizeof args, args);
+            sg_cmd_barrier(cmd);
+        }
+        /* draw gate (play mode): a level-0 pass of an asleep type is skipped, except the first one (it starts the
+           accumulators); deeper levels already draw only where a pixel continued */
+        bool gated = st->gate_on && !sg_game_is_editing(st->game) && st->gate_traced == n;
+        /* trace bounds: the camera level skips each bounded type outside its screen tiles */
+        uint32_t pads[64] = { 0 };
+        bool bounded = st->bounds_on && st->bounds_key == info->key && st->bounds_acc == a && st->bounds_n == n;
+        st->bounds_on = false;
+        if (bounded) {
+            memcpy(pads, st->bounds_pads, n * sizeof *pads);
+            /* the masks (their dispatches ran beside the shadow pass), then the tile words from them and the draw gate */
+            sg_cmd_barrier(cmd);
+            struct { uint64_t words, gate; uint32_t n, size; } tp = {
+                a->args.address + COMP_TRACE_BASE * 4u, gated ? st->gate.address : 0, n, info->width | (info->height << 16) };
+            _Static_assert(sizeof tp == COMP_TRACE_TILES_PUSH_BYTES, "comp_codegen.c SgTraceTilesPush");
+            uint32_t tiles = ((info->width + 15u) >> 4) * ((info->height + 15u) >> 4);
+            sg_cmd_bind(cmd, &st->link_pipe[5], binds, nb, &tp, sizeof tp);
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &st->link_pipe[5]);
+            vkCmdDispatch(cmd, (tiles + 63) / 64, 1, 1);
+            sg_cmd_barrier(cmd);
+        }
+        /* the fused pass (comp_render_fused_code) draws the continuation levels: few pixels run there, so one pass instead
+           of one per type wins. The camera level stays one pass per type: the fused program needs the registers of its
+           heaviest type everywhere (247 vs 96..168 on the island), which costs the full-screen types more occupancy than
+           the passes it saves (SGPU_TRACE_FUSE=all fuses it too) */
+        uint32_t fused_from = fused_ready(st, list, n) ? (fuse_all() ? 0u : 1u) : levels;
+        for (uint32_t level = 0; level < levels; level++) {
+            if (level >= fused_from) {
+                struct { uint64_t acc; uint32_t mode, pad; uint64_t args, gate; } fpush = {
+                    a->buf.address, level | COMP_RP_FIRST | (cont ? COMP_RP_CONT : 0u) | unrolled | (gated ? COMP_RP_GATED : 0u), bounded ? 1u : 0u,
+                    a->args.address, gated ? st->gate.address : 0 };
+                _Static_assert(sizeof fpush == COMP_FUSED_PUSH_BYTES, "comp_codegen.c fused SgRenderPush");
+                uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace:fused[%u]", level);
+                vkCmdBeginRendering(cmd, &ri);
+                vkCmdSetViewport(cmd, 0, 1, &vp);
+                vkCmdSetScissor(cmd, 0, 1, &sc);
+                sg_cmd_bind(cmd, &st->link_pipe[4], binds, nb, &fpush, sizeof fpush);
+                bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, &st->link_pipe[4]);
+                if (level == 0) vkCmdDraw(cmd, 3, 1, 0, 0);
+                else vkCmdDrawIndirect(cmd, a->args.buffer, (VkDeviceSize)(level - 1) * 16, 1, 16);
+                vkCmdEndRendering(cmd);
+                sg_cmd_barrier(cmd);
+                sg_game_profile_end(st->game, cmd, profile);
+                continue;
+            }
+            for (uint32_t k = 0; k < n; k++) {
+                /* the camera level: a group of types sharing one fused pass (plan_fused_groups) */
+                const comp_fused_groups* fg = &st->fgroups;
+                uint32_t gi = UINT32_MAX;
+                if (level == 0 && fused_from > 0 && fused_ready(st, list, n))
+                    for (uint32_t q = 0; q < fg->count; q++) if (fg->first[q] == k && fg->n[q] > 1 && fg->pipe[q].pipeline) gi = q;
+                if (gi != UINT32_MAX) {
+                    struct { uint64_t acc; uint32_t mode, pad; uint64_t args, gate; } gpush = {
+                        a->buf.address, (k == 0 ? COMP_RP_FIRST : 0u) | (cont ? COMP_RP_CONT : 0u) | unrolled | (gated ? COMP_RP_GATED : 0u), bounded ? 1u : 0u,
+                        a->args.address, gated ? st->gate.address : 0 };
+                    uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace:group%u+%u[0]", k, fg->n[gi]);
+                    vkCmdBeginRendering(cmd, &ri);
+                    vkCmdSetViewport(cmd, 0, 1, &vp);
+                    vkCmdSetScissor(cmd, 0, 1, &sc);
+                    sg_cmd_bind(cmd, (sg_pipeline*)&fg->pipe[gi], binds, nb, &gpush, sizeof gpush);
+                    bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, (sg_pipeline*)&fg->pipe[gi]);
+                    vkCmdDraw(cmd, 3, 1, 0, 0);
+                    vkCmdEndRendering(cmd);
+                    sg_cmd_barrier(cmd);
+                    sg_game_profile_end(st->game, cmd, profile);
+                    k += fg->n[gi] - 1;
+                    continue;
+                }
+                comp_rt* rt = &st->types[list[k]];
+                render_push push = { a->buf.address, level | (k == 0 ? COMP_RP_FIRST : 0u) | (cont ? COMP_RP_CONT : 0u) | unrolled,
+                                     level == 0 ? pads[k] : 0u, a->args.address };
+                uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace:%s[%u]", rt->f.name, level);
+                vkCmdBeginRendering(cmd, &ri);
+                vkCmdSetViewport(cmd, 0, 1, &vp);
+                vkCmdSetScissor(cmd, 0, 1, &sc);
+                sg_cmd_bind(cmd, &rt->rpipe[1], binds, nb, &push, sizeof push);
+                bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, &rt->rpipe[1]);
+                if (level == 0 && pads[k]) vkCmdDraw(cmd, 6, 1, 0, 0);   /* trace bounds: the rect of tiles it runs on */
+                else if (level == 0 && gated && k > 0) vkCmdDrawIndirect(cmd, st->gate.buffer, COMP_GATE_TRACED(k), 1, 16);
+                else if (level == 0) vkCmdDraw(cmd, 3, 1, 0, 0);
+                else vkCmdDrawIndirect(cmd, a->args.buffer, (VkDeviceSize)(level - 1) * 16, 1, 16);
+                vkCmdEndRendering(cmd);
+                sg_cmd_barrier(cmd);
+                sg_game_profile_end(st->game, cmd, profile);
+            }
+        }
+        if (bounded) {   /* the rects and masks start the next render clear */
+            vkCmdFillBuffer(cmd, a->args.buffer, (COMP_TRACE_BASE + COMP_TRACE_RECTS) * 4u,
+                            ((VkDeviceSize)(COMP_TRACE_MASKS - COMP_TRACE_RECTS) + (VkDeviceSize)n * COMP_TRACE_SLOT_WORDS(info->width, info->height)) * 4u, 0);
+            sg_cmd_barrier(cmd);
+        }
+        st->render_acc = a->buf.address;
+        st->render_mode = COMP_RP_RESOLVE | (cont ? COMP_RP_CONT : 0u) | unrolled;
+    }
+    st->render_active = true;
+}
+
+static void render_draw_opaque(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    st->defer_skip = deferred_render(st, info);
+    st->depth_complete = (info->flags & SG_SCENE_RENDER_DEPTH_COMPLETE) != 0;
+    draw_variants(st, cmd, false);
+    st->depth_complete = false;
+    st->defer_skip = false;
+}
+
+/* ---- deferred mesh pixels ([Draw(Field, Deferred)]): after the opaque pass, the deferred variants rasterise only their
+   depth and their pixel hook's inputs into the view's capture attachments (depth tested against everything opaque, so
+   each pixel keeps the surface that won it), then one fullscreen pass per variant runs the hook on its pixels in whole
+   2x2 quads into the opaque attachments (comp_codegen.c mesh_fragment_code_ex). Tiny and grazing triangles no longer
+   pay for partly covered quads: the hook runs about once per visible pixel. */
+static void render_draw_deferred(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    if (!st->binds_ready || !deferred_render(st, info)) return;
+    sg_scene* scene = sg_scene_module_get(st->game);
+    sg_scene_draw_data dd;
+    if (!scene) return;
+    sg_scene_get_draw_data(scene, &dd);
+    if (!dd.claims || !dd.draws) return;
+    comp_capture* cap = capture_images(st, info->key, info->width, info->height);
+    if (!cap) return;
+    VkMemoryBarrier2 mb = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+    };
+    VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb };
+    vkCmdPipelineBarrier2(cmd, &di);
+    sg_cmd_image_barrier(cmd, &cap->img, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkViewport vp = { 0, 0, (float)info->width, (float)info->height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, { info->width, info->height } };
+    {
+        VkRenderingAttachmentInfo c[COMP_CAPTURES];
+        for (int k = 0; k < COMP_CAPTURES; k++)
+            c[k] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = cap->layer[k],
+                .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                .loadOp = k == 2 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                .storeOp = VK_ATTACHMENT_STORE_OP_STORE };   /* the ids layer clears to 0 (no variant owns the pixel); the
+                                                                 rest is only read where a variant wrote it */
+        VkRenderingAttachmentInfo d = { .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = info->depth->view,
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
+        VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1,
+                               .colorAttachmentCount = COMP_CAPTURES, .pColorAttachments = c, .pDepthAttachment = &d };
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        draw_variants_mode_ex(st, cmd, false, false, false, true);
+        vkCmdEndRendering(cmd);
+    }
+    sg_cmd_image_barrier(cmd, &cap->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    {   /* the covered tiles (comp_defer_tile_mask_code) */
+        static int all_tiles = -1;   /* SGPU_DEFER_TILES=0 (A/B): every tile marked, the resolve covers the whole screen */
+        if (all_tiles < 0) { const char* e = getenv("SGPU_DEFER_TILES"); all_tiles = e && e[0] == '0'; }
+        sg_pipeline* mp = NULL;
+        for (uint32_t q = 0; q < st->draws.count && !mp; q++) if (deferred_variant(st, &st->draws.v[q])) mp = &st->draws.v[q].tiles;
+        uint32_t tp[3] = { info->width, info->height, all_tiles ? 1u : 0u };
+        sg_bind mb[2] = { { .binding = 0, .image = &cap->img, .sampler = dd.shadow_sampler }, { .binding = 1, .buffer = &cap->tiles } };
+        uint32_t profile = sg_game_profile_begin(st->game, cmd, "scene.defer_tiles");
+        sg_cmd_dispatch(cmd, mp, mb, 2, tp, sizeof tp, (info->width + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE,
+                        (info->height + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE, 1);
+        sg_game_profile_end(st->game, cmd, profile);
+        vkCmdPipelineBarrier2(cmd, &di);   /* the mask, for the resolve's vertex stage */
+    }
+    {
+        sg_image* targets[5] = { info->hdr, info->ids, info->gnormal, info->galbedo, info->gvelocity };
+        VkRenderingAttachmentInfo c[5];
+        uint32_t nc = g_copts.nformats < 5 ? g_copts.nformats : 5;
+        for (uint32_t k = 0; k < nc; k++) {
+            if (!targets[k]) return;
+            c[k] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = targets[k]->view,
+                .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
+        }
+        VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1,
+                               .colorAttachmentCount = nc, .pColorAttachments = c };
+        vkCmdBeginRendering(cmd, &ri);
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        sg_bind binds[SG_BINDING_MAX + 16];
+        uint32_t nb = st->render_nb;
+        memcpy(binds, st->render_binds, nb * sizeof *binds);
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_SHADOW_MAP, .image = dd.shadow, .sampler = dd.shadow_sampler };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_TEX, .image = dd.textures, .sampler = dd.texture_sampler };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_NORMAL_TEX, .image = dd.normal_textures, .sampler = dd.texture_sampler };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_MATERIAL_ORM_TEX, .image = dd.orm_textures, .sampler = dd.texture_sampler };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_CAPTURE, .image = &cap->img, .sampler = dd.shadow_sampler };
+        binds[nb++] = (sg_bind){ .binding = COMP_BINDING_TILE_MASK, .buffer = &cap->tiles };
+        uint32_t tiles_x = (info->width + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE, tiles_y = (info->height + COMP_DEFER_TILE - 1) / COMP_DEFER_TILE;
+        struct { uint64_t vertices, skinverts, skinmats, skins, drawinfo, claims; uint32_t size, pad; uint64_t drawaux, sourceids; } push = {
+            dd.vertices, dd.skinverts, dd.skinmats, dd.skins, dd.draw_info, dd.claims, info->width | (info->height << 16), 0u, dd.draw_aux, dd.source_ids };
+        for (uint32_t k = 0; k < st->type_count; k++)
+            for (uint32_t q = 0; q < st->draws.count; q++) {
+                comp_variant* v = &st->draws.v[q];
+                if (v->type != st->order[k] || !deferred_variant(st, v)) continue;
+                uint32_t profile = sg_game_profile_begin(st->game, cmd, "resolve:%s", st->types[v->type].f.name);
+                sg_cmd_bind(cmd, &v->resolve, binds, nb, &push, sizeof push);
+                bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, &v->resolve);
+                vkCmdDraw(cmd, 6, tiles_x * tiles_y, 0, 0);   /* one quad per covered tile (comp_defer_tile_vertex_code) */
+                sg_game_profile_end(st->game, cmd, profile);
+            }
+        vkCmdEndRendering(cmd);
+    }
+}
+
+static void render_draw(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    (void)info;
+    comp_state* st = user;
+    if (!st->opaque_depth) {
+        st->defer_skip = deferred_render(st, info);
+        st->depth_complete = (info->flags & SG_SCENE_RENDER_DEPTH_COMPLETE) != 0;
+        draw_variants(st, cmd, false);
+        st->depth_complete = false;
+        st->defer_skip = false;
+    }
+    if (!st->render_active) return;
+    st->render_active = false;
+    uint32_t list[64];
+    bool cont;
+    uint32_t n = render_types(st, list, &cont);
+    if (!n) return;
+    comp_rt* rt = &st->types[list[n - 1]];
+    /* DIRECT: the one type's opaque program; else the generic resolve (link[COMP_LINK_RESOLVE], shared by the plan) */
+    sg_pipeline* p = (st->render_mode & COMP_RP_DIRECT) ? &rt->rpipe[0] : &st->link_pipe[COMP_LINK_RESOLVE];
+    if (!p->pipeline) return;   /* (a progressive load: the resolve is not live yet; the accumulators wait) */
+    render_push push = { st->render_acc, st->render_mode, 0, 0 };
+    sg_bind binds[SG_BINDING_MAX + 8];
+    uint32_t nb = render_pixel_binds(st, binds, NULL);
+    uint32_t profile = sg_game_profile_begin(st->game, cmd, "trace-resolve:%s", rt->f.name);
+    sg_cmd_bind(cmd, p, binds, nb, &push, sizeof push);
+    bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    /* DIRECT (the only rendering type): skipped on the GPU while all its instances are asleep (play mode) */
+    if ((st->render_mode & COMP_RP_DIRECT) && st->gate_on && !sg_game_is_editing(st->game) && st->gate_traced == n)
+        vkCmdDrawIndirect(cmd, st->gate.buffer, COMP_GATE_TRACED(0), 1, 16);
+    else vkCmdDraw(cmd, 3, 1, 0, 0);
+    sg_game_profile_end(st->game, cmd, profile);
+}
+
+/* direct views: inside a view's opaque pass, the [Draw(Field)] meshes again with the view's frame constants */
+static void render_draw_view(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
+{
+    comp_state* st = user;
+    if (!st->binds_ready || !st->draws.count) return;
+    uint32_t fi = UINT32_MAX;
+    for (uint32_t i = 0; i < st->render_nb && fi == UINT32_MAX; i++) if (st->render_binds[i].binding == COMP_BINDING_FRAME) fi = i;
+    if (fi == UINT32_MAX) return;
+    sg_buffer* keep = st->render_binds[fi].buffer;
+    st->render_binds[fi].buffer = info->frame;
+    draw_variants(st, cmd, false);
+    st->render_binds[fi].buffer = keep;
+}
+
+/* the views mesh pixel hooks may show (sgShowView(k)): literal indices, or all of them */
+static uint32_t direct_view_mask(comp_state* st)
+{
+    uint32_t mask = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const char* c = st->types[t].f.code;
+        if (!st->types[t].f.has_mesh_draw || !c) continue;
+        for (const char* p = strstr(c, "sgShowView"); p; p = strstr(p + 10, "sgShowView")) {
+            const char* q = p + 10;
+            while (*q == ' ' || *q == '\t') q++;
+            if (*q != '(') continue;
+            q++;
+            while (*q == ' ') q++;
+            char* end = NULL;
+            long k = strtol(q, &end, 10);
+            while (end && (*end == ' ' || *end == 'u')) end++;
+            if (end != q && end && *end == ')' && k >= 0 && k < (long)SG_SCENE_VIEWS) mask |= 1u << k;
+            else mask = (1u << SG_SCENE_VIEWS) - 1u;
+        }
+    }
+    return mask;
+}
+
+static void render_hook(comp_state* st)
+{
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (scene) sg_scene_set_direct_views(scene, direct_view_mask(st));
+    if (!scene) return;
+    st->opaque_depth = false;
+    for (uint32_t t = 0; t < st->type_count; t++) st->opaque_depth |= st->types[t].f.uses_opaque_depth;
+    sg_scene_hook h = { .prepare = render_prepare, .draw = render_draw, .user = st, .pre_cull = render_pre_cull,
+        .draw_shadow = render_draw_shadow, .post = render_post, .prepare_lit = render_prepare_lit, .draw_view = render_draw_view,
+        .draw_opaque = st->opaque_depth ? render_draw_opaque : NULL,
+        .select_geometry = render_select_geometry, .geometry_programs = render_geometry_programs, .geometry_shade_mask = render_geometry_shade_mask, .draw_depth = render_draw_depth, .draw_prepass = render_draw_prepass, .draw_deferred = render_draw_deferred,
+        .after_opaque = render_after_opaque };
+    st->hooked = sg_scene_add_hook(scene, &h) == SG_OK;
+}
+
+/* ------------------------------------------------------------------ [Message] / [Rpc]
+ *
+ * GPU side (sgpu_components.glsl, comp_codegen.c): sends append 64-byte records to the inbox being written (or, for
+ * RPCs bound for other machines, to the outgoing ring). Before every tick: the inboxes swap (the table's global
+ * entries, one vkCmdUpdateBuffer), the link program pushes every record of the inbox to apply (plus the RPC records
+ * received over the net, uploaded for this tick) onto its target instance's list, each type's message program applies
+ * its instances' lists in key order, and the applied inbox's count is cleared. Every frame the inbox headers (lost
+ * counters) and, when networked, the outgoing ring are copied to a readback slot; update() hands the ring's records to
+ * the net module (net_outgoing), which ships them unread and returns other machines' records (net_incoming). */
+
+static sg_result messages_init(comp_state* st)
+{
+    st->msg_on = false;
+    for (uint32_t t = 0; t < st->type_count; t++) st->msg_on |= st->types[t].f.message_count > 0;
+    if (!st->msg_on || st->inbox[0].buffer) return upload_table(st);
+    sg_result r = SG_OK;
+    for (int i = 0; i < 2 && !r; i++) r = sg_buffer_create(st->ctx, COMP_INBOX_BYTES, SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->inbox[i]);
+    if (!r) r = sg_buffer_create(st->ctx, COMP_RING_BYTES, SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->rpc_ring);
+    static const uint32_t zero[4] = { 0, 0, 0, 0 };
+    for (int i = 0; i < 2 && !r; i++) r = sg_immediate_upload(st->ctx, &st->inbox[i], 0, zero, 16);
+    if (!r) r = sg_immediate_upload(st->ctx, &st->rpc_ring, 0, zero, 16);
+    if (!r) r = upload_table(st);
+    return r;
+}
+
+/* a host-visible slot whose last GPU use has finished (NULL: all in flight) */
+static comp_io_slot* io_slot(comp_state* st, comp_io_slot* slots, uint32_t* next, VkDeviceSize bytes, sg_mem_kind kind)
+{
+    comp_io_slot* s = &slots[*next % 4];
+    if (s->pending && !sg_timeline_reached(st->ctx, s->value)) return NULL;
+    if (s->buf.size < bytes) {
+        retire(st, &s->buf, NULL);
+        if (sg_buffer_create(st->ctx, bytes, 0, kind, &s->buf)) return NULL;
+    }
+    (*next)++;
+    return s;
+}
+
+static void messages_apply(comp_state* st, VkCommandBuffer cmd)
+{
+    if (!st->msg_on || !st->link_pipe[0].pipeline || !st->inbox[0].buffer) return;
+    /* RPC records received over the net: one upload slot for this tick */
+    comp_io_slot* net = NULL;
+    uint32_t n = 0;
+    if (st->net_in_count) {
+        n = st->net_in_count < COMP_MSG_CAPACITY ? st->net_in_count : COMP_MSG_CAPACITY;
+        net = io_slot(st, st->net_slots, &st->net_next, 16 + (VkDeviceSize)n * COMP_MSG_BYTES, SG_MEM_UPLOAD);
+        if (net) {
+            uint32_t hdr[4] = { n, 0, 0, 0 };
+            memcpy(net->buf.mapped, hdr, 16);
+            memcpy((uint8_t*)net->buf.mapped + 16, st->net_in, (size_t)n * COMP_MSG_BYTES);
+            memmove(st->net_in, st->net_in + (size_t)n * COMP_MSG_BYTES, (size_t)(st->net_in_count - n) * COMP_MSG_BYTES);
+            st->net_in_count -= n;
+            net->value = sg_timeline_last_submitted(st->ctx) + 1;   /* the frame being recorded */
+            net->pending = true;
+        } else n = 0;
+    }
+    /* collisions of the physics step(s) since the last tick: messages into the inbox about to be applied */
+    sg_physics* ph = st->link_pipe[1].pipeline ? sg_physics_module_get(st->game) : NULL;
+    uint64_t ev_addr = ph && ph == st->ev_phys ? sg_physics_contact_events_address(ph) : 0;
+    if (ev_addr && sg_physics_event_steps(ph) != st->ev_seen) {
+        st->ev_seen = sg_physics_event_steps(ph);
+        struct { uint64_t events; uint32_t pad[2]; } push = { ev_addr, { 0, 0 } };
+        _Static_assert(sizeof push == COMP_COLLIDE_PUSH_BYTES, "comp_codegen.c SgCollidePush");
+        sg_cmd_barrier(cmd);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &st->link_pipe[1]);
+        sg_game_dispatch(st->game, cmd, &st->link_pipe[1], &push, sizeof push, (2 * COMP_CONTACT_CAPACITY) / 64, 1, 1);
+    }
+    st->write_box ^= 1u;   /* what was written since the last tick is applied now */
+    uint32_t g[16];
+    table_globals(st, g, net ? &net->buf : NULL, n);
+    sg_cmd_barrier(cmd);
+    vkCmdUpdateBuffer(cmd, st->table.buffer, 0, sizeof g, g);
+    /* a type that just went live (progressive load): the link program filled its lists during ticks its message
+       program did not run; those links point into inboxes since reused, so the lists start empty */
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->heads_reset) continue;
+        rt->heads_reset = false;
+        if (rt->heads.buffer) vkCmdFillBuffer(cmd, rt->heads.buffer, 0, VK_WHOLE_SIZE, 0xFFFFFFFFu);
+    }
+    sg_cmd_barrier(cmd);
+    bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &st->link_pipe[0]);
+    sg_game_dispatch(st->game, cmd, &st->link_pipe[0], NULL, 0, (2 * COMP_MSG_CAPACITY) / 64, 1, 1);
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->f.message_count || !rt->count || !rt->rpipe[3].pipeline) continue;
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[3]);
+        sg_game_dispatch(st->game, cmd, &rt->rpipe[3], NULL, 0, (rt->count + 63) / 64, 1, 1);
+    }
+    vkCmdFillBuffer(cmd, st->inbox[st->write_box ^ 1u].buffer, 0, 4, 0);    /* applied: empty (lost counters stay) */
+    vkCmdFillBuffer(cmd, st->inbox[st->write_box ^ 1u].buffer, 12, 4, 0);   /* sort scratch */
+    sg_cmd_barrier(cmd);
+}
+
+/* ---- OnAudio: every frame (play mode, something listening) the types with OnAudio render the next block of samples
+   into a host-visible slot; finished slots are pushed in cursor order to the audio module's component stream. The
+   block tops what is queued in the stream plus what is in flight up to a few frames of audio, so latency follows the
+   frame rate and the stream stays continuous (blocks are back to back on the sample cursor; an underrun plays
+   silence and the next block catches up). */
+#define COMP_AUDIO_MAX_BLOCK 16384u   /* samples per block (slot size) */
+
+static uint32_t audio_inflight(comp_state* st)
+{
+    uint32_t n = 0;
+    for (int i = 0; i < COMP_AUDIO_SLOTS; i++) if (st->aslots[i].pending && st->aslots[i].gen == st->agen) n += st->aslots[i].frames;
+    return n;
+}
+
+/* per-type aux records and previous-block copy for count instances (cleared: nothing to blend from) */
+static bool audio_buffers(comp_state* st, VkCommandBuffer cmd, comp_rt* rt)
+{
+    if (rt->acap >= rt->count && rt->abuf.buffer && rt->aprev.buffer) return true;
+    uint32_t cap = 16;
+    while (cap < rt->count) cap *= 2;
+    retire(st, &rt->abuf, NULL);
+    retire(st, &rt->aprev, NULL);
+    rt->acap = 0;
+    VkDeviceSize ss = rt->f.struct_size ? rt->f.struct_size : 16;
+    if (sg_buffer_create(st->ctx, (VkDeviceSize)2 * cap * COMP_AUDIO_AUX_BYTES, 0, SG_MEM_GPU, &rt->abuf)) return false;
+    if (sg_buffer_create(st->ctx, (VkDeviceSize)cap * ss, 0, SG_MEM_GPU, &rt->aprev)) return false;
+    vkCmdFillBuffer(cmd, rt->abuf.buffer, 0, VK_WHOLE_SIZE, 0);
+    vkCmdFillBuffer(cmd, rt->aprev.buffer, 0, VK_WHOLE_SIZE, 0);
+    sg_cmd_barrier(cmd);
+    rt->acap = cap;
+    return true;
+}
+
+static void audio_render(comp_state* st, VkCommandBuffer cmd)
+{
+    uint32_t instances = 0;
+    bool any = false;
+    for (uint32_t t = 0; t < st->type_count; t++)
+        if (st->types[t].f.has_audio && st->types[t].rpipe[5].pipeline) { any = true; instances += st->types[t].count; }
+    if (!any || sg_game_is_editing(st->game)) return;
+    sg_audio* au = sg_audio_module_get(st->game, 1);
+    if (!au || !sg_audio_is_live(au)) return;   /* no device and no capture (headless server): nothing to render for */
+    if (!instances) { st->ablend = false; return; }
+    uint32_t rate = sg_audio_sample_rate(au);
+    double ahead = 4.0 * (st->adt > 0 ? st->adt : 1.0 / 60.0) + 0.015;
+    if (ahead < 0.03) ahead = 0.03;
+    if (ahead > 0.25) ahead = 0.25;
+    uint32_t target = (uint32_t)(ahead * rate);
+    uint32_t have = sg_audio_stream_queued_ex(au, SG_AUDIO_STREAM_COMPONENTS) + audio_inflight(st);
+    if (have + 64 > target) return;
+    uint32_t n = (target - have + 63) & ~63u;
+    if (n > COMP_AUDIO_MAX_BLOCK) n = COMP_AUDIO_MAX_BLOCK;
+    comp_audio_slot* slot = &st->aslots[st->aslot_next % COMP_AUDIO_SLOTS];
+    if (slot->pending) return;   /* every slot in flight: next frame */
+    if (!slot->buf.buffer && sg_buffer_create(st->ctx, (VkDeviceSize)COMP_AUDIO_MAX_BLOCK * 8, 0, SG_MEM_READBACK, &slot->buf)) return;
+    if (!st->aglob.buffer) {
+        if (sg_buffer_create(st->ctx, 64, 0, SG_MEM_GPU, &st->aglob)) return;
+        vkCmdFillBuffer(cmd, st->aglob.buffer, 0, VK_WHOLE_SIZE, 0);
+        st->ablend = false;
+    }
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (rt->f.has_audio && rt->rpipe[5].pipeline && rt->count && !audio_buffers(st, cmd, rt)) return;
+    }
+    sg_cmd_barrier(cmd);
+    bool first = true;
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->f.has_audio || !rt->rpipe[5].pipeline || !rt->count) continue;
+        struct {
+            uint64_t mix, aux, prev, glob;
+            uint32_t frames, flags, side, capacity, cursor;
+            float rate, t0, pad;
+        } push = {
+            slot->buf.address, rt->abuf.address, rt->aprev.address, st->aglob.address,
+            n, (first ? 1u : 0u) | (st->ablend ? 2u : 0u), st->aside, rt->acap, (uint32_t)st->acursor,
+            (float)rate, (float)((double)st->acursor / rate), 0.0f,
+        };
+        _Static_assert(sizeof push == COMP_AUDIO_PUSH_BYTES, "sgpu_audio.glsl SgAudioPush");
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[5]);
+        sg_game_dispatch(st->game, cmd, &rt->rpipe[5], &push, sizeof push, (n + 63) / 64, 1, 1);
+        first = false;
+    }
+    /* this block's field values are what the next block blends from */
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->f.has_audio || !rt->rpipe[5].pipeline || !rt->count) continue;
+        VkBufferCopy c = { 0, 0, (VkDeviceSize)rt->count * rt->f.struct_size };
+        if (c.size && rt->buf.buffer) vkCmdCopyBuffer(cmd, rt->buf.buffer, rt->aprev.buffer, 1, &c);
+    }
+    VkMemoryBarrier2 mb = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+    };
+    VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb };
+    vkCmdPipelineBarrier2(cmd, &di);
+    COMP_WROTE(cmd, slot->buf);   /* the audio block, stored through its address */
+    sg_cmd_barrier(cmd);
+    slot->value = sg_timeline_last_submitted(st->ctx) + 1;   /* the frame being recorded */
+    slot->cursor = st->acursor;
+    slot->frames = n;
+    slot->gen = st->agen;
+    slot->pending = true;
+    st->aslot_next++;
+    st->acursor += n;
+    st->aside ^= 1u;
+    st->ablend = true;
+}
+
+/* CPU, every update: finished blocks to the audio module, strictly in order */
+static void audio_collect(comp_state* st, double dt)
+{
+    if (dt > 0 && dt < 1.0) st->adt = st->adt > 0 ? st->adt * 0.9 + dt * 0.1 : dt;
+    sg_audio* au = NULL;
+    for (;;) {
+        comp_audio_slot* s = &st->aslots[st->aslot_push % COMP_AUDIO_SLOTS];
+        if (!s->pending || !sg_timeline_reached(st->ctx, s->value)) break;
+        s->pending = false;
+        st->aslot_push++;
+        if (s->gen != st->agen) continue;   /* rendered before a reset */
+        if (!au) au = sg_audio_module_get(st->game, 1);
+        if (!au) continue;
+        VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = s->buf.memory, .offset = 0, .size = VK_WHOLE_SIZE };
+        vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+        sg_audio_stream_push_ex(au, SG_AUDIO_STREAM_COMPONENTS, (const float*)s->buf.mapped, s->frames, sg_audio_sample_rate(au));
+    }
+}
+
+/* end of every frame: OnAudio, then inbox headers (+ the outgoing RPC ring when networked) into a readback slot */
+static void comp_frame(sg_game* game, void* state, VkCommandBuffer cmd)
+{
+    comp_state* st = state;
+    if (st) audio_render(st, cmd);
+    if (!st || !st->msg_on || !st->inbox[0].buffer || sg_game_is_editing(game)) return;
+    bool net = sg_game_net_role(game) != 0;
+    VkDeviceSize bytes = 32 + (net ? COMP_RING_BYTES : 16);
+    comp_io_slot* s = io_slot(st, st->rb, &st->rb_next, bytes, SG_MEM_READBACK);
+    if (!s) return;   /* every slot in flight: the ring keeps its records for the next frame */
+    sg_cmd_barrier(cmd);
+    VkBufferCopy c0 = { 0, 0, 16 }, c1 = { 0, 16, 16 }, c2 = { 0, 32, bytes - 32 };
+    vkCmdCopyBuffer(cmd, st->inbox[0].buffer, s->buf.buffer, 1, &c0);
+    vkCmdCopyBuffer(cmd, st->inbox[1].buffer, s->buf.buffer, 1, &c1);
+    vkCmdCopyBuffer(cmd, st->rpc_ring.buffer, s->buf.buffer, 1, &c2);
+    sg_cmd_barrier(cmd);
+    if (net) { vkCmdFillBuffer(cmd, st->rpc_ring.buffer, 0, 4, 0); sg_cmd_barrier(cmd); }
+    s->value = sg_timeline_last_submitted(st->ctx) + 1;
+    s->pending = true;
+    s->bytes = (uint32_t)bytes;
+}
+
+/* CPU, every update: finished readbacks -> lost-message warnings and records for the net module */
+static void messages_collect(comp_state* st)
+{
+    for (int i = 0; i < 4; i++) {
+        comp_io_slot* s = &st->rb[i];
+        if (!s->pending || !sg_timeline_reached(st->ctx, s->value)) continue;
+        s->pending = false;
+        VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = s->buf.memory, .offset = 0, .size = VK_WHOLE_SIZE };
+        vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+        const uint32_t* w = s->buf.mapped;
+        uint32_t lost = w[1] + w[2] + w[5] + w[6];
+        if (lost > st->lost_reported) {
+            sg_log(st->ctx, SG_LOG_WARN, "components: %u message(s) lost (inbox full: %u, no such target: %u)", lost - st->lost_reported,
+                   w[1] + w[5], w[2] + w[6]);
+            st->lost_reported = lost;
+        }
+        if (s->bytes <= 48) continue;
+        uint32_t count = w[8];
+        if (count > COMP_RPC_CAPACITY) {
+            sg_log(st->ctx, SG_LOG_WARN, "components: %u RPC call(s) dropped (more than %u per frame)", count - COMP_RPC_CAPACITY, COMP_RPC_CAPACITY);
+            count = COMP_RPC_CAPACITY;
+        }
+        if (!count) continue;
+        if (st->net_out_count + count > st->net_out_cap) {
+            uint32_t cap = st->net_out_count + count > 4 * COMP_RPC_CAPACITY ? st->net_out_count + count : 4 * COMP_RPC_CAPACITY;
+            uint8_t* q = realloc(st->net_out, (size_t)cap * COMP_MSG_BYTES);
+            if (!q) continue;
+            st->net_out = q;
+            st->net_out_cap = cap;
+        }
+        memcpy(st->net_out + (size_t)st->net_out_count * COMP_MSG_BYTES, (const uint8_t*)s->buf.mapped + 48, (size_t)count * COMP_MSG_BYTES);
+        st->net_out_count += count;
+    }
+}
+
+static uint32_t comp_net_outgoing(sg_game* game, void* state, uint8_t* out, uint32_t max)
+{
+    (void)game;
+    comp_state* st = state;
+    if (!st || !st->net_out_count) return 0;
+    uint32_t n = st->net_out_count < max ? st->net_out_count : max;
+    memcpy(out, st->net_out, (size_t)n * COMP_MSG_BYTES);
+    memmove(st->net_out, st->net_out + (size_t)n * COMP_MSG_BYTES, (size_t)(st->net_out_count - n) * COMP_MSG_BYTES);
+    st->net_out_count -= n;
+    return n;
+}
+
+static void comp_net_incoming(sg_game* game, void* state, uint32_t from_slot, const uint8_t* records, uint32_t count)
+{
+    (void)game;
+    comp_state* st = state;
+    if (!st || !st->msg_on || !count) return;
+    if (st->net_in_count + count > 4 * COMP_MSG_CAPACITY) {
+        sg_log(st->ctx, SG_LOG_WARN, "components: %u received RPC call(s) dropped (queue full)", count);
+        return;
+    }
+    if (st->net_in_count + count > st->net_in_cap) {
+        uint32_t cap = (st->net_in_count + count) * 2;
+        uint8_t* q = realloc(st->net_in, (size_t)cap * COMP_MSG_BYTES);
+        if (!q) return;
+        st->net_in = q;
+        st->net_in_cap = cap;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t w[COMP_MSG_WORDS];
+        memcpy(w, records + (size_t)i * COMP_MSG_BYTES, COMP_MSG_BYTES);
+        /* the receiver's key: event 5 (net), origin slot, arrival order */
+        uint32_t origin = (w[2] >> 16) & 0xFFu;
+        if (!origin) origin = from_slot;
+        w[2] = (5u << 28) | ((origin & 0xFFFu) << 16);
+        w[3] = st->net_arrivals++;
+        w[4] = 0;
+        memcpy(st->net_in + (size_t)st->net_in_count * COMP_MSG_BYTES, w, COMP_MSG_BYTES);
+        st->net_in_count++;
+    }
+}
+
+/* ------------------------------------------------------------------ OnPhysicsStep (physics substep hook)
+ * The physics module's step calls comp_substep at the start of every substep, before velocities are integrated; each
+ * type with OnPhysicsStep runs one thread per instance (instances without a body return at once) with the bodies
+ * buffer's address, so sgStepSetVelocity / sgStepAddForce change the body inside the solver's own loop. */
+static void comp_substep(void* user, VkCommandBuffer cmd, uint32_t substep, float h)
+{
+    comp_state* st = user;
+    sg_physics* ph = sg_physics_module_get(st->game);
+    if (!ph) return;
+    sg_physics_buffers pb;
+    memset(&pb, 0, sizeof pb);
+    sg_physics_get_buffers(ph, &pb);
+    if (!pb.bodies || !pb.bodies->address) return;
+    struct { uint64_t bodies; float h; uint32_t substep; } push = { pb.bodies->address, h, substep };
+    _Static_assert(sizeof push == COMP_STEP_PUSH_BYTES, "comp_codegen.c SgStepPush");
+    /* OnPhysicsBody: every body slot the world has (the free ones return at once), x the instances */
+    uint32_t slots = 0;
+    for (uint32_t k = 0; k < st->type_count && !slots; k++) if (st->types[k].f.has_body_hook) {
+        const sg_physics_desc* d = sg_physics_get_desc(ph);
+        uint32_t base = 0, joint_base = 0, blocks = 0, block_size = 0;
+        sg_physics_ragdoll_pool(ph, &base, &joint_base, &blocks, &block_size);
+        slots = d && d->max_bodies ? d->max_bodies : 4096u;
+        if (sg_physics_max_bodies(ph) > slots) slots = sg_physics_max_bodies(ph);
+        if (blocks && base + blocks * block_size > slots) slots = base + blocks * block_size;
+    }
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->count) continue;
+        if (rt->has[COMP_EV_PHYSICS] && rt->pipe[COMP_EV_PHYSICS].pipeline) {
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->pipe[COMP_EV_PHYSICS]);
+            sg_game_dispatch(st->game, cmd, &rt->pipe[COMP_EV_PHYSICS], &push, sizeof push, (rt->count + 63) / 64, 1, 1);
+        }
+        if (rt->f.has_body_hook && rt->rpipe[7].pipeline && slots) {
+            bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[7]);
+            sg_game_dispatch(st->game, cmd, &rt->rpipe[7], &push, sizeof push, (slots + 63) / 64, rt->count, 1);
+        }
+    }
+}
+
+static void physics_hook(comp_state* st, bool on)
+{
+    sg_physics* ph = sg_physics_module_get(st->game);
+    if (!ph) { st->phys_hooked = NULL; return; }
+    bool any = false;
+    for (uint32_t t = 0; on && t < st->type_count; t++) any |= st->types[t].has[COMP_EV_PHYSICS] || st->types[t].f.has_body_hook;
+    sg_physics_set_substep_hook(ph, any ? comp_substep : NULL, st);
+    st->phys_hooked = any ? ph : NULL;
+}
+
+/* Contact events (physics.h sg_physics_set_contact_events) are on while some type listens (OnCollisionStart/Stop) or walks
+   the contact list (sgContact*, Physics.Contacts): otherwise the physics step records nothing for them. The physics
+   world is created lazily and again on reset, so this follows it; turning them on is blocking once per world. */
+static void contact_events(comp_state* st)
+{
+    sg_physics* ph = sg_physics_module_get(st->game);
+    bool want = false;
+    for (uint32_t t = 0; t < st->type_count; t++) want |= st->types[t].f.has_collision[0] || st->types[t].f.has_collision[1] || st->types[t].f.uses_contacts;
+    if (!ph) { st->ev_phys = NULL; return; }
+    if (want == (st->ev_phys == ph)) return;
+    if (sg_physics_set_contact_events(ph, want ? COMP_CONTACT_CAPACITY : 0)) {
+        sg_log(st->ctx, SG_LOG_ERROR, "components: contact events: %s", sg_last_error());
+        want = false;
+    }
+    st->ev_phys = want ? ph : NULL;
+    st->ev_seen = sg_physics_event_steps(ph);
+}
+
+/* ------------------------------------------------------------------ module callbacks */
+
+/* GLSL for every ordinary pass (Image HUD, buffers): the components' structs, buffer references and accessors
+   (T_Count, T_Find, T_Has, T_Get_*, T_Set_*), in the same type order as the runtime table (comp_discover's). */
+static char* comp_glsl_dir(const cJSON* project, const char* project_dir)
+{
+    const cJSON* sg = jget(project, "sgpu");
+    if (!jget(sg, "components")) return NULL;
+    char dir[1024], rel[256];
+    bool explicit_key = false;
+    components_dir(project, project_dir, dir, sizeof dir, rel, sizeof rel, &explicit_key);
+    comp_file* files = NULL;
+    uint32_t n = 0;
+    sg_str diag = { 0 };
+    char* text = NULL;
+    sg_result dr = comp_discover(dir, rel, &files, &n, &diag);
+    if (dr == SG_OK && n) {
+        comp_file** list = calloc(n, sizeof *list);
+        if (list) {
+            for (uint32_t t = 0; t < n; t++) list[t] = &files[t];
+            text = comp_shared_glsl(list, n);
+            free(list);
+        }
+    } else if (dr == SG_ERROR_COMPILE && diag.data && strstr(diag.data, ".gs:")) {
+        /* GPU# sources that don't compile have no accessors: say why instead of letting passes fail on them */
+        const char* e = strstr(diag.data, ": error:");
+        const char* start = e;
+        while (start && start > diag.data && start[-1] != '\n') start--;
+        const char* end = e ? strchr(e, '\n') : NULL;
+        sg_str s = { 0 };
+        sg_str_append(&s, "#error GPU# components don't compile: ");
+        if (start) sg_str_appendn(&s, start, end ? (size_t)(end - start) : strlen(start));
+        sg_str_append(&s, "\n");
+        text = sg_str_take(&s);
+    }
+    comp_files_free(files, n);
+    sg_str_free(&diag);   /* the module reports discovery errors itself when it loads */
+    return text;
+}
+
+static uint32_t comp_layout(const cJSON* project, sg_binding_layout* out, uint32_t max)
+{
+    (void)project;
+    if (max < 1) return 0;
+    out[0] = (sg_binding_layout){ COMP_BINDING_TABLE, SG_BIND_STORAGE_BUFFER };
+    return 1;
+}
+
+typedef struct reload_job {
+    comp_state* st;
+    HANDLE thread;
+    volatile LONG done;
+    bool blocked;
+    bool lazy;                       /* started for compile only what the scene uses: swapped in by begin_frame too */
+    char* live;                      /* the editor's live joint ids, read on the main thread */
+    char* used;                      /* the scene's component types (scene_used_types), read on the main thread */
+    sg_result r;
+    char error[1024];
+    sg_str diag;
+    comp_rt* types; uint32_t count;
+    sg_pipeline link[COMP_LINK_PIPES];
+    comp_variants draws;
+    comp_fused_groups groups;
+    double t0;
+} reload_job;
+static bool async_reload(comp_state* st);
+static void reload_start(comp_state* st);
+static void reload_finish(comp_state* st, reload_job* j);
+static bool reload_poll(comp_state* st, bool wait);
+static void lazy_reload(comp_state* st);
+static sg_result load_types(comp_state* st, const st_project* proj, comp_rt** out_types, uint32_t* out_count, sg_pipeline* link,
+                            comp_variants* draws, sg_str* diag, comp_fused_groups* groups);
+
+/* ---- compile only what the scene uses
+ * A project's Code folder holds every type of every scene (de_dust2 places 7 of ~130: ragdolls, its walker, the mirror;
+ * the planet, ocean, sky and ship types have no instance there), and a type's per-type programs are dispatched only for
+ * its instances (every dispatch tests rt->count). So load_types_ex compiles the programs of the types the scene has an
+ * instance of (enabled or not) and leaves the others' pipelines empty (comp_file.lazy_skip); everything shared stays
+ * compiled for every type (each program's GLSL is unchanged, so are its cache keys). When an instance of a skipped
+ * type appears (an editor edit, a scene reload, a reset), rebuild() sets lazy_pending and comp_update reloads the types
+ * like a source edit: non-blocking with a window (the instances wait for their pipelines; OnStart runs once they exist),
+ * synchronous headless. Unchanged programs hit the SPIR-V and pipeline caches.
+ *   SGPU_COMPILE_ALL=1: compile every type (the old behaviour; packaging, comp_precompile, always does). */
+static bool compile_all_types(void)
+{
+    static int v = -1;
+    if (v < 0) { const char* e = getenv("SGPU_COMPILE_ALL"); v = e && e[0] == '1'; }
+    return v != 0;
+}
+
+/* "\nTypeA\nTypeB\n...": the component types the scene has an instance of; NULL = no scene (compile everything) */
+static char* scene_used_types(comp_state* st)
+{
+    if (compile_all_types()) return NULL;
+    sg_scene* scene = sg_scene_module_get(st->game);
+    if (!scene) return NULL;
+    sg_str s = { 0 };
+    sg_str_append(&s, "\n");
+    for (uint32_t e = 0; e < sg_scene_entity_count(scene); e++) {
+        const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+        const cJSON* c;
+        cJSON_ArrayForEach(c, entity_components(ent)) {
+            const cJSON* ty = jget(c, "type");
+            if (!cJSON_IsString(ty) || !ty->valuestring[0]) continue;
+            char key[COMP_NAME_MAX + 2];
+            snprintf(key, sizeof key, "\n%s\n", ty->valuestring);
+            if (!strstr(s.data, key)) { sg_str_append(&s, ty->valuestring); sg_str_append(&s, "\n"); }
+        }
+    }
+    return sg_str_take(&s);
+}
+
+static bool type_listed(const char* used, const char* name)
+{
+    char key[COMP_NAME_MAX + 2];
+    snprintf(key, sizeof key, "\n%s\n", name);
+    return strstr(used, key) != NULL;
+}
+
+/* after a rebuild: a skipped type has instances now (its programs are compiled by the next comp_update) */
+static void lazy_check(comp_state* st)
+{
+    for (uint32_t t = 0; t < st->type_count; t++)
+        if (st->types[t].f.lazy_skip && st->types[t].count) {
+            if (!st->lazy_pending) {
+                const char* trace = getenv("SGPU_COMPILE_TRACE");
+                if (trace && trace[0] == '1') fprintf(stderr, "[compile] lazy: %s has instances now, compiling its programs\n", st->types[t].f.name);
+            }
+            st->lazy_pending = true;
+        }
+}
+
+static _Thread_local const char* g_used_types;   /* a reload thread: the scene's types, read on the main thread */
+
+/* ---- progressive first load
+ * The driver spends a minute or more per giant kernel (the ragdoll brain's) creating its pipeline, and the first load
+ * waited for all of them before the first frame. With a window (SGPU_PROGRESSIVE unset: the player, the editor; =1
+ * headless too, =0 never) the first load returns as soon as every program is generated and queued (the walk: a second
+ * or two): the game starts with every type's instances in place, the queue's workers go on (the smallest module first,
+ * so the cheap types finish first), and every frame pending_poll copies what finished out of the pending arrays. A type
+ * goes live atomically: once ALL its programs (events, kernels, prelude, messages, draws, screen, gate, ...) have
+ * pipelines, they are copied into its comp_rt in one step on the main thread, between frames. Until then nothing of
+ * the type runs (every dispatch tests the pipeline): a brain never thinks without its balance stage. Its OnStart runs on
+ * the first tick after it went live (start_pending waits for the pipeline), and its message lists, which the link
+ * program may have filled with records of ticks it did not apply, are cleared first (heads_reset). The shared programs
+ * (message link, collide, gate args, kernel args, the fused traced / screen passes, the resolve) go live one by one;
+ * each pass that needs one waits for it (the gate: every pass draws; the fused passes: one pass per type; the resolve:
+ * the traced types draw nothing until it exists). A failed pipeline leaves its type dead and, once the load is done,
+ * a synchronous reload reports the diagnostics (and keeps the live types). Hot reloads and lazy reloads wait for the
+ * load. Headless runs without SGPU_PROGRESSIVE=1 load synchronously (tests, --edit-at recordings: deterministic). */
+static bool progressive_load(comp_state* st)
+{
+#ifdef __EMSCRIPTEN__
+    (void)st;
+    return false;   /* no worker threads: the browser creates pipelines asynchronously itself (vkweb) */
+#endif
+    static int v = -2;
+    if (v == -2) { const char* e = getenv("SGPU_PROGRESSIVE"); v = e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : -1; }
+    if (v == 0) return false;
+    return v == 1 || !(st->ctx->flags & SG_CONTEXT_HEADLESS);
+}
+
+static void pending_free(comp_state* st, comp_pending* p, bool destroy_left)
+{
+    if (!p) return;
+    if (destroy_left) {
+        /* pipelines of types that never went live (failed groups) and shared ones never copied */
+        for (uint32_t t = 0; t < p->count; t++) {
+            if (p->live[t]) continue;
+            for (int ev = 0; ev < COMP_EV_COUNT; ev++) sg_pipeline_destroy(st->ctx, &p->pipes[t * COMP_EV_COUNT + ev]);
+            for (int k = 0; k < COMP_RPIPES; k++) sg_pipeline_destroy(st->ctx, &p->rpipes[t * COMP_RPIPES + k]);
+            for (int k = 0; k < COMP_MAX_KERNELS; k++) sg_pipeline_destroy(st->ctx, &p->kpipes[t * COMP_MAX_KERNELS + k]);
+            for (uint32_t q = 0; q < p->draws.count; q++) if (p->draws.v[q].type == t) destroy_draw_variant(st->ctx, &p->draws.v[q]);
+        }
+        for (int i = 0; i < COMP_LINK_PIPES; i++) if (!p->link_live[i]) sg_pipeline_destroy(st->ctx, &p->link[i]);
+        for (uint32_t i = 0; i < 64; i++) if (!p->spipe_live[i]) sg_pipeline_destroy(st->ctx, &p->groups.spipe[i]);
+    }
+    free(p->pipes); free(p->rpipes); free(p->kpipes); free(p->live); free(p->failed); free(p->refs);
+    free(p);
+}
+
+/* code addresses type `name` through its generated accessors: "<name>_" after a non-identifier character */
+static bool code_refs_type(const char* code, const char* name)
+{
+    size_t n = strlen(name);
+    for (const char* p = code ? strstr(code, name) : NULL; p; p = strstr(p + 1, name)) {
+        if (p[n] != '_') continue;
+        if (p > code) { char c = p[-1]; if (c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) continue; }
+        return true;
+    }
+    return false;
+}
+
+/* every type t's reference closure (p->refs, transitive) is ready: pending_poll's go-live rule */
+static bool pending_closure_ready(const comp_pending* p, uint32_t t, const bool* ready, bool* seen)
+{
+    memset(seen, 0, p->count);
+    uint32_t stack[256], ns = 0;
+    stack[ns++] = t; seen[t] = true;
+    while (ns) {
+        uint32_t a = stack[--ns];
+        if (!ready[a]) return false;
+        for (uint32_t b = 0; b < p->count; b++) {
+            if (seen[b] || !p->refs[a * p->count + b]) continue;
+            seen[b] = true;
+            if (ns < 256) stack[ns++] = b;
+        }
+    }
+    return true;
+}
+
+typedef struct pending_scan { comp_pending* p; comp_state* st; uint32_t* group_jobs; } pending_scan;   /* group_jobs: done jobs per type */
+
+static void pending_scan_job(const pipe_job* j, void* user)
+{
+    pending_scan* s = user;
+    comp_pending* p = s->p;
+    if (j->group >= 0 && (uint32_t)j->group < p->count) {
+        s->group_jobs[j->group]++;
+        if (j->result) {
+            if (!p->failed[j->group]) {
+                p->failed[j->group] = true;
+                p->failed_count++;
+                sg_log(s->st->ctx, SG_LOG_ERROR, "components: %s (%s) pipeline: %s; %s never goes live", j->name, j->variant, j->error,
+                       s->st->types[j->group].f.name);
+            }
+        }
+        return;
+    }
+    /* shared: one pipeline each, live as soon as it exists */
+    if (j->result) {
+        for (int i = 0; i < COMP_LINK_PIPES; i++) if (j->out == &p->link[i] && !p->link_live[i]) {
+            p->link_live[i] = true;   /* (nothing to copy; never reported again) */
+            p->failed_count++;
+            sg_log(s->st->ctx, SG_LOG_ERROR, "components: %s (%s) pipeline: %s", j->name, j->variant, j->error);
+        }
+        for (uint32_t i = 0; i < 64; i++) if (j->out == &p->groups.spipe[i] && !p->spipe_live[i]) {
+            p->spipe_live[i] = true;
+            sg_log(s->st->ctx, SG_LOG_WARN, "components: %s (%s) pipeline: %s (one screen pass per type)", j->name, j->variant, j->error);
+        }
+        return;
+    }
+    for (int i = 0; i < COMP_LINK_PIPES; i++) if (j->out == &p->link[i] && !p->link_live[i]) {
+        p->link_live[i] = true;
+        s->st->link_pipe[i] = p->link[i];
+    }
+    for (uint32_t i = 0; i < 64; i++) if (j->out == &p->groups.spipe[i] && !p->spipe_live[i]) {
+        p->spipe_live[i] = true;
+        s->st->fgroups.spipe[i] = p->groups.spipe[i];
+    }
+}
+
+/* every frame while a progressive load runs (comp_update / comp_begin_frame, between frames): the types whose programs
+   all exist go live; when every pipeline is done the load ends */
+static void pending_poll(comp_state* st)
+{
+    comp_pending* p = st->pending;
+    if (!p) return;
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    bool tracing = trace && trace[0] == '1';
+    uint32_t* group_jobs = calloc(p->count ? p->count : 1, 4);
+    if (!group_jobs) return;
+    pending_scan scan = { p, st, group_jobs };
+    /* the jobs are scanned under the queue's lock: a done job's output is final */
+    uint32_t left = pipe_queue_detached_poll(pending_scan_job, &scan);
+    sg_game_set_load_progress(st->game, left && p->jobs > left ? p->jobs - left : 0, left ? p->jobs : 0);
+    /* a type is ready when every job of its group is done: its done count is its total (a job not done is counted
+       by neither) */
+    uint32_t* total = calloc(p->count ? p->count : 1, 4);
+    if (total) {
+        pipe_queue* q = &g_pipe_queue;
+        AcquireSRWLockExclusive(&q->lock);
+        for (uint32_t i = 0; i < q->count; i++) if (q->all[i]->group >= 0 && (uint32_t)q->all[i]->group < p->count) total[q->all[i]->group]++;
+        ReleaseSRWLockExclusive(&q->lock);
+    }
+    /* ready: every job done (a type without jobs is ready at once); live: ready, and every type it addresses ready too */
+    bool* ready = calloc(p->count ? p->count : 1, 1);
+    bool* seen = calloc(p->count ? p->count : 1, 1);
+    for (uint32_t t = 0; total && ready && t < p->count; t++) ready[t] = p->live[t] || (!p->failed[t] && group_jobs[t] == total[t]);
+    for (uint32_t t = 0; total && ready && seen && t < p->count; t++) {
+        if (p->live[t] || p->failed[t] || !ready[t] || !pending_closure_ready(p, t, ready, seen)) continue;
+        /* live: all of its pipelines in one step */
+        comp_rt* rt = &st->types[t];
+        for (int ev = 0; ev < COMP_EV_COUNT; ev++) rt->pipe[ev] = p->pipes[t * COMP_EV_COUNT + ev];
+        for (int k = 0; k < COMP_RPIPES; k++) rt->rpipe[k] = p->rpipes[t * COMP_RPIPES + k];
+        for (int k = 0; k < COMP_MAX_KERNELS; k++) rt->kpipe[k] = p->kpipes[t * COMP_MAX_KERNELS + k];
+        for (uint32_t q = 0; q < p->draws.count && q < st->draws.count; q++) {
+            comp_variant* v = &p->draws.v[q];
+            if (v->type != t) continue;
+            comp_variant* d = &st->draws.v[q];
+            d->claim = v->claim; d->fwd = v->fwd; d->fwd_eq = v->fwd_eq; d->shadow = v->shadow; d->depth = v->depth;
+            d->geometry = v->geometry; d->deform = v->deform; d->vcache = v->vcache;
+            d->capture = v->capture; d->resolve = v->resolve; d->tiles = v->tiles;
+            v->type = UINT32_MAX;   /* moved: never matched or destroyed again */
+        }
+        p->live[t] = true;
+        p->live_count++;
+        rt->heads_reset = rt->f.message_count > 0;
+        if (rt->has[COMP_EV_START] && rt->count) rt->start_pending = true;
+        st->sched_dirty = true;
+        st->gate_on = false;   /* the type lists changed: the next play frame writes new records */
+        /* (a type without programs, or left uncompiled, is live at once and silently) */
+        if (tracing && total[t]) fprintf(stderr, "[compile] live: %s (%u program(s)) at %.0f ms\n", rt->f.name, total[t], (sg_time_seconds() - p->t0) * 1000.0);
+        if (rt->f.has_render || rt->f.has_screen || rt->f.has_mesh_draw) st->bounds_logged = false;
+    }
+    free(ready);
+    free(seen);
+    free(total);
+    free(group_jobs);
+    if (left) return;
+    /* done: every job ran */
+    pipe_queue_detached_finish();
+    st->pending = NULL;
+    if (tracing) fprintf(stderr, "[compile] progressive: %u of %u types live in %.0f ms (%u pipelines)%s\n", p->live_count, p->count,
+                         (sg_time_seconds() - p->t0) * 1000.0, p->jobs, p->failed_count ? ", with failures" : "");
+    sg_log(st->ctx, p->failed_count ? SG_LOG_WARN : SG_LOG_INFO, "components: %u type(s) live after the progressive load (%.1f s)%s",
+           p->live_count, sg_time_seconds() - p->t0, p->failed_count ? "; some pipelines failed" : "");
+    bool failed = p->failed_count > 0;
+    pending_free(st, p, true);
+    sg_pipeline_cache_checkpoint(st->ctx, true);
+    if (failed) {
+        /* the diagnostics as a synchronous load reports them (glslang reruns the failed programs; the rest is cached);
+           a success swaps the full set in, a failure keeps the live types */
+        reload_job* j = calloc(1, sizeof *j);
+        if (!j) return;
+        j->st = st;
+        j->t0 = sg_time_seconds();
+        j->r = load_types(st, sg_game_st_project(st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+        reload_finish(st, j);
+    }
+}
+
+/* comp_destroy with a load still running: wait for the workers, drop what they made */
+static void pending_abort(comp_state* st)
+{
+    comp_pending* p = st->pending;
+    if (!p) return;
+    pipe_queue_detached_finish();
+    st->pending = NULL;
+    pending_free(st, p, true);
+}
+
+/* background: on a reload thread. The scene is the main thread's: when the files need what the scene was not set up
+   for (G-buffer, ray scene), *blocked is set and nothing is built (the caller reloads on the main thread); otherwise the
+   compile options of the last load still hold. */
+static sg_result load_types_ex(comp_state* st, const st_project* proj, comp_rt** out_types, uint32_t* out_count, sg_pipeline* link,
+                               comp_variants* draws, sg_str* diag, comp_fused_groups* groups, bool background, bool* blocked);
+
+static sg_result load_types(comp_state* st, const st_project* proj, comp_rt** out_types, uint32_t* out_count, sg_pipeline* link,
+                            comp_variants* draws, sg_str* diag, comp_fused_groups* groups)
+{
+    return load_types_ex(st, proj, out_types, out_count, link, draws, diag, groups, false, NULL);
+}
+
+static sg_result load_types_ex(comp_state* st, const st_project* proj, comp_rt** out_types, uint32_t* out_count, sg_pipeline* link,
+                               comp_variants* draws, sg_str* diag, comp_fused_groups* groups, bool background, bool* blocked)
+{
+    if (blocked) *blocked = false;
+    comp_file* files = NULL;
+    uint32_t n = 0;
+    const double discover_t0 = sg_time_seconds();
+    sg_result r = comp_discover(st->dir, st->rel_prefix, &files, &n, diag);
+    {
+        const char* trace = getenv("SGPU_COMPILE_TRACE");
+        if (trace && trace[0] == '1') fprintf(stderr, "[compile] discovery (GPU# compile + parse) in %.0f ms\n", (sg_time_seconds() - discover_t0) * 1000.0);
+    }
+    if (r) { comp_files_free(files, n); return r == SG_ERROR_COMPILE ? r : sg_fail(r, "component discovery failed"); }
+    sg_pipeline* pipes = calloc((size_t)(n ? n : 1) * COMP_EV_COUNT, sizeof *pipes);
+    sg_pipeline* rpipes = calloc((size_t)(n ? n : 1) * COMP_RPIPES, sizeof *rpipes);
+    sg_pipeline* kpipes = calloc((size_t)(n ? n : 1) * COMP_MAX_KERNELS, sizeof *kpipes);
+    if (!pipes || !rpipes || !kpipes) { free(pipes); free(rpipes); free(kpipes); comp_files_free(files, n); return sg_fail(SG_ERROR, "out of memory"); }
+    if (draws) memset(draws, 0, sizeof *draws);
+    bool need_g, need_ray;
+    files_needs(files, n, &need_g, &need_ray);
+    if (background && (need_g != st->need_g || need_ray != st->need_ray)) {
+        free(pipes); free(rpipes); free(kpipes); comp_files_free(files, n);
+        if (blocked) *blocked = true;
+        return SG_ERROR;
+    }
+    if (!background) {
+        /* the scene's G-buffer / ray scene follow what the files use; programs compile for the resulting mode */
+        st->need_g = need_g;
+        st->need_ray = need_ray;
+        sg_scene* scene = sg_scene_module_get(st->game);
+        if (scene) { sg_scene_set_gbuffer(scene, need_g); sg_scene_set_ray_tracing(scene, need_ray); }
+        VkFormat formats[SG_MAX_COLOR_ATTACHMENTS];
+        uint32_t nf = sg_scene_opaque_formats(scene, formats);
+        bool gb = scene && sg_scene_gbuffer(scene);
+        set_compile_opts(gb, need_ray && sg_ray_query_supported(st->ctx), gb ? sg_scene_view_set_layout(scene) : VK_NULL_HANDLE, formats, nf);
+        st->gbuffer = gb;
+    }
+    {
+        /* compile only what the scene uses (scene_used_types); the scene is read on the main thread only */
+        char* used = background ? (g_used_types ? sg_strdup(g_used_types) : NULL) : scene_used_types(st);
+        uint32_t skipped = 0;
+        sg_str names = { 0 };
+        for (uint32_t t = 0; t < n; t++) {
+            files[t].lazy_skip = used && !type_listed(used, files[t].name);
+            if (files[t].lazy_skip) { skipped++; sg_str_appendf(&names, "%s%s", names.len ? ", " : "", files[t].name); }
+        }
+        const char* trace = getenv("SGPU_COMPILE_TRACE");
+        if (trace && trace[0] == '1' && skipped)
+            fprintf(stderr, "[compile] lazy: %u of %u types have no instance in the scene, their programs are not compiled: %s\n",
+                    skipped, n, names.data ? names.data : "");
+        sg_str_free(&names);
+        free(used);
+    }
+    /* a progressive first load (progressive_load): the pipelines are created in the background into a pending set
+       (pending_poll moves each type's into its comp_rt once all of them exist); the walk writes into the pending
+       arrays, never into the live link / draws / groups */
+    comp_pending* pend = NULL;
+    bool progressive = !background && st->first_load && !st->pending && link && draws && groups && progressive_load(st);
+    if (progressive) {
+        pend = calloc(1, sizeof *pend);
+        if (pend) { pend->live = calloc(n ? n : 1, 1); pend->failed = calloc(n ? n : 1, 1); }
+        if (!pend || !pend->live || !pend->failed) { if (pend) { free(pend->live); free(pend->failed); } free(pend); pend = NULL; progressive = false; }
+    }
+    g_compiling_game = background ? NULL : st->game;
+    r = compile_programs_async(st->ctx, st->ctx->tool_dir, st->cache_dir, proj, files, n, pipes, rpipes, kpipes,
+                               progressive ? pend->link : link, progressive ? &pend->draws : draws, st->tex_layout, diag,
+                               progressive ? &pend->groups : groups, progressive);
+    g_compiling_game = NULL;
+    if (r) { free(pipes); free(rpipes); free(kpipes); comp_files_free(files, n); pending_free(st, pend, false); return r; }
+    bool detached = progressive && g_compile_detached;
+    if (progressive && !detached) {
+        /* nothing was queued (every pipeline came from the cache, or the queue was busy): a complete load */
+        memcpy(link, pend->link, sizeof pend->link);
+        *draws = pend->draws;
+        *groups = pend->groups;
+        pending_free(st, pend, false);
+        pend = NULL;
+        progressive = false;
+    }
+    comp_rt* types = calloc(n ? n : 1, sizeof *types);
+    if (!types) {
+        if (detached) pipe_queue_detached_finish();
+        for (uint32_t i = 0; i < n * COMP_EV_COUNT; i++) sg_pipeline_destroy(st->ctx, &pipes[i]);
+        for (uint32_t i = 0; i < n * COMP_RPIPES; i++) sg_pipeline_destroy(st->ctx, &rpipes[i]);
+        for (uint32_t i = 0; i < n * COMP_MAX_KERNELS; i++) sg_pipeline_destroy(st->ctx, &kpipes[i]);
+        sg_pipeline* lk = progressive ? pend->link : link;
+        comp_variants* dr = progressive ? &pend->draws : draws;
+        comp_fused_groups* gr = progressive ? &pend->groups : groups;
+        if (lk) for (uint32_t i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &lk[i]);
+        if (gr) fused_groups_destroy(st->ctx, gr);
+        if (dr) for (uint32_t i = 0; i < dr->count; i++) destroy_draw_variant(st->ctx, &dr->v[i]);
+        free(pipes); free(rpipes); free(kpipes); comp_files_free(files, n);
+        pending_free(st, pend, false);
+        return sg_fail(SG_ERROR, "out of memory");
+    }
+    for (uint32_t t = 0; t < n; t++) {
+        types[t].f = files[t];   /* takes ownership of fields/code */
+        for (int ev = 0; ev < COMP_EV_COUNT; ev++) {
+            if (!progressive) types[t].pipe[ev] = pipes[t * COMP_EV_COUNT + ev];
+            types[t].has[ev] = files[t].has_event[ev];
+        }
+        if (progressive) continue;   /* (its pipelines arrive with pending_poll) */
+        for (int k = 0; k < COMP_RPIPES; k++) types[t].rpipe[k] = rpipes[t * COMP_RPIPES + k];
+        for (int k = 0; k < COMP_MAX_KERNELS; k++) types[t].kpipe[k] = kpipes[t * COMP_MAX_KERNELS + k];
+    }
+    free(files);
+    if (progressive) {
+        /* the live draws: the variants' descriptions (count, type, drawn field, methods, modes) without pipelines, so the
+           scene gets its claim ids now; the live groups: the fused screen plan without pipelines */
+        pend->pipes = pipes; pend->rpipes = rpipes; pend->kpipes = kpipes;
+        pend->count = n;
+        pend->t0 = sg_time_seconds();
+        /* who addresses whom (pending_closure_ready) */
+        pend->refs = calloc((size_t)n * n + 1, 1);
+        for (uint32_t a = 0; pend->refs && a < n; a++)
+            for (uint32_t b = 0; b < n; b++)
+                if (a != b && code_refs_type(types[a].f.code, types[b].f.name)) pend->refs[a * n + b] = 1;
+        memset(link, 0, sizeof(sg_pipeline) * COMP_LINK_PIPES);
+        *draws = pend->draws;
+        for (uint32_t q = 0; q < draws->count; q++) {
+            comp_variant* v = &draws->v[q];
+            memset(&v->claim, 0, sizeof v->claim); memset(&v->fwd, 0, sizeof v->fwd); memset(&v->fwd_eq, 0, sizeof v->fwd_eq);
+            memset(&v->shadow, 0, sizeof v->shadow); memset(&v->depth, 0, sizeof v->depth); memset(&v->geometry, 0, sizeof v->geometry);
+            memset(&v->debug, 0, sizeof v->debug); memset(&v->deform, 0, sizeof v->deform); memset(&v->vcache, 0, sizeof v->vcache);
+            memset(&v->capture, 0, sizeof v->capture); memset(&v->resolve, 0, sizeof v->resolve); memset(&v->tiles, 0, sizeof v->tiles);
+            /* the debug source and vertex module belong to the live variant (created on the walk thread) */
+            memset(&pend->draws.v[q].debug_vertex, 0, sizeof pend->draws.v[q].debug_vertex);
+            pend->draws.v[q].debug_source = NULL;
+        }
+        *groups = pend->groups;
+        memset(groups->pipe, 0, sizeof groups->pipe);
+        memset(groups->spipe, 0, sizeof groups->spipe);
+        /* a type with no pipeline job at all (no programs, or lazy) is live at once; the rest in pending_poll */
+        AcquireSRWLockExclusive(&g_pipe_queue.lock);
+        pend->jobs = g_pipe_queue.count;
+        ReleaseSRWLockExclusive(&g_pipe_queue.lock);
+        st->pending = pend;
+        sg_game_set_load_progress(st->game, 0, pend->jobs);
+        const char* trace = getenv("SGPU_COMPILE_TRACE");
+        if (trace && trace[0] == '1')
+            fprintf(stderr, "[compile] progressive: %u pipeline(s) queued; the game starts now, types go live as their programs finish\n", pend->jobs);
+    } else {
+        free(pipes);
+        free(rpipes);
+        free(kpipes);
+    }
+    *out_types = types;
+    *out_count = n;
+    return SG_OK;
+}
+
+static void free_types(comp_state* st, comp_rt* types, uint32_t count, bool deferred)
+{
+    for (uint32_t t = 0; t < count; t++) {
+        comp_rt* rt = &types[t];
+        for (int ev = 0; ev < COMP_EV_COUNT; ev++) {
+            if (deferred) retire(st, NULL, &rt->pipe[ev]);
+            else sg_pipeline_destroy(st->ctx, &rt->pipe[ev]);
+        }
+        for (int k = 0; k < COMP_RPIPES; k++) {
+            if (deferred) retire(st, NULL, &rt->rpipe[k]);
+            else sg_pipeline_destroy(st->ctx, &rt->rpipe[k]);
+        }
+        for (int k = 0; k < COMP_MAX_KERNELS; k++) {
+            if (deferred) retire(st, NULL, &rt->kpipe[k]);
+            else sg_pipeline_destroy(st->ctx, &rt->kpipe[k]);
+        }
+        if (deferred) {
+            retire(st, &rt->buf, NULL); retire(st, &rt->map, NULL); retire(st, &rt->predict_meta, NULL); retire(st, &rt->lbuf, NULL); retire(st, &rt->heads, NULL);
+            retire(st, &rt->abuf, NULL); retire(st, &rt->aprev, NULL); retire(st, &rt->bbuf, NULL);
+        } else {
+            sg_buffer_destroy(st->ctx, &rt->buf); sg_buffer_destroy(st->ctx, &rt->map); sg_buffer_destroy(st->ctx, &rt->predict_meta);
+            sg_buffer_destroy(st->ctx, &rt->lbuf); sg_buffer_destroy(st->ctx, &rt->heads);
+            sg_buffer_destroy(st->ctx, &rt->abuf); sg_buffer_destroy(st->ctx, &rt->aprev); sg_buffer_destroy(st->ctx, &rt->bbuf);
+        }
+        comp_file_free(&rt->f);
+        free(rt->ents);
+        rt->ents = NULL;
+        free(rt->cpu_img); free(rt->cpu_xf); free(rt->cpu_xf_ent);
+        rt->cpu_img = NULL; rt->cpu_xf = NULL; rt->cpu_xf_ent = NULL;
+        for (int k = 0; k < 3; k++) sg_buffer_destroy(st->ctx, &rt->cpu_rb[k].buf);
+    }
+    free(types);
+}
+
+static void comp_destroy(sg_game* game, void* state);
+static sg_result comp_start(comp_state* st, const st_project* proj, void** state);
+
+static sg_result comp_create(sg_game* game, const cJSON* project, void** state)
+{
+    *state = NULL;
+    const st_project* proj = sg_game_st_project(game);
+    if (!proj) return SG_OK;
+    /* a scene-only game (sg_game_create_scene: inline scene, no file behind it) has no Code/ folder of its own; never
+       scan the process's working directory for one */
+    const cJSON* sgb = jget(project, "sgpu");
+    if (cJSON_IsObject(jget(sgb, "scene")) && !jget(sgb, "components")) return SG_OK;
+    comp_state* st = calloc(1, sizeof *st);
+    if (!st) return sg_fail(SG_ERROR, "out of memory");
+    st->game = game;
+    st->ctx = sg_game_context(game);
+    bool explicit_key = false;
+    components_dir(project, sg_game_project_dir(game), st->dir, sizeof st->dir, st->rel_prefix, sizeof st->rel_prefix, &explicit_key);
+    if (!sg_dir_exists(st->dir)) {
+        free(st);
+        return explicit_key ? sg_fail(SG_ERROR_IO, "components folder '%s' not found", st->dir) : SG_OK;
+    }
+    if (st->ctx->cache_dir[0]) snprintf(st->cache_dir, sizeof st->cache_dir, "%s", st->ctx->cache_dir);
+    else sg_path_join(st->cache_dir, sizeof st->cache_dir, proj->dir, ".sgpu/cache");
+    return comp_start(st, proj, state);
+}
+
+/* Loads the types of st->dir, builds the instances and hooks the scene renderer. Frees st on failure. */
+static sg_result comp_start(comp_state* st, const st_project* proj, void** state)
+{
+    sg_game* game = st->game;
+    sg_str diag = { 0 };
+    /* Snapshot before discovery: a save during compilation must still trigger the next poll. */
+    st->source_stamp_valid = comp_source_stamp(st->dir, st->rel_prefix, &st->source_stamp);
+    sg_result r = textures_init(st);
+    const double load_t0 = sg_time_seconds();
+    st->first_load = true;
+    if (!r) r = load_types(st, proj, &st->types, &st->type_count, st->link_pipe, &st->draws, &diag, &st->fgroups);
+    st->first_load = false;
+    {
+        const char* trace = getenv("SGPU_COMPILE_TRACE");
+        if (trace && trace[0] == '1') fprintf(stderr, "[compile] start: types loaded in %.0f ms%s\n", (sg_time_seconds() - load_t0) * 1000.0,
+                                              st->pending ? " (progressive: pipelines still compiling)" : "");
+    }
+    if (r) {
+        sg_fail(r, "%s", diag.data ? diag.data : "component compile failed");
+        sg_str_free(&diag);
+        textures_destroy(st);
+        free(st);
+        return r;
+    }
+    if (!st->type_count) { sg_str_free(&diag); comp_destroy(game, st); return SG_OK; }
+    compute_order(st);
+    r = messages_init(st);
+    if (r) { sg_str_free(&diag); comp_destroy(game, st); return r; }
+    r = rebuild(st, NULL, 0, false, &diag);
+    if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
+    sg_str_free(&diag);
+    if (r) { comp_destroy(game, st); return r; }
+    render_hook(st);
+    physics_hook(st, true);
+    { sg_scene* sc = sg_scene_module_get(game); if (sc) sg_scene_set_draw_variants(sc, st->draws.count); }
+    {
+        /* the gated screen chain's final copy (draw gate) */
+        sg_spirv vs = { (uint32_t*)sg_spv_fullscreen_vert, sizeof sg_spv_fullscreen_vert };
+        sg_spirv fs = { (uint32_t*)sg_spv_comp_copy_frag, sizeof sg_spv_comp_copy_frag };
+        sg_binding_layout b[1] = { { 0, SG_BIND_SAMPLED_IMAGE } };
+        sg_graphics_desc d = {
+            .vs = &vs, .fs = &fs, .bindings = b, .binding_count = 1,
+            .color_formats = { SG_SCENE_FORMAT_HDR }, .color_count = 1, .depth_format = VK_FORMAT_UNDEFINED,
+            .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_NONE,
+        };
+        if (traced_graphics_pipeline_create(st->ctx, &d, &st->copy_pipe, "components.Copy", "fullscreen"))
+            sg_log(st->ctx, SG_LOG_WARN, "components: copy pipeline: %s", sg_last_error());
+        const char* g = getenv("SGPU_DRAW_GATE");
+        st->gate_off = g && g[0] == '0';
+        const char* indirect = getenv("SGPU_KERNEL_INDIRECT");
+        st->kernel_indirect_off = indirect && indirect[0] == '0';
+#ifdef __EMSCRIPTEN__
+        st->kernel_indirect_off = true;   /* no indirect dispatch in the browser: its emulation loops over the count in one group */
+#endif
+    }
+    sg_log(st->ctx, SG_LOG_INFO, "components: %u type(s) from %s", st->type_count, st->dir);
+    *state = st;
+    return SG_OK;
+}
+
+static void comp_destroy(sg_game* game, void* state)
+{
+    comp_state* st = state;
+    if (!st) return;
+    comp_cpu_free(st->cpu_lib);
+    comp_cpu_free(st->cpu_next);
+    st->cpu_lib = st->cpu_next = NULL;
+    if (st->reload) {   /* a background reload still compiling: wait for it, then drop what it built */
+        reload_job* j = st->reload;
+        st->reload = NULL;
+        WaitForSingleObject(j->thread, INFINITE);
+        CloseHandle(j->thread);
+        if (j->r == SG_OK) {
+            free_types(st, j->types, j->count, false);
+            for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &j->link[i]);
+            fused_groups_destroy(st->ctx, &j->groups);
+            for (uint32_t q = 0; q < j->draws.count; q++) destroy_draw_variant(st->ctx, &j->draws.v[q]);
+        }
+        sg_str_free(&j->diag);
+        free(j->live);
+        free(j->used);
+        free(j);
+    }
+    pending_abort(st);   /* a progressive load still compiling: wait for its workers, drop what they made */
+    vkDeviceWaitIdle(st->ctx->device);
+    /* modules are destroyed in reverse order: the scene is still alive here */
+    if (st->hooked) { sg_scene_remove_hook(sg_scene_module_get(game), st); sg_scene_set_direct_views(sg_scene_module_get(game), 0); }
+    if (st->draws.count && sg_scene_module_get(game)) sg_scene_set_draw_variants(sg_scene_module_get(game), 0);
+    physics_hook(st, false);
+    collect(st, true);
+    free_types(st, st->types, st->type_count, false);
+    for (int i = 0; i < 4; i++) { sg_buffer_destroy(st->ctx, &st->accs[i].buf); sg_buffer_destroy(st->ctx, &st->accs[i].args); }
+    sg_buffer_destroy(st->ctx, &st->ray_vbuf); sg_buffer_destroy(st->ctx, &st->ray_rbuf); sg_buffer_destroy(st->ctx, &st->ray_rb.buf); free(st->ray_recs);
+    { sg_scene* sc = sg_scene_module_get(game); if (sc) { sg_scene_ray_set_deformed(sc, NULL, 0); sg_scene_ray_set_exclude_variants(sc, 0); } }
+    for (int i = 0; i < 4; i++) sg_buffer_destroy(st->ctx, &st->up_slots[i].buf);
+    for (int i = 0; i < COMP_AUDIO_SLOTS; i++) sg_buffer_destroy(st->ctx, &st->aslots[i].buf);
+    sg_buffer_destroy(st->ctx, &st->aglob);
+    for (int i = 0; i < 4; i++) sg_image_destroy(st->ctx, &st->posts[i].img);
+    for (int i = 0; i < 4; i++) capture_destroy(st, &st->captures[i]);
+    sg_buffer_destroy(st->ctx, &st->render_ubo);
+    textures_destroy(st);
+    sg_buffer_destroy(st->ctx, &st->table);
+    sg_scene* frame_scene = sg_scene_module_get(game);
+    if (frame_scene) sg_scene_set_frame_user(frame_scene, NULL);
+    sg_buffer_destroy(st->ctx, &st->frame_user);
+    sg_pipeline_destroy(st->ctx, &st->merge);
+    for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &st->link_pipe[i]);
+    fused_groups_destroy(st->ctx, &st->fgroups);
+    sg_buffer_destroy(st->ctx, &st->kernel_args);
+    sg_sched_destroy(st->sched);
+    st->sched = NULL;
+    free(st->share);
+    st->share = NULL;
+    sg_pipeline_destroy(st->ctx, &st->copy_pipe);
+    sg_buffer_destroy(st->ctx, &st->gate);
+    for (uint32_t q = 0; q < st->draws.count; q++) destroy_draw_variant(st->ctx, &st->draws.v[q]);
+    for (int i = 0; i < 2; i++) sg_buffer_destroy(st->ctx, &st->inbox[i]);
+    sg_buffer_destroy(st->ctx, &st->rpc_ring);
+    for (int i = 0; i < 4; i++) { sg_buffer_destroy(st->ctx, &st->rb[i].buf); sg_buffer_destroy(st->ctx, &st->net_slots[i].buf); }
+    free(st->net_in);
+    free(st->net_out);
+    free(st->order);
+    free(st->garbage);
+    free(st);
+}
+
+static void comp_reset(sg_game* game, void* state, VkCommandBuffer cmd)
+{
+    (void)game;
+    comp_state* st = state;
+    /* back to the scene's values: fresh instances, OnStart again */
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        retire(st, &st->types[t].buf, NULL);
+        retire(st, &st->types[t].bbuf, NULL);   /* [Buffer] blocks start zeroed again */
+        st->types[t].bcap = 0;
+        st->types[t].count = 0; st->types[t].start_pending = false; st->types[t].destroy_pending = false;
+    }
+    sg_str diag = { 0 };
+    rebuild(st, NULL, 0, false, &diag);
+    sg_str_free(&diag);
+    /* pending messages belong to the old instances */
+    for (int i = 0; i < 2; i++) if (st->inbox[i].buffer) vkCmdFillBuffer(cmd, st->inbox[i].buffer, 0, 16, 0);
+    if (st->rpc_ring.buffer) vkCmdFillBuffer(cmd, st->rpc_ring.buffer, 0, 16, 0);
+    if (st->inbox[0].buffer || st->rpc_ring.buffer) sg_cmd_barrier(cmd);
+    st->net_in_count = 0;
+    /* OnAudio: blocks in flight belong to the old run (the audio module empties its streams); time starts over */
+    st->agen++;
+    st->acursor = 0;
+    st->ablend = false;
+}
+
+static uint32_t comp_bind(sg_game* game, void* state, sg_bind* out, uint32_t max)
+{
+    (void)game;
+    comp_state* st = state;
+    if (!max || !st->table.buffer) return 0;
+    out[0] = (sg_bind){ .binding = COMP_BINDING_TABLE, .buffer = &st->table };
+    return 1;
+}
+
+
+
+/* ---- draw gate: the screen and traced passes of types whose instances are all asleep (disabled, or ShouldDraw() false)
+   are skipped on the GPU. Every play frame before rendering: clear the words, run each such type's gate program (one
+   thread per instance), then the args program writes the indirect draw records the passes use (render_post,
+   render_prepare_lit, render_draw). In edit mode every pass draws. */
+static uint32_t screen_types(comp_state* st, uint32_t* out);
+static uint32_t render_types(comp_state* st, uint32_t* out, bool* continues);
+
+static bool gate_buffer(comp_state* st)
+{
+    if (st->gate.buffer) return true;
+    if (sg_buffer_create(st->ctx, COMP_GATE_BYTES, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->gate)) return false;
+    return sg_immediate_fill(st->ctx, &st->gate, 0, COMP_GATE_BYTES, 0) == SG_OK;
+}
+
+static void gate_frame(comp_state* st, VkCommandBuffer cmd)
+{
+    st->gate_on = false;
+    if (st->gate_off) return;
+    uint32_t sl[64], tl[64];
+    bool cont;
+    uint32_t ns = screen_types(st, sl), nt = render_types(st, tl, &cont);
+    if ((!ns && !nt) || !st->link_pipe[2].pipeline || !gate_buffer(st)) return;
+    for (uint32_t k = 0; k < ns; k++) if (!st->types[sl[k]].rpipe[8].pipeline) return;
+    for (uint32_t k = 0; k < nt; k++) if (!st->types[tl[k]].rpipe[8].pipeline) return;
+    vkCmdFillBuffer(cmd, st->gate.buffer, 0, 128 * 4, 0);
+    sg_cmd_barrier(cmd);
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        uint32_t t = st->order[k];
+        comp_rt* rt = &st->types[t];
+        struct { uint64_t gate; uint32_t screen, traced; } push = { st->gate.address, UINT32_MAX, UINT32_MAX };
+        _Static_assert(sizeof push == COMP_GATE_PUSH_BYTES, "comp_codegen.c SgGatePush");
+        for (uint32_t q = 0; q < ns; q++) if (sl[q] == t) push.screen = q;
+        for (uint32_t q = 0; q < nt; q++) if (tl[q] == t) push.traced = 64 + q;
+        if ((push.screen == UINT32_MAX && push.traced == UINT32_MAX) || !rt->count) continue;
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[8]);
+        sg_game_dispatch(st->game, cmd, &rt->rpipe[8], &push, sizeof push, (rt->count + 63) / 64, 1, 1);
+    }
+    struct { uint64_t gate; uint32_t screens, traced; } ap = { st->gate.address, ns, nt };
+    bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &st->link_pipe[2]);
+    sg_game_dispatch(st->game, cmd, &st->link_pipe[2], &ap, sizeof ap, 1, 1, 1);
+    st->gate_on = true;
+    st->gate_screens = ns;
+    st->gate_traced = nt;
+}
+
+/* ------------------------------------------------------------------ CPU components (comp_cpu.c)
+ *
+ * Before the GPU events of a tick (and of a frame): every CPU component's OnStart / OnFixedUpdate (OnUpdate) is called
+ * once per live, enabled instance, in the types' execution order, on its record in cpu_img; then the records go to the
+ * type's GPU instance buffer, where GPU components read them through the usual accessors and the type's own GPU code
+ * applies the transform the CPU set (COMP_CPU_APPLY). */
+
+static void cpu_log(const char* text) { sg_log(NULL, SG_LOG_INFO, "%s", text); }
+
+static uint64_t cpu_signature_of(const comp_rt* types, uint32_t count)
+{
+    uint64_t h = 0;
+    for (uint32_t t = 0; t < count; t++) {
+        const comp_file* f = &types[t].f;
+        if (!f->cpu) continue;
+        if (!h) h = 1469598103934665603ull;
+        h = sg_hash64(f->name, strlen(f->name), h);
+        h = sg_hash64(&f->layout_hash, sizeof f->layout_hash, h);
+        if (f->cpu_code) h = sg_hash64(f->cpu_code, strlen(f->cpu_code), h);
+    }
+    return h;
+}
+static uint64_t cpu_signature(comp_state* st) { return cpu_signature_of(st->types, st->type_count); }
+
+/* A reload's new types, before they replace the loaded ones: their CPU side has to build too (C++ natively, JavaScript
+   on the web: comp_cpu.c). false: it didn't, the errors are in diag, and the reload fails as on a shader error, the
+   loaded version running on. The library built here is the one cpu_library() takes once the types are in. */
+static bool cpu_prebuild(comp_state* st, comp_rt* types, uint32_t count, sg_str* diag)
+{
+    uint64_t sig = cpu_signature_of(types, count);
+    if (!sig || sig == st->cpu_sig || sig == st->cpu_next_sig) return true;
+    if (!comp_cpu_available()) return true;   /* nothing builds here: the types load as before, their CPU side idle */
+    comp_file** files = malloc((count ? count : 1) * sizeof *files);
+    if (!files) return true;
+    for (uint32_t t = 0; t < count; t++) files[t] = &types[t].f;
+    comp_cpu_lib* lib = NULL;
+    const double t0 = sg_time_seconds();
+    sg_result r = comp_cpu_load(files, count, st->cache_dir, &lib, diag);
+    free(files);
+    if (r) return false;
+    comp_cpu_free(st->cpu_next);
+    st->cpu_next = lib;
+    st->cpu_next_sig = sig;
+    sg_log(st->ctx, SG_LOG_INFO, "components: CPU components ready (%.0f ms)", (sg_time_seconds() - t0) * 1000.0);
+    return true;
+}
+
+/* the library for the types as they are now (NULL: none, or it didn't build) */
+static comp_cpu_lib* cpu_library(comp_state* st)
+{
+    uint64_t sig = cpu_signature(st);
+    if (!sig) return NULL;
+    if (sig == st->cpu_sig) return st->cpu_lib;
+    comp_cpu_free(st->cpu_lib);
+    st->cpu_lib = NULL;
+    st->cpu_sig = sig;
+    if (st->cpu_next && st->cpu_next_sig == sig) {   /* built when the reload was checked */
+        st->cpu_lib = st->cpu_next;
+        st->cpu_next = NULL;
+        st->cpu_next_sig = 0;
+        return st->cpu_lib;
+    }
+    comp_file** files = malloc(st->type_count * sizeof *files);
+    if (!files) return NULL;
+    for (uint32_t t = 0; t < st->type_count; t++) files[t] = &st->types[t].f;
+    sg_str diag = { 0 };
+    const double t0 = sg_time_seconds();
+    sg_result r = comp_cpu_load(files, st->type_count, st->cache_dir, &st->cpu_lib, &diag);
+    free(files);
+    if (r) sg_log(st->ctx, SG_LOG_ERROR, "components: the CPU components didn't build:\n%s", diag.data ? diag.data : sg_last_error());
+    else sg_log(st->ctx, SG_LOG_INFO, "components: CPU components ready (%.0f ms)", (sg_time_seconds() - t0) * 1000.0);
+    sg_str_free(&diag);
+    return st->cpu_lib;
+}
+
+/* s&box space from the scene's (meters, Y up): sgToSbox / sgQuatToSbox / sgScaleToSbox of sgpu_components.glsl */
+static void cpu_transform_from_scene(const sg_scene_entity* e, float* xf)
+{
+    xf[0] = -e->position[2] / 0.0254f; xf[1] = -e->position[0] / 0.0254f; xf[2] = e->position[1] / 0.0254f;
+    xf[3] = -e->rotation[2]; xf[4] = -e->rotation[0]; xf[5] = e->rotation[1]; xf[6] = e->rotation[3];
+    xf[7] = e->scale[2]; xf[8] = e->scale[0]; xf[9] = e->scale[1];
+}
+
+static const comp_field* cpu_field(const comp_file* f, const char* name)
+{
+    for (uint32_t i = 0; i < f->field_count; i++) if (strcmp(f->fields[i].name, name) == 0) return &f->fields[i];
+    return NULL;
+}
+
+/* each instance's transform: what the CPU last had for that entity, else the scene's */
+static void cpu_transforms(comp_state* st, comp_rt* rt)
+{
+    if (rt->cpu_xf && rt->cpu_xf_count == rt->cpu_count) {
+        bool same = true;
+        for (uint32_t i = 0; i < rt->cpu_count && same; i++) { uint32_t ent; memcpy(&ent, rt->cpu_img + (size_t)i * rt->f.struct_size, 4); same = ent == rt->cpu_xf_ent[i]; }
+        if (same) return;
+    }
+    uint32_t n = rt->cpu_count ? rt->cpu_count : 1;
+    float* xf = calloc(n, 10 * sizeof *xf);
+    uint32_t* ents = calloc(n, sizeof *ents);
+    if (!xf || !ents) { free(xf); free(ents); return; }
+    sg_scene* scene = sg_scene_module_get(st->game);
+    for (uint32_t i = 0; i < rt->cpu_count; i++) {
+        uint32_t ent;
+        memcpy(&ent, rt->cpu_img + (size_t)i * rt->f.struct_size, 4);
+        ents[i] = ent;
+        float* x = xf + (size_t)i * 10;
+        x[6] = 1.0f; x[7] = x[8] = x[9] = 1.0f;
+        bool had = false;
+        for (uint32_t k = 0; k < rt->cpu_xf_count && !had; k++)
+            if (rt->cpu_xf_ent[k] == ent && ent) { memcpy(x, rt->cpu_xf + (size_t)k * 10, 10 * sizeof *x); had = true; }
+        /* a rebuilt type (hot reload): the transform the CPU last set travels in the record itself */
+        const comp_field* fp = cpu_field(&rt->f, "sgCpuPosition");
+        const comp_field* fr = cpu_field(&rt->f, "sgCpuRotation");
+        const comp_field* fs = cpu_field(&rt->f, "sgCpuScale");
+        const comp_field* fm = cpu_field(&rt->f, "sgCpuMoved");
+        const uint8_t* d = rt->cpu_img + (size_t)i * rt->f.struct_size;
+        int32_t moved = 0;
+        if (!had && fp && fr && fs && fm) memcpy(&moved, d + fm->offset, 4);
+        if (moved) { memcpy(x, d + fp->offset, 12); memcpy(x + 3, d + fr->offset, 16); memcpy(x + 7, d + fs->offset, 12); had = true; }
+        const sg_scene_entity* e = !had && scene && ent ? sg_scene_find_entity(scene, ent) : NULL;
+        if (e) cpu_transform_from_scene(e, x);
+    }
+    free(rt->cpu_xf); free(rt->cpu_xf_ent);
+    rt->cpu_xf = xf;
+    rt->cpu_xf_ent = ents;
+    rt->cpu_xf_count = rt->cpu_count;
+}
+
+/* A record's bytes by owner: the runs of fields the CPU owns (cpu = true), or of everything else, header included
+   (cpu = false). Sorted by offset, neighbours joined. */
+typedef struct cpu_range { uint32_t offset, size; } cpu_range;
+static uint32_t cpu_ranges(const comp_file* f, bool cpu, cpu_range* out)
+{
+    uint8_t* own = calloc(f->struct_size ? f->struct_size : 1, 1);
+    if (!own) return 0;
+    for (uint32_t i = 0; i < f->field_count; i++) {
+        const comp_field* fl = &f->fields[i];
+        if (!fl->cpu_owned || fl->buffer || fl->shared || fl->local) continue;
+        uint32_t n = fl->array_len ? fl->stride * fl->array_len : fl->size;
+        for (uint32_t b = fl->offset; b < fl->offset + n && b < f->struct_size; b++) own[b] = 1;
+    }
+    uint32_t count = 0;
+    for (uint32_t b = 0; b < f->struct_size;) {
+        if ((own[b] != 0) != cpu) { b += 4; continue; }
+        uint32_t e = b;
+        while (e < f->struct_size && (own[e] != 0) == cpu) e += 4;
+        if (count < COMP_MAX_FIELDS) out[count++] = (cpu_range){ b, e - b };
+        b = e;
+    }
+    free(own);
+    return count;
+}
+
+/* A mixed component's GPU-owned fields come to the CPU through a copy of the instance buffer made inside a frame and
+   read once the GPU has finished it: a few frames late, never a wait. */
+static void cpu_readback(comp_state* st, VkCommandBuffer cmd, comp_rt* rt)
+{
+    const comp_file* f = &rt->f;
+    VkDeviceSize bytes = (VkDeviceSize)rt->cpu_count * f->struct_size;
+    if (!bytes) return;
+    cpu_range runs[COMP_MAX_FIELDS];
+    uint32_t nr = cpu_ranges(f, false, runs);
+    int free_slot = -1;
+    uint64_t newest = 0;
+    int newest_slot = -1;
+    for (int k = 0; k < 3; k++) {
+        if (rt->cpu_rb[k].pending && sg_timeline_reached(st->ctx, rt->cpu_rb[k].value)) {
+            if (rt->cpu_rb[k].value >= newest) { newest = rt->cpu_rb[k].value; newest_slot = k; }
+            rt->cpu_rb[k].pending = false;
+        }
+    }
+    if (newest_slot >= 0 && rt->cpu_rb[newest_slot].buf.mapped && rt->cpu_rb[newest_slot].buf.size >= bytes) {
+        const uint8_t* src = rt->cpu_rb[newest_slot].buf.mapped;
+        for (uint32_t i = 0; i < rt->cpu_count; i++)
+            for (uint32_t k = 0; k < nr; k++) {
+                size_t off = (size_t)i * f->struct_size + runs[k].offset;
+                memcpy(rt->cpu_img + off, src + off, runs[k].size);
+            }
+    }
+    for (int k = 0; k < 3 && free_slot < 0; k++) if (!rt->cpu_rb[k].pending) free_slot = k;
+    if (free_slot < 0 || !rt->buf.buffer || rt->buf.size < bytes) return;
+    sg_buffer* b = &rt->cpu_rb[free_slot].buf;
+    if (b->buffer && b->size < bytes) sg_buffer_destroy(st->ctx, b);
+    if (!b->buffer && sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, b) != SG_OK) return;
+    VkBufferCopy c = { 0, 0, bytes };
+    vkCmdCopyBuffer(cmd, rt->buf.buffer, b->buffer, 1, &c);
+    sg_cmd_barrier(cmd);
+    rt->cpu_rb[free_slot].pending = true;
+    rt->cpu_rb[free_slot].value = sg_timeline_last_submitted(st->ctx) + 1;   /* this frame's submission (or one before it) */
+}
+
+static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
+{
+    comp_cpu_lib* lib = NULL;
+    bool any = false;
+    for (uint32_t t = 0; t < st->type_count && !any; t++) any = st->types[t].f.cpu;
+    if (!any) return;
+    lib = cpu_library(st);
+    if (!lib) return;
+
+    uint8_t keys[768];
+    comp_cpu_frame frame;
+    memset(&frame, 0, sizeof frame);
+    float delta2[2] = { 0 };
+    uint32_t buttons = 0;
+    sg_game_get_local_input(st->game, keys, frame.mouse, delta2, &buttons);
+    sg_game_stats stats = { .size = sizeof stats };
+    sg_game_get_stats(st->game, &stats);
+    frame.tick_delta = (float)sg_game_tick_delta(st->game);
+    frame.frame_delta = (float)(stats.time - st->cpu_frame_time);
+    if (frame.frame_delta < 0.0f || frame.frame_delta > 1.0f) frame.frame_delta = frame.tick_delta;
+    if (!tick) st->cpu_frame_time = stats.time;
+    frame.tick = (int32_t)sg_game_tick_index(st->game);
+    frame.frame = (int32_t)stats.frame;
+    frame.is_tick = tick ? 1 : 0;
+    frame.time = tick ? (float)((double)frame.tick * sg_game_tick_delta(st->game)) : (float)stats.time;
+    frame.delta = tick ? frame.tick_delta : frame.frame_delta;
+    frame.player = (int32_t)sg_game_local_slot(st->game);
+    frame.keys = keys;
+    frame.mouse_delta[0] = delta2[0];
+    frame.mouse_delta[1] = -delta2[1];
+    frame.log = cpu_log;
+
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        const comp_file* f = &rt->f;
+        if (!f->cpu || !rt->cpu_img || !rt->buf.buffer) continue;
+        if (rt->cpu_sig != st->cpu_sig) {
+            for (int ev = 0; ev < COMP_EV_COUNT; ev++) rt->cpu_fn[ev] = comp_cpu_event_name(f, ev) ? comp_cpu_function(lib, f->name, ev) : NULL;
+            rt->cpu_sig = st->cpu_sig;
+        }
+        cpu_transforms(st, rt);
+        if (!rt->cpu_xf) continue;
+        comp_cpu_fn run = rt->cpu_fn[tick ? COMP_EV_FIXED : COMP_EV_UPDATE];
+        comp_cpu_fn start = tick ? rt->cpu_fn[COMP_EV_START] : NULL;
+        const comp_field* fp = cpu_field(f, "sgCpuPosition");
+        const comp_field* fr = cpu_field(f, "sgCpuRotation");
+        const comp_field* fs = cpu_field(f, "sgCpuScale");
+        const comp_field* fm = cpu_field(f, "sgCpuMoved");
+        const comp_field* fst = cpu_field(f, "sgCpuStarted");
+        if (f->mixed && !tick) cpu_readback(st, cmd, rt);
+        bool changed = false;
+        for (uint32_t i = 0; i < rt->cpu_count; i++) {
+            uint8_t* d = rt->cpu_img + (size_t)i * f->struct_size;
+            uint32_t hdr[4];
+            memcpy(hdr, d, 16);
+            if (!hdr[0] || !(hdr[2] & COMP_FLAG_ALIVE) || (hdr[2] & COMP_FLAG_DESTROY) || !(hdr[2] & COMP_FLAG_ENABLED)) continue;
+            /* started: a CPU component's is the record's flag; a mixed one's is its own (the flag is the GPU side's) */
+            int32_t cpu_started = 0;
+            if (f->mixed && fst) memcpy(&cpu_started, d + fst->offset, 4);
+            bool starting = tick && (f->mixed ? !cpu_started : !(hdr[2] & COMP_FLAG_STARTED));
+            if (!run && !starting) continue;
+            float* x = rt->cpu_xf + (size_t)i * 10;
+            memcpy(frame.position, x, 12);
+            memcpy(frame.rotation, x + 3, 16);
+            memcpy(frame.scale, x + 7, 12);
+            frame.entity = hdr[0];
+            frame.index = i;
+            frame.enabled = 1;
+            if (starting) {
+                if (start) start(d, &frame);
+                if (f->mixed) { if (fst) { int32_t one = 1; memcpy(d + fst->offset, &one, 4); } }
+                else hdr[2] |= COMP_FLAG_STARTED;
+            }
+            if (run) run(d, &frame);
+            if (!f->mixed) {
+                if (!frame.enabled) hdr[2] &= ~COMP_FLAG_ENABLED;
+                memcpy(d, hdr, 16);
+            }
+            float now[10];
+            memcpy(now, frame.position, 12);
+            memcpy(now + 3, frame.rotation, 16);
+            memcpy(now + 7, frame.scale, 12);
+            if (memcmp(now, x, sizeof now) != 0 && fp && fr && fs && fm) {
+                memcpy(x, now, sizeof now);
+                memcpy(d + fp->offset, now, 12);
+                memcpy(d + fr->offset, now + 3, 16);
+                memcpy(d + fs->offset, now + 7, 12);
+                int32_t one = 1;
+                memcpy(d + fm->offset, &one, 4);
+            }
+            changed = true;
+        }
+        if (!changed) continue;
+        /* The records into the GPU instance buffer (the data travels inside the command buffer: the CPU keeps working on
+           its copy while the GPU reads this one). A CPU component's whole records; a mixed one's CPU-owned fields only,
+           run by run, so what the GPU owns is left alone. */
+        VkDeviceSize bytes = (VkDeviceSize)rt->cpu_count * f->struct_size;
+        if (bytes > rt->buf.size) bytes = rt->buf.size;
+        if (!f->mixed) {
+            for (VkDeviceSize off = 0; off < bytes; off += 65536) {
+                VkDeviceSize n = bytes - off < 65536 ? bytes - off : 65536;
+                vkCmdUpdateBuffer(cmd, rt->buf.buffer, off, n, rt->cpu_img + off);
+            }
+        } else {
+            cpu_range runs[COMP_MAX_FIELDS];
+            uint32_t nr = cpu_ranges(f, true, runs);
+            for (uint32_t i = 0; i < rt->cpu_count; i++)
+                for (uint32_t k = 0; k < nr; k++) {
+                    VkDeviceSize off = (VkDeviceSize)i * f->struct_size + runs[k].offset;
+                    if (off + runs[k].size <= bytes) vkCmdUpdateBuffer(cmd, rt->buf.buffer, off, runs[k].size, rt->cpu_img + off);
+                }
+        }
+        sg_cmd_barrier(cmd);
+    }
+}
+
+static void comp_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
+{
+    (void)cmd;
+    comp_state* st = state;
+    st->bootstrap_closed = true;
+    collect(st, false);
+    sg_scene* scene = sg_scene_module_get(game);
+    if (scene && sg_scene_generation(scene) != st->scene_gen) {
+        sg_str diag = { 0 };
+        sg_result r = rebuild(st, NULL, 0, false, &diag);
+        if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
+        if (r) sg_log(st->ctx, SG_LOG_ERROR, "components: rebuild failed: %s", sg_last_error());
+        sg_str_free(&diag);
+    }
+    /* a progressive load: the types whose programs finished go live here too (a loop that only renders: the editor in
+       edit mode, sg_game_render_view without sg_game_update). The frame has recorded nothing of the components yet. */
+    if (st->pending) pending_poll(st);
+    /* instances of a type left uncompiled (compile only what the scene uses): here as in comp_update, for the same loop */
+    if (st->reload && st->reload->lazy) reload_poll(st, false);
+    else if (st->lazy_pending && !st->reload && !st->pending) lazy_reload(st);
+}
+
+static void comp_pre_tick(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t tick)
+{
+    (void)tick;
+    comp_state* st = state;
+    if (sg_game_is_editing(game)) return;   /* like s&box: components run in play mode, not while editing */
+    /* the physics world is created lazily (and again on reset): (re)attach OnPhysicsStep before its step */
+    for (uint32_t t = 0; t < st->type_count; t++)
+        if (st->types[t].has[COMP_EV_PHYSICS] || st->types[t].f.has_body_hook) { if (sg_physics_module_get(game) != st->phys_hooked) physics_hook(st, true); break; }
+    contact_events(st);
+    messages_apply(st, cmd);
+    cpu_run(st, cmd, true);
+    sched_begin(st, cmd);
+    /* (a type that is not live yet keeps its OnDestroy / OnStart pending: the events run once its pipelines exist) */
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (rt->destroy_pending && (!rt->has[COMP_EV_DESTROY] || rt->pipe[COMP_EV_DESTROY].pipeline)) { dispatch(st, cmd, rt, COMP_EV_DESTROY); rt->destroy_pending = false; }
+    }
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (rt->start_pending && (!rt->has[COMP_EV_START] || rt->pipe[COMP_EV_START].pipeline)) { dispatch(st, cmd, rt, COMP_EV_START); rt->start_pending = false; }
+    }
+    for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_FIXED);
+    /* this tick's frame invariants, which the tick kernels load (gsc: compute-safe invariants) */
+    kernels_ex(st, cmd, COMP_STAGE_PRELUDE, COMP_STAGE_TICK);
+    kernels(st, cmd, COMP_STAGE_TICK);
+    sched_end(st);
+}
+
+/* after the tick passes and the physics step (modules tick in order: physics 10, components 25) */
+static void comp_tick(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t tick)
+{
+    (void)tick;
+    comp_state* st = state;
+    if (sg_game_is_editing(game)) return;
+    sched_begin(st, cmd);
+    kernels_ex(st, cmd, COMP_STAGE_PRELUDE, COMP_STAGE_AFTER_PHYSICS);
+    kernels(st, cmd, COMP_STAGE_AFTER_PHYSICS);
+    sched_end(st);
+}
+
+static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
+{
+    comp_state* st = state;
+    sg_scene* frame_scene = sg_scene_module_get(game);
+    if (frame_scene && st->frame_user.buffer) sg_scene_set_frame_user(frame_scene, &st->frame_user);
+    /* the frame invariants (gsc's Prelude kernels) are computed from the final frame state, in edit mode too: graphics
+       programs load them instead of evaluating them per pixel. One batch: each prelude waits only for the frame work
+       whose state it reads. */
+    if (sg_game_is_editing(game)) {
+        st->gate_on = false;
+        sched_begin(st, cmd);
+        if (st->editor_preview[0]) {
+            for (uint32_t k = 0; k < st->type_count; k++) {
+                comp_rt* rt = &st->types[st->order[k]];
+                if (editor_preview_type(st, rt->f.name)) dispatch(st, cmd, rt, COMP_EV_UPDATE);
+            }
+            kernels_ex(st, cmd, COMP_STAGE_PRELUDE, COMP_STAGE_FRAME);
+            kernels(st, cmd, COMP_STAGE_FRAME);
+        }
+        kernels_ex(st, cmd, COMP_STAGE_PRELUDE, PRELUDE_FOR_GRAPHICS);
+        sched_end(st);
+        return;
+    }
+    cpu_run(st, cmd, false);
+    sched_begin(st, cmd);
+    for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_UPDATE);
+    /* twice: from the updated state for the Frame kernels (which load compute-safe invariants), then from the final
+       state for rendering */
+    kernels_ex(st, cmd, COMP_STAGE_PRELUDE, COMP_STAGE_FRAME);
+    kernels(st, cmd, COMP_STAGE_FRAME);
+    kernels_ex(st, cmd, COMP_STAGE_PRELUDE, PRELUDE_FOR_GRAPHICS);
+    sched_end(st);
+    gate_frame(st, cmd);
+}
+
+/* hot reload: poll the component files (only when compilers are available) */
+static void comp_update(sg_game* game, void* state, double dt)
+{
+    comp_state* st = state;
+    if (st->msg_on && !sg_game_is_editing(game)) messages_collect(st);
+    audio_collect(st, dt);
+    /* a progressive load: the types whose programs finished go live; reloads wait for it */
+    if (st->pending) { pending_poll(st); if (st->pending) return; }
+    if (reload_poll(st, false)) return;   /* a background reload is compiling: the loaded version keeps running */
+    /* instances of a type whose programs were not compiled (compile only what the scene uses): reload with them, also
+       without compilers (a shipped game's cache holds every program: comp_precompile) */
+    if (st->lazy_pending) { lazy_reload(st); return; }
+    if (!st->ctx->tool_dir[0]) return;
+    st->poll_acc += dt;
+    if (st->poll_acc < 0.5) return;
+    st->poll_acc = 0;
+    /* Poll original source/settings/compiler metadata, not generated GLSL. Full discovery hashes sources and
+       parses every generated component; doing that when nothing changed caused periodic CPU frame stalls. */
+    uint64_t stamp = 0;
+    bool stamp_valid = comp_source_stamp(st->dir, st->rel_prefix, &stamp);
+    if (stamp_valid && st->source_stamp_valid && stamp == st->source_stamp) return;
+    /* Keep the pre-discovery snapshot even after failure: retry a broken edit only when an input changes.
+       Metadata errors deliberately leave the guard invalid, so they never hide a later successful reload. */
+    st->source_stamp = stamp;
+    st->source_stamp_valid = stamp_valid;
+
+    if (async_reload(st)) {
+        reload_start(st);
+        return;
+    }
+    reload_job* j = calloc(1, sizeof *j);
+    if (!j) return;
+    j->st = st;
+    j->t0 = sg_time_seconds();
+    j->r = load_types(st, sg_game_st_project(game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+    reload_finish(st, j);
+}
+
+static void reload_apply(comp_state* st, comp_rt* types, uint32_t count, sg_pipeline* link, comp_variants* draws_in,
+                         comp_fused_groups* groups_in, sg_str* diag_in, double reload_t0)
+{
+    sg_game* game = st->game;
+    sg_str diag = *diag_in;
+    comp_variants draws = *draws_in;
+    comp_fused_groups groups = *groups_in;
+    sg_result r;
+    comp_rt* old = st->types;
+    uint32_t old_count = st->type_count;
+    st->types = types;
+    st->bounds_logged = false;
+    st->type_count = count;
+    for (int i = 0; i < COMP_LINK_PIPES; i++) { retire(st, NULL, &st->link_pipe[i]); st->link_pipe[i] = link[i]; }
+    for (uint32_t i = 0; i < COMP_FUSED_MAX; i++) retire(st, NULL, &st->fgroups.pipe[i]);
+    for (uint32_t i = 0; i < 64; i++) retire(st, NULL, &st->fgroups.spipe[i]);
+    st->fgroups = groups;
+    st->gate_on = false;   /* the type lists may have changed: the next play frame writes new records */
+    for (uint32_t q = 0; q < st->draws.count; q++) {
+        comp_variant* v = &st->draws.v[q];
+        retire(st, NULL, &v->claim); retire(st, NULL, &v->fwd); retire(st, NULL, &v->fwd_eq); retire(st, NULL, &v->shadow);
+        retire(st, NULL, &v->depth); retire(st, NULL, &v->geometry); retire(st, NULL, &v->debug);
+        retire(st, NULL, &v->capture); retire(st, NULL, &v->resolve); retire(st, NULL, &v->tiles);
+        free_draw_debug_source(v);
+    }
+    st->draws = draws;
+    { sg_scene* sc = sg_scene_module_get(game); if (sc) sg_scene_set_draw_variants(sc, st->draws.count); }
+    compute_order(st);
+    messages_init(st);
+    r = rebuild(st, old, old_count, true, &diag);
+    free_types(st, old, old_count, true);
+    render_hook(st);
+    physics_hook(st, true);
+    if (r == SG_OK) sg_pipeline_cache_checkpoint(st->ctx, true);
+    {
+        const char* trace = getenv("SGPU_COMPILE_TRACE");
+        if (trace && trace[0] == '1') fprintf(stderr, "[compile] reload: done in %.0f ms\n", (sg_time_seconds() - reload_t0) * 1000.0);
+    }
+    sg_log(st->ctx, r ? SG_LOG_ERROR : SG_LOG_INFO, "components: reloaded %u type(s)%s", count, r ? " (instance rebuild failed)" : "");
+    sg_str_free(&diag);
+}
+
+/* ------------------------------------------------------------------ non-blocking hot reload
+ * A reload compiles every changed program and creates every pipeline, which for a giant program is tens of seconds of
+ * driver time. With a window (the player, the editor) that runs on a thread of its own: the game keeps updating and
+ * rendering with the loaded types, and the frame after the thread finishes swaps the new set in (instances,
+ * pipelines, draws: the same swap as a blocking reload, so the result is the same). Edits saved meanwhile are seen by
+ * the next poll after the swap. A reload whose files need what the scene isn't set up for (a first G-buffer read, a
+ * first ray trace) and failures to start a thread reload blocking, as before.
+ *   SGPU_ASYNC_RELOAD=1 on, =0 off. Default: on with a window; headless runs (tests, --edit-at recordings) reload
+ *   synchronously, so an edit lands at a deterministic frame. */
+
+static bool async_reload(comp_state* st)
+{
+    static int v = -2;
+    if (v == -2) { const char* e = getenv("SGPU_ASYNC_RELOAD"); v = e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : -1; }
+    if (v == 0) return false;
+    return v == 1 || !(st->ctx->flags & SG_CONTEXT_HEADLESS);
+}
+
+static DWORD WINAPI reload_thread(void* arg)
+{
+    reload_job* j = arg;
+    g_live_joints = j->live;
+    g_used_types = j->used;
+    j->r = load_types_ex(j->st, sg_game_st_project(j->st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups,
+                         true, &j->blocked);
+    if (j->r) snprintf(j->error, sizeof j->error, "%s", sg_last_error());
+    g_used_types = NULL;
+    g_live_joints = NULL;
+    InterlockedExchange(&j->done, 1);
+    return 0;
+}
+
+static void reload_start(comp_state* st)
+{
+    reload_job* j = calloc(1, sizeof *j);
+    if (!j) return;
+    j->st = st;
+    j->t0 = sg_time_seconds();
+    j->live = sg_scene_live_joint_defines(st->game);
+    j->used = scene_used_types(st);
+    j->thread = CreateThread(NULL, 16u << 20, reload_thread, j, 0, NULL);
+    if (!j->thread) {   /* no thread: reload here */
+        free(j->live);
+        j->live = NULL;   /* (reload_finish frees it) */
+        j->r = load_types(st, sg_game_st_project(st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+        reload_finish(st, j);
+        return;
+    }
+    st->reload = j;
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    if (trace && trace[0] == '1') fprintf(stderr, "[compile] reload: compiling in the background, the loaded version keeps running\n");
+}
+
+/* frees a finished job; a successful one is swapped in */
+static void reload_finish(comp_state* st, reload_job* j)
+{
+    if (j->thread) { WaitForSingleObject(j->thread, INFINITE); CloseHandle(j->thread); }
+    free(j->live);
+    free(j->used);
+    j->live = j->used = NULL;
+    const char* trace = getenv("SGPU_COMPILE_TRACE");
+    if (trace && trace[0] == '1') fprintf(stderr, "[compile] reload: types loaded in %.0f ms\n", (sg_time_seconds() - j->t0) * 1000.0);
+    if (j->blocked) {
+        /* the files now need another scene setup: reload on this thread */
+        sg_str_free(&j->diag);
+        const double t0 = j->t0;
+        memset(j, 0, sizeof *j);
+        j->t0 = t0;
+        j->r = load_types(st, sg_game_st_project(st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+    }
+    if (j->r) {
+        sg_log(st->ctx, SG_LOG_ERROR, "components: reload failed, previous version keeps running:\n%s",
+               j->diag.data ? j->diag.data : j->error[0] ? j->error : sg_last_error());
+        sg_str_free(&j->diag);
+        free(j);
+        return;
+    }
+    if (!cpu_prebuild(st, j->types, j->count, &j->diag)) {
+        /* the CPU side of the new version doesn't build: what was loaded for it goes, as in comp_destroy */
+        sg_log(st->ctx, SG_LOG_ERROR, "components: reload failed, previous version keeps running:\n%s", j->diag.data ? j->diag.data : sg_last_error());
+        free_types(st, j->types, j->count, false);
+        for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &j->link[i]);
+        fused_groups_destroy(st->ctx, &j->groups);
+        for (uint32_t q = 0; q < j->draws.count; q++) destroy_draw_variant(st->ctx, &j->draws.v[q]);
+        sg_str_free(&j->diag);
+        free(j);
+        return;
+    }
+    reload_apply(st, j->types, j->count, j->link, &j->draws, &j->groups, &j->diag, j->t0);
+    free(j);
+}
+
+/* a running background reload: swap it in once done (true while it runs) */
+static bool reload_poll(comp_state* st, bool wait)
+{
+    reload_job* j = st->reload;
+    if (!j) return false;
+    if (!wait && !j->done) return true;
+    st->reload = NULL;
+    reload_finish(st, j);
+    return false;
+}
+
+static bool reload_is_lazy(comp_state* st) { return st->reload && st->reload->lazy; }
+
+/* compile the types again with the scene's current instances (compile only what the scene uses) */
+static void lazy_reload(comp_state* st)
+{
+    st->lazy_pending = false;
+    if (async_reload(st)) {
+        reload_start(st);
+        if (st->reload) st->reload->lazy = true;
+        return;
+    }
+    reload_job* j = calloc(1, sizeof *j);
+    if (!j) return;
+    j->st = st;
+    j->t0 = sg_time_seconds();
+    j->r = load_types(st, sg_game_st_project(st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+    reload_finish(st, j);
+}
+
+static sg_result comp_precompile(const cJSON* project, const char* project_dir, const char* tool_dir, const char* cache_dir, char** diagnostics)
+{
+    char dir[1024], rel[256];
+    bool explicit_key = false;
+    components_dir(project, project_dir, dir, sizeof dir, rel, sizeof rel, &explicit_key);
+    if (!sg_dir_exists(dir)) return SG_OK;
+    sg_str diag = { 0 };
+    comp_file* files = NULL;
+    uint32_t n = 0;
+    sg_result r = comp_discover_with_tools(dir, rel, tool_dir, &files, &n, &diag);
+    st_project* proj = NULL;
+    if (!r && n) {
+        r = st_project_load(project_dir, NULL, &proj, &diag);
+        bool need_g, need_ray;
+        files_needs(files, n, &need_g, &need_ray);
+        const char* genv = getenv("SGPU_GBUFFER");
+        bool gb = genv && genv[0] == '1' ? true : genv && genv[0] == '0' ? false : need_g;
+        /* players may or may not have ray queries: a tracing project ships both variants */
+        for (int variant = 0; variant < (need_ray ? 2 : 1) && !r; variant++) {
+            set_compile_opts(gb, variant == 1, VK_NULL_HANDLE, NULL, gb ? 5 : 2);
+            r = compile_programs_async(NULL, tool_dir, cache_dir, proj, files, n, NULL, NULL, NULL, NULL, NULL, VK_NULL_HANDLE, &diag, NULL, false);
+        }
+        set_compile_opts(false, false, VK_NULL_HANDLE, NULL, 2);
+        st_project_free(proj);
+    }
+    comp_files_free(files, n);
+    if (diagnostics) *diagnostics = sg_str_take(&diag); else sg_str_free(&diag);
+    return r;
+}
+
+/* ------------------------------------------------------------------ network replication ("replicate": ["components"])
+ *
+ * Section: 16-byte header (magic 'SGCO', type count, 0, 0), per type 16 bytes (stable type id, bytes, struct size, instance
+ * count), then each type's instance buffer [0, count * struct_size) padded to 16. Instances are created from the same
+ * scene on host and client, so a type whose count or struct size differs on the client is skipped. GPU copies only;
+ * the header is written with vkCmdUpdateBuffer on the host and read from the (host-visible) upload buffer on the
+ * client. */
+#define COMP_SNAP_MAGIC 0x4F434753u
+#define COMP_ALIGN16(x) (((x) + 15u) & ~15u)
+
+static uint32_t comp_snapshot_size(sg_game* game, void* state)
+{
+    comp_state* st = state;
+    (void)game;
+    if (!st || !st->type_count) return 0;
+    uint32_t size = 16 + 16 * st->type_count;
+    for (uint32_t t = 0; t < st->type_count; t++) size += COMP_ALIGN16(st->types[t].count * st->types[t].f.struct_size);
+    return size;
+}
+
+static void comp_snapshot_record(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* dst, VkDeviceSize offset, uint32_t size)
+{
+    comp_state* st = state;
+    (void)game;
+    if (!st || size < comp_snapshot_size(game, state)) return;
+    uint32_t header[4 + 4 * 64];
+    uint32_t types = st->type_count < 64 ? st->type_count : 64;
+    header[0] = COMP_SNAP_MAGIC; header[1] = types; header[2] = header[3] = 0;
+    VkDeviceSize o = offset + 16 + 16 * (VkDeviceSize)types;
+    for (uint32_t t = 0; t < types; t++) {
+        comp_rt* rt = &st->types[t];
+        uint32_t bytes = rt->count * rt->f.struct_size;
+        header[4 + 4 * t] = rt->f.type_id; header[5 + 4 * t] = bytes; header[6 + 4 * t] = rt->f.struct_size; header[7 + 4 * t] = rt->count;
+        if (bytes && rt->buf.buffer) {
+            VkBufferCopy c = { 0, o, bytes };
+            vkCmdCopyBuffer(cmd, rt->buf.buffer, dst->buffer, 1, &c);
+        }
+        o += COMP_ALIGN16(bytes);
+    }
+    vkCmdUpdateBuffer(cmd, dst->buffer, offset, 16 + 16 * (VkDeviceSize)types, header);
+    sg_cmd_barrier(cmd);
+}
+
+/* ---- owner prediction ([Owner] + [Predicted] fields): instead of a plain copy, the merge kernel keeps this machine's own
+   values for predicted words of the instances its player owns (comp.h, shaders/engine/comp_merge.comp) */
+typedef struct merge_push {
+    uint64_t src, dst, meta;
+    uint32_t count, words, owner_word, owner_signed;
+    int32_t  local_slot;
+    uint32_t mask_words, tol_count, pad;
+} merge_push;
+_Static_assert(sizeof(merge_push) == 56, "merge push constants (comp_merge.comp Push)");
+
+static bool predicts(const comp_rt* rt)
+{
+    return rt->f.owner_word != UINT32_MAX && rt->f.predicted_words > 0 && rt->f.owner_word < rt->f.struct_size / 4;
+}
+
+static bool ensure_merge(comp_state* st, comp_rt* rt)
+{
+    if (!st->merge.pipeline) {
+        sg_spirv spv = { (uint32_t*)sg_spv_comp_merge_comp, sizeof sg_spv_comp_merge_comp };
+        if (traced_compute_pipeline_create(st->ctx, &spv, NULL, 0, sizeof(merge_push), VK_NULL_HANDLE, &st->merge, "components.Merge") != SG_OK) {
+            sg_log(st->ctx, SG_LOG_ERROR, "components: owner prediction kernel: %s", sg_last_error());
+            return false;
+        }
+    }
+    if (!rt->predict_meta.buffer) {
+        uint32_t words = rt->f.struct_size / 4, mask_words = (words + 31) / 32, tols = 0;
+        for (uint32_t i = 0; i < rt->f.field_count; i++) if (rt->f.fields[i].predicted && rt->f.fields[i].tolerance > 0) tols++;
+        if (sg_buffer_create(st->ctx, (VkDeviceSize)(mask_words + 4 * tols) * 4, 0, SG_MEM_UPLOAD, &rt->predict_meta) != SG_OK) return false;
+        uint32_t* m = rt->predict_meta.mapped;
+        /* records past the mask's capacity (big zero-initialised arrays) are never predicted */
+        uint32_t known = (uint32_t)(sizeof rt->f.predict_mask / 4);
+        memcpy(m, rt->f.predict_mask, (size_t)(mask_words < known ? mask_words : known) * 4);
+        if (mask_words > known) memset(m + known, 0, (size_t)(mask_words - known) * 4);
+        uint32_t at = mask_words;
+        for (uint32_t i = 0; i < rt->f.field_count; i++) {
+            const comp_field* f = &rt->f.fields[i];
+            if (!f->predicted || f->tolerance <= 0) continue;
+            m[at] = f->offset / 4;
+            m[at + 1] = f->size / 4;
+            memcpy(&m[at + 2], &f->tolerance, 4);
+            m[at + 3] = 0;
+            at += 4;
+        }
+    }
+    return true;
+}
+
+static void comp_restore_record(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size)
+{
+    comp_state* st = state;
+    if (!st || !src->mapped || size < 16) return;
+    const uint32_t* h = (const uint32_t*)((const uint8_t*)src->mapped + offset);
+    if (h[0] != COMP_SNAP_MAGIC || 16 + 16 * (uint64_t)h[1] > size) return;
+    VkDeviceSize o = offset + 16 + 16 * (VkDeviceSize)h[1];
+    for (uint32_t k = 0; k < h[1]; k++) {
+        const uint32_t* e = h + 4 + 4 * k;
+        uint32_t t = 0, bytes = e[1];
+        if (o + bytes > offset + size) break;
+        while (t < st->type_count && st->types[t].f.type_id != e[0]) t++;   /* by stable type id (comp.h) */
+        if (t < st->type_count && st->types[t].f.struct_size == e[2] && st->types[t].count == e[3] && bytes && st->types[t].buf.buffer) {
+            comp_rt* rt = &st->types[t];
+            if (predicts(rt) && ensure_merge(st, rt)) {
+                uint32_t words = rt->f.struct_size / 4, tols = 0;
+                for (uint32_t i = 0; i < rt->f.field_count; i++) if (rt->f.fields[i].predicted && rt->f.fields[i].tolerance > 0) tols++;
+                merge_push p = {
+                    .src = src->address + o, .dst = rt->buf.address, .meta = rt->predict_meta.address,
+                    .count = rt->count, .words = words, .owner_word = rt->f.owner_word, .owner_signed = rt->f.owner_signed ? 1u : 0u,
+                    .local_slot = (int32_t)sg_game_local_slot(game), .mask_words = (words + 31) / 32, .tol_count = tols,
+                };
+                sg_cmd_barrier(cmd);
+                sg_cmd_dispatch(cmd, &st->merge, NULL, 0, &p, sizeof p, (rt->count + 63) / 64, 1, 1);
+            } else {
+                VkBufferCopy c = { o, 0, bytes };
+                vkCmdCopyBuffer(cmd, src->buffer, rt->buf.buffer, 1, &c);
+            }
+        }
+        o += COMP_ALIGN16(bytes);
+    }
+    sg_cmd_barrier(cmd);
+}
+
+static const sg_module components_module = {
+    .name = "components", .order = 25,
+    .layout = comp_layout, .precompile = comp_precompile, .glsl_dir = comp_glsl_dir,
+    .snapshot_size = comp_snapshot_size, .snapshot_record = comp_snapshot_record, .restore_record = comp_restore_record,
+    .create = comp_create, .destroy = comp_destroy, .reset = comp_reset, .bind = comp_bind,
+    .update = comp_update, .begin_frame = comp_begin_frame, .pre_tick = comp_pre_tick, .pre_frame = comp_pre_frame, .tick = comp_tick,
+    .frame = comp_frame, .net_outgoing = comp_net_outgoing, .net_incoming = comp_net_incoming,
+};
+SG_MODULE_REGISTER(components_module)
+
+/* ------------------------------------------------------------------ accessors (net replication, tests) */
+
+/* The components folder of the running game (the project's Code/, or the editor's), NULL without components. */
+const char* sg_components_dir(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    return st ? st->dir : NULL;
+}
+
+bool sg_components_textures(sg_game* game, VkDescriptorSetLayout* layout, VkDescriptorSet* set)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (!st || !st->tex_set || !st->tex_layout) return false;
+    if (layout) *layout = st->tex_layout;
+    if (set) *set = st->tex_set;
+    return true;
+}
+
+/* ---- OnParticle hooks: src/particles calls these in its simulation (a scene render hook: outside rendering) */
+bool sg_components_has_particle_hooks(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    for (uint32_t t = 0; st && t < st->type_count; t++)
+        if (st->types[t].f.has_particle && st->types[t].rpipe[6].pipeline && st->types[t].count) return true;
+    return false;
+}
+
+void sg_components_particle_hooks(sg_game* game, VkCommandBuffer cmd, uint32_t width, uint32_t height, const void* push, uint32_t groups)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (!st || !groups || !sg_components_has_particle_hooks(game)) return;
+    /* the game's binds (the scene, physics, particles...) as render programs get them; no frame constants needed */
+    sg_scene_hook_info info = { .width = width ? width : 1, .height = height ? height : 1 };
+    if (!st->render_ubo.buffer && sg_buffer_create(st->ctx, 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, SG_MEM_GPU, &st->render_ubo)) return;
+    sg_bind binds[SG_BINDING_MAX + 4];
+    uint32_t nb = sg_game_external_binds(game, cmd, &st->render_ubo, info.width, info.height, binds);
+    if (!nb) return;
+    sg_cmd_barrier(cmd);
+    for (uint32_t k = 0; k < st->type_count; k++) {
+        comp_rt* rt = &st->types[st->order[k]];
+        if (!rt->f.has_particle || !rt->rpipe[6].pipeline || !rt->count) continue;
+        sg_cmd_bind(cmd, &rt->rpipe[6], binds, nb, push, COMP_PARTICLE_PUSH_BYTES);
+        bind_textures(st, cmd, VK_PIPELINE_BIND_POINT_COMPUTE, &rt->rpipe[6]);
+        vkCmdDispatch(cmd, groups, 1, 1);
+        sg_cmd_barrier(cmd);
+    }
+}
+
+uint32_t sg_components_buffers(sg_game* game, sg_buffer** out, uint32_t* bytes, uint32_t max)
+{
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st) return 0;
+    uint32_t n = 0;
+    for (uint32_t t = 0; t < st->type_count && n < max; t++) {
+        if (!st->types[t].count) continue;
+        out[n] = &st->types[t].buf;
+        if (bytes) bytes[n] = st->types[t].count * st->types[t].f.struct_size;
+        n++;
+    }
+    return n;
+}
+
+/* Reads instance values back as JSON: [{ "type", "entity", "enabled", "started", <fields> }...]. Blocking. */
+char* sg_components_dump_json(sg_game* game)
+{
+    comp_state* st = sg_game_module_state(game, "components");
+    cJSON* arr = cJSON_CreateArray();
+    for (uint32_t t = 0; st && t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->count) continue;
+        uint8_t* data = malloc((size_t)rt->count * rt->f.struct_size);
+        if (!data || sg_immediate_download(st->ctx, &rt->buf, 0, data, (VkDeviceSize)rt->count * rt->f.struct_size) != SG_OK) { free(data); continue; }
+        uint8_t* ldata = NULL;
+        if (rt->f.local_size && rt->lbuf.buffer) {
+            ldata = malloc((size_t)rt->count * rt->f.local_size);
+            if (ldata && sg_immediate_download(st->ctx, &rt->lbuf, 0, ldata, (VkDeviceSize)rt->count * rt->f.local_size) != SG_OK) { free(ldata); ldata = NULL; }
+        }
+        for (uint32_t i = 0; i < rt->count; i++) {
+            const uint8_t* d = data + (size_t)i * rt->f.struct_size;
+            const uint8_t* ld = ldata ? ldata + (size_t)i * rt->f.local_size : NULL;
+            uint32_t hdr[4];
+            memcpy(hdr, d, 16);
+            cJSON* o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "type", rt->f.name);
+            cJSON_AddNumberToObject(o, "entity", hdr[0]);
+            cJSON_AddBoolToObject(o, "alive", (hdr[2] & COMP_FLAG_ALIVE) != 0);
+            cJSON_AddBoolToObject(o, "enabled", (hdr[2] & COMP_FLAG_ENABLED) != 0);
+            cJSON_AddBoolToObject(o, "started", (hdr[2] & COMP_FLAG_STARTED) != 0);
+            for (uint32_t k = 0; k < rt->f.field_count; k++) {
+                const comp_field* fl = &rt->f.fields[k];
+                if (fl->shared) continue;
+                if (fl->buffer) {
+                    /* [Buffer] fields: up to the first 65536 elements, read from the GPU block */
+                    if (!rt->bbuf.buffer || i >= rt->bcap) continue;
+                    comp_field part = *fl;
+                    if (part.array_len > 65536) { part.array_len = 65536; cJSON_AddTrueToObject(o, "#truncated"); }
+                    part.offset = 0;
+                    part.def_count = part.type->comps * part.array_len;
+                    VkDeviceSize bytes = (VkDeviceSize)part.stride * part.array_len;
+                    uint8_t* tmp = malloc((size_t)bytes);
+                    if (tmp && sg_immediate_download(st->ctx, &rt->bbuf, (VkDeviceSize)i * rt->f.buffer_size + fl->offset, tmp, bytes) == SG_OK)
+                        cJSON_AddItemToObject(o, fl->name, comp_read_value(&part, tmp));
+                    free(tmp);
+                    continue;
+                }
+                if (fl->type->texture) {
+                    uint32_t slot;
+                    memcpy(&slot, d + fl->offset, 4);
+                    cJSON_AddStringToObject(o, fl->name, texture_slot_path(st, slot));
+                } else if (fl->local) {
+                    if (ld) cJSON_AddItemToObject(o, fl->name, comp_read_value(fl, ld));
+                } else cJSON_AddItemToObject(o, fl->name, comp_read_value(fl, d));
+            }
+            cJSON_AddItemToArray(arr, o);
+        }
+        free(data);
+        free(ldata);
+    }
+    if (st && st->msg_on && st->inbox[0].buffer) {
+        /* message counters ride along as a pseudo instance (tests): inbox fill and lost counts */
+        uint32_t h[2][4];
+        if (sg_immediate_download(st->ctx, &st->inbox[0], 0, h[0], 16) == SG_OK && sg_immediate_download(st->ctx, &st->inbox[1], 0, h[1], 16) == SG_OK) {
+            cJSON* o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "type", "#messages");
+            cJSON_AddNumberToObject(o, "dropped", h[0][1] + h[1][1]);
+            cJSON_AddNumberToObject(o, "lost", h[0][2] + h[1][2]);
+            cJSON_AddNumberToObject(o, "pending", h[st->write_box][0]);
+            cJSON_AddItemToArray(arr, o);
+        }
+    }
+    char* s = cJSON_Print(arr);
+    cJSON_Delete(arr);
+    return s;
+}
+
+/* ------------------------------------------------------------------ sgpu.h: schema API */
+
+/* ------------------------------------------------------------------ sgpu.h: live property edits while playing */
+
+SG_API sg_result sg_game_set_editor_preview_types(sg_game* game, const char* types_csv)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "editor_preview_types: game is NULL");
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st) return sg_fail(SG_ERROR_INVALID_ARG, "the game has no GPU components");
+    if (types_csv && strlen(types_csv) >= sizeof st->editor_preview)
+        return sg_fail(SG_ERROR_INVALID_ARG, "editor preview type list is too long");
+    snprintf(st->editor_preview, sizeof st->editor_preview, "%s", types_csv ? types_csv : "");
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_set_component_property(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
+                                                const char* field, const char* json_value)
+{
+    if (!game || !type || !field || !json_value) return sg_fail(SG_ERROR_INVALID_ARG, "set_component_property: null argument");
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st) return sg_fail(SG_ERROR_INVALID_ARG, "the game has no GPU components");
+    int32_t t = type_index(st, type);
+    if (t < 0) return sg_fail(SG_ERROR_INVALID_ARG, "no component type '%s'", type);
+    comp_rt* rt = &st->types[t];
+    const comp_field* fl = NULL;
+    for (uint32_t k = 0; k < rt->f.field_count && !fl; k++) if (strcmp(rt->f.fields[k].name, field) == 0) fl = &rt->f.fields[k];
+    if (!fl) return sg_fail(SG_ERROR_INVALID_ARG, "%s has no field '%s'", type, field);
+    if (fl->local) return sg_fail(SG_ERROR_INVALID_ARG, "%s.%s is [Local] (per machine, not a property)", type, field);
+    if (fl->buffer || fl->shared) return sg_fail(SG_ERROR_INVALID_ARG, "%s.%s is a [Buffer] / [Shared] field (GPU data, not a property)", type, field);
+    uint32_t inst = UINT32_MAX, seen = 0;
+    for (uint32_t i = 0; i < rt->count && rt->ents; i++)
+        if (rt->ents[i] == entity_id && seen++ == ordinal) { inst = i; break; }
+    cJSON* value = cJSON_Parse(json_value);
+    if (!value) return sg_fail(SG_ERROR_INVALID_ARG, "set_component_property: invalid JSON value '%s'", json_value);
+    sg_result r = SG_OK;
+    if (inst != UINT32_MAX) {
+        uint8_t* tmp = calloc(1, rt->f.struct_size);
+        sg_str diag = { 0 };
+        if (!tmp) r = sg_fail(SG_ERROR, "out of memory");
+        else if (fl->type->texture) {
+            uint32_t slot = texture_slot(st, fl, cJSON_IsString(value) ? value->valuestring : "", type, &diag);
+            sched_note_slot(rt, fl, slot);
+            if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components: %s", diag.data);
+            memcpy(tmp + fl->offset, &slot, 4);
+            r = sg_immediate_upload(st->ctx, &rt->buf, (VkDeviceSize)inst * rt->f.struct_size + fl->offset, tmp + fl->offset, 4);
+        }
+        else if (!comp_write_value(fl, value, tmp, &diag, type)) r = sg_fail(SG_ERROR_INVALID_ARG, "%s", diag.data ? diag.data : "value does not fit the field");
+        else r = sg_immediate_upload(st->ctx, &rt->buf, (VkDeviceSize)inst * rt->f.struct_size + fl->offset, tmp + fl->offset, fl->size);
+        sg_str_free(&diag);
+        free(tmp);
+    } else {
+        r = sg_fail(SG_ERROR_INVALID_ARG, "entity %u has no %s #%u", entity_id, type, ordinal);
+    }
+    /* keep the scene document in sync, so scene round trips and rebuilds keep the value */
+    sg_scene* scene = sg_scene_module_get(game);
+    const sg_scene_entity* ent = scene ? sg_scene_find_entity(scene, entity_id) : NULL;
+    if (r == SG_OK && ent && ent->json) {
+        cJSON* comps = cJSON_GetObjectItemCaseSensitive((cJSON*)ent->json, "components");
+        uint32_t n = 0;
+        cJSON* c;
+        cJSON_ArrayForEach(c, comps) {
+            const cJSON* ty = cJSON_GetObjectItemCaseSensitive(c, "type");
+            if (!cJSON_IsString(ty) || strcmp(ty->valuestring, type) != 0 || n++ != ordinal) continue;
+            cJSON* copy = cJSON_Duplicate(value, 1);
+            if (cJSON_GetObjectItemCaseSensitive(c, field)) cJSON_ReplaceItemInObjectCaseSensitive(c, field, copy);
+            else cJSON_AddItemToObject(c, field, copy);
+            break;
+        }
+    }
+    cJSON_Delete(value);
+    return r;
+}
+
+SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
+                                                    const char* field, const char* json_value)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "initialize_component_value: game is NULL");
+    comp_state* st = sg_game_module_state(game, "components");
+    if (!st) return sg_fail(SG_ERROR_INVALID_ARG, "the game has no GPU components");
+    if (st->bootstrap_closed) return sg_fail(SG_ERROR_INVALID_ARG, "component initialization requires a game before its first frame");
+    sg_result r = sg_game_set_component_property(game, entity_id, type, ordinal, field, json_value);
+    /* comp_start already initialized these instance buffers and left OnStart pending. Keep their overrides
+       through the redundant deferred startup reset; subsequent explicit resets still reinitialize normally. */
+    if (r == SG_OK) sg_game_set_module_state(game, "components", st);
+    return r;
+}
+
+SG_API sg_result sg_component_schema_json(const char* path, char** out_json)
+{
+    if (!path || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "sg_component_schema_json: null argument");
+    *out_json = NULL;
+    /* a GPU# file: {"components": [schema of each type it declares], "diagnostics", "ok", "isComponent"} */
+    char* gs = comp_gsharp_schema_json(path);
+    if (gs) { *out_json = gs; return SG_OK; }
+    sg_str diag = { 0 };
+    comp_file f;
+    const char* base = path;
+    for (const char* p = path; *p; p++) if (*p == '/' || *p == '\\') base = p + 1;
+    sg_result r = comp_parse_file(path, base, &f, &diag);
+    if (r == SG_ERROR_IO) { sg_str_free(&diag); return r; }
+    cJSON* o = comp_schema(&f);
+    cJSON_AddBoolToObject(o, "isComponent", f.is_component);
+    cJSON_AddStringToObject(o, "diagnostics", diag.data ? diag.data : "");
+    cJSON_AddBoolToObject(o, "ok", r == SG_OK);
+    *out_json = cJSON_Print(o);
+    cJSON_Delete(o);
+    comp_file_free(&f);
+    sg_str_free(&diag);
+    return SG_OK;
+}
+
+SG_API sg_result sg_components_schema_json(const char* dir, char** out_json)
+{
+    if (!dir || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "sg_components_schema_json: null argument");
+    *out_json = NULL;
+    sg_str diag = { 0 };
+    comp_file* files = NULL;
+    uint32_t n = 0;
+    sg_result r = comp_discover(dir, "", &files, &n, &diag);
+    cJSON* root = cJSON_CreateObject();
+    cJSON* arr = cJSON_AddArrayToObject(root, "components");
+    for (uint32_t i = 0; i < n; i++) cJSON_AddItemToArray(arr, comp_schema(&files[i]));
+    cJSON_AddStringToObject(root, "diagnostics", diag.data ? diag.data : "");
+    cJSON_AddBoolToObject(root, "ok", r == SG_OK);
+    *out_json = cJSON_Print(root);
+    cJSON_Delete(root);
+    comp_files_free(files, n);
+    sg_str_free(&diag);
+    return SG_OK;
+}
+
+/* ------------------------------------------------------------------ sgpu.h: components in editor scene games */
+
+SG_API sg_result sg_game_set_components_dir(sg_game* game, const char* code_dir, const char* asset_dir)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_set_components_dir: null game");
+    comp_state* old = sg_game_module_state(game, "components");
+    if (old) {
+        if (code_dir && strcmp(old->dir, code_dir) == 0) {
+            snprintf(old->asset_dir, sizeof old->asset_dir, "%s", asset_dir ? asset_dir : "");
+            return SG_OK;
+        }
+        sg_game_set_module_state(game, "components", NULL);
+        comp_destroy(game, old);
+    }
+    if (!code_dir || !code_dir[0]) return SG_OK;
+    const st_project* proj = sg_game_st_project(game);
+    if (!proj) return sg_fail(SG_ERROR, "sg_game_set_components_dir: the game has no program");
+    if (!sg_dir_exists(code_dir)) return sg_fail(SG_ERROR_IO, "components folder '%s' not found", code_dir);
+    comp_state* st = calloc(1, sizeof *st);
+    if (!st) return sg_fail(SG_ERROR, "out of memory");
+    st->game = game;
+    st->ctx = sg_game_context(game);
+    snprintf(st->dir, sizeof st->dir, "%s", code_dir);
+    for (char* q = st->dir; *q; q++) if (*q == '\\') *q = '/';
+    /* absolute file names: includes and diagnostics don't depend on the (virtual) project folder */
+    snprintf(st->rel_prefix, sizeof st->rel_prefix, "%s/", st->dir);
+    char parent[1024];
+    sg_path_dir(st->dir, parent, sizeof parent);
+    snprintf(st->root_dir, sizeof st->root_dir, "%s", parent);
+    snprintf(st->asset_dir, sizeof st->asset_dir, "%s", asset_dir ? asset_dir : "");
+    if (st->ctx->cache_dir[0]) snprintf(st->cache_dir, sizeof st->cache_dir, "%s", st->ctx->cache_dir);
+    else sg_path_join(st->cache_dir, sizeof st->cache_dir, parent, ".sgpu/cache");
+    void* state = NULL;
+    sg_result r = comp_start(st, proj, &state);
+    if (r) return r;
+    sg_game_set_module_state(game, "components", state);
+    return SG_OK;
+}
+
+/* ------------------------------------------------------------------ sgpu.h: Surface Up (editor camera) */
+
+SG_API sg_result sg_game_query_up(sg_game* game, const float position3[3], uint32_t flags, float up3[3])
+{
+    if (!game || !position3 || !up3) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_query_up: null argument");
+    comp_state* st = sg_game_module_state(game, "components");
+    up3[0] = 0; up3[1] = 0; up3[2] = 1;
+    if (!st || !up_types(st)) return SG_OK;   /* nothing declares an up: world Z */
+    memcpy(st->up_pos, position3, 12);
+    st->up_flags = (flags & SG_RENDER_UNROLLED) ? 1u : 0u;
+    st->up_requested = true;
+    /* the newest finished query */
+    comp_up_slot* best = NULL;
+    for (int i = 0; i < 4; i++) {
+        comp_up_slot* slot = &st->up_slots[i];
+        if (!slot->pending || !sg_timeline_reached(st->ctx, slot->value)) continue;
+        if (!best || slot->value > best->value) best = slot;
+    }
+    if (best) {
+        VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = best->buf.memory, .offset = 0, .size = VK_WHOLE_SIZE };
+        vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+        const float* v = best->buf.mapped;
+        double u[3] = { 0, 0, 0 }, w = 0;
+        for (VkDeviceSize i = 0; i < best->buf.size / 16; i++) { u[0] += v[i * 4]; u[1] += v[i * 4 + 1]; u[2] += v[i * 4 + 2]; w += v[i * 4 + 3]; }
+        if (w < 1) u[2] += 1 - w;   /* the unclaimed rest is world up */
+        double l = sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+        if (l > 1e-9) { st->up_result[0] = (float)(u[0] / l); st->up_result[1] = (float)(u[1] / l); st->up_result[2] = (float)(u[2] / l); }
+        else { st->up_result[0] = 0; st->up_result[1] = 0; st->up_result[2] = 1; }
+        st->up_valid = true;
+        for (int i = 0; i < 4; i++) if (st->up_slots[i].pending && st->up_slots[i].value <= best->value) st->up_slots[i].pending = false;
+    }
+    if (!st->up_valid) return 1;
+    memcpy(up3, st->up_result, 12);
+    return SG_OK;
+}
+
+/* a host's loading notice: the first load's types still going live */
+SG_API int32_t sg_game_components_loading(sg_game* game, uint32_t* live, uint32_t* total)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (!st || !st->pending) return 0;
+    if (live) *live = st->pending->live_count;
+    if (total) *total = st->pending->count;
+    return 1;
+}

@@ -1,0 +1,176 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* GPU camera: when sg_camera is enabled (position.w == 1) and no editor camera overrides it, rebuilds every
+   camera-derived field of the frame constants (view/proj, inverse, frustum planes, shadow fit) on the GPU, so
+   gameplay passes can drive the view without any CPU readback. Runs before culling. One invocation. */
+#define SCENE_FRAME_WRITABLE
+#include "scene_common.glsl"
+
+layout(local_size_x = 1) in;
+/* view = 0: the game camera sg_camera; k + 1: view camera sg_views[k] (secondary views). mode 1 = a direct view: the
+   frame constants are a copy of the main render's (its shadow fit stays), and a view no surface marked this render
+   (sg_view_flags.x) or a disabled one culls everything. mode 2 = a texture view (its own shadow fit). */
+layout(push_constant) uniform Push { uint editorOverride; uint view; uint mode; uint jitter; } pc;
+
+/* TAA's sub-pixel offset of render n (pixels, in [-0.5, 0.5)): Halton (2, 3) over 8 renders. */
+float halton(uint i, uint b) { float f = 1.0, r = 0.0; while (i > 0u) { f /= float(b); r += f * float(i % b); i /= b; } return r; }
+vec2 taaJitter(uint n) { uint i = n % 8u + 1u; return vec2(halton(i, 2u), halton(i, 3u)) - 0.5; }
+
+void extractPlanes(mat4 m, out vec4 p[6]) {
+    vec4 r0 = vec4(m[0][0], m[1][0], m[2][0], m[3][0]);
+    vec4 r1 = vec4(m[0][1], m[1][1], m[2][1], m[3][1]);
+    vec4 r2 = vec4(m[0][2], m[1][2], m[2][2], m[3][2]);
+    vec4 r3 = vec4(m[0][3], m[1][3], m[2][3], m[3][3]);
+    p[0] = r3 + r0; p[1] = r3 - r0; p[2] = r3 + r1; p[3] = r3 - r1; p[4] = r2; p[5] = r3 - r2;
+    for (int i = 0; i < 6; i++) {
+        float l = length(p[i].xyz);
+        p[i] = l < 1e-12 ? vec4(0, 0, 0, 1) : p[i] / l;
+    }
+}
+
+mat4 lookAtView(vec3 eye, vec3 dir, vec3 up) {
+    vec3 f = normalize(dir);
+    vec3 s = normalize(cross(f, up));
+    vec3 u = cross(s, f);
+    return mat4(vec4(s.x, u.x, -f.x, 0), vec4(s.y, u.y, -f.y, 0), vec4(s.z, u.z, -f.z, 0),
+                vec4(-dot(s, eye), -dot(u, eye), dot(f, eye), 1));
+}
+
+mat4 orthoRZ(float l, float r, float b, float t, float n, float f) {
+    return mat4(vec4(2.0 / (r - l), 0, 0, 0), vec4(0, 2.0 / (t - b), 0, 0), vec4(0, 0, 1.0 / (f - n), 0),
+                vec4(-(r + l) / (r - l), -(t + b) / (t - b), f / (f - n), 1));
+}
+
+// Used for both GPU gameplay cameras and independent editor cameras.
+void fitSunShadows(vec3 eye, float zn) {
+    vec4 planes[6];
+    /* shadow fit: bounding sphere of the frustum slice [near, distance], texel snapped (as build_frame in C) */
+    float dist = max(frame.cameraParams.x, 1.0);
+    float back = frame.cameraParams.y;
+    float size = frame.cameraParams.z;
+    vec3 corners[8];
+    vec2 c4[4] = vec2[4](vec2(-1, -1), vec2(1, -1), vec2(-1, 1), vec2(1, 1));
+    vec3 center = vec3(0);
+    for (int i = 0; i < 4; i++) {
+        vec4 pn = frame.invViewProj * vec4(c4[i], 1.0, 1.0);
+        vec3 p = pn.xyz / pn.w;
+        corners[i] = p;
+        corners[4 + i] = eye + (p - eye) * (dist / zn);
+    }
+    for (int i = 0; i < 8; i++) center += corners[i] / 8.0;
+    float radius = 0.0;
+    for (int i = 0; i < 8; i++) radius = max(radius, length(corners[i] - center));
+    radius = ceil(radius * 0.5) * 2.0;
+    vec3 travel = -frame.sunDir.xyz;
+    vec3 up = abs(travel.y) > 0.99 ? vec3(0, 0, 1) : vec3(0, 1, 0);
+    mat4 lv = lookAtView(vec3(0), travel, up);
+    vec3 cl = (lv * vec4(center, 1.0)).xyz;
+    float texel = 2.0 * radius / size;
+    cl.xy = floor(cl.xy / texel) * texel;
+    float tc = -cl.z;
+    float sn = tc - radius - back, sf = tc + radius;
+    mat4 svp = orthoRZ(cl.x - radius, cl.x + radius, cl.y - radius, cl.y + radius, sn, sf) * lv;
+    frame.shadowViewProj = svp;
+    extractPlanes(svp, planes);
+    for (int i = 0; i < 6; i++) frame.shadowFrustum[i] = planes[i];
+    frame.shadowParams.x = frame.shadowConfig.x / (sf - sn);
+    frame.shadowParams.y = frame.shadowConfig.y + texel;
+}
+
+void main() {
+    bool isView = pc.view != 0u;
+    frame.shadowConfig.zw = vec2(0.0);   /* no jitter unless the main view's TAA sets it below */
+    SgViewCamera vc;
+    if (isView) {
+        vc = sg_views[min(pc.view - 1u, uint(SG_SCENE_VIEWS - 1))];
+        bool marked = pc.mode != 1u || (sg_view_flags.x & (1u << (pc.view - 1u))) != 0u;
+        if (vc.position.w < 0.5 || !marked) {
+            for (int i = 0; i < 6; i++) frame.frustum[i] = vec4(0.0, 0.0, 0.0, -1.0);   /* nothing passes culling */
+            frame.cameraParams.w = 0.0;
+            return;
+        }
+    } else {
+        if (pc.editorOverride != 0u || sg_camera.position.w < 0.5) {
+            frame.cameraParams.w = 0.0;
+            if (sg_camera.sunOverride.w > 0.5 && dot(sg_camera.sunOverride.xyz, sg_camera.sunOverride.xyz) > 1e-12) {
+                frame.sunDir.xyz = normalize(sg_camera.sunOverride.xyz);
+                fitSunShadows(frame.cameraPos.xyz, max(frame.grid.w, 1e-5));
+            }
+            return;
+        }
+        vc = SgViewCamera(sg_camera.position, sg_camera.rotation, vec4(sg_camera.params.xyz, 0.0), vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0));
+    }
+    vec3 eye = vc.position.xyz;
+    vec4 q = vc.rotation;
+    q = dot(q, q) > 1e-12 ? normalize(q) : vec4(0, 0, 0, 1);
+    float fov = clamp(vc.params.x, 1.0, 179.0);
+    float zn = vc.params.y > 0.0 ? vc.params.y : 0.1;
+    float zf = vc.params.z;
+    float aspect = frame.viewport.x / frame.viewport.y;
+    uint vflags = isView ? uint(vc.params.w) : 0u;
+    bool fit = pc.mode == 1u && (vflags & SG_VIEW_SCREEN) != 0u && length(vc.screenUp.xyz) > 1e-6;
+    if (fit) aspect = length(vc.screenRight.xyz) / length(vc.screenUp.xyz);
+    mat4 mainVP = frame.viewProj;   /* a direct view's frame starts as a copy of the main render's */
+
+    vec3 r = sgQuatRotate(q, vec3(1, 0, 0)), u = sgQuatRotate(q, vec3(0, 1, 0)), b = sgQuatRotate(q, vec3(0, 0, 1));
+    mat4 view = mat4(vec4(r.x, u.x, b.x, 0), vec4(r.y, u.y, b.y, 0), vec4(r.z, u.z, b.z, 0),
+                     vec4(-dot(r, eye), -dot(u, eye), -dot(b, eye), 1));
+    float t = 1.0 / tan(radians(fov) * 0.5);
+    float m10 = zf > zn ? zn / (zf - zn) : 0.0;
+    float m14 = zf > zn ? zf * zn / (zf - zn) : zn;
+    mat4 proj = mat4(vec4(t / aspect, 0, 0, 0), vec4(0, t, 0, 0), vec4(0, 0, m10, -1), vec4(0, 0, m14, 0));
+    if (!isView) { proj[2][0] = -sg_camera.chartUp.w; proj[2][1] = -sg_camera.chartForward.w; }   /* lens shift (SgCamera) */
+    if (isView && (vflags & SG_VIEW_CLIP) != 0u) {
+        /* oblique near plane (Lengyel, reverse-Z): depth = 1 on the clip plane, so nothing between the eye and the
+           plane is drawn. Only when the eye is on the clipped side; scaled so the far end of the frustum stays >= 0. */
+        vec4 C = transpose(inverse(view)) * vc.clip;   /* view-space plane */
+        if (C.w < 0.0) {
+            float K = abs(C.x) * (aspect / t) + abs(C.y) / t - C.z;   /* max of C.xyz . (x, y, -1) over the frustum */
+            if (K > 1e-6) {
+                float a = 0.999 / K;
+                for (int c = 0; c < 4; c++) proj[c][2] = proj[c][3] - a * C[c];
+            }
+        }
+    }
+    if (fit) {
+        /* a monitor: the view's NDC square maps onto the rectangle as the main camera sees it. Monitor point (u, v) =
+           centre + u right + v up projects to main clip c + u r + v q (linear in (u, v, 1)), so the view clip
+           (x, y, z, w) maps to main clip (r x + q y + c w) with depth k z: projective, depth order kept per pixel; k = the
+           smallest main w over the rectangle's corners keeps depth <= 1. Culling then sees only what the screen shows. */
+        vec4 c = mainVP * vec4(vc.screenCenter.xyz, 1.0), r = mainVP * vec4(vc.screenRight.xyz, 0.0), qu = mainVP * vec4(vc.screenUp.xyz, 0.0);
+        float k = min(min(c.w + r.w + qu.w, c.w - r.w + qu.w), min(c.w + r.w - qu.w, c.w - r.w - qu.w));
+        k = max(k, 1e-4);
+        mat4 H = mat4(vec4(r.x, r.y, 0.0, r.w), vec4(qu.x, qu.y, 0.0, qu.w), vec4(0.0, 0.0, k, 0.0), vec4(c.x, c.y, 0.0, c.w));
+        proj = H * proj;
+    }
+    if (pc.jitter != 0u && !isView && pc.mode == 0u) {
+        /* TAA (taa.comp): the projection moves by this render's sub-pixel offset; the frame carries the offset minus the
+           previous render's, so the velocity target's motion is recovered exactly by every temporal filter. */
+        uint n = uint(frame.history.z);
+        vec2 j = taaJitter(n), jp = frame.history.x > 0.5 ? taaJitter(n + 7u) : j;
+        proj[2][0] -= 2.0 * j.x / frame.viewport.x;
+        proj[2][1] -= 2.0 * j.y / frame.viewport.y;
+        frame.shadowConfig.zw = (j - jp) / frame.viewport.xy;
+    }
+    mat4 vp = proj * view;
+
+    /* Gameplay may rebase the whole visible world into a moving local frame. Fit shadows to the
+       same sun direction used by its custom materials, without a CPU readback. */
+    if (sg_camera.sunOverride.w > 0.5 && dot(sg_camera.sunOverride.xyz, sg_camera.sunOverride.xyz) > 1e-12)
+        frame.sunDir.xyz = normalize(sg_camera.sunOverride.xyz);
+
+    frame.view = view;
+    frame.proj = proj;
+    frame.viewProj = vp;
+    frame.invViewProj = inverse(vp);
+    frame.cameraPos.xyz = eye;
+    frame.grid.w = zn;
+    frame.outline.w = zf > zn ? zf : 1e6;
+    vec4 planes[6];
+    extractPlanes(vp, planes);
+    for (int i = 0; i < 6; i++) frame.frustum[i] = planes[i];
+    if (pc.mode == 1u) { frame.cameraParams.w = 1.0; return; }   /* a direct view keeps the main render's shadow fit */
+
+    fitSunShadows(eye, zn);
+    frame.cameraParams.w = 1.0;
+}

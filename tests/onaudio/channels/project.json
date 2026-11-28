@@ -1,0 +1,8 @@
+{
+  "info": { "name": "channels" },
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "events": { "sounds": [ "tone220.wav" ], "voices": 4 }
+  }
+}

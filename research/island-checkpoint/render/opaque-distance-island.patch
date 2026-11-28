@@ -1,0 +1,22 @@
+--- a/native/examples/island-gs/Code/Terrain.gs
++++ b/native/examples/island-gs/Code/Terrain.gs
+@@ -159,8 +159,8 @@
+ 				return b;
+ 			}
+ 			tPrev = t;
+-			t += MathF.Max( d * 0.5f, 0.02f + t * 0.005f );
+-			if ( t > tmax ) break;
++			if ( t >= tmax ) break;
++			t = MathF.Min( t + MathF.Max( d * 0.5f, 0.02f + t * 0.005f ), tmax );
+ 		}
+ 		return -1f;
+ 	}
+@@ -179,7 +179,7 @@
+ 		var up = cross( side, px.Rd );
+ 		px.Rdx = (px.Rd + side * Render.PixelAngle).Normal;
+ 		px.Rdy = (px.Rd + up * Render.PixelAngle).Normal;
+-		float tmax = MathF.Min( hitT * Isl.Inch, 700f );
++		float tmax = MathF.Min( MathF.Min( hitT, Render.OpaqueDistance ) * Isl.Inch, 700f );
+ 		// from above the sea, a ray that dives deeper than the troughs is the ocean's to draw from there on
+ 		if ( px.Ro.y > 0.5f && px.Rd.y < 0f ) tmax = MathF.Min( tmax, (px.Ro.y + 0.6f) / -px.Rd.y );
+ 		float t = March( Scene.First<Grass>(), px.Ro, px.Rd, 0.05f, tmax, 0f );

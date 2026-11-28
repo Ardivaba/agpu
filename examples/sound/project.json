@@ -1,0 +1,8 @@
+{
+  "info": { "name": "Sound", "description": "A Shadertoy Sound tab: vec2 mainSound(int samp, float time) rendered on the GPU in blocks and streamed to the audio device; the Image pass draws the same waveform." },
+  "renderpass": [
+    { "type": "common", "file": "common.glsl" },
+    { "type": "sound", "name": "Sound", "file": "sound.glsl" },
+    { "type": "image", "name": "Image", "file": "image.glsl" }
+  ]
+}

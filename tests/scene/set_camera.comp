@@ -1,0 +1,9 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Gameplay-style compute pass driving the camera from the GPU: looks at the scene from the left side (-X).
+#include "sgpu_scene.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    vec3 eye = vec3(-6.0, 0.0, 0.0);
+    sgSetCamera(eye, sgQuatLookAt(eye, vec3(0.0)), 50.0, 0.1, 100.0);
+}

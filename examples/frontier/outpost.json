@@ -1,0 +1,4289 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0.0,
+   2.088,
+   0.0
+  ],
+  "target": [
+   0.0,
+   2.13128,
+   -9.99991
+  ],
+  "fov": 40.0,
+  "near": 0.1,
+  "far": 4000
+ },
+ "environment": {
+  "sky_top": [
+   0.1,
+   0.85,
+   0.82
+  ],
+  "sky_horizon": [
+   1.0,
+   0.72,
+   0.4
+  ],
+  "sky_ground": [
+   0.7,
+   0.28,
+   0.1
+  ],
+  "sun": {
+   "direction": [
+    0.5843,
+    -0.7542,
+    0.2997
+   ],
+   "color": [
+    1.0,
+    0.8,
+    0.58
+   ],
+   "intensity": 3.6,
+   "size": 0.6,
+   "shadows": true
+  },
+  "ambient": [
+   0.38,
+   0.28,
+   0.22
+  ],
+  "fog": {
+   "color": [
+    1.0,
+    0.6,
+    0.3
+   ],
+   "density": 0.0
+  },
+  "shadows": {
+   "distance": 50,
+   "bias": 0.05,
+   "normalBias": 0.04,
+   "softness": 0.8,
+   "strength": 1.0
+  },
+  "exposure": 1.0,
+  "bloom": {
+   "enabled": true,
+   "intensity": 0.1,
+   "threshold": 1.0,
+   "knee": 0.5
+  }
+ },
+ "materials": [
+  {
+   "name": "ground",
+   "color": [
+    0.3944,
+    0.2145,
+    0.1289,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "grass_red",
+   "texture": "models/textures/Grass_01.png",
+   "color": [
+    0.2,
+    0.02,
+    0.012,
+    1
+   ],
+   "alphaTest": true,
+   "twoSided": true
+  },
+  {
+   "name": "grass_olive",
+   "texture": "models/textures/Grass_01.png",
+   "color": [
+    0.1,
+    0.08,
+    0.015,
+    1
+   ],
+   "alphaTest": true,
+   "twoSided": true
+  },
+  {
+   "name": "ground_0",
+   "color": [
+    0.3926,
+    0.1584,
+    0.1102,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_1",
+   "color": [
+    0.1817,
+    0.0582,
+    0.0488,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_2",
+   "color": [
+    0.1854,
+    0.051,
+    0.0495,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_3",
+   "color": [
+    1.0,
+    0.2201,
+    0.1291,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_4",
+   "color": [
+    0.2526,
+    0.1138,
+    0.0691,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_5",
+   "color": [
+    0.0822,
+    0.0604,
+    0.0309,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_6",
+   "color": [
+    0.182,
+    0.0448,
+    0.052,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_7",
+   "color": [
+    0.5853,
+    0.2171,
+    0.1341,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_8",
+   "color": [
+    0.2094,
+    0.0845,
+    0.0534,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_9",
+   "color": [
+    0.2072,
+    0.0797,
+    0.06,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_10",
+   "color": [
+    0.3944,
+    0.2145,
+    0.1289,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_11",
+   "color": [
+    0.309,
+    0.1088,
+    0.0653,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_12",
+   "color": [
+    0.1308,
+    0.0764,
+    0.0455,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_13",
+   "color": [
+    1.0,
+    0.2183,
+    0.1403,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_14",
+   "color": [
+    0.4191,
+    0.1466,
+    0.0952,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "ground_15",
+   "color": [
+    0.0567,
+    0.0338,
+    0.0229,
+    1
+   ],
+   "roughness": 0.95
+  }
+ ],
+ "meshes": [
+  {
+   "name": "ground",
+   "primitive": "plane",
+   "size": [
+    8000,
+    8000
+   ]
+  },
+  {
+   "name": "ground_0",
+   "obj": "outpost/ground/class_0.obj"
+  },
+  {
+   "name": "ground_1",
+   "obj": "outpost/ground/class_1.obj"
+  },
+  {
+   "name": "ground_2",
+   "obj": "outpost/ground/class_2.obj"
+  },
+  {
+   "name": "ground_3",
+   "obj": "outpost/ground/class_3.obj"
+  },
+  {
+   "name": "ground_4",
+   "obj": "outpost/ground/class_4.obj"
+  },
+  {
+   "name": "ground_5",
+   "obj": "outpost/ground/class_5.obj"
+  },
+  {
+   "name": "ground_6",
+   "obj": "outpost/ground/class_6.obj"
+  },
+  {
+   "name": "ground_7",
+   "obj": "outpost/ground/class_7.obj"
+  },
+  {
+   "name": "ground_8",
+   "obj": "outpost/ground/class_8.obj"
+  },
+  {
+   "name": "ground_9",
+   "obj": "outpost/ground/class_9.obj"
+  },
+  {
+   "name": "ground_10",
+   "obj": "outpost/ground/class_10.obj"
+  },
+  {
+   "name": "ground_11",
+   "obj": "outpost/ground/class_11.obj"
+  },
+  {
+   "name": "ground_12",
+   "obj": "outpost/ground/class_12.obj"
+  },
+  {
+   "name": "ground_13",
+   "obj": "outpost/ground/class_13.obj"
+  },
+  {
+   "name": "ground_14",
+   "obj": "outpost/ground/class_14.obj"
+  },
+  {
+   "name": "ground_15",
+   "obj": "outpost/ground/class_15.obj"
+  },
+  {
+   "name": "SM_Veh_Bike_01_Alt03B",
+   "gltf": "outpost/models/SM_Veh_Bike_01_Alt03B.glb"
+  },
+  {
+   "name": "CHR_Rider_Trike",
+   "gltf": "outpost/models/CHR_Rider_Trike.glb"
+  },
+  {
+   "name": "SM_Veh_Bike_02_Alt05B",
+   "gltf": "outpost/models/SM_Veh_Bike_02_Alt05B.glb"
+  },
+  {
+   "name": "CHR_Drifter_Lean",
+   "gltf": "outpost/models/CHR_Drifter_Lean.glb"
+  },
+  {
+   "name": "CHR_Robot_Gunner",
+   "gltf": "outpost/models/CHR_Robot_Gunner.glb"
+  },
+  {
+   "name": "CHR_Hand_Standing",
+   "gltf": "outpost/models/CHR_Hand_Standing.glb"
+  },
+  {
+   "name": "SM_Prop_Irrigator_01",
+   "gltf": "models/SM_Prop_Irrigator_01.glb"
+  },
+  {
+   "name": "SM_Prop_Irrigator_Extension_01",
+   "gltf": "outpost/models/SM_Prop_Irrigator_Extension_01.glb"
+  },
+  {
+   "name": "SM_Veh_Transport_01_Alt03A",
+   "gltf": "outpost/models/SM_Veh_Transport_01_Alt03A.glb"
+  },
+  {
+   "name": "SM_Prop_Container_01_Alt03A",
+   "gltf": "outpost/models/SM_Prop_Container_01_Alt03A.glb"
+  },
+  {
+   "name": "CHR_Robot_Walker",
+   "gltf": "outpost/models/CHR_Robot_Walker.glb"
+  },
+  {
+   "name": "SM_Prop_Windmill_01_Alt04C",
+   "gltf": "models/SM_Prop_Windmill_01_Alt04C.glb"
+  },
+  {
+   "name": "SM_Bld_Pod_01_Alt01B",
+   "gltf": "models/SM_Bld_Pod_01_Alt01B.glb"
+  },
+  {
+   "name": "SM_Bld_Pod_01_Insert_01",
+   "gltf": "models/SM_Bld_Pod_01_Insert_01.glb"
+  },
+  {
+   "name": "SM_Prop_Drone_04",
+   "gltf": "outpost/models/SM_Prop_Drone_04.glb"
+  },
+  {
+   "name": "SM_Env_PlantBulb_02_Orange",
+   "gltf": "models/SM_Env_PlantBulb_02_Orange.glb"
+  },
+  {
+   "name": "SM_Env_Plant_Teeth_01_Red",
+   "gltf": "models/SM_Env_Plant_Teeth_01_Red.glb"
+  },
+  {
+   "name": "SM_Env_Plant_Teeth_02_Red",
+   "gltf": "models/SM_Env_Plant_Teeth_02_Red.glb"
+  },
+  {
+   "name": "SM_Env_Plant_Teeth_01",
+   "gltf": "models/SM_Env_Plant_Teeth_01.glb"
+  },
+  {
+   "name": "SM_Env_Plant_Teeth_02",
+   "gltf": "models/SM_Env_Plant_Teeth_02.glb"
+  },
+  {
+   "name": "SM_Env_Grass_Clump_03",
+   "gltf": "models/SM_Env_Grass_Clump_03.glb"
+  },
+  {
+   "name": "SM_Env_Grass_Clump_01",
+   "gltf": "models/SM_Env_Grass_Clump_01.glb"
+  },
+  {
+   "name": "SM_Env_Grass_Clump_02",
+   "gltf": "models/SM_Env_Grass_Clump_02.glb"
+  },
+  {
+   "name": "SM_Env_Sand_Rock_01",
+   "gltf": "models/SM_Env_Sand_Rock_01.glb"
+  },
+  {
+   "name": "SM_Env_Sand_Rock_04",
+   "gltf": "models/SM_Env_Sand_Rock_04.glb"
+  },
+  {
+   "name": "SM_Env_Sand_Rock_02",
+   "gltf": "models/SM_Env_Sand_Rock_02.glb"
+  },
+  {
+   "name": "SM_Env_Sand_Rock_03",
+   "gltf": "models/SM_Env_Sand_Rock_03.glb"
+  },
+  {
+   "name": "SM_Env_SandDunes_02",
+   "gltf": "models/SM_Env_SandDunes_02.glb"
+  },
+  {
+   "name": "SM_Env_MountainRange_03",
+   "gltf": "models/SM_Env_MountainRange_03.glb"
+  },
+  {
+   "name": "SM_Env_MountainRange_02",
+   "gltf": "models/SM_Env_MountainRange_02.glb"
+  },
+  {
+   "name": "SM_Env_SandDunes_03",
+   "gltf": "models/SM_Env_SandDunes_03.glb"
+  },
+  {
+   "name": "SM_Env_SandDunes_01",
+   "gltf": "models/SM_Env_SandDunes_01.glb"
+  },
+  {
+   "name": "SM_Env_Rock_Pillar_01",
+   "gltf": "models/SM_Env_Rock_Pillar_01.glb"
+  },
+  {
+   "name": "SM_Env_Rock_Pillar_05",
+   "gltf": "models/SM_Env_Rock_Pillar_05.glb"
+  },
+  {
+   "name": "SM_Env_Rock_Pillar_03",
+   "gltf": "models/SM_Env_Rock_Pillar_03.glb"
+  },
+  {
+   "name": "SM_Env_Cliff_Flat_03",
+   "gltf": "models/SM_Env_Cliff_Flat_03.glb"
+  },
+  {
+   "name": "SM_Env_Cliff_Flat_02",
+   "gltf": "models/SM_Env_Cliff_Flat_02.glb"
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Ground",
+   "mesh": "ground",
+   "material": "ground",
+   "position": [
+    0,
+    -0.05,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "box",
+    "size": [
+     8000.0,
+     2.0,
+     8000.0
+    ],
+    "center": [
+     0,
+     -1.0,
+     0
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "SM_Veh_Bike_01_Alt03B",
+   "mesh": "SM_Veh_Bike_01_Alt03B",
+   "position": [
+    -3.3947,
+    -0.0,
+    -9.1783
+   ],
+   "rotation": [
+    0.0,
+    -0.892034,
+    0.0,
+    0.451968
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 3,
+   "name": "CHR_Rider_Trike",
+   "mesh": "CHR_Rider_Trike",
+   "position": [
+    -1.4064,
+    0.0,
+    -9.0919
+   ],
+   "rotation": [
+    0.0,
+    -0.398749,
+    0.0,
+    0.91706
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 4,
+   "name": "SM_Veh_Bike_02_Alt05B",
+   "mesh": "SM_Veh_Bike_02_Alt05B",
+   "position": [
+    1.2724,
+    -0.0,
+    -12.1425
+   ],
+   "rotation": [
+    0.0,
+    0.394744,
+    0.0,
+    0.918791
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 5,
+   "name": "CHR_Drifter_Lean",
+   "mesh": "CHR_Drifter_Lean",
+   "position": [
+    0.4446,
+    0.0,
+    -12.292
+   ],
+   "rotation": [
+    -0.06916,
+    -0.130208,
+    -0.009105,
+    0.98903
+   ],
+   "scale": [
+    1.04,
+    1.04,
+    1.04
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 6,
+   "name": "CHR_Robot_Gunner",
+   "mesh": "CHR_Robot_Gunner",
+   "position": [
+    10.0862,
+    -0.0,
+    -17.6055
+   ],
+   "rotation": [
+    0.0,
+    -0.757565,
+    0.0,
+    0.65276
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 7,
+   "name": "CHR_Hand_Standing",
+   "mesh": "CHR_Hand_Standing",
+   "position": [
+    -18.5487,
+    -0.0,
+    -41.7665
+   ],
+   "rotation": [
+    0.0,
+    0.996195,
+    0.0,
+    0.087156
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 8,
+   "name": "SM_Prop_Irrigator_01",
+   "mesh": "SM_Prop_Irrigator_01",
+   "position": [
+    15.6349,
+    -0.0,
+    -31.0497
+   ],
+   "rotation": [
+    0.0,
+    -0.49379,
+    0.0,
+    0.869581
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 9,
+   "name": "SM_Prop_Irrigator_Extension_01",
+   "mesh": "SM_Prop_Irrigator_Extension_01",
+   "position": [
+    11.6588,
+    0.0,
+    -28.6776
+   ],
+   "rotation": [
+    0.0,
+    -0.49379,
+    0.0,
+    0.869581
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 10,
+   "name": "SM_Veh_Transport_01_Alt03A",
+   "mesh": "SM_Veh_Transport_01_Alt03A",
+   "position": [
+    -26.0786,
+    -0.0,
+    -47.8556
+   ],
+   "rotation": [
+    0.0,
+    0.992862,
+    0.0,
+    0.11927
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "tint": [
+    0.62,
+    0.5,
+    0.5,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 11,
+   "name": "SM_Prop_Container_01_Alt03A",
+   "mesh": "SM_Prop_Container_01_Alt03A",
+   "position": [
+    -26.2562,
+    1.3,
+    -47.1269
+   ],
+   "rotation": [
+    0.0,
+    0.11927,
+    0.0,
+    -0.992862
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "tint": [
+    0.62,
+    0.5,
+    0.5,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "box",
+    "size": [
+     2.1749,
+     2.1668,
+     4.0749
+    ],
+    "center": [
+     0.0,
+     1.0834,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "name": "SM_Prop_Irrigator_01",
+   "mesh": "SM_Prop_Irrigator_01",
+   "position": [
+    -5.7845,
+    -0.0,
+    -95.1042
+   ],
+   "rotation": [
+    0.0,
+    0.498185,
+    0.0,
+    0.867071
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 13,
+   "name": "SM_Prop_Irrigator_Extension_01",
+   "mesh": "SM_Prop_Irrigator_Extension_01",
+   "position": [
+    -1.7846,
+    0.0,
+    -92.7725
+   ],
+   "rotation": [
+    0.0,
+    0.498185,
+    0.0,
+    0.867071
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 14,
+   "name": "SM_Prop_Irrigator_01",
+   "mesh": "SM_Prop_Irrigator_01",
+   "position": [
+    -16.2534,
+    -0.0,
+    -106.4665
+   ],
+   "rotation": [
+    0.0,
+    -0.063749,
+    0.0,
+    0.997966
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 15,
+   "name": "SM_Prop_Irrigator_Extension_01",
+   "mesh": "SM_Prop_Irrigator_Extension_01",
+   "position": [
+    -16.8425,
+    0.0,
+    -101.8741
+   ],
+   "rotation": [
+    0.0,
+    -0.063749,
+    0.0,
+    0.997966
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 16,
+   "name": "CHR_Robot_Walker",
+   "mesh": "CHR_Robot_Walker",
+   "position": [
+    3.7604,
+    -0.0,
+    -39.7971
+   ],
+   "rotation": [
+    0.0,
+    -0.34202,
+    0.0,
+    0.939693
+   ],
+   "scale": [
+    0.92,
+    0.92,
+    0.92
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 17,
+   "name": "SM_Prop_Windmill_01_Alt04C",
+   "mesh": "SM_Prop_Windmill_01_Alt04C",
+   "position": [
+    6.4786,
+    0.0,
+    -149.86
+   ],
+   "rotation": [
+    0.0,
+    -0.5373,
+    0.0,
+    0.843391
+   ],
+   "scale": [
+    1.08,
+    1.08,
+    1.08
+   ],
+   "tint": [
+    1.0,
+    0.6,
+    0.6,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 18,
+   "name": "SM_Bld_Pod_01_Alt01B",
+   "mesh": "SM_Bld_Pod_01_Alt01B",
+   "position": [
+    -53.778,
+    0.0,
+    -140.0283
+   ],
+   "rotation": [
+    0.0,
+    0.573576,
+    0.0,
+    0.819152
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 19,
+   "name": "SM_Bld_Pod_01_Insert_01",
+   "mesh": "SM_Bld_Pod_01_Insert_01",
+   "position": [
+    -53.778,
+    0.0,
+    -140.0283
+   ],
+   "rotation": [
+    0.0,
+    0.573576,
+    0.0,
+    0.819152
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "tint": [
+    1.2,
+    1.3,
+    0.6,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 20,
+   "name": "SM_Prop_Drone_04",
+   "mesh": "SM_Prop_Drone_04",
+   "position": [
+    -17.6405,
+    8.5195,
+    -54.9727
+   ],
+   "rotation": [
+    -0.06738,
+    0.258189,
+    0.018054,
+    0.963573
+   ],
+   "scale": [
+    0.68,
+    0.68,
+    0.68
+   ],
+   "tint": [
+    0.6,
+    0.35,
+    0.32,
+    1
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Creature",
+   "mesh": "SM_Env_PlantBulb_02_Orange",
+   "position": [
+    -4.4455,
+    -0.12,
+    -7.3294
+   ],
+   "rotation": [
+    0.0,
+    0.34202,
+    0.0,
+    0.939693
+   ],
+   "scale": [
+    0.55,
+    0.55,
+    0.55
+   ],
+   "tint": [
+    1.0,
+    0.8,
+    0.7,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 22,
+   "name": "SM_Env_Plant_Teeth_01_Red",
+   "mesh": "SM_Env_Plant_Teeth_01_Red",
+   "position": [
+    -6.3829,
+    0.0,
+    -10.8426
+   ],
+   "rotation": [
+    0.0,
+    0.258819,
+    0.0,
+    0.965926
+   ],
+   "scale": [
+    0.497,
+    0.3656,
+    0.497
+   ],
+   "tint": [
+    1.0,
+    0.6,
+    0.6,
+    1
+   ]
+  },
+  {
+   "id": 23,
+   "name": "SM_Env_Plant_Teeth_02_Red",
+   "mesh": "SM_Env_Plant_Teeth_02_Red",
+   "position": [
+    6.4005,
+    0.0,
+    -13.6992
+   ],
+   "rotation": [
+    0.0,
+    0.087156,
+    0.0,
+    0.996195
+   ],
+   "scale": [
+    0.4149,
+    0.3424,
+    0.4149
+   ],
+   "tint": [
+    1.0,
+    0.6,
+    0.6,
+    1
+   ]
+  },
+  {
+   "id": 24,
+   "name": "SM_Env_Plant_Teeth_01",
+   "mesh": "SM_Env_Plant_Teeth_01",
+   "position": [
+    7.0092,
+    0.0,
+    -12.1754
+   ],
+   "rotation": [
+    0.187442,
+    0.845497,
+    0.10822,
+    0.488148
+   ],
+   "scale": [
+    0.5431,
+    0.3457,
+    0.5431
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ]
+  },
+  {
+   "id": 25,
+   "name": "SM_Env_Plant_Teeth_02",
+   "mesh": "SM_Env_Plant_Teeth_02",
+   "position": [
+    -4.8436,
+    0.0,
+    -45.4568
+   ],
+   "rotation": [
+    0.0,
+    0.98883,
+    0.0,
+    0.149047
+   ],
+   "scale": [
+    0.6313,
+    0.4487,
+    0.6313
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ]
+  },
+  {
+   "id": 26,
+   "name": "SM_Env_Plant_Teeth_01",
+   "mesh": "SM_Env_Plant_Teeth_01",
+   "position": [
+    -1.4286,
+    0.0,
+    -41.7987
+   ],
+   "rotation": [
+    0.0,
+    0.982421,
+    0.0,
+    -0.186679
+   ],
+   "scale": [
+    0.4664,
+    0.4453,
+    0.4664
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ]
+  },
+  {
+   "id": 27,
+   "name": "SM_Env_Plant_Teeth_02",
+   "mesh": "SM_Env_Plant_Teeth_02",
+   "position": [
+    -0.3656,
+    0.0,
+    -45.4568
+   ],
+   "rotation": [
+    0.0,
+    0.235856,
+    0.0,
+    -0.971788
+   ],
+   "scale": [
+    0.7461,
+    0.5385,
+    0.7461
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 28,
+   "name": "SM_Env_Plant_Teeth_01",
+   "mesh": "SM_Env_Plant_Teeth_01",
+   "position": [
+    0.7602,
+    0.0,
+    -44.4835
+   ],
+   "rotation": [
+    0.0,
+    0.994183,
+    0.0,
+    0.107704
+   ],
+   "scale": [
+    0.4963,
+    0.3554,
+    0.4963
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ]
+  },
+  {
+   "id": 29,
+   "name": "SM_Env_Plant_Teeth_01",
+   "mesh": "SM_Env_Plant_Teeth_01",
+   "position": [
+    -13.5912,
+    0.0,
+    -39.4195
+   ],
+   "rotation": [
+    0.0,
+    0.999697,
+    0.0,
+    -0.024632
+   ],
+   "scale": [
+    0.391,
+    0.28,
+    0.391
+   ],
+   "tint": [
+    0.95,
+    0.82,
+    0.75,
+    1
+   ]
+  },
+  {
+   "id": 30,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -3.7769,
+    0.0,
+    -9.2928
+   ],
+   "rotation": [
+    0.0,
+    0.561829,
+    0.0,
+    0.827254
+   ],
+   "scale": [
+    0.6311,
+    0.7045,
+    0.6311
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 31,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -3.6555,
+    0.0,
+    -9.2515
+   ],
+   "rotation": [
+    0.0,
+    0.997103,
+    0.0,
+    0.076068
+   ],
+   "scale": [
+    0.6283,
+    0.7198,
+    0.6283
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 32,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -4.1846,
+    0.0,
+    -6.8926
+   ],
+   "rotation": [
+    0.0,
+    0.605491,
+    0.0,
+    -0.795852
+   ],
+   "scale": [
+    0.468,
+    0.4124,
+    0.468
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 33,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    -4.0932,
+    0.0,
+    -6.8699
+   ],
+   "rotation": [
+    0.0,
+    0.985957,
+    0.0,
+    0.166996
+   ],
+   "scale": [
+    0.5607,
+    0.6173,
+    0.5607
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 34,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    -3.704,
+    0.0,
+    -7.0801
+   ],
+   "rotation": [
+    0.0,
+    0.281013,
+    0.0,
+    0.959704
+   ],
+   "scale": [
+    0.411,
+    0.5131,
+    0.411
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 35,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -3.6348,
+    0.0,
+    -7.0561
+   ],
+   "rotation": [
+    0.0,
+    0.912109,
+    0.0,
+    -0.409947
+   ],
+   "scale": [
+    0.3407,
+    0.3659,
+    0.3407
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 36,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.8603,
+    0.0,
+    -6.0165
+   ],
+   "rotation": [
+    0.0,
+    0.055912,
+    0.0,
+    -0.998436
+   ],
+   "scale": [
+    0.2904,
+    0.3599,
+    0.2904
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 37,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    -1.8068,
+    0.0,
+    -5.9991
+   ],
+   "rotation": [
+    0.0,
+    0.885344,
+    0.0,
+    -0.464936
+   ],
+   "scale": [
+    0.3026,
+    0.6208,
+    0.3026
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 38,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.6778,
+    0.0,
+    -5.9477
+   ],
+   "rotation": [
+    0.0,
+    0.890905,
+    0.0,
+    -0.454189
+   ],
+   "scale": [
+    0.3589,
+    0.3321,
+    0.3589
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 39,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.6135,
+    0.0,
+    -5.9308
+   ],
+   "rotation": [
+    0.0,
+    0.047109,
+    0.0,
+    0.99889
+   ],
+   "scale": [
+    0.3578,
+    0.343,
+    0.3578
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 40,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.3963,
+    0.0,
+    -6.1406
+   ],
+   "rotation": [
+    0.0,
+    0.197139,
+    0.0,
+    0.980376
+   ],
+   "scale": [
+    0.5558,
+    0.4898,
+    0.5558
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 41,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    -1.3,
+    0.0,
+    -6.1226
+   ],
+   "rotation": [
+    0.0,
+    0.562624,
+    0.0,
+    0.826713
+   ],
+   "scale": [
+    0.6662,
+    0.7275,
+    0.6662
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 42,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    -0.9503,
+    0.0,
+    -5.9819
+   ],
+   "rotation": [
+    0.0,
+    0.951427,
+    0.0,
+    -0.307876
+   ],
+   "scale": [
+    0.5424,
+    0.5201,
+    0.5424
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 43,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    -0.8728,
+    0.0,
+    -5.9648
+   ],
+   "rotation": [
+    0.0,
+    0.854756,
+    0.0,
+    0.51903
+   ],
+   "scale": [
+    0.4702,
+    0.6172,
+    0.4702
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 44,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -0.6174,
+    0.0,
+    -5.914
+   ],
+   "rotation": [
+    0.0,
+    0.475058,
+    0.0,
+    -0.879955
+   ],
+   "scale": [
+    0.3568,
+    0.283,
+    0.3568
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 45,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -0.5565,
+    0.0,
+    -5.8972
+   ],
+   "rotation": [
+    0.0,
+    0.669859,
+    0.0,
+    0.742488
+   ],
+   "scale": [
+    0.3558,
+    0.294,
+    0.3558
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 46,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    -3.2423,
+    0.0,
+    -26.0676
+   ],
+   "rotation": [
+    0.0,
+    1.0,
+    0.0,
+    0.000713
+   ],
+   "scale": [
+    0.9051,
+    1.2196,
+    0.9051
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 47,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -3.0598,
+    0.0,
+    -25.7447
+   ],
+   "rotation": [
+    0.0,
+    0.263839,
+    0.0,
+    0.964567
+   ],
+   "scale": [
+    0.8553,
+    0.7709,
+    0.8553
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 48,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.362,
+    0.0,
+    -19.2925
+   ],
+   "rotation": [
+    0.0,
+    0.766822,
+    0.0,
+    0.64186
+   ],
+   "scale": [
+    0.7574,
+    0.6162,
+    0.7574
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 49,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -1.2246,
+    0.0,
+    -19.1151
+   ],
+   "rotation": [
+    0.0,
+    0.013535,
+    0.0,
+    -0.999908
+   ],
+   "scale": [
+    0.7505,
+    0.6486,
+    0.7505
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 50,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    -10.3607,
+    0.0,
+    -17.6541
+   ],
+   "rotation": [
+    0.0,
+    0.794354,
+    0.0,
+    -0.607455
+   ],
+   "scale": [
+    0.5128,
+    0.5121,
+    0.5128
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 51,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    -10.2031,
+    0.0,
+    -17.5054
+   ],
+   "rotation": [
+    0.0,
+    0.689136,
+    0.0,
+    -0.724632
+   ],
+   "scale": [
+    0.442,
+    0.6434,
+    0.442
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 52,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    6.0259,
+    0.0,
+    -16.5311
+   ],
+   "rotation": [
+    0.0,
+    0.788303,
+    0.0,
+    0.615287
+   ],
+   "scale": [
+    1.0483,
+    0.8579,
+    1.0483
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 53,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    6.1514,
+    0.0,
+    -16.4007
+   ],
+   "rotation": [
+    0.0,
+    0.98039,
+    0.0,
+    -0.197069
+   ],
+   "scale": [
+    1.2504,
+    1.2845,
+    1.2504
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 54,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    3.9331,
+    0.0,
+    -16.7982
+   ],
+   "rotation": [
+    0.0,
+    0.951444,
+    0.0,
+    0.307822
+   ],
+   "scale": [
+    1.2197,
+    1.072,
+    1.2197
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 55,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    4.069,
+    0.0,
+    -16.6636
+   ],
+   "rotation": [
+    0.0,
+    0.937114,
+    0.0,
+    0.349023
+   ],
+   "scale": [
+    1.0518,
+    1.2806,
+    1.0518
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 56,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    5.8883,
+    0.0,
+    -11.566
+   ],
+   "rotation": [
+    0.0,
+    0.461505,
+    0.0,
+    -0.887138
+   ],
+   "scale": [
+    1.0495,
+    0.8721,
+    1.0495
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 57,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    6.0002,
+    0.0,
+    -11.5021
+   ],
+   "rotation": [
+    0.0,
+    0.621562,
+    0.0,
+    0.783365
+   ],
+   "scale": [
+    1.0437,
+    0.9006,
+    1.0437
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 58,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    5.8097,
+    0.0,
+    -10.8426
+   ],
+   "rotation": [
+    0.0,
+    0.995558,
+    0.0,
+    0.094148
+   ],
+   "scale": [
+    0.8854,
+    0.6917,
+    0.8854
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 59,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    5.9015,
+    0.0,
+    -10.7864
+   ],
+   "rotation": [
+    0.0,
+    0.948525,
+    0.0,
+    0.316702
+   ],
+   "scale": [
+    0.7327,
+    0.495,
+    0.7327
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 60,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    7.5273,
+    0.0,
+    -12.2471
+   ],
+   "rotation": [
+    0.0,
+    0.978424,
+    0.0,
+    -0.206606
+   ],
+   "scale": [
+    1.1114,
+    0.9235,
+    1.1114
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 61,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    7.6361,
+    0.0,
+    -12.1754
+   ],
+   "rotation": [
+    0.0,
+    0.641022,
+    0.0,
+    -0.767523
+   ],
+   "scale": [
+    1.1049,
+    0.9534,
+    1.1049
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 62,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    5.7285,
+    0.0,
+    -11.6307
+   ],
+   "rotation": [
+    0.0,
+    0.871562,
+    0.0,
+    0.490285
+   ],
+   "scale": [
+    0.4037,
+    0.4662,
+    0.4037
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 63,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    5.7605,
+    0.0,
+    -11.566
+   ],
+   "rotation": [
+    0.0,
+    0.864849,
+    0.0,
+    0.502033
+   ],
+   "scale": [
+    0.4014,
+    0.5023,
+    0.4014
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 64,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    6.8951,
+    0.0,
+    -11.4388
+   ],
+   "rotation": [
+    0.0,
+    0.689022,
+    0.0,
+    -0.724741
+   ],
+   "scale": [
+    0.4331,
+    0.4585,
+    0.4331
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 65,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    6.926,
+    0.0,
+    -11.3763
+   ],
+   "rotation": [
+    0.0,
+    0.410359,
+    0.0,
+    0.911924
+   ],
+   "scale": [
+    0.4955,
+    0.4289,
+    0.4955
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 66,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    1.7728,
+    0.0,
+    -21.7107
+   ],
+   "rotation": [
+    0.0,
+    0.312142,
+    0.0,
+    0.950036
+   ],
+   "scale": [
+    0.459,
+    0.4334,
+    0.459
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 67,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    1.8301,
+    0.0,
+    -21.4862
+   ],
+   "rotation": [
+    0.0,
+    0.99394,
+    0.0,
+    0.109922
+   ],
+   "scale": [
+    0.5461,
+    0.6857,
+    0.5461
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 68,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    -3.4884,
+    0.0,
+    -9.0503
+   ],
+   "rotation": [
+    0.0,
+    0.529654,
+    0.0,
+    0.848214
+   ],
+   "scale": [
+    0.314,
+    0.6045,
+    0.314
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 69,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    -3.4235,
+    0.0,
+    -9.0111
+   ],
+   "rotation": [
+    0.0,
+    0.557881,
+    0.0,
+    0.829921
+   ],
+   "scale": [
+    0.2992,
+    0.3775,
+    0.2992
+   ],
+   "material": "grass_red",
+   "castShadows": false
+  },
+  {
+   "id": 70,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    4.6397,
+    0.0,
+    -18.941
+   ],
+   "rotation": [
+    0.0,
+    0.56386,
+    0.0,
+    0.82587
+   ],
+   "scale": [
+    1.2012,
+    0.983,
+    1.2012
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 71,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    4.7959,
+    0.0,
+    -18.7699
+   ],
+   "rotation": [
+    0.0,
+    0.662438,
+    0.0,
+    -0.749117
+   ],
+   "scale": [
+    1.1904,
+    1.0116,
+    1.1904
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 72,
+   "name": "SM_Env_Grass_Clump_02",
+   "mesh": "SM_Env_Grass_Clump_02",
+   "position": [
+    4.5239,
+    0.0,
+    -16.0215
+   ],
+   "rotation": [
+    0.0,
+    0.899796,
+    0.0,
+    -0.436311
+   ],
+   "scale": [
+    0.4045,
+    0.5353,
+    0.4045
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 73,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    4.5532,
+    0.0,
+    -15.899
+   ],
+   "rotation": [
+    0.0,
+    0.945936,
+    0.0,
+    0.324353
+   ],
+   "scale": [
+    0.4618,
+    0.5073,
+    0.4618
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 74,
+   "name": "SM_Env_Grass_Clump_01",
+   "mesh": "SM_Env_Grass_Clump_01",
+   "position": [
+    4.0977,
+    0.0,
+    -20.0364
+   ],
+   "rotation": [
+    0.0,
+    0.001479,
+    0.0,
+    0.999999
+   ],
+   "scale": [
+    0.7275,
+    0.6975,
+    0.7275
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 75,
+   "name": "SM_Env_Grass_Clump_03",
+   "mesh": "SM_Env_Grass_Clump_03",
+   "position": [
+    4.1583,
+    0.0,
+    -19.8451
+   ],
+   "rotation": [
+    0.0,
+    0.816603,
+    0.0,
+    0.5772
+   ],
+   "scale": [
+    0.5993,
+    0.515,
+    0.5993
+   ],
+   "material": "grass_olive",
+   "castShadows": false
+  },
+  {
+   "id": 76,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -11.352,
+    0.0,
+    -17.9591
+   ],
+   "rotation": [
+    0.0,
+    0.614669,
+    0.0,
+    0.788786
+   ],
+   "scale": [
+    0.5583,
+    0.8375,
+    0.5583
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 77,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    -10.7252,
+    0.0,
+    -18.2749
+   ],
+   "rotation": [
+    0.0,
+    0.013082,
+    0.0,
+    -0.999914
+   ],
+   "scale": [
+    0.4566,
+    0.6849,
+    0.4566
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 78,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -8.6776,
+    0.0,
+    -16.0215
+   ],
+   "rotation": [
+    0.0,
+    0.1319,
+    0.0,
+    0.991263
+   ],
+   "scale": [
+    0.7471,
+    1.1206,
+    0.7471
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 79,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -7.5719,
+    0.0,
+    -12.1754
+   ],
+   "rotation": [
+    0.0,
+    0.620926,
+    0.0,
+    0.783869
+   ],
+   "scale": [
+    0.5046,
+    0.7568,
+    0.5046
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 80,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -6.8699,
+    0.0,
+    -12.8526
+   ],
+   "rotation": [
+    0.0,
+    0.030077,
+    0.0,
+    0.999548
+   ],
+   "scale": [
+    0.4691,
+    0.7037,
+    0.4691
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 81,
+   "name": "SM_Env_Sand_Rock_03",
+   "mesh": "SM_Env_Sand_Rock_03",
+   "position": [
+    -5.6044,
+    0.0,
+    -10.4086
+   ],
+   "rotation": [
+    0.0,
+    0.508258,
+    0.0,
+    -0.861205
+   ],
+   "scale": [
+    0.4417,
+    0.6625,
+    0.4417
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 82,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    -5.1918,
+    0.0,
+    -10.2547
+   ],
+   "rotation": [
+    0.0,
+    0.22855,
+    0.0,
+    0.973532
+   ],
+   "scale": [
+    0.4574,
+    0.6861,
+    0.4574
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 83,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -3.3871,
+    0.0,
+    -7.8253
+   ],
+   "rotation": [
+    0.0,
+    0.609758,
+    0.0,
+    0.792588
+   ],
+   "scale": [
+    0.4457,
+    0.6686,
+    0.4457
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 84,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -2.8687,
+    0.0,
+    -6.9851
+   ],
+   "rotation": [
+    0.0,
+    0.048704,
+    0.0,
+    0.998813
+   ],
+   "scale": [
+    0.217,
+    0.3255,
+    0.217
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 85,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -3.4318,
+    0.0,
+    -6.7148
+   ],
+   "rotation": [
+    0.0,
+    0.919868,
+    0.0,
+    0.392229
+   ],
+   "scale": [
+    0.21,
+    0.3149,
+    0.21
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 86,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -2.672,
+    0.0,
+    -7.1531
+   ],
+   "rotation": [
+    0.0,
+    0.389121,
+    0.0,
+    0.921187
+   ],
+   "scale": [
+    0.2237,
+    0.3355,
+    0.2237
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 87,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -1.7406,
+    0.0,
+    -6.5666
+   ],
+   "rotation": [
+    0.0,
+    0.502648,
+    0.0,
+    -0.864491
+   ],
+   "scale": [
+    0.2053,
+    0.308,
+    0.2053
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 88,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -3.7741,
+    0.0,
+    -6.1226
+   ],
+   "rotation": [
+    0.0,
+    0.407141,
+    0.0,
+    -0.913365
+   ],
+   "scale": [
+    0.1276,
+    0.1914,
+    0.1276
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 89,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -3.3764,
+    0.0,
+    -6.0165
+   ],
+   "rotation": [
+    0.0,
+    0.921158,
+    0.0,
+    -0.38919
+   ],
+   "scale": [
+    0.1869,
+    0.2803,
+    0.1869
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 90,
+   "name": "SM_Env_Sand_Rock_03",
+   "mesh": "SM_Env_Sand_Rock_03",
+   "position": [
+    -2.2338,
+    0.0,
+    -6.2325
+   ],
+   "rotation": [
+    0.0,
+    0.283743,
+    0.0,
+    -0.9589
+   ],
+   "scale": [
+    0.1586,
+    0.2379,
+    0.1586
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 91,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    -1.1733,
+    0.0,
+    -6.0868
+   ],
+   "rotation": [
+    0.0,
+    0.759608,
+    0.0,
+    -0.650382
+   ],
+   "scale": [
+    0.1269,
+    0.1903,
+    0.1269
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 92,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    5.0491,
+    0.0,
+    -12.8526
+   ],
+   "rotation": [
+    0.0,
+    0.730205,
+    0.0,
+    -0.683228
+   ],
+   "scale": [
+    0.3351,
+    0.5026,
+    0.3351
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 93,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    7.0309,
+    0.0,
+    -13.1784
+   ],
+   "rotation": [
+    0.0,
+    0.832387,
+    0.0,
+    -0.554195
+   ],
+   "scale": [
+    0.4096,
+    0.6144,
+    0.4096
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 94,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    6.9083,
+    0.0,
+    -11.0735
+   ],
+   "rotation": [
+    0.0,
+    0.36172,
+    0.0,
+    -0.932287
+   ],
+   "scale": [
+    0.3464,
+    0.5196,
+    0.3464
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 95,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -3.5373,
+    0.0,
+    -7.2781
+   ],
+   "rotation": [
+    0.0,
+    0.969712,
+    0.0,
+    0.244253
+   ],
+   "scale": [
+    0.1055,
+    0.1583,
+    0.1055
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 96,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    -5.2179,
+    0.0,
+    -8.8956
+   ],
+   "rotation": [
+    0.0,
+    0.33592,
+    0.0,
+    0.94189
+   ],
+   "scale": [
+    0.1658,
+    0.2488,
+    0.1658
+   ],
+   "tint": [
+    0.32,
+    0.1,
+    0.09,
+    1
+   ]
+  },
+  {
+   "id": 97,
+   "name": "SM_Env_Sand_Rock_03",
+   "mesh": "SM_Env_Sand_Rock_03",
+   "position": [
+    -0.6472,
+    0.0,
+    -6.7148
+   ],
+   "rotation": [
+    0.0,
+    0.680891,
+    0.0,
+    0.732385
+   ],
+   "scale": [
+    0.319,
+    0.4784,
+    0.319
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 98,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    -0.3319,
+    0.0,
+    -6.1226
+   ],
+   "rotation": [
+    0.0,
+    0.722444,
+    0.0,
+    0.691429
+   ],
+   "scale": [
+    0.2729,
+    0.4094,
+    0.2729
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 99,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    -0.9213,
+    0.0,
+    -7.7094
+   ],
+   "rotation": [
+    0.0,
+    0.796724,
+    0.0,
+    0.604344
+   ],
+   "scale": [
+    0.165,
+    0.2475,
+    0.165
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 100,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    0.8345,
+    0.0,
+    -9.1297
+   ],
+   "rotation": [
+    0.0,
+    0.220484,
+    0.0,
+    -0.97539
+   ],
+   "scale": [
+    0.4255,
+    0.6383,
+    0.4255
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 101,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    3.5644,
+    0.0,
+    -8.5309
+   ],
+   "rotation": [
+    0.0,
+    0.386744,
+    0.0,
+    0.922187
+   ],
+   "scale": [
+    0.2651,
+    0.3976,
+    0.2651
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "hull"
+   }
+  },
+  {
+   "id": 102,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    1.4259,
+    0.0,
+    -7.434
+   ],
+   "rotation": [
+    0.0,
+    0.982658,
+    0.0,
+    -0.185426
+   ],
+   "scale": [
+    0.1989,
+    0.2983,
+    0.1989
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 103,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    1.9142,
+    0.0,
+    -7.3036
+   ],
+   "rotation": [
+    0.0,
+    0.770952,
+    0.0,
+    0.636893
+   ],
+   "scale": [
+    0.1891,
+    0.2836,
+    0.1891
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 104,
+   "name": "SM_Env_Sand_Rock_02",
+   "mesh": "SM_Env_Sand_Rock_02",
+   "position": [
+    1.8946,
+    0.0,
+    -6.7148
+   ],
+   "rotation": [
+    0.0,
+    0.709358,
+    0.0,
+    -0.704849
+   ],
+   "scale": [
+    0.105,
+    0.1575,
+    0.105
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 105,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    2.2843,
+    0.0,
+    -6.6718
+   ],
+   "rotation": [
+    0.0,
+    0.748434,
+    0.0,
+    0.663209
+   ],
+   "scale": [
+    0.1382,
+    0.2072,
+    0.1382
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 106,
+   "name": "SM_Env_Sand_Rock_04",
+   "mesh": "SM_Env_Sand_Rock_04",
+   "position": [
+    2.0391,
+    0.0,
+    -6.3272
+   ],
+   "rotation": [
+    0.0,
+    0.705025,
+    0.0,
+    0.709183
+   ],
+   "scale": [
+    0.2256,
+    0.3385,
+    0.2256
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 107,
+   "name": "SM_Env_Sand_Rock_01",
+   "mesh": "SM_Env_Sand_Rock_01",
+   "position": [
+    0.2987,
+    0.0,
+    -9.2928
+   ],
+   "rotation": [
+    0.0,
+    0.525853,
+    0.0,
+    0.850576
+   ],
+   "scale": [
+    0.1348,
+    0.2021,
+    0.1348
+   ],
+   "tint": [
+    1.0,
+    0.75,
+    0.55,
+    1
+   ]
+  },
+  {
+   "id": 108,
+   "name": "SM_Env_SandDunes_02",
+   "mesh": "SM_Env_SandDunes_02",
+   "position": [
+    291.8858,
+    -0.0,
+    -851.3535
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    2.963,
+    15.77,
+    2.963
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 109,
+   "name": "SM_Env_MountainRange_03",
+   "mesh": "SM_Env_MountainRange_03",
+   "position": [
+    297.5286,
+    -0.0,
+    -902.2066
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    8.7784,
+    30.9042,
+    8.7784
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 110,
+   "name": "SM_Env_MountainRange_02",
+   "mesh": "SM_Env_MountainRange_02",
+   "position": [
+    174.2475,
+    -0.0,
+    -984.7019
+   ],
+   "rotation": [
+    0.0,
+    0.5,
+    0.0,
+    0.866025
+   ],
+   "scale": [
+    13.8606,
+    21.2925,
+    13.8606
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 111,
+   "name": "SM_Env_MountainRange_03",
+   "mesh": "SM_Env_MountainRange_03",
+   "position": [
+    -102.8977,
+    -0.0,
+    -793.3549
+   ],
+   "rotation": [
+    0.0,
+    0.866025,
+    0.0,
+    0.5
+   ],
+   "scale": [
+    12.3508,
+    17.4627,
+    12.3508
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 112,
+   "name": "SM_Env_SandDunes_03",
+   "mesh": "SM_Env_SandDunes_03",
+   "position": [
+    -456.7726,
+    -0.0,
+    -1000.6792
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    6.5917,
+    8.9868,
+    6.5917
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 113,
+   "name": "SM_Env_MountainRange_02",
+   "mesh": "SM_Env_MountainRange_02",
+   "position": [
+    454.2143,
+    -0.0,
+    -658.551
+   ],
+   "rotation": [
+    0.0,
+    0.984808,
+    0.0,
+    -0.173648
+   ],
+   "scale": [
+    9.9318,
+    12.9948,
+    9.9318
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 114,
+   "name": "SM_Env_SandDunes_01",
+   "mesh": "SM_Env_SandDunes_01",
+   "position": [
+    3.6194,
+    -0.0,
+    -599.9891
+   ],
+   "rotation": [
+    0.0,
+    0.258819,
+    0.0,
+    0.965926
+   ],
+   "scale": [
+    2.4962,
+    3.7218,
+    2.4962
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 115,
+   "name": "SM_Env_Rock_Pillar_01",
+   "mesh": "SM_Env_Rock_Pillar_01",
+   "position": [
+    -18.1408,
+    -8.1217,
+    -419.608
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.4063,
+    1.0594,
+    1.4063
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 116,
+   "name": "SM_Env_Rock_Pillar_01",
+   "mesh": "SM_Env_Rock_Pillar_01",
+   "position": [
+    264.19,
+    -10.7376,
+    -424.504
+   ],
+   "rotation": [
+    0.0,
+    0.707107,
+    0.0,
+    0.707107
+   ],
+   "scale": [
+    1.4227,
+    1.4007,
+    1.4227
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 117,
+   "name": "SM_Env_Rock_Pillar_05",
+   "mesh": "SM_Env_Rock_Pillar_05",
+   "position": [
+    233.0094,
+    -3.6679,
+    -384.9762
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.1612,
+    0.8741,
+    1.1612
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ]
+  },
+  {
+   "id": 118,
+   "name": "SM_Env_Rock_Pillar_03",
+   "mesh": "SM_Env_Rock_Pillar_03",
+   "position": [
+    134.0961,
+    -2.3195,
+    -268.3621
+   ],
+   "rotation": [
+    0.0,
+    0.34202,
+    0.0,
+    0.939693
+   ],
+   "scale": [
+    0.6296,
+    0.7372,
+    0.6296
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 119,
+   "name": "SM_Env_Rock_Pillar_05",
+   "mesh": "SM_Env_Rock_Pillar_05",
+   "position": [
+    -100.4957,
+    -3.2297,
+    -314.3256
+   ],
+   "rotation": [
+    0.0,
+    0.573576,
+    0.0,
+    0.819152
+   ],
+   "scale": [
+    0.8691,
+    0.7697,
+    0.8691
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 120,
+   "name": "SM_Env_Cliff_Flat_03",
+   "mesh": "SM_Env_Cliff_Flat_03",
+   "position": [
+    156.0916,
+    1.0,
+    -256.1941
+   ],
+   "rotation": [
+    -0.012113,
+    0.173225,
+    -0.068697,
+    0.982409
+   ],
+   "scale": [
+    7.0,
+    3.5,
+    7.0
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 121,
+   "name": "SM_Env_Cliff_Flat_02",
+   "mesh": "SM_Env_Cliff_Flat_02",
+   "position": [
+    -85.6445,
+    1.0,
+    -245.4894
+   ],
+   "rotation": [
+    0.0,
+    0.422618,
+    0.0,
+    0.906308
+   ],
+   "scale": [
+    3.5,
+    2.0,
+    3.5
+   ],
+   "tint": [
+    0.8,
+    0.5,
+    0.42,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 122,
+   "name": "SM_Env_SandDunes_01",
+   "mesh": "SM_Env_SandDunes_01",
+   "position": [
+    -59.6671,
+    -0.0,
+    -180.388
+   ],
+   "rotation": [
+    0.0,
+    0.087156,
+    0.0,
+    0.996195
+   ],
+   "scale": [
+    0.6754,
+    0.9093,
+    0.6754
+   ],
+   "tint": [
+    1.0,
+    0.45,
+    0.3,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 123,
+   "name": "SM_Env_SandDunes_02",
+   "mesh": "SM_Env_SandDunes_02",
+   "position": [
+    -20.7619,
+    -0.0,
+    -299.2807
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    0.7715,
+    1.3072,
+    0.7715
+   ],
+   "tint": [
+    1.0,
+    0.45,
+    0.3,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 124,
+   "name": "SM_Env_SandDunes_03",
+   "mesh": "SM_Env_SandDunes_03",
+   "position": [
+    141.5359,
+    -0.0,
+    -395.4334
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.4395,
+    1.0788,
+    1.4395
+   ],
+   "tint": [
+    1.0,
+    0.45,
+    0.3,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 125,
+   "name": "Ground class 0",
+   "mesh": "ground_0",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_0",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 126,
+   "name": "Ground class 1",
+   "mesh": "ground_1",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_1",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 127,
+   "name": "Ground class 2",
+   "mesh": "ground_2",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_2",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 128,
+   "name": "Ground class 3",
+   "mesh": "ground_3",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_3",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 129,
+   "name": "Ground class 4",
+   "mesh": "ground_4",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_4",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 130,
+   "name": "Ground class 5",
+   "mesh": "ground_5",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_5",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 131,
+   "name": "Ground class 6",
+   "mesh": "ground_6",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_6",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 132,
+   "name": "Ground class 7",
+   "mesh": "ground_7",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_7",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 133,
+   "name": "Ground class 8",
+   "mesh": "ground_8",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_8",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 134,
+   "name": "Ground class 9",
+   "mesh": "ground_9",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_9",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 135,
+   "name": "Ground class 10",
+   "mesh": "ground_10",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_10",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 136,
+   "name": "Ground class 11",
+   "mesh": "ground_11",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_11",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 137,
+   "name": "Ground class 12",
+   "mesh": "ground_12",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_12",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 138,
+   "name": "Ground class 13",
+   "mesh": "ground_13",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_13",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 139,
+   "name": "Ground class 14",
+   "mesh": "ground_14",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_14",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 140,
+   "name": "Ground class 15",
+   "mesh": "ground_15",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "material": "ground_15",
+   "castShadows": false,
+   "body": {
+    "type": "static",
+    "by": "colliders",
+    "shape": "mesh"
+   }
+  },
+  {
+   "id": 141,
+   "name": "FPS Camera",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "components": [
+    {
+     "type": "FpsCamera",
+     "EyeHeight": 82.205,
+     "StartPitch": -0.248,
+     "StartYaw": 0.0,
+     "FieldOfView": 40.0
+    }
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "capsule",
+    "radius": 0.3,
+    "start": [
+     0,
+     0.7064,
+     0
+    ],
+    "end": [
+     0,
+     1.908,
+     0
+    ],
+    "mass": 80.0,
+    "friction": 0.0,
+    "restitution": 0.0,
+    "gravity_scale": 0.0,
+    "lock_rotation": true,
+    "by": "colliders"
+   }
+  }
+ ]
+}

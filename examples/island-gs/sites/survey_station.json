@@ -1,0 +1,323 @@
+{
+ "id": "survey_station",
+ "name": "Survey station",
+ "tier": "site",
+ "biomes": [
+  "Desert",
+  "Badlands",
+  "Savanna",
+  "Volcanic"
+ ],
+ "story": "A survey crew's station under a floodlight mast: panels, a dish, a tent and a turbine; the crew is gone, tumbleweed piles against the mast.",
+ "requirements": {
+  "height": [
+   2,
+   70
+  ],
+  "slope": 0.1,
+  "weight": 1.3
+ },
+ "footprint": {
+  "clearing": 24,
+  "core": 14,
+  "flatten": 18,
+  "skirt": 14,
+  "maxTerraform": 4
+ },
+ "anchors": {
+  "landing": [
+   0,
+   40
+  ],
+  "entrances": [
+   [
+    0,
+    22
+   ]
+  ],
+  "lights": [
+   {
+    "at": [
+     -12,
+     16.5,
+     6
+    ],
+    "color": [
+     0.9,
+     0.95,
+     1
+    ],
+    "range": 22
+   },
+   {
+    "at": [
+     0,
+     1.5,
+     -2.5
+    ],
+    "color": [
+     1,
+     0.75,
+     0.45
+    ],
+    "range": 6
+   }
+  ]
+ },
+ "paint": [
+  {
+   "type": "trodden",
+   "at": [
+    0,
+    -2
+   ],
+   "radius": 8
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    22
+   ],
+   "to": [
+    0,
+    2
+   ],
+   "width": 2.4
+  },
+  {
+   "type": "path",
+   "from": [
+    0,
+    22
+   ],
+   "to": [
+    0,
+    36
+   ],
+   "width": 2.4
+  }
+ ],
+ "names": {
+  "feature": [
+   "Station",
+   "Survey Post",
+   "Outpost",
+   "Relay"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "sf_floodlight",
+   "at": [
+    -12,
+    0,
+    6
+   ],
+   "yaw": 45
+  },
+  {
+   "asset": "ad_turbine",
+   "at": [
+    -10,
+    0,
+    -9
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_tent",
+   "at": [
+    0,
+    0,
+    -4
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "ad_solar",
+   "at": [
+    6,
+    0,
+    2
+   ],
+   "yaw": 15
+  },
+  {
+   "asset": "ad_solar",
+   "at": [
+    8.6,
+    0,
+    2.4
+   ],
+   "yaw": 15
+  },
+  {
+   "asset": "ad_solar",
+   "at": [
+    11.2,
+    0,
+    2.8
+   ],
+   "yaw": 15,
+   "optional": 0.75
+  },
+  {
+   "asset": "ad_satellite",
+   "at": [
+    -6,
+    0,
+    3
+   ],
+   "yaw": -30
+  },
+  {
+   "asset": "ad_survey",
+   "at": [
+    3.2,
+    0,
+    7.5
+   ],
+   "yaw": 200
+  },
+  {
+   "asset": "ad_sign",
+   "at": [
+    1.6,
+    0,
+    21
+   ],
+   "yaw": 180
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    -5,
+    0,
+    36
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    5,
+    0,
+    36
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    -5,
+    0,
+    44
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "ad_beacon",
+   "at": [
+    5,
+    0,
+    44
+   ],
+   "yaw": 0,
+   "optional": 0.8
+  },
+  {
+   "asset": "ad_hose",
+   "at": [
+    5,
+    0,
+    -1.5
+   ],
+   "yaw": 80
+  },
+  {
+   "asset": "ad_pipe",
+   "at": [
+    -4,
+    0,
+    -9.5
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "sf_container",
+   "at": [
+    10,
+    0,
+    -8
+   ],
+   "yaw": 95
+  },
+  {
+   "asset": "sf_barricade",
+   "at": [
+    -2.5,
+    0,
+    9.5
+   ],
+   "yaw": 10
+  },
+  {
+   "asset": "ad_bones_04",
+   "at": [
+    15,
+    0,
+    11
+   ],
+   "yaw": 40,
+   "optional": 0.5
+  },
+  {
+   "asset": "ad_tumbleweed",
+   "at": [
+    -11.2,
+    0,
+    5.1
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_tumbleweed",
+   "at": [
+    -9.3,
+    0,
+    -8.1
+   ],
+   "yaw": 70
+  },
+  {
+   "asset": "ad_tumbleweed",
+   "at": [
+    7.4,
+    0,
+    -7.2
+   ],
+   "yaw": 30,
+   "optional": 0.7
+  },
+  {
+   "asset": "ad_rock_small",
+   "at": [
+    13,
+    0,
+    -3
+   ],
+   "yaw": 50
+  },
+  {
+   "asset": "ad_pebbles",
+   "at": [
+    -3,
+    0,
+    4
+   ],
+   "yaw": 0
+  }
+ ]
+}

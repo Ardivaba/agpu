@@ -1,0 +1,6 @@
+{
+  "info": { "name": "Classic", "description": "A plain Shadertoy: one Image pass, Shadertoy's default shader plus a few markers the tests check." },
+  "renderpass": [
+    { "type": "image", "name": "Image", "file": "image.glsl", "inputs": [], "outputs": [] }
+  ]
+}

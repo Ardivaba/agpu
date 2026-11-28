@@ -1,0 +1,18 @@
+{
+  "info": {
+    "name": "Net Dots",
+    "description": "Networked A&GPU example: every player moves a coloured dot with WASD. The host simulates all players from their inputs (players channel), positions live in sg_state, and the state is replicated to clients 20 times a second; clients keep simulating locally in between."
+  },
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "state": { "bytes": 1024 },
+    "net": { "replicate": ["state"], "rate": 20, "port": 27015 }
+  },
+  "renderpass": [
+    { "type": "common", "file": "common.glsl" },
+    { "type": "compute", "name": "Move", "file": "move.glsl",
+      "sgpu": { "rate": "tick", "dispatch": [1, 1, 1], "local": [4, 1, 1] } },
+    { "type": "image", "name": "Image", "file": "image.glsl" }
+  ]
+}

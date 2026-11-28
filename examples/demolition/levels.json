@@ -1,0 +1,146 @@
+{
+ "levels": [
+  {
+   "scene": "chimney",
+   "title": "Brick chimney",
+   "groups": [
+    "base, east side (towards the drop zone)",
+    "base, south side (towards the road)",
+    "base, west side",
+    "base, north side (towards the houses)",
+    "inside the flue, 12 m up",
+    "centre of the base"
+   ],
+   "armed": 1,
+   "pieces": 720,
+   "welds": 0,
+   "charges": 16,
+   "bodies": 734,
+   "entities": 752
+  },
+  {
+   "scene": "bridge",
+   "title": "Three-span bridge",
+   "groups": [
+    "feet of the west pier",
+    "feet of the east pier",
+    "top of the west pier",
+    "top of the east pier",
+    "under the middle of the centre span",
+    "under the two side spans"
+   ],
+   "armed": 3,
+   "pieces": 44,
+   "welds": 112,
+   "charges": 11,
+   "bodies": 56,
+   "entities": 181
+  },
+  {
+   "scene": "tower",
+   "title": "Tower block",
+   "groups": [
+    "ground floor, column row 1 (west to east)",
+    "ground floor, column row 2 (west to east)",
+    "ground floor, column row 3 (west to east)",
+    "ground floor, column row 4 (west to east)",
+    "floor 3, the two core columns",
+    "floor 5, the two core columns"
+   ],
+   "armed": 6,
+   "pieces": 144,
+   "welds": 384,
+   "charges": 16,
+   "bodies": 152,
+   "entities": 554
+  },
+  {
+   "scene": "factory",
+   "title": "Factory hall",
+   "groups": [
+    "north wall",
+    "south wall",
+    "west gable",
+    "east gable",
+    "under the roof, centre",
+    "chimney base, west side (towards the hall)"
+   ],
+   "armed": 35,
+   "pieces": 705,
+   "welds": 0,
+   "charges": 16,
+   "bodies": 713,
+   "entities": 746
+  },
+  {
+   "scene": "chimney-big",
+   "title": "Brick chimney",
+   "groups": [
+    "base, east side (towards the drop zone)",
+    "base, south side (towards the road)",
+    "base, west side",
+    "base, north side (towards the houses)",
+    "inside the flue, 12 m up",
+    "centre of the base"
+   ],
+   "armed": 1,
+   "pieces": 1920,
+   "welds": 0,
+   "charges": 16,
+   "bodies": 1934,
+   "entities": 1952
+  },
+  {
+   "scene": "bridge-big",
+   "title": "Three-span bridge",
+   "groups": [
+    "feet of the west pier",
+    "feet of the east pier",
+    "top of the west pier",
+    "top of the east pier",
+    "under the middle of the centre span",
+    "under the two side spans"
+   ],
+   "armed": 3,
+   "pieces": 95,
+   "welds": 238,
+   "charges": 11,
+   "bodies": 107,
+   "entities": 358
+  },
+  {
+   "scene": "tower-big",
+   "title": "Tower block",
+   "groups": [
+    "ground floor, column row 1 (west to east)",
+    "ground floor, column row 2 (west to east)",
+    "ground floor, column row 3 (west to east)",
+    "ground floor, column row 4 (west to east)"
+   ],
+   "armed": 6,
+   "pieces": 350,
+   "welds": 1004,
+   "charges": 16,
+   "bodies": 358,
+   "entities": 1380
+  },
+  {
+   "scene": "factory-big",
+   "title": "Factory hall",
+   "groups": [
+    "north wall",
+    "south wall",
+    "west gable",
+    "east gable",
+    "under the roof, centre",
+    "chimney base, west side (towards the hall)"
+   ],
+   "armed": 35,
+   "pieces": 1525,
+   "welds": 0,
+   "charges": 16,
+   "bodies": 1533,
+   "entities": 1572
+  }
+ ]
+}

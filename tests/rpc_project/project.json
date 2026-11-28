@@ -1,0 +1,12 @@
+{
+  "info": { "name": "RPC test", "description": "tests/run.mjs rpc: [Rpc(Owner|All|Host|Others)] between a host and a client, [Local] counters" },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "events": { "capacity": 256 },
+    "net": { "replicate": ["components"], "rate": 20 }
+  }
+}

@@ -1,0 +1,20 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "scene_vg_select.glsl"
+layout(local_size_x=64) in;
+SgGeometryBounds sgVgDeformBounds(uint instanceSlot,SgGeometryBounds source) {
+    SgVgInstance inst=SgVgInstances(sg_vg.instances).d[instanceSlot];
+    SgVgMesh mesh=SgVgMeshes(sg_vg.meshes).d[inst.mesh];
+    bool billboard=false;
+    if(inst.material!=SG_VG_INVALID) billboard=(SgVgMaterials(sg_vg.materials).d[inst.material].flags&48u)!=0u;
+    else for(uint i=0u;i<mesh.material_count;i++)
+        billboard=billboard || (SgVgMaterials(sg_vg.materials).d[SgVgU(mesh.material_map).d[i]].flags&48u)!=0u;
+    if(billboard) {
+        /* forward.vert may rotate an off-centre mesh around the instance origin for each camera. Enclose every
+           rotation instead of culling using the package's authored orientation. Shadow bounds remain safe. */
+        vec3 origin=sgVgToSbox(inst.position.xyz);
+        source.radius+=length(source.center-origin); source.center=origin;
+    }
+    return source;
+}
+void main() { sgVgRun(); sgVgFinishTraverse(); }

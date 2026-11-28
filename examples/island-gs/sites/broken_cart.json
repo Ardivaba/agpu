@@ -1,0 +1,82 @@
+{
+ "id": "broken_cart",
+ "name": "Broken cart",
+ "tier": "minor",
+ "biomes": [
+  "Grassland",
+  "Mediterranean",
+  "Temperate",
+  "Savanna"
+ ],
+ "requirements": {
+  "height": [
+   1.5,
+   60
+  ],
+  "slope": 0.1
+ },
+ "footprint": {
+  "clearing": 7,
+  "core": 4,
+  "flatten": 5,
+  "skirt": 5,
+  "maxTerraform": 1
+ },
+ "names": {
+  "feature": [
+   "Wayside",
+   "Cart",
+   "Turning"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "em_cart",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 20,
+   "tilt": true
+  },
+  {
+   "asset": "adv_barrel",
+   "at": [
+    2,
+    -0.05,
+    1.4
+   ],
+   "yaw": 70
+  },
+  {
+   "asset": "adv_sack",
+   "at": [
+    -1.4,
+    0,
+    1.6
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "adv_sack",
+   "at": [
+    1.2,
+    0,
+    -2
+   ],
+   "yaw": 40,
+   "optional": 0.7
+  },
+  {
+   "asset": "adv_roadsign",
+   "at": [
+    -3,
+    0,
+    -2.5
+   ],
+   "yaw": 30,
+   "optional": 0.6
+  }
+ ]
+}

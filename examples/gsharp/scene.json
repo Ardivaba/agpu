@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 3, 8], "target": [0, 1, 0], "fov": 70 },
+  "environment": {
+    "sky_top": [0.03, 0.04, 0.09], "sky_horizon": [0.16, 0.18, 0.28],
+    "sun": { "direction": [-0.35, -0.75, -0.55], "color": [1, 0.92, 0.85], "intensity": 3 },
+    "ambient": [0.18, 0.2, 0.26]
+  },
+  "materials": [
+    { "name": "ground", "color": [0.32, 0.34, 0.38, 1], "roughness": 0.85 },
+    { "name": "block", "color": [0.55, 0.42, 0.3, 1], "roughness": 0.7 },
+    { "name": "plinth", "color": [0.2, 0.22, 0.26, 1], "roughness": 0.6 }
+  ],
+  "meshes": [
+    { "name": "floor", "primitive": "box", "size": [60, 0.5, 60] },
+    { "name": "block", "primitive": "box", "size": [3, 1.2, 3] },
+    { "name": "ramp", "primitive": "box", "size": [6, 0.4, 3] },
+    { "name": "plinth", "primitive": "cylinder", "radius": 0.5, "height": 0.2 }
+  ],
+  "entities": [
+    { "id": 1, "name": "Floor", "mesh": "floor", "material": "ground", "position": [0, -0.25, 0],
+      "body": { "type": "static", "shape": "box", "size": [60, 0.5, 60] } },
+    { "id": 2, "name": "Block", "mesh": "block", "material": "block", "position": [6, 0.6, -6],
+      "body": { "type": "static", "shape": "box", "size": [3, 1.2, 3] } },
+    { "id": 3, "name": "Ramp", "mesh": "ramp", "material": "block", "position": [2.2, 0.55, -6], "rotation": [0, 0, 0.1305, 0.9914],
+      "body": { "type": "static", "shape": "box", "size": [6, 0.4, 3] } },
+
+    { "id": 10, "name": "Runner", "position": [0, 0, 4],
+      "body": { "type": "kinematic", "shape": "capsule", "radius": 0.4, "height": 1.8, "center": [0, 0.9144, 0] },
+      "components": [ { "type": "Runner", "Slot": 0 } ] },
+    { "id": 11, "name": "Collector", "position": [0, 0, 0], "components": [ { "type": "Collector" } ] },
+
+    { "id": 20, "name": "Health Pack A", "mesh": "plinth", "material": "plinth", "position": [-4, 0.1, 0], "components": [ { "type": "HealthPack" } ] },
+    { "id": 21, "name": "Health Pack B", "mesh": "plinth", "material": "plinth", "position": [6, 1.3, -6], "components": [ { "type": "HealthPack", "Amount": 60 } ] },
+    { "id": 22, "name": "Booster A", "mesh": "plinth", "material": "plinth", "position": [3, 0.1, 2], "components": [ { "type": "Booster" } ] },
+    { "id": 23, "name": "Booster B", "mesh": "plinth", "material": "plinth", "position": [-6, 0.1, -8], "components": [ { "type": "Booster", "Seconds": 8 } ] },
+
+    { "id": 50, "name": "Sky", "position": [0, 0, 0], "components": [ { "type": "Sky", "FloorSize": 1181 } ] },
+    { "id": 30, "name": "Hazard", "position": [-3, 0, -3], "components": [ { "type": "Hazard", "Radius": 100 } ] },
+
+    { "id": 40, "name": "Black Hole", "position": [10, 45, -180], "rotation": [0.2588, 0, 0, 0.9659],
+      "components": [ { "type": "BlackHole", "HorizonRadius": 180, "LensRadius": 10, "DiskOuter": 9 } ] },
+    { "id": 41, "name": "Wormhole A", "position": [-14, 6, -14],
+      "components": [ { "type": "WormholeMouth", "Exit": 42, "ThroatRadius": 40, "MouthRadius": 5, "Steps": 300 } ] },
+    { "id": 42, "name": "Wormhole B", "position": [16, 6, 10],
+      "components": [ { "type": "WormholeMouth", "Exit": 41, "ThroatRadius": 40, "MouthRadius": 5, "Steps": 300 } ] }
+  ]
+}

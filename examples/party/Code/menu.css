@@ -1,0 +1,19 @@
+/* The title and the pause (Menu.gsx): a poster over the roof, its buttons a lift's. */
+.mn-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #fff4dc; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.mn-cover { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
+.mn-veil { position: absolute; left: 0px; top: 0px; height: 1080px; background: #0b0a14; pointer-events: none; }
+.mn-shade { position: absolute; left: 0px; top: 0px; height: 1080px; background: #0b0a14; pointer-events: none; }
+.mn-img { position: absolute; pointer-events: none; }
+.mn-item { position: absolute; flex-direction: row; align-items: center; height: 86px; }
+.mn-button { width: 452px; height: 86px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 20px; padding: 0 0 0 38px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; }
+.mn-name { font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.mn-lamp { width: 50px; height: 50px; align-items: center; justify-content: center; border-radius: 25px; background: #15102b; border: 4px solid #fff4dc; pointer-events: none; }
+.mn-lamp-lit { background: #fff4dc; border: 4px solid #15102b; }
+.mn-lamp-text { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 2px; }
+.mn-lamp-esc { width: 68px; height: 40px; border-radius: 20px; border: 3px solid #fff4dc; }
+.mn-esc { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #fff4dc; font-family: "Anton-Regular"; line-height: 1; padding: 0 0 0 1px; }
+.mn-back { position: absolute; top: 974px; width: 250px; height: 68px; gap: 16px; padding: 0 0 0 28px; }
+.mn-back-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.mn-bar { position: absolute; width: 76px; height: 250px; background: #fff4dc; pointer-events: none; }
+.mn-bar-shadow { background: #e840c2; }
+.mn-ink { color: #15102b; }

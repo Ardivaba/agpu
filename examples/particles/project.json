@@ -1,0 +1,13 @@
+{
+  "info": {
+    "name": "GPU Particles",
+    "description": "GPU particles: a fountain splashing on the floor, curl-noise smoke, embers, and sparks that GPU# components burst where physics balls hit. Everything spawns, simulates, collides, sorts, lights and draws on the GPU."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 256 }
+  }
+}

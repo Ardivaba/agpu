@@ -1,0 +1,87 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* pt_emit.comp — one thread per emitter: follow its GameObject (scene instance), turn its rate and bursts into a spawn
+   request for this frame. */
+#include "pt_common.glsl"
+#define SG_PARTICLES_BINDING PT_B_QUEUE
+#include "sgpu_particles.glsl"
+layout(local_size_x = 64) in;
+struct PtInstance { vec4 position; vec4 rotation; vec4 scale; uvec4 meta; };
+layout(std430, binding = PT_B_EMITTERS) readonly buffer Emitters { PtEmitter emitters[]; };
+layout(std430, binding = PT_B_INSTANCES) readonly buffer Instances { PtInstance instances[]; };
+layout(push_constant) uniform Push { float dt; float time; uint emitterCount; uint instanceCount; uint first; uint seed; } pc;
+
+void main()
+{
+    uint e = gl_GlobalInvocationID.x;
+    if (e >= pc.emitterCount) return;
+    PtEmitter em = emitters[e];
+    uint sb = sg_pq[SG_PQ_STATE_BASE] + e * SG_PQ_STATE_WORDS;
+    /* transform: the GameObject's scene instance (moved by gameplay / physics on the GPU) */
+    vec3 pos = vec3(uintBitsToFloat(sg_pq[sb + 0u]), uintBitsToFloat(sg_pq[sb + 1u]), uintBitsToFloat(sg_pq[sb + 2u]));
+    vec4 rot = vec4(uintBitsToFloat(sg_pq[sb + 4u]), uintBitsToFloat(sg_pq[sb + 5u]), uintBitsToFloat(sg_pq[sb + 6u]), uintBitsToFloat(sg_pq[sb + 7u]));
+    uint slot = floatBitsToUint(em.entity.y);
+    vec3 prev = pos;
+    if (slot != PT_NONE && slot < pc.instanceCount && (instances[slot].meta.w & 1u) != 0u) {
+        pos = instances[slot].position.xyz;
+        rot = instances[slot].rotation;
+    }
+    if (pc.first != 0u) prev = pos;
+    float t = uintBitsToFloat(sg_pq[sb + 11u]) + pc.dt;
+    float carry = uintBitsToFloat(sg_pq[sb + 3u]);
+    for (uint k = 0u; k < 3u; k++) sg_pq[sb + 8u + k] = floatBitsToUint(prev[k]);
+    for (uint k = 0u; k < 3u; k++) sg_pq[sb + k] = floatBitsToUint(pos[k]);
+    for (uint k = 0u; k < 4u; k++) sg_pq[sb + 4u + k] = floatBitsToUint(rot[k]);
+    sg_pq[sb + 11u] = floatBitsToUint(t);
+    /* the last simulation's statistics: accumulators (16..22) → published floats (24..30); a clear request (12) becomes
+       this frame's "clearing" (23), which the simulation reads */
+    {
+        float n = float(sg_pq[sb + 16u]);
+        float inv = n > 0.0 ? 1.0 / n : 0.0;
+        float nr = float(sg_pq[sb + 18u]) / 1024.0;
+        sg_pq[sb + 24u] = floatBitsToUint(n);
+        sg_pq[sb + 25u] = floatBitsToUint(float(sg_pq[sb + 17u]) / 1024.0 * inv);
+        sg_pq[sb + 26u] = floatBitsToUint(nr);
+        sg_pq[sb + 27u] = floatBitsToUint(nr > 0.0 ? float(sg_pq[sb + 19u]) / 1024.0 / nr : 0.0);
+        for (uint k = 0u; k < 3u; k++) sg_pq[sb + 28u + k] = floatBitsToUint(float(int(sg_pq[sb + 20u + k])) / 64.0 * inv);
+        for (uint k = 16u; k < 23u; k++) sg_pq[sb + k] = 0u;
+        sg_pq[sb + 23u] = sg_pq[sb + SG_PE_S_CLEAR];
+        sg_pq[sb + SG_PE_S_CLEAR] = 0u;
+    }
+
+    uint flags = floatBitsToUint(em.life.w);
+    bool on = (flags & PT_F_ENABLED) != 0u && sg_pq[sb + SG_PE_S_DISABLED] == 0u;
+    float delay = em.life.z, duration = em.spawn.w, interval = em.spawn.z;
+    bool loop = (flags & PT_F_LOOP) != 0u;
+    float u = t - delay, lu = u - pc.dt;                 /* time since the start, now and at the previous frame */
+    bool running = on && u >= 0.0 && (duration <= 0.0 || loop || u < duration);
+    uint n = 0u;
+    if (running) {
+        float rate = em.spawn.x * uintBitsToFloat(sg_pq[sb + SG_PE_S_RATE]);
+        carry += rate * pc.dt;
+        float whole = floor(carry);
+        carry -= whole;
+        n = uint(min(whole, 1e6));
+        uint burst = uint(em.spawn.y);
+        if (burst > 0u) {
+            float local = u, prevLocal = lu;
+            if (duration > 0.0 && loop) {
+                /* a looping emitter with a duration starts over (and bursts again) every duration */
+                float cycles = floor(u / duration) - floor(max(lu, 0.0) / duration);
+                if (lu >= 0.0) n += burst * uint(max(cycles, 0.0));
+                local = mod(u, duration);
+                prevLocal = local - pc.dt;
+            }
+            /* The first simulation has dt=0. Emit then, not again when the next frame also starts at t=0. */
+            if (pc.first != 0u || lu < 0.0) n += burst;
+            if (interval > 0.0 && local > 0.0) {
+                float a = floor(max(prevLocal, 0.0) / interval), b = floor(local / interval);
+                n += burst * uint(max(b - a, 0.0));
+            }
+        }
+    } else {
+        carry = 0.0;
+    }
+    sg_pq[sb + 3u] = floatBitsToUint(carry);
+    if (n > 0u) sgParticleRequest(e, n, 0u, vec3(0), 1.0, vec3(0), 0.0, vec4(1));
+}

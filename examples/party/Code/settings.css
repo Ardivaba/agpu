@@ -1,0 +1,34 @@
+/* The settings (Settings.gsx): a lift's panel, every level a row of floors, every switch a lamp. */
+.st-hud { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; color: #fff4dc; font-size: 18px; font-family: "Anton-Regular"; font-weight: 400; letter-spacing: 1px; }
+.st-root { position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
+.st-panel { position: absolute; background: #15102b; border: 4px solid #fff4dc; border-radius: 12px; }
+.st-panel-shadow { background: #e840c2; border: 4px solid #e840c2; }
+.st-img { position: absolute; pointer-events: none; }
+.st-mark { position: absolute; left: -46px; width: 32px; height: 32px; pointer-events: none; }
+.st-title { position: absolute; top: 54px; font-size: 64px; font-weight: 400; letter-spacing: 3px; color: #ffc208; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1.2; pointer-events: none; }
+.st-tab { position: absolute; top: 150px; width: 250px; height: 64px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-tab-text { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.st-body { position: absolute; top: 272px; width: 1000px; gap: 20px; }
+.st-row { align-items: center; gap: 26px; height: 124px; }
+.st-name { width: 220px; font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-belt { align-items: flex-end; gap: 6px; height: 64px; }
+.st-pip { width: 50px; height: 64px; align-items: center; justify-content: flex-end; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.07s; }
+.st-floor { width: 42px; border-radius: 6px; }
+.st-mute { width: 34px; height: 34px; margin: 0 0 4px 0; align-items: center; justify-content: center; border-radius: 17px; border: 4px solid #6f6a8c; }
+.st-mute-on { background: #ff4236; border: 4px solid #fff4dc; }
+.st-mute-bar { width: 14px; height: 4px; background: #fff4dc; }
+.st-value { width: 70px; font-size: 44px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; font-family: "Anton-Regular"; }
+.st-grades { gap: 24px; height: 84px; align-items: center; }
+.st-grade { width: 300px; height: 72px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-grade-name { font-size: 32px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; line-height: 1; }
+.st-columns { gap: 60px; margin: 14px 0 0 0; }
+.st-list { flex-direction: column; width: 460px; gap: 8px; }
+.st-toggle { height: 52px; width: 460px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-lamp { width: 30px; height: 30px; border-radius: 15px; background: #2b2452; border: 4px solid #6f6a8c; }
+.st-lamp-on { background: #ffc208; border: 4px solid #fff4dc; }
+.st-label { font-size: 24px; font-weight: 400; letter-spacing: 2px; color: #fff4dc; white-space: nowrap; font-family: "Anton-Regular"; }
+.st-chairs { top: 496px; gap: 16px; height: 120px; align-items: center; }
+.st-chair { width: 108px; height: 108px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0); border: 0px solid #000000; transition: 0.09s; }
+.st-ink { color: #15102b; }
+.st-gold { color: #ffc208; }
+.st-dim { color: #6f6a8c; }

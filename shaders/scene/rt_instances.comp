@@ -1,0 +1,95 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/* Ray scene: one thread per instance slot writes its VkAccelerationStructureInstanceKHR for the TLAS build from the GPU
+   scene (sg_instances after render interpolation: what this render draws). No CPU work per instance: a slot without a
+   live, visible instance or without a built BLAS for its mesh gets reference 0 (an inactive instance).
+   Mask bits (sgpu_raytrace.glsl SG_RAY_MASK_*): 1 visible rigid geometry, 2 shadow caster (rigid), 4 skinned (traced in
+   bind pose: approximate, opt-in). instanceCustomIndex = slot. Instances whose materials alpha test or blend are
+   FORCE_NO_OPAQUE (the candidate loop tests the material), others FORCE_OPAQUE. Back faces are never culled.
+   The instance's shader binding table offset (unused by ray queries) holds its ray mesh record (sgpu_raytrace.glsl):
+   the mesh id, or a per-instance record of deformed geometry from the override table (a module's BLAS of this slot,
+   e.g. the components' vertex hooks run in a compute pass: sg_scene_ray_set_overrides). */
+#define SG_SCENE_NO_BUFFERS
+#include "sgpu_scene.glsl"
+
+layout(local_size_x = 64) in;
+
+struct RayMesh { uvec2 vertices; uvec2 indices; uint geomFirst; uint geomCount; uint flags; uint vertexCount; };
+struct RayGeom { uint firstIndex; uint indexCount; uint material; uint flags; };
+struct AsInstance { vec4 row0; vec4 row1; vec4 row2; uint customMask; uint sbtFlags; uvec2 reference; };
+
+layout(std430, set = 0, binding = 0) readonly buffer Instances { SgInstance sg_instances[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Meshes { RayMesh meshes[]; };
+layout(std430, set = 0, binding = 2) readonly buffer Geoms { RayGeom geoms[]; };
+layout(std430, set = 0, binding = 3) readonly buffer Materials { SgMaterial materials[]; };
+layout(std430, set = 0, binding = 4) readonly buffer Blas { uvec2 blas[]; };
+layout(std430, set = 0, binding = 5) writeonly buffer Out { AsInstance outInstances[]; };
+layout(std430, set = 0, binding = 6) readonly buffer Skins { SgSkin skins[]; };
+/* per slot: BLAS address (xy), ray mesh record (z), w flags: 1 = excluded from the ray scene, 2 = the BLAS is in world
+   space (deformed vertices already transformed: identity instance transform) */
+layout(std430, set = 0, binding = 7) readonly buffer Overrides { uvec4 overrides[]; };
+
+/* custom mesh draws (sg_scene_set_draw_variants): claims[slot] = variant << 24 | index; a slot claimed by a variant in
+   excludeMask (bit v) is left out unless it has an override (a variant whose vertex hook deforms the mesh: only its
+   deformed geometry is right) */
+layout(std430, set = 0, binding = 8) readonly buffer Claims { uint claims[]; };
+
+layout(push_constant) uniform Push { uint capacity; uint meshCount; uint flags; uint skinCount; uint overrideCount; uint rayMeshCount;
+                                     uint excludeMask; uint claimCount; } pc;
+
+#define FLAG_HIDE_EDITOR_ONLY 16u   /* SCENE_FLAG_HIDE_EDITOR_ONLY */
+#define AS_CULL_DISABLE    0x1u
+#define AS_FORCE_OPAQUE    0x4u
+#define AS_FORCE_NO_OPAQUE 0x8u
+
+void main()
+{
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= pc.capacity) return;
+    SgInstance inst = sg_instances[slot];
+    AsInstance o;
+    o.row0 = vec4(1, 0, 0, 0); o.row1 = vec4(0, 1, 0, 0); o.row2 = vec4(0, 0, 1, 0);
+    o.customMask = slot & 0xFFFFFFu;
+    o.sbtFlags = 0u;
+    o.reference = uvec2(0u);
+    uint need = SG_INSTANCE_ALIVE | SG_INSTANCE_VISIBLE;
+    bool live = (inst.flags & need) == need && inst.mesh < pc.meshCount;
+    if (live && (pc.flags & FLAG_HIDE_EDITOR_ONLY) != 0u && (inst.flags & SG_INSTANCE_EDITOR_ONLY) != 0u) live = false;
+    uvec2 ref = live ? blas[inst.mesh] : uvec2(0u);
+    if (live && pc.excludeMask != 0u && slot < pc.claimCount) {
+        uint v = claims[slot] >> 24;
+        if (v != 0u && v < 32u && (pc.excludeMask & (1u << v)) != 0u) ref = uvec2(0u);
+    }
+    uint rayMesh = inst.mesh;
+    bool world = false;
+    if (live && slot < pc.overrideCount) {
+        uvec4 ov = overrides[slot];
+        if ((ov.w & 1u) != 0u) ref = uvec2(0u);
+        else if (any(notEqual(ov.xy, uvec2(0u))) && ov.z < pc.rayMeshCount) { ref = ov.xy; rayMesh = ov.z; world = (ov.w & 2u) != 0u; }
+    }
+    if (any(notEqual(ref, uvec2(0u)))) {
+        vec4 q = dot(inst.rotation, inst.rotation) > 1e-20 ? normalize(inst.rotation) : vec4(0, 0, 0, 1);
+        vec3 c0 = sgQuatRotate(q, vec3(1, 0, 0)) * inst.scale.x;
+        vec3 c1 = sgQuatRotate(q, vec3(0, 1, 0)) * inst.scale.y;
+        vec3 c2 = sgQuatRotate(q, vec3(0, 0, 1)) * inst.scale.z;
+        vec3 t = inst.position.xyz;
+        if (world) { c0 = vec3(1, 0, 0); c1 = vec3(0, 1, 0); c2 = vec3(0, 0, 1); t = vec3(0.0); }
+        o.row0 = vec4(c0.x, c1.x, c2.x, t.x);
+        o.row1 = vec4(c0.y, c1.y, c2.y, t.y);
+        o.row2 = vec4(c0.z, c1.z, c2.z, t.z);
+        bool skinned = slot < pc.skinCount && (skins[slot].flags & SG_SKIN_SKINNED) != 0u;
+        uint mask = skinned ? 4u : (1u | ((inst.flags & SG_INSTANCE_SHADOW) != 0u ? 2u : 0u));
+        RayMesh m = meshes[rayMesh];
+        bool opaque = true;
+        uint matCount = uint(materials.length());
+        for (uint g = 0u; g < m.geomCount && g < 64u; g++) {
+            uint mat = inst.material != SG_NONE ? inst.material : geoms[m.geomFirst + g].material;
+            if (mat >= matCount) mat = 0u;
+            if ((materials[mat].flags & (SG_MATERIAL_ALPHA_TEST | SG_MATERIAL_TRANSLUCENT)) != 0u) opaque = false;
+        }
+        o.customMask = (slot & 0xFFFFFFu) | (mask << 24);
+        o.sbtFlags = (rayMesh & 0xFFFFFFu) | ((AS_CULL_DISABLE | (opaque ? AS_FORCE_OPAQUE : AS_FORCE_NO_OPAQUE)) << 24);
+        o.reference = ref;
+    }
+    outInstances[slot] = o;
+}

@@ -1,0 +1,88 @@
+{
+ "id": "bone_field",
+ "name": "Bone field",
+ "tier": "minor",
+ "biomes": [
+  "Desert",
+  "Savanna",
+  "Badlands"
+ ],
+ "requirements": {
+  "height": [
+   1.5,
+   80
+  ],
+  "slope": 0.15
+ },
+ "footprint": {
+  "clearing": 9,
+  "core": 5,
+  "flatten": 0,
+  "skirt": 0
+ },
+ "names": {
+  "feature": [
+   "Bones",
+   "Boneyard",
+   "Carcass"
+  ]
+ },
+ "parts": [
+  {
+   "asset": "ad_tree_dead",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "yaw": 0
+  },
+  {
+   "asset": "ad_bones_01",
+   "at": [
+    3,
+    0,
+    1.5
+   ],
+   "yaw": 40
+  },
+  {
+   "asset": "ad_bones_04",
+   "at": [
+    -2.5,
+    0,
+    3
+   ],
+   "yaw": 160
+  },
+  {
+   "asset": "ad_bones_01",
+   "at": [
+    1,
+    0,
+    -4
+   ],
+   "yaw": 250,
+   "optional": 0.7
+  },
+  {
+   "asset": "ad_sign",
+   "at": [
+    5,
+    0,
+    -3
+   ],
+   "yaw": 200,
+   "optional": 0.5
+  },
+  {
+   "asset": "ad_bramble",
+   "at": [
+    -4,
+    0,
+    -2
+   ],
+   "yaw": 0
+  }
+ ]
+}

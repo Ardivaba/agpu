@@ -1,0 +1,81 @@
+diff --git a/native/examples/island-gs/Code/Ocean.gs b/native/examples/island-gs/Code/Ocean.gs
+index 67f7101eb..71c0dc846 100644
+--- a/native/examples/island-gs/Code/Ocean.gs
++++ b/native/examples/island-gs/Code/Ocean.gs
+@@ -130,7 +130,7 @@ public sealed class Ocean : GpuComponent
+ 		for ( int i = 0; i < 2; i++ ) { w = Waves( q ); q = p - new Vector2( w.x, w.z ) * s; }
+ 		w = Waves( q );
+ 		foam = w.w * s;
+-		return w.y * s + (1f - s) * (Sand.Runup( e, p ) - 0.1f);   // the swash: the water line breathes up and down the sand
++		return s < 1f ? w.y * s + (1f - s) * (Sand.Runup( e, p ) - 0.1f) : w.y * s;   // the swash: the water line breathes up and down the sand
+ 	}
+ 	float H( Env e, Terrain terrain, Vector2 p ) { float f; return WaterHeightFoam( e, terrain, p, out f ); }
+ 	/// <summary>A cheaper height for marching: one correction of the sideways displacement instead of three.</summary>
+@@ -139,7 +139,7 @@ public sealed class Ocean : GpuComponent
+ 		float s = WaveScale( terrain, p );
+ 		var w = Waves( p );
+ 		w = Waves( p - new Vector2( w.x, w.z ) * s );
+-		return w.y * s + (1f - s) * (Sand.Runup( e, p ) - 0.1f);
++		return s < 1f ? w.y * s + (1f - s) * (Sand.Runup( e, p ) - 0.1f) : w.y * s;
+ 	}
+ 
+ 	/// <summary>The sea surface along a ray before tmax (-1 if none).</summary>
+@@ -296,21 +296,33 @@ public sealed class Ocean : GpuComponent
+ 
+ 		// foam: the cascades' breaking crests, the surf line over the shallows, and the swash on the sand
+ 		var xz = new Vector2( p.x, p.z );
+-		float shore = 1f - smoothstep( 0.04f, 0.48f, depth );
+-		// Breaking fronts follow the depth contours, with an irregular lace edge and an ebbing trail.
+-		// Advect the fine pattern with the trade wind rather than sliding a world-axis noise sheet.
+-		var drift = e.WindDirection * e.Now * 0.22f;
+-		float broad = Isl.Noise( xz * 0.65f - drift * 0.4f );
+-		float front = MathF.Sin( depth * 5.5f - e.Now * 1.45f + broad * 2.2f );
+-		float surf = smoothstep( 0.4f, 0.9f, front ) * smoothstep( 0.05f, 0.25f, depth ) * (1f - smoothstep( 0.7f, 1.8f, depth ));
+-		float detail = 1f - smoothstep( 25f, 100f, t );
+-		float fine = Isl.Noise( xz * 6f - drift );
+-		float fpat = Isl.Noise( xz * 1.7f - drift * 0.65f ) * 0.65f + mix( 0.5f, fine, detail ) * 0.35f;
+-		float f = Math.Clamp( foam, 0f, 1f ) * smoothstep( 0.35f, 0.8f, fpat + foam * 0.25f );
+-		f = MathF.Max( f, smoothstep( 0.3f, 0.72f, fpat + shore * 0.3f ) * shore );
+-		f = MathF.Max( f, surf * smoothstep( 0.28f, 0.68f, fpat ) * 0.82f );
+-		var foamCol = new Vector3( 0.93f, 0.97f, 0.96f ) * (sun * ndl * sunVisibility / 3.14159f + Light.SkyIrradiance( e, n ) * 0.65f);
+-		col = mix( col, foamCol, f * 0.92f );
++		float f = 0f;
++		// Shore and surf weights are exactly zero beyond 1.8 m depth.
++		if ( foam > 0f || depth < 1.8f )
++		{
++			float shore = 1f - smoothstep( 0.04f, 0.48f, depth );
++			// Breaking fronts follow the depth contours, with an irregular lace edge and an ebbing trail.
++			// Advect the fine pattern with the trade wind rather than sliding a world-axis noise sheet.
++			var drift = e.WindDirection * e.Now * 0.22f;
++			float surf = 0f;
++			if ( depth > 0.05f && depth < 1.8f )
++			{
++				float broad = Isl.Noise( xz * 0.65f - drift * 0.4f );
++				float front = MathF.Sin( depth * 5.5f - e.Now * 1.45f + broad * 2.2f );
++				surf = smoothstep( 0.4f, 0.9f, front ) * smoothstep( 0.05f, 0.25f, depth ) * (1f - smoothstep( 0.7f, 1.8f, depth ));
++			}
++			float detail = 1f - smoothstep( 25f, 100f, t );
++			float fine = detail > 0f ? Isl.Noise( xz * 6f - drift ) : 0.5f;
++			float fpat = Isl.Noise( xz * 1.7f - drift * 0.65f ) * 0.65f + mix( 0.5f, fine, detail ) * 0.35f;
++			f = Math.Clamp( foam, 0f, 1f ) * smoothstep( 0.35f, 0.8f, fpat + foam * 0.25f );
++			f = MathF.Max( f, smoothstep( 0.3f, 0.72f, fpat + shore * 0.3f ) * shore );
++			f = MathF.Max( f, surf * smoothstep( 0.28f, 0.68f, fpat ) * 0.82f );
++			if ( f > 0f )
++			{
++				var foamCol = new Vector3( 0.93f, 0.97f, 0.96f ) * (sun * ndl * sunVisibility / 3.14159f + Light.SkyIrradiance( e, n ) * 0.65f);
++				col = mix( col, foamCol, f * 0.92f );
++			}
++		}
+ 		// This is emitted light: keep it independent of sun shadows and foam lighting. The caller applies distance fog once.
+ 		var bio = Scene.First<BioTide>();
+ 		// Light coming from within the water retains its surface reflections and is partly covered by foam.
+@@ -331,7 +343,8 @@ public sealed class Ocean : GpuComponent
+ 		float sc = WaveScale( terrain, p0 );
+ 		var w = Waves( p0 );
+ 		foam = w.w * sc;
+-		return new Vector3( p0.x + w.x * sc, w.y * sc + (1f - sc) * (Sand.Runup( e, p0 ) - 0.1f), p0.y + w.z * sc );
++		float height = sc < 1f ? w.y * sc + (1f - sc) * (Sand.Runup( e, p0 ) - 0.1f) : w.y * sc;
++		return new Vector3( p0.x + w.x * sc, height, p0.y + w.z * sc );
+ 	}
+ 
+ 	[Draw( TwoSided = true )]

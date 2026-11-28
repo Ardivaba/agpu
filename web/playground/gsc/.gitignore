@@ -1,0 +1,4 @@
+# build output of build.mjs (the .NET runtime, Roslyn and the compiler as WebAssembly) and the test's packages
+/_framework/
+/test/node_modules/
+/test/out/

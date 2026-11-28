@@ -1,0 +1,1435 @@
+/*
+ * audio.c — miniaudio playback of GPU sound requests. See audio.h.
+ */
+#define MINIAUDIO_IMPLEMENTATION
+#define MA_NO_GENERATION
+#define MA_NO_ENCODING
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#endif
+#include "../../third_party/miniaudio/miniaudio.h"
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
+#include "audio.h"
+#include "../../third_party/cjson/cJSON.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SG_AUDIO_MAX_FILES   8
+#define SG_AUDIO_MAX_KEYS    16
+#define SG_AUDIO_MAX_SHOTS   96
+#define SG_AUDIO_PATH        1024
+#define SG_AUDIO_STREAM_FRAMES (48000 * 2) /* 2 s of stereo */
+#define SG_AUDIO_SLOT_SHOT   0x10000      /* shot_voice.slot of a voice-slot one-shot: SG_AUDIO_SLOT_SHOT + slot */
+#define SG_AUDIO_CHAN_SHOT   0x20000      /* shot_voice.slot of a channel one-shot: SG_AUDIO_CHAN_SHOT + channel */
+#define SG_AUDIO_CHAN_FADE   0.06f        /* a new one-shot on a channel fades the previous one out over this */
+#define SG_AUDIO_LOOP_TIMEOUT 0.1         /* a voice-slot loop without records for this long (and 2 updates) fades out */
+
+typedef struct sound_key { float x, y, in, out; } sound_key;
+
+typedef struct sound_def {
+    int       valid;
+    char      files[SG_AUDIO_MAX_FILES][SG_AUDIO_PATH];
+    int       file_count;
+    float     volume, pitch;
+    int       random;          /* SelectionMode Random (else sequential) */
+    int       next;            /* sequential selection cursor */
+    int       attenuation;     /* DistanceAttenuation */
+    float     distance;        /* Distance (falloff range, .sound units) */
+    sound_key keys[SG_AUDIO_MAX_KEYS];
+    int       key_count;
+    int       ui;              /* "UI": true → always flat */
+    unsigned char cached[SG_AUDIO_MAX_FILES];   /* registered with the resource manager: decoded once, kept */
+    unsigned char stream[SG_AUDIO_MAX_FILES];   /* too long to keep decoded (SG_AUDIO_STREAM_BYTES): read as it plays */
+} sound_def;
+
+/* A strip: what a voice slot, or a class of one-shots, sounds through (audio.h). Two one-pole low-passes in a row
+   (12 dB an octave above the cutoff; alpha is the pole's coefficient, 1 = open) to bus 0, and that times send to
+   bus 1, the room's reverb. The audio thread reads alpha and send, the game thread writes them. */
+typedef struct shape_node {
+    ma_node_base   base;
+    volatile float alpha;
+    volatile float send;
+    float          z1[2], z2[2];
+} shape_node;
+
+/* The room's answer: eight damped feedback combs in parallel into four all-passes in a row, a side (Schroeder and
+   Moorer's reverberator with Freeverb's delay lengths), after a delay line for the time before the first of it. The
+   game thread writes how long (rt60), how loud (wet) and how late (predelay) the room is; the audio thread eases to it. */
+#define RV_COMBS   8
+#define RV_ALLPASS 4
+typedef struct reverb_node {
+    ma_node_base   base;
+    volatile float rt60, wet, predelay;
+    float          rt_now, wet_now, rate;
+    float*         comb[2][RV_COMBS];
+    int            comb_len[2][RV_COMBS], comb_at[2][RV_COMBS];
+    float          comb_lp[2][RV_COMBS];
+    float*         ap[2][RV_ALLPASS];
+    int            ap_len[2][RV_ALLPASS], ap_at[2][RV_ALLPASS];
+    float*         pre;
+    int            pre_len, pre_at;
+} reverb_node;
+
+typedef struct shot_voice {
+    int      used;
+    ma_sound sound;
+    float    base;             /* its volume as played, before its slot's shaping */
+    float    level;            /* of that, what is not the way to it: the sound's volume x the volume asked */
+    float    range;
+    int      def;
+    int      flat;
+    double   born;
+    double   cut_at;           /* 0 = play out */
+    double   free_at;          /* stopped with a fade: released then (0 = when it stops playing) */
+    float    fade;
+    int      slot;             /* owning slot (-1 = event) */
+} shot_voice;
+
+typedef struct slot_voice {
+    float    stamp;
+    int      shot;             /* index into shots of the last one-shot, -1 */
+    int      loop_active;
+    int      loop_sound;
+    float    loop_base_volume;
+    ma_sound loop;
+    int      loop_fading;      /* loop is stopping; uninit at fading_until */
+    double   fading_until;
+    double   seen;             /* voice slots: audio time of the last SG_AUDIO_EVENT_LOOP record */
+    int      idle;             /* voice slots: sg_audio_update calls since that record */
+    shape_node* shape;         /* voice slots: made by the slot's first SG_AUDIO_EVENT_SHAPE */
+    float    shape_gain, shape_gain_to;
+    float    shape_cut, shape_cut_to;
+    float    shape_send, shape_send_to;
+    float    off;              /* metres to the source, as its last sound record had it */
+    double   shape_seen;
+    float    loop_volume;      /* the loop's volume as followed, before shaping */
+} slot_voice;
+
+typedef struct stream_source {
+    ma_data_source_base base;
+    float*              ring;         /* stereo frames */
+    uint32_t            capacity;     /* frames */
+    volatile uint32_t   read, write;  /* frame counters (mod 2^32) */
+    uint32_t            sample_rate;
+} stream_source;
+
+struct sg_audio {
+    ma_engine   engine;
+    int         engine_ok;
+    int         no_device;
+    int         live;             /* something consumes the mix: an output device or a capture */
+    char        assets_root[SG_AUDIO_PATH];
+    char        base_dir[SG_AUDIO_PATH];
+    sound_def*  defs;
+    uint32_t    def_count;
+    float       unit_size;
+    float       master;
+    int         paused;
+    double      now;
+    slot_voice* slots;
+    uint32_t    slot_count;
+    int         primed;
+    slot_voice* voices;           /* GPU-driven voice slots (SG_AUDIO_EVENT_LOOP / SG_AUDIO_SLOT / SG_AUDIO_EVENT_STOP) */
+    uint32_t    voice_count;
+    uint32_t    cached_files;
+    int         channel_shot[SG_AUDIO_CHANNELS];   /* SG_AUDIO_CHANNEL: the last one-shot per channel (index into shots, -1) */
+    shot_voice  shots[SG_AUDIO_MAX_SHOTS];
+    float       listener_pos[3];
+    float       listener_fwd[3];
+    stream_source stream[SG_AUDIO_STREAMS];
+    ma_sound    stream_sound[SG_AUDIO_STREAMS];
+    int         stream_active[SG_AUDIO_STREAMS];
+    FILE*       capture;          /* offline render of the mix (sg_audio_desc.capture_path) */
+    uint64_t    capture_frames;
+    double      capture_due;      /* fractional frames owed to the capture */
+    uint32_t    rng;
+    struct limiter* limiter;      /* master limiter on the final mix (NULL = off, "sgpu.audio.limiter": false) */
+    struct shape_node* shared[4][4];    /* one-shots that no slot owns: the strips they share, by cutoff and by send */
+    struct reverb_node* reverb;         /* the room's answer (NULL: no engine) */
+    float       room_rays, room_hits, room_dist;   /* what the GPU's rays out from the listener met, since the last estimate */
+    double      room_at;
+    float       room_rt, room_wet, room_delay;     /* the room as last estimated */
+};
+
+/* ------------------------------------------------------------------ master limiter
+ * A look-ahead peak limiter on the summed mix (every voice, stream and OnAudio block), run by miniaudio's engine
+ * onProcess hook after the node graph mixed a block: on the device's audio thread, or in ma_engine_read_pcm_frames for
+ * a capture. Linked stereo; the mix is delayed by SG_AUDIO_LIMITER_DELAY frames (2 ms, the attack).
+ *   need[i]  = ceiling / max(|L|, |R|) of input i (1 when under the ceiling)
+ *   hold[i]  = min(need[i - D .. i])                      every input in the delay line is covered
+ *   rel[i]   = hold[i] < rel[i-1] ? hold[i] : rel[i-1] + (hold[i] - rel[i-1]) * k     release ~100 ms, never above hold
+ *   gain[i]  = mean(rel[i - D + 1 .. i])                  a D-frame linear attack, still <= need of every input it covers
+ *   out[i]   = in[i - D] * gain[i]
+ * so no output sample exceeds the ceiling, and a mix under it passes unchanged (gain exactly 1: the windows are
+ * tracked by counts, not by float sums). */
+#define LIM_D SG_AUDIO_LIMITER_DELAY
+typedef struct limiter {
+    float    ceiling, release_k;
+    float    delay[LIM_D * 2];      /* stereo input ring */
+    float    need[LIM_D + 1];       /* the last D + 1 needs */
+    float    rel[LIM_D];            /* the last D release values */
+    uint32_t need_below, rel_below; /* entries < 1 in the windows (0: exactly 1, no float sums) */
+    uint32_t pos, need_pos, rel_pos;
+    float    rel_last;
+    float    peak_gain;             /* lowest gain applied (diagnostics) */
+} limiter;
+
+static void limiter_init(limiter* l, float ceiling, float release_s, float rate)
+{
+    memset(l, 0, sizeof *l);
+    l->ceiling = ceiling;
+    l->release_k = 1.0f - expf(-1.0f / (release_s * rate));
+    for (int i = 0; i <= LIM_D; i++) l->need[i] = 1.0f;
+    for (int i = 0; i < LIM_D; i++) l->rel[i] = 1.0f;
+    l->rel_last = 1.0f;
+    l->peak_gain = 1.0f;
+}
+
+static void limiter_process(void* user, float* frames, ma_uint64 count)
+{
+    limiter* l = (limiter*)user;
+    if (!l) return;
+    for (ma_uint64 f = 0; f < count; f++) {
+        float in_l = frames[f * 2], in_r = frames[f * 2 + 1];
+        float peak = fabsf(in_l) > fabsf(in_r) ? fabsf(in_l) : fabsf(in_r);
+        float need = peak > l->ceiling ? l->ceiling / peak : 1.0f;
+        /* the hold window: the last D + 1 needs */
+        float old_need = l->need[l->need_pos];
+        if (old_need < 1.0f) l->need_below--;
+        l->need[l->need_pos] = need;
+        if (need < 1.0f) l->need_below++;
+        l->need_pos = (l->need_pos + 1) % (LIM_D + 1);
+        float hold = 1.0f;
+        if (l->need_below) for (int i = 0; i <= LIM_D; i++) if (l->need[i] < hold) hold = l->need[i];
+        /* release */
+        float rel = hold < l->rel_last ? hold : l->rel_last + (hold - l->rel_last) * l->release_k;
+        if (rel > hold) rel = hold;
+        if (rel > 0.99999f && hold >= 1.0f) rel = 1.0f;
+        l->rel_last = rel;
+        /* attack: the mean of the last D release values */
+        float old_rel = l->rel[l->rel_pos];
+        if (old_rel < 1.0f) l->rel_below--;
+        l->rel[l->rel_pos] = rel;
+        if (rel < 1.0f) l->rel_below++;
+        l->rel_pos = (l->rel_pos + 1) % LIM_D;
+        float gain = 1.0f;
+        if (l->rel_below) {
+            double s = 0;   /* summed afresh (a running float sum drifts), only while limiting */
+            for (int i = 0; i < LIM_D; i++) s += l->rel[i];
+            gain = (float)(s / LIM_D);
+            if (gain < l->peak_gain) l->peak_gain = gain;
+        }
+        /* the delayed sample out, this one in */
+        float out_l = l->delay[l->pos * 2], out_r = l->delay[l->pos * 2 + 1];
+        l->delay[l->pos * 2] = in_l;
+        l->delay[l->pos * 2 + 1] = in_r;
+        l->pos = (l->pos + 1) % LIM_D;
+        frames[f * 2] = gain < 1.0f ? out_l * gain : out_l;
+        frames[f * 2 + 1] = gain < 1.0f ? out_r * gain : out_r;
+    }
+}
+
+/* ------------------------------------------------------------------ tap (the video recorder, src/recorder)
+ * One process-wide listener of the final mix, after the limiter, called on whatever thread mixed the block (the
+ * device's audio thread, or the capture's read). g_tap_busy counts calls in flight, so clearing the tap can wait for
+ * them before the listener frees its ring. */
+static _Atomic(sg_audio_tap_fn) g_tap_fn;
+static _Atomic(void*) g_tap_user;
+static atomic_int g_tap_busy;
+
+void sg_audio_set_tap(sg_audio_tap_fn fn, void* user)
+{
+    atomic_store(&g_tap_fn, (sg_audio_tap_fn)NULL);
+    while (atomic_load(&g_tap_busy)) { /* a block is being handed over: wait for it */ }
+    atomic_store(&g_tap_user, user);
+    atomic_store(&g_tap_fn, fn);
+}
+
+/* the engine's onProcess: the limiter (unless "sgpu.audio.limiter": false), then the tap */
+static void master_process(void* user, float* frames, ma_uint64 count)
+{
+    sg_audio* a = (sg_audio*)user;
+    if (a->limiter) limiter_process(a->limiter, frames, count);
+    if (!atomic_load(&g_tap_fn)) return;
+    atomic_fetch_add(&g_tap_busy, 1);
+    sg_audio_tap_fn fn = atomic_load(&g_tap_fn);
+    if (fn) fn(atomic_load(&g_tap_user), frames, (uint32_t)count, 48000u);
+    atomic_fetch_sub(&g_tap_busy, 1);
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+static long file_bytes(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fclose(f);
+    return n;
+}
+
+static int file_exists(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    fclose(f);
+    return 1;
+}
+
+static void path_join(char* out, size_t cap, const char* dir, const char* rel)
+{
+    if (!dir || !dir[0] || (rel[0] && (rel[1] == ':' || rel[0] == '/' || rel[0] == '\\'))) {
+        snprintf(out, cap, "%s", rel);
+        return;
+    }
+    size_t n = strlen(dir);
+    int slash = n && (dir[n - 1] == '/' || dir[n - 1] == '\\');
+    snprintf(out, cap, "%s%s%s", dir, slash ? "" : "/", rel);
+}
+
+/* Find `rel` under assets_root, then base_dir. */
+static int resolve(sg_audio* a, const char* rel, char* out, size_t cap)
+{
+    const char* roots[2] = { a->assets_root, a->base_dir };
+    for (int i = 0; i < 2; i++) {
+        if (!roots[i][0]) continue;
+        path_join(out, cap, roots[i], rel);
+        if (file_exists(out)) return 1;
+    }
+    if (file_exists(rel)) { snprintf(out, cap, "%s", rel); return 1; }
+    return 0;
+}
+
+/* A .vsnd reference names a compiled Source 2 sound; ship/play its source file instead. */
+static int resolve_audio_file(sg_audio* a, const char* rel, char* out, size_t cap)
+{
+    static const char* exts[] = { ".wav", ".mp3", ".flac", ".ogg" };
+    char stem[SG_AUDIO_PATH];
+    snprintf(stem, sizeof stem, "%s", rel);
+    char* dot = strrchr(stem, '.');
+    char* sep = strrchr(stem, '/');
+    if (dot && (!sep || dot > sep) && strcmp(dot, ".vsnd") != 0) {
+        if (resolve(a, rel, out, cap)) return 1;
+    }
+    if (dot && (!sep || dot > sep)) *dot = 0;
+    for (int i = 0; i < 4; i++) {
+        char cand[SG_AUDIO_PATH];
+        snprintf(cand, sizeof cand, "%s%s", stem, exts[i]);
+        if (resolve(a, cand, out, cap)) return 1;
+    }
+    return 0;
+}
+
+static float json_float(const cJSON* obj, const char* name, float fallback)
+{
+    const cJSON* v = cJSON_GetObjectItemCaseSensitive(obj, name);
+    if (cJSON_IsNumber(v)) return (float)v->valuedouble;
+    if (cJSON_IsString(v) && v->valuestring) return (float)atof(v->valuestring);
+    if (cJSON_IsBool(v)) return cJSON_IsTrue(v) ? 1.0f : 0.0f;
+    return fallback;
+}
+
+static int json_bool(const cJSON* obj, const char* name, int fallback)
+{
+    const cJSON* v = cJSON_GetObjectItemCaseSensitive(obj, name);
+    if (cJSON_IsBool(v)) return cJSON_IsTrue(v);
+    if (cJSON_IsNumber(v)) return v->valuedouble != 0.0;
+    return fallback;
+}
+
+static void load_def(sg_audio* a, sound_def* d, const char* rel)
+{
+    memset(d, 0, sizeof *d);
+    d->volume = 1.0f;
+    d->pitch = 1.0f;
+    d->random = 1;
+    if (!rel || !rel[0]) return;
+
+    const char* ext = strrchr(rel, '.');
+    if (ext && strcmp(ext, ".sound") == 0) {
+        char path[SG_AUDIO_PATH];
+        if (!resolve(a, rel, path, sizeof path)) {
+            fprintf(stderr, "[sgpu audio] sound %s wasn't found\n", rel);
+            return;
+        }
+        FILE* f = fopen(path, "rb");
+        if (!f) return;
+        fseek(f, 0, SEEK_END);
+        long n = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        char* text = (char*)malloc((size_t)n + 1);
+        if (!text) { fclose(f); return; }
+        size_t got = fread(text, 1, (size_t)n, f);
+        text[got] = 0;
+        fclose(f);
+        cJSON* root = cJSON_Parse(text);
+        free(text);
+        if (!root) { fprintf(stderr, "[sgpu audio] %s is not valid JSON\n", path); return; }
+
+        d->volume = json_float(root, "Volume", 1.0f);
+        d->pitch = json_float(root, "Pitch", 1.0f);
+        d->ui = json_bool(root, "UI", 0);
+        d->attenuation = json_bool(root, "DistanceAttenuation", 1);
+        d->distance = json_float(root, "Distance", 0.0f);
+        const cJSON* sel = cJSON_GetObjectItemCaseSensitive(root, "SelectionMode");
+        d->random = !(cJSON_IsString(sel) && sel->valuestring && strcmp(sel->valuestring, "Random") != 0);
+
+        const cJSON* sounds = cJSON_GetObjectItemCaseSensitive(root, "Sounds");
+        const cJSON* s;
+        cJSON_ArrayForEach(s, sounds) {
+            if (d->file_count >= SG_AUDIO_MAX_FILES || !cJSON_IsString(s) || !s->valuestring) continue;
+            if (resolve_audio_file(a, s->valuestring, d->files[d->file_count], SG_AUDIO_PATH)) d->file_count++;
+            else fprintf(stderr, "[sgpu audio] %s: no source audio for %s\n", rel, s->valuestring);
+        }
+        const cJSON* falloff = cJSON_GetObjectItemCaseSensitive(root, "Falloff");
+        const cJSON* k;
+        cJSON_ArrayForEach(k, falloff) {
+            if (d->key_count >= SG_AUDIO_MAX_KEYS) break;
+            sound_key* key = &d->keys[d->key_count++];
+            key->x = json_float(k, "x", 0.0f);
+            key->y = json_float(k, "y", 0.0f);
+            key->in = json_float(k, "in", 0.0f);
+            key->out = json_float(k, "out", 0.0f);
+        }
+        cJSON_Delete(root);
+    } else {
+        if (resolve_audio_file(a, rel, d->files[0], SG_AUDIO_PATH)) d->file_count = 1;
+        else fprintf(stderr, "[sgpu audio] sound %s wasn't found\n", rel);
+    }
+    for (int i = 0; i < d->file_count; i++) d->stream[i] = file_bytes(d->files[i]) > (long)SG_AUDIO_STREAM_BYTES;
+    d->valid = d->file_count > 0;
+}
+
+/* Hermite curve with per-key slopes (s&box Curve semantics). */
+static float eval_curve(const sound_def* d, float t)
+{
+    if (d->key_count == 0) return 1.0f - t;
+    if (t <= d->keys[0].x) return d->keys[0].y;
+    for (int i = 0; i + 1 < d->key_count; i++) {
+        const sound_key* k0 = &d->keys[i];
+        const sound_key* k1 = &d->keys[i + 1];
+        if (t > k1->x) continue;
+        float dx = k1->x - k0->x;
+        if (dx <= 1e-6f) return k1->y;
+        float u = (t - k0->x) / dx, u2 = u * u, u3 = u2 * u;
+        float h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+        return h00 * k0->y + h10 * dx * k0->out + h01 * k1->y + h11 * dx * k1->in;
+    }
+    return d->keys[d->key_count - 1].y;
+}
+
+static float def_gain(sg_audio* a, const sound_def* d, float distance)
+{
+    if (!d->attenuation || d->distance <= 0.0f) return 1.0f;
+    float t = distance * a->unit_size / d->distance;
+    if (t >= 1.0f) return 0.0f;
+    if (t < 0.0f) t = 0.0f;
+    float g = eval_curve(d, t);
+    return g < 0.0f ? 0.0f : (g > 1.0f ? 1.0f : g);
+}
+
+static const sound_def* def_get(sg_audio* a, int sound)
+{
+    if (sound <= 0 || (uint32_t)sound >= a->def_count) return NULL;
+    return a->defs[sound].valid ? &a->defs[sound] : NULL;
+}
+
+/* Keeps file i of d decoded in memory: the resource manager holds its data buffer while it is registered, so voices
+   (MA_SOUND_FLAG_DECODE, the same name) share it and only the first play (or the preload) decodes. */
+static void cache_file(sg_audio* a, sound_def* d, int i)
+{
+    if (d->cached[i] || d->stream[i] || !a->engine_ok) return;
+    d->cached[i] = 1;   /* also on failure: don't retry every play */
+    if (ma_resource_manager_register_file(ma_engine_get_resource_manager(&a->engine), d->files[i],
+                                          MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_DECODE) == MA_SUCCESS)
+        a->cached_files++;
+    else
+        fprintf(stderr, "[sgpu audio] can't decode %s\n", d->files[i]);
+}
+
+/* The file of d to play now, and how a voice is to open it: decoded and shared (kept by the resource manager), or, a
+   long one (music), streamed from the disk as it plays. */
+static const char* pick_file(sg_audio* a, sound_def* d, ma_uint32* how)
+{
+    int i;
+    if (d->file_count == 1) i = 0;
+    else if (d->random) { a->rng = a->rng * 1664525u + 1013904223u; i = (int)((a->rng >> 8) % (uint32_t)d->file_count); }
+    else { i = d->next++ % d->file_count; }
+    cache_file(a, d, i);
+    *how = (d->stream[i] ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE) | MA_SOUND_FLAG_NO_SPATIALIZATION;
+    return d->files[i];
+}
+
+/* Distance attenuation from a range (plain audio files, sg_audio.h): full within range / 20, then near / d, faded out
+   from 0.6 range to range. */
+static float range_gain(float d, float range)
+{
+    if (range <= 0.0f) return 1.0f;
+    if (d >= range) return 0.0f;
+    float n0 = range * 0.05f;
+    float g = d > n0 ? n0 / d : 1.0f;
+    float t = (d - 0.6f * range) / (0.4f * range);
+    if (t > 0.0f) g *= 1.0f - t * t * (3.0f - 2.0f * t);
+    return g;
+}
+
+/* Volume and pan for a listener-space position (x right, y up, z ahead). range: see range_gain (a .sound file's own
+   falloff curve wins). Behind the listener a source is up to 3 dB quieter (front/back, beyond the stereo pan). */
+static void place(sg_audio* a, const sound_def* d, int flat, float x, float y, float z, float range, float* gain, float* pan)
+{
+    *gain = 1.0f;
+    *pan = 0.0f;
+    if (flat || d->ui) return;
+    float len = sqrtf(x * x + y * y + z * z);
+    if (d->attenuation && d->distance > 0.0f) *gain = def_gain(a, d, len);
+    else *gain = range_gain(len, range);
+    if (len > 1e-4f) {
+        *pan = x / len;
+        float behind = -z / len;
+        if (behind > 0.0f) *gain *= 1.0f - 0.29f * behind;
+    }
+}
+
+static void world_to_listener(sg_audio* a, float* x, float* y, float* z)
+{
+    float px = *x - a->listener_pos[0], py = *y - a->listener_pos[1], pz = *z - a->listener_pos[2];
+    float fx = a->listener_fwd[0], fy = a->listener_fwd[1], fz = a->listener_fwd[2];
+    float fl = sqrtf(fx * fx + fy * fy + fz * fz);
+    if (fl < 1e-6f) { fx = 0; fy = 0; fz = 1; } else { fx /= fl; fy /= fl; fz /= fl; }
+    /* right = forward × up(0,1,0) */
+    float rx = -fz, ry = 0.0f, rz = fx;
+    float rl = sqrtf(rx * rx + rz * rz);
+    if (rl < 1e-6f) { rx = 1; rz = 0; } else { rx /= rl; rz /= rl; }
+    /* up = right × forward */
+    float ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+    *x = px * rx + py * ry + pz * rz;
+    *y = px * ux + py * uy + pz * uz;
+    *z = px * fx + py * fy + pz * fz;
+}
+
+/* ------------------------------------------------------------------ what stands between, and the room (audio.h) */
+
+static void shape_process(ma_node* node, const float** in, ma_uint32* in_frames, float** out, ma_uint32* out_frames)
+{
+    shape_node* n = (shape_node*)node;
+    const float a = n->alpha, send = n->send;
+    const float* src = in[0];
+    float* dry = out[0];
+    float* wet = out[1];
+    const ma_uint32 frames = *out_frames;
+    (void)in_frames;
+    if (a >= 0.999f) {
+        memcpy(dry, src, (size_t)frames * 2 * sizeof(float));
+        if (frames) for (int c = 0; c < 2; c++) n->z1[c] = n->z2[c] = src[(frames - 1) * 2 + c];
+    } else {
+        for (ma_uint32 i = 0; i < frames; i++)
+            for (int c = 0; c < 2; c++) {
+                n->z1[c] += a * (src[i * 2 + c] - n->z1[c]);
+                n->z2[c] += a * (n->z1[c] - n->z2[c]);
+                dry[i * 2 + c] = n->z2[c];
+            }
+    }
+    if (send > 0.001f) for (ma_uint32 i = 0; i < frames * 2; i++) wet[i] = dry[i] * send;
+    else memset(wet, 0, (size_t)frames * 2 * sizeof(float));
+}
+
+static ma_node_vtable g_shape_vtable = { shape_process, NULL, 1, 2, 0 };
+
+static void reverb_process(ma_node* node, const float** in, ma_uint32* in_frames, float** out, ma_uint32* out_frames)
+{
+    reverb_node* r = (reverb_node*)node;
+    const float* src = in[0];
+    float* dst = out[0];
+    const ma_uint32 frames = *out_frames;
+    (void)in_frames;
+    const float ease = 1.0f - expf(-(float)frames / (r->rate * 0.3f));
+    r->rt_now += (r->rt60 - r->rt_now) * ease;
+    r->wet_now += (r->wet - r->wet_now) * ease;
+    float back[RV_COMBS];
+    const float rt = r->rt_now > 0.08f ? r->rt_now : 0.08f;
+    for (int i = 0; i < RV_COMBS; i++) back[i] = powf(10.0f, -3.0f * ((float)r->comb_len[0][i] / r->rate) / rt);
+    int late = (int)(r->predelay * r->rate);
+    if (late < 0) late = 0;
+    if (late > r->pre_len - 1) late = r->pre_len - 1;
+    const float damp = 0.3f, wet = r->wet_now * 3.0f;
+    for (ma_uint32 f = 0; f < frames; f++) {
+        r->pre[r->pre_at] = (src[f * 2] + src[f * 2 + 1]) * 0.015f;
+        int at = r->pre_at - late;
+        if (at < 0) at += r->pre_len;
+        const float x = r->pre[at] + 1e-18f;
+        r->pre_at = r->pre_at + 1 == r->pre_len ? 0 : r->pre_at + 1;
+        for (int c = 0; c < 2; c++) {
+            float sum = 0.0f;
+            for (int i = 0; i < RV_COMBS; i++) {
+                float* line = r->comb[c][i];
+                const int p = r->comb_at[c][i];
+                const float y = line[p];
+                r->comb_lp[c][i] = y * (1.0f - damp) + r->comb_lp[c][i] * damp;
+                line[p] = x + r->comb_lp[c][i] * back[i];
+                r->comb_at[c][i] = p + 1 == r->comb_len[c][i] ? 0 : p + 1;
+                sum += y;
+            }
+            for (int i = 0; i < RV_ALLPASS; i++) {
+                float* line = r->ap[c][i];
+                const int p = r->ap_at[c][i];
+                const float y = line[p];
+                line[p] = sum + y * 0.5f;
+                sum = y - sum;
+                r->ap_at[c][i] = p + 1 == r->ap_len[c][i] ? 0 : p + 1;
+            }
+            dst[f * 2 + c] = sum * wet;
+        }
+    }
+}
+
+static ma_node_vtable g_reverb_vtable = { reverb_process, NULL, 1, 1, 0 };
+
+static void reverb_free(reverb_node* r)
+{
+    if (!r) return;
+    for (int c = 0; c < 2; c++) {
+        for (int i = 0; i < RV_COMBS; i++) free(r->comb[c][i]);
+        for (int i = 0; i < RV_ALLPASS; i++) free(r->ap[c][i]);
+    }
+    free(r->pre);
+    free(r);
+}
+
+static void reverb_make(sg_audio* a)
+{
+    static const int combs[RV_COMBS] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, passes[RV_ALLPASS] = { 556, 441, 341, 225 };
+    reverb_node* r = (reverb_node*)calloc(1, sizeof *r);
+    if (!r) return;
+    r->rate = (float)ma_engine_get_sample_rate(&a->engine);
+    const float scale = r->rate / 44100.0f;
+    int ok = 1;
+    for (int c = 0; c < 2; c++) {
+        for (int i = 0; i < RV_COMBS; i++) {
+            r->comb_len[c][i] = (int)((float)(combs[i] + c * 23) * scale);
+            r->comb[c][i] = (float*)calloc((size_t)r->comb_len[c][i], sizeof(float));
+            ok &= r->comb[c][i] != NULL;
+        }
+        for (int i = 0; i < RV_ALLPASS; i++) {
+            r->ap_len[c][i] = (int)((float)(passes[i] + c * 23) * scale);
+            r->ap[c][i] = (float*)calloc((size_t)r->ap_len[c][i], sizeof(float));
+            ok &= r->ap[c][i] != NULL;
+        }
+    }
+    r->pre_len = (int)(r->rate * 0.12f);
+    r->pre = (float*)calloc((size_t)r->pre_len, sizeof(float));
+    ok &= r->pre != NULL;
+    r->rt60 = r->rt_now = 0.5f;
+    ma_uint32 channels = 2;
+    ma_node_config nc = ma_node_config_init();
+    nc.vtable = &g_reverb_vtable;
+    nc.pInputChannels = &channels;
+    nc.pOutputChannels = &channels;
+    if (!ok || ma_node_init(ma_engine_get_node_graph(&a->engine), &nc, NULL, &r->base) != MA_SUCCESS) { reverb_free(r); return; }
+    ma_node_attach_output_bus(&r->base, 0, ma_engine_get_endpoint(&a->engine), 0);
+    a->reverb = r;
+}
+
+/* a strip: bus 0 to the mix, bus 1 to the room */
+static shape_node* strip_make(sg_audio* a)
+{
+    if (!a->engine_ok) return NULL;
+    shape_node* n = (shape_node*)calloc(1, sizeof *n);
+    if (!n) return NULL;
+    ma_uint32 in = 2, outs[2] = { 2, 2 };
+    ma_node_config nc = ma_node_config_init();
+    nc.vtable = &g_shape_vtable;
+    nc.pInputChannels = &in;
+    nc.pOutputChannels = outs;
+    n->alpha = 1.0f;
+    if (ma_node_init(ma_engine_get_node_graph(&a->engine), &nc, NULL, &n->base) != MA_SUCCESS) { free(n); return NULL; }
+    ma_node_attach_output_bus(&n->base, 0, ma_engine_get_endpoint(&a->engine), 0);
+    if (a->reverb) ma_node_attach_output_bus(&n->base, 1, &a->reverb->base, 0);
+    return n;
+}
+
+static float strip_alpha(sg_audio* a, float cut)
+{
+    return cut >= 19000.0f ? 1.0f : 1.0f - expf(-6.2831853f * cut / (float)ma_engine_get_sample_rate(&a->engine));
+}
+
+static slot_voice* voice_of(sg_audio* a, int owner)
+{
+    return owner >= SG_AUDIO_SLOT_SHOT && owner < SG_AUDIO_SLOT_SHOT + (int)a->voice_count ? &a->voices[owner - SG_AUDIO_SLOT_SHOT] : NULL;
+}
+
+static float shape_gain_of(sg_audio* a, slot_voice* v)
+{
+    return v && v->shape && a->now - v->shape_seen < 0.5 ? v->shape_gain : 1.0f;
+}
+
+/* the slot's strip, made on its first positional record: what already sounds in the slot is put through it */
+static void shape_make(sg_audio* a, slot_voice* v, int slot)
+{
+    if (v->shape) return;
+    shape_node* n = strip_make(a);
+    if (!n) return;
+    v->shape = n;
+    v->shape_gain = v->shape_gain_to = 1.0f;
+    v->shape_cut = v->shape_cut_to = 20000.0f;
+    v->shape_send = v->shape_send_to = 0.0f;
+    if (v->loop_active) ma_node_attach_output_bus((ma_node*)&v->loop, 0, &n->base, 0);
+    if (v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == SG_AUDIO_SLOT_SHOT + slot)
+        ma_node_attach_output_bus((ma_node*)&a->shots[v->shot].sound, 0, &n->base, 0);
+}
+
+static void shape_apply(sg_audio* a, slot_voice* v, int slot)
+{
+    if (!v->shape) return;
+    v->shape->alpha = strip_alpha(a, v->shape_cut);
+    v->shape->send = v->shape_send;
+    if (v->loop_active) ma_sound_set_volume(&v->loop, v->loop_volume * v->shape_gain);
+    if (v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == SG_AUDIO_SLOT_SHOT + slot)
+        ma_sound_set_volume(&a->shots[v->shot].sound, a->shots[v->shot].base * v->shape_gain);
+}
+
+/* What a source comes to that is hidden from the listener (0..1), comes round to them by a bounce (0..1) and is far
+   metres off: the gain and the cutoff of the louder and brighter of what gets through and what comes round, and how
+   much of it the room answers (nothing of what only gets through; of the rest, more the further off it is). */
+static void path_shape(float hidden, float bounce, float metres, float* gain, float* cut, float* send)
+{
+    hidden = hidden < 0.0f ? 0.0f : hidden > 1.0f ? 1.0f : hidden;
+    bounce = bounce < 0.0f ? 0.0f : bounce > 1.0f ? 1.0f : bounce;
+    const float through = 1.0f + (SG_AUDIO_HIDDEN_GAIN - 1.0f) * hidden * hidden;
+    const float through_cut = expf(logf(20000.0f) + (logf(SG_AUDIO_HIDDEN_CUT) - logf(20000.0f)) * hidden);
+    const float round = 0.6f * sqrtf(bounce), round_cut = 1200.0f + 4800.0f * bounce;
+    *gain = hidden <= 0.0f || through >= round ? through : round;
+    *cut = hidden <= 0.0f ? 20000.0f : bounce > 0.0f && round_cut > through_cut ? round_cut : through_cut;
+    const float reaches = 1.0f - hidden > bounce ? 1.0f - hidden : bounce;
+    float t = (metres - 1.5f) / 13.5f;
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    *send = reaches * (0.3f + 0.7f * t * t * (3.0f - 2.0f * t));
+}
+
+/* a voice slot told how it is to sound now (a shape record, or a positional sound record) */
+static void slot_shape(sg_audio* a, slot_voice* v, int slot, float gain, float cut, float send)
+{
+    shape_make(a, v, slot);
+    if (!v->shape) return;
+    if (!(cut > 0.0f) || cut > 20000.0f) cut = 20000.0f;
+    if (cut < 60.0f) cut = 60.0f;
+    shot_voice* s = v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == SG_AUDIO_SLOT_SHOT + slot ? &a->shots[v->shot] : NULL;
+    /* nothing shaped it of late, or what sounds in it has only just begun: no easing from what it was */
+    int fresh = a->now - v->shape_seen >= 0.5 || (!v->loop_active && !s) || (s && a->now - s->born < 0.05);
+    v->shape_gain_to = gain < 0.0f ? 0.0f : gain > 4.0f ? 4.0f : gain;
+    v->shape_cut_to = cut;
+    v->shape_send_to = send < 0.0f ? 0.0f : send > 1.0f ? 1.0f : send;
+    v->shape_seen = a->now;
+    if (fresh) { v->shape_gain = v->shape_gain_to; v->shape_cut = cut; v->shape_send = v->shape_send_to; shape_apply(a, v, slot); }
+}
+
+/* the strip a one-shot of nobody's goes through: one of sixteen, by its cutoff (open, 5 kHz, 2 kHz, 800 Hz) and by
+   how much of it the room answers (none, a third, two thirds, all); NULL: open and unanswered, straight to the mix */
+static shape_node* shared_strip(sg_audio* a, float cut, float send)
+{
+    static const float cuts[4] = { 20000.0f, 5000.0f, 2000.0f, 800.0f }, sends[4] = { 0.0f, 0.33f, 0.66f, 1.0f };
+    int c = cut > 9000.0f ? 0 : cut > 3500.0f ? 1 : cut > 1300.0f ? 2 : 3;
+    int s = send < 0.1f ? 0 : send < 0.5f ? 1 : send < 0.83f ? 2 : 3;
+    if ((!c && !s) || !a->engine_ok) return NULL;
+    if (!a->shared[c][s]) {
+        shape_node* n = strip_make(a);
+        if (!n) return NULL;
+        n->alpha = strip_alpha(a, cuts[c]);
+        n->send = sends[s];
+        a->shared[c][s] = n;
+    }
+    return a->shared[c][s];
+}
+
+static void shot_free(shot_voice* v)
+{
+    if (!v->used) return;
+    ma_sound_uninit(&v->sound);
+    v->used = 0;
+}
+
+static int shot_alloc(sg_audio* a)
+{
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) if (!a->shots[i].used) return i;
+    /* steal the oldest finished-or-not voice: the first one (simple, rare) */
+    int victim = 0;
+    shot_free(&a->shots[victim]);
+    return victim;
+}
+
+static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z, float range, float volume, float pitch, int slot,
+                     float through, float cut, float send)
+{
+    sound_def* d = (sound_def*)def_get(a, sound);
+    if (!d || !a->engine_ok) return -1;
+    int i = shot_alloc(a);
+    shot_voice* v = &a->shots[i];
+    ma_uint32 flags = 0;
+    const char* file = pick_file(a, d, &flags);
+    if (ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->sound) != MA_SUCCESS) return -1;
+    v->used = 1;
+    v->cut_at = 0;
+    v->free_at = 0;
+    v->fade = 0;
+    v->slot = slot;
+    v->born = a->now;
+    float gain, pan;
+    place(a, d, flat, x, y, z, range, &gain, &pan);
+    ma_sound_set_pan_mode(&v->sound, ma_pan_mode_pan);
+    ma_sound_set_pan(&v->sound, pan);
+    v->level = d->volume * volume;
+    v->range = range;
+    v->def = sound;
+    v->flat = flat || d->ui;
+    v->base = v->level * gain;
+    slot_voice* shaped = voice_of(a, slot);
+    if (shaped) {
+        /* a slot's one-shot: shaped with the slot (the caller says how it begins) */
+        if (shaped->shape) ma_node_attach_output_bus((ma_node*)&v->sound, 0, &shaped->shape->base, 0);
+        ma_sound_set_volume(&v->sound, v->base * shape_gain_of(a, shaped));
+    } else {
+        /* nobody's: what it is as it begins, for as long as it lasts */
+        shape_node* strip = flat ? NULL : shared_strip(a, cut, send);
+        if (strip) ma_node_attach_output_bus((ma_node*)&v->sound, 0, &strip->base, 0);
+        if (!flat) v->base *= through;
+        ma_sound_set_volume(&v->sound, v->base);
+    }
+    ma_sound_set_pitch(&v->sound, d->pitch * (pitch > 0 ? pitch : 1.0f));
+    ma_sound_start(&v->sound);
+    return i;
+}
+
+static void stop_sound(ma_sound* s, float fade)
+{
+    if (fade > 0.0f) ma_sound_stop_with_fade_in_milliseconds(s, (ma_uint64)(fade * 1000.0f));
+    else ma_sound_stop(s);
+}
+
+/* ------------------------------------------------------------------ loops (slot rows modes 3/4, voice slots) */
+
+static void loop_release(slot_voice* v)
+{
+    if (v->loop_active || v->loop_fading) { ma_sound_uninit(&v->loop); v->loop_active = 0; v->loop_fading = 0; }
+}
+
+/* a loop of `sound` that follows position, volume and pitch on every call */
+static void loop_follow(sg_audio* a, slot_voice* v, int sound, sound_def* def, int flat, float x, float y, float z,
+                        float range, float volume, float pitch)
+{
+    if (!v->loop_active || v->loop_sound != sound) {
+        loop_release(v);
+        ma_uint32 flags = 0;
+        const char* file = pick_file(a, def, &flags);
+        if (ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->loop) == MA_SUCCESS) {
+            ma_sound_set_looping(&v->loop, MA_TRUE);
+            ma_sound_set_pan_mode(&v->loop, ma_pan_mode_pan);
+            ma_sound_set_fade_in_milliseconds(&v->loop, 0.0f, 1.0f, 100);
+            if (v->shape) ma_node_attach_output_bus((ma_node*)&v->loop, 0, &v->shape->base, 0);
+            if (!a->paused) ma_sound_start(&v->loop);
+            v->loop_active = 1;
+            v->loop_sound = sound;
+            v->loop_base_volume = def->volume;
+        }
+    }
+    if (v->loop_active) {
+        float gain, pan;
+        place(a, def, flat, x, y, z, range, &gain, &pan);
+        ma_sound_set_pan(&v->loop, pan);
+        v->loop_volume = v->loop_base_volume * volume * gain;
+        ma_sound_set_volume(&v->loop, v->loop_volume * shape_gain_of(a, v));
+        ma_sound_set_pitch(&v->loop, def->pitch * (pitch > 0 ? pitch : 1.0f));
+    }
+}
+
+static void loop_stop(sg_audio* a, slot_voice* v, float fade)
+{
+    if (!v->loop_active) return;
+    stop_sound(&v->loop, fade);
+    v->loop_active = 0;
+    v->loop_fading = 1;
+    v->fading_until = a->now + fade + 0.05;
+}
+
+/* stops a one-shot with a fade; it is released when the fade is over */
+static void shot_stop(sg_audio* a, shot_voice* s, float fade)
+{
+    stop_sound(&s->sound, fade);
+    s->cut_at = 0;
+    s->free_at = a->now + fade + 0.05;
+}
+
+/* the one-shot slot k owns (shot_voice.slot == owner), or NULL */
+static shot_voice* owned_shot(sg_audio* a, slot_voice* v, int owner)
+{
+    return v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == owner ? &a->shots[v->shot] : NULL;
+}
+
+/* ------------------------------------------------------------------ stream data source */
+
+static ma_result stream_read(ma_data_source* ds, void* out, ma_uint64 frames, ma_uint64* read)
+{
+    stream_source* s = (stream_source*)ds;
+    float* dst = (float*)out;
+    uint32_t avail = s->write - s->read;
+    uint32_t n = (uint32_t)(frames < avail ? frames : avail);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t at = (s->read + i) % s->capacity;
+        dst[i * 2] = s->ring[at * 2];
+        dst[i * 2 + 1] = s->ring[at * 2 + 1];
+    }
+    /* underrun: silence, keep the voice alive */
+    for (uint32_t i = n; i < frames; i++) { dst[i * 2] = 0; dst[i * 2 + 1] = 0; }
+    __atomic_store_n(&s->read, s->read + n, __ATOMIC_RELEASE);
+    *read = frames;
+    return MA_SUCCESS;
+}
+
+static ma_result stream_seek(ma_data_source* ds, ma_uint64 frame) { (void)ds; (void)frame; return MA_NOT_IMPLEMENTED; }
+
+static ma_result stream_format(ma_data_source* ds, ma_format* format, ma_uint32* channels, ma_uint32* rate, ma_channel* map, size_t cap)
+{
+    stream_source* s = (stream_source*)ds;
+    *format = ma_format_f32;
+    *channels = 2;
+    *rate = s->sample_rate;
+    if (map && cap >= 2) { map[0] = MA_CHANNEL_FRONT_LEFT; map[1] = MA_CHANNEL_FRONT_RIGHT; }
+    return MA_SUCCESS;
+}
+
+static ma_result stream_cursor(ma_data_source* ds, ma_uint64* cursor) { (void)ds; *cursor = 0; return MA_NOT_IMPLEMENTED; }
+static ma_result stream_length(ma_data_source* ds, ma_uint64* length) { (void)ds; *length = 0; return MA_NOT_IMPLEMENTED; }
+
+static ma_data_source_vtable g_stream_vtable = { stream_read, stream_seek, stream_format, stream_cursor, stream_length, NULL, 0 };
+
+static void stream_stop(sg_audio* a, int k)
+{
+    if (a->stream_active[k]) {
+        ma_sound_uninit(&a->stream_sound[k]);
+        ma_data_source_uninit(&a->stream[k].base);
+        a->stream_active[k] = 0;
+    }
+    a->stream[k].read = a->stream[k].write = 0;
+}
+
+static int stream_start(sg_audio* a, int k, uint32_t rate)
+{
+    stream_stop(a, k);
+    if (!a->engine_ok) return 0;
+    stream_source* s = &a->stream[k];
+    if (!s->ring) {
+        s->capacity = SG_AUDIO_STREAM_FRAMES;
+        s->ring = (float*)calloc((size_t)s->capacity * 2, sizeof(float));
+        if (!s->ring) return 0;
+    }
+    s->sample_rate = rate;
+    ma_data_source_config cfg = ma_data_source_config_init();
+    cfg.vtable = &g_stream_vtable;
+    if (ma_data_source_init(&cfg, &s->base) != MA_SUCCESS) return 0;
+    if (ma_sound_init_from_data_source(&a->engine, s, MA_SOUND_FLAG_NO_SPATIALIZATION, NULL, &a->stream_sound[k]) != MA_SUCCESS) {
+        ma_data_source_uninit(&s->base);
+        return 0;
+    }
+    if (!a->paused) ma_sound_start(&a->stream_sound[k]);
+    a->stream_active[k] = 1;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ capture (offline render of the mix into a WAV) */
+
+static void capture_header(sg_audio* a)
+{
+    uint32_t rate = ma_engine_get_sample_rate(&a->engine);
+    uint32_t data = (uint32_t)(a->capture_frames * 8u);
+    uint8_t h[44];
+    memcpy(h, "RIFF", 4);
+    uint32_t v = 36 + data; memcpy(h + 4, &v, 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    v = 16; memcpy(h + 16, &v, 4);
+    uint16_t w = 3; memcpy(h + 20, &w, 2);          /* IEEE float */
+    w = 2; memcpy(h + 22, &w, 2);                   /* stereo */
+    memcpy(h + 24, &rate, 4);
+    v = rate * 8u; memcpy(h + 28, &v, 4);
+    w = 8; memcpy(h + 32, &w, 2);
+    w = 32; memcpy(h + 34, &w, 2);
+    memcpy(h + 36, "data", 4);
+    memcpy(h + 40, &data, 4);
+    fseek(a->capture, 0, SEEK_SET);
+    fwrite(h, 1, sizeof h, a->capture);
+    fseek(a->capture, 0, SEEK_END);
+}
+
+/* the mix of dt seconds, pulled from the engine as an output device would */
+static void capture_step(sg_audio* a, double dt)
+{
+    if (!a->capture || !a->engine_ok || a->paused || dt <= 0) return;
+    a->capture_due += dt * (double)ma_engine_get_sample_rate(&a->engine);
+    uint64_t frames = (uint64_t)(a->capture_due + 1e-6);   /* (1/144 s x 48000 is not exact in binary) */
+    a->capture_due -= (double)frames;
+    float buf[2 * 1024];
+    while (frames) {
+        ma_uint64 n = frames < 1024 ? frames : 1024, got = 0;
+        if (ma_engine_read_pcm_frames(&a->engine, buf, n, &got) != MA_SUCCESS || got == 0) {
+            memset(buf, 0, sizeof buf);
+            got = n;
+        }
+        fwrite(buf, 8, (size_t)got, a->capture);
+        a->capture_frames += got;
+        frames -= got;
+    }
+    capture_header(a);
+    fflush(a->capture);
+}
+
+/* ------------------------------------------------------------------ API */
+
+sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
+{
+    if (!desc || !out) return SG_ERROR_INVALID_ARG;
+    *out = NULL;
+    sg_audio* a = (sg_audio*)calloc(1, sizeof *a);
+    if (!a) return SG_ERROR;
+    snprintf(a->assets_root, sizeof a->assets_root, "%s", desc->assets_root ? desc->assets_root : "");
+    snprintf(a->base_dir, sizeof a->base_dir, "%s", desc->base_dir ? desc->base_dir : "");
+    a->unit_size = desc->unit_size > 0 ? desc->unit_size : 1.0f;
+    a->master = 1.0f;
+    a->no_device = desc->no_device;
+    a->rng = 0x9E3779B9u;
+    a->listener_fwd[2] = 1.0f;
+
+    const char* capture = desc->capture_path && desc->capture_path[0] ? desc->capture_path : NULL;
+    ma_engine_config cfg = ma_engine_config_init();
+    cfg.noDevice = (desc->no_device || capture) ? MA_TRUE : MA_FALSE;   /* a capture is paced by the game, not a device */
+    cfg.channels = 2;
+    cfg.sampleRate = 48000;
+    if (!desc->no_limiter) {
+        /* the master limiter runs on the mixed block (the device's audio thread, or the capture's read) */
+        a->limiter = (limiter*)malloc(sizeof(limiter));
+        if (a->limiter) limiter_init(a->limiter, SG_AUDIO_LIMITER_CEILING, 0.1f, 48000.0f);
+    }
+    /* the limiter and the recorder's tap run on the mixed block (the device's audio thread, or the capture's read) */
+    cfg.onProcess = master_process;
+    cfg.pProcessUserData = a;
+    if (ma_engine_init(&cfg, &a->engine) == MA_SUCCESS) a->engine_ok = 1;
+    else fprintf(stderr, "[sgpu audio] no audio device; sounds are disabled\n");
+    if (a->engine_ok) reverb_make(a);
+    if (capture && a->engine_ok) {
+        a->capture = fopen(capture, "wb");
+        if (a->capture) capture_header(a);
+        else fprintf(stderr, "[sgpu audio] can't write the capture '%s'\n", capture);
+    }
+    a->live = a->engine_ok && (!cfg.noDevice || a->capture);
+
+    a->def_count = desc->sound_count;
+    if (a->def_count) {
+        a->defs = (sound_def*)calloc(a->def_count, sizeof(sound_def));
+        if (!a->defs) { sg_audio_destroy(a); return SG_ERROR; }
+        for (uint32_t i = 0; i < a->def_count; i++) load_def(a, &a->defs[i], desc->sounds ? desc->sounds[i] : NULL);
+    }
+    a->slot_count = desc->slots;
+    if (a->slot_count) {
+        a->slots = (slot_voice*)calloc(a->slot_count, sizeof(slot_voice));
+        if (!a->slots) { sg_audio_destroy(a); return SG_ERROR; }
+        for (uint32_t i = 0; i < a->slot_count; i++) a->slots[i].shot = -1;
+    }
+    uint32_t nv = desc->voices ? desc->voices : 32;
+    if (nv > 4095) nv = 4095;   /* SG_AUDIO_SLOT_SHIFT leaves 12 bits */
+    a->voices = (slot_voice*)calloc(nv, sizeof(slot_voice));
+    if (!a->voices) { sg_audio_destroy(a); return SG_ERROR; }
+    a->voice_count = nv;
+    for (uint32_t i = 0; i < a->voice_count; i++) a->voices[i].shot = -1;
+    for (uint32_t i = 0; i < SG_AUDIO_CHANNELS; i++) a->channel_shot[i] = -1;
+    if (desc->preload)
+        for (uint32_t i = 0; i < a->def_count; i++)
+            for (int f = 0; f < a->defs[i].file_count; f++) cache_file(a, &a->defs[i], f);
+    *out = a;
+    return SG_OK;
+}
+
+void sg_audio_stop_all(sg_audio* a)
+{
+    if (!a) return;
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) shot_free(&a->shots[i]);
+    for (uint32_t i = 0; i < a->slot_count; i++) {
+        slot_voice* v = &a->slots[i];
+        loop_release(v);
+        v->shot = -1;
+        v->stamp = 0;
+    }
+    for (uint32_t i = 0; i < a->voice_count; i++) {
+        loop_release(&a->voices[i]);
+        a->voices[i].shot = -1;
+    }
+    for (uint32_t i = 0; i < SG_AUDIO_CHANNELS; i++) a->channel_shot[i] = -1;
+    a->primed = 0;
+    for (int k = 0; k < SG_AUDIO_STREAMS; k++) stream_stop(a, k);
+}
+
+void sg_audio_destroy(sg_audio* a)
+{
+    if (!a) return;
+    sg_audio_stop_all(a);
+    for (uint32_t i = 0; a->voices && i < a->voice_count; i++)
+        if (a->voices[i].shape) { ma_node_uninit(&a->voices[i].shape->base, NULL); free(a->voices[i].shape); a->voices[i].shape = NULL; }
+    for (int c = 0; c < 4; c++) for (int s = 0; s < 4; s++)
+        if (a->shared[c][s]) { ma_node_uninit(&a->shared[c][s]->base, NULL); free(a->shared[c][s]); a->shared[c][s] = NULL; }
+    if (a->reverb) { ma_node_uninit(&a->reverb->base, NULL); reverb_free(a->reverb); a->reverb = NULL; }
+    if (a->engine_ok) ma_engine_uninit(&a->engine);
+    if (a->capture) { capture_header(a); fclose(a->capture); }
+    for (int k = 0; k < SG_AUDIO_STREAMS; k++) free(a->stream[k].ring);
+    free(a->defs);
+    free(a->slots);
+    free(a->voices);
+    free(a->limiter);   /* after ma_engine_uninit: the audio thread is gone */
+    free(a);
+}
+
+void sg_audio_set_volume(sg_audio* a, float volume)
+{
+    if (!a) return;
+    a->master = volume < 0 ? 0 : volume;
+    if (a->engine_ok) ma_engine_set_volume(&a->engine, a->master);
+}
+
+void sg_audio_set_paused(sg_audio* a, int paused)
+{
+    if (!a || !a->engine_ok || a->paused == !!paused) return;
+    a->paused = !!paused;
+    for (uint32_t i = 0; i < a->slot_count; i++) {
+        if (!a->slots[i].loop_active) continue;
+        if (a->paused) ma_sound_stop(&a->slots[i].loop); else ma_sound_start(&a->slots[i].loop);
+    }
+    for (uint32_t i = 0; i < a->voice_count; i++) {
+        if (!a->voices[i].loop_active) continue;
+        if (a->paused) ma_sound_stop(&a->voices[i].loop); else ma_sound_start(&a->voices[i].loop);
+    }
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
+        if (!a->shots[i].used) continue;
+        if (a->paused) ma_sound_stop(&a->shots[i].sound); else if (!ma_sound_at_end(&a->shots[i].sound)) ma_sound_start(&a->shots[i].sound);
+    }
+    for (int k = 0; k < SG_AUDIO_STREAMS; k++) {
+        if (!a->stream_active[k]) continue;
+        if (a->paused) ma_sound_stop(&a->stream_sound[k]); else ma_sound_start(&a->stream_sound[k]);
+    }
+}
+
+void sg_audio_slots(sg_audio* a, const float* d, uint32_t slots)
+{
+    if (!a || !d || !a->slot_count) return;
+    if (slots > a->slot_count) slots = a->slot_count;
+    for (uint32_t k = 0; k < slots; k++) {
+        const float* s = d + k * 12;
+        int sound = (int)lroundf(s[0]);
+        int mode = (int)lroundf(s[1]);
+        float volume = s[2], pitch = s[3];
+        float x = s[4], y = s[5], z = s[6], stamp = s[7];
+        float cut = s[8], fade = s[9];
+        int mono = s[10] > 0.5f;
+        slot_voice* v = &a->slots[k];
+        sound_def* def = (sound_def*)def_get(a, sound);
+        int flat = mode == 2 || mode == 4;
+
+        /* loops: while the slot asks for one, following it */
+        if ((mode == 3 || mode == 4) && def && a->engine_ok)
+            loop_follow(a, v, sound, def, flat, x, y, z, 0.0f, volume, pitch);
+        else
+            loop_stop(a, v, fade > 0 ? fade : 0.2f);
+
+        /* one-shots: whenever the stamp changes (not on the first look) */
+        if (mode == 1 || mode == 2) {
+            if (a->primed && stamp != v->stamp && def) {
+                if (mono && v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == (int)k)
+                    stop_sound(&a->shots[v->shot].sound, fade > 0 ? fade : 0.015f);
+                int i = play_shot(a, sound, flat, x, y, z, 0.0f, volume, pitch, (int)k, 1.0f, 20000.0f, 0.0f);
+                if (i >= 0) {
+                    if (cut > 0) { a->shots[i].cut_at = a->now + cut; a->shots[i].fade = fade; }
+                    v->shot = i;
+                }
+            }
+        } else if (mode == 0 && mono && v->shot >= 0 && a->shots[v->shot].used && a->shots[v->shot].slot == (int)k) {
+            stop_sound(&a->shots[v->shot].sound, fade > 0 ? fade : 0.03f);
+            v->shot = -1;
+        }
+        v->stamp = stamp;
+    }
+    a->primed = 1;
+}
+
+void sg_audio_event(sg_audio* a, const sg_event* ev)
+{
+    if (!a || !ev) return;
+    if (ev->type == SG_AUDIO_EVENT_LISTENER) {
+        a->listener_pos[0] = ev->x; a->listener_pos[1] = ev->y; a->listener_pos[2] = ev->z;
+        memcpy(&a->listener_fwd[0], &ev->a, 4);
+        memcpy(&a->listener_fwd[1], &ev->b, 4);
+        memcpy(&a->listener_fwd[2], &ev->c, 4);
+        return;
+    }
+    uint32_t k = ev->a >> SG_AUDIO_SLOT_SHIFT;
+    slot_voice* v = k < a->voice_count ? &a->voices[k] : NULL;
+    if (ev->type == SG_AUDIO_EVENT_STOP) {
+        if (ev->a >= a->voice_count) return;
+        v = &a->voices[ev->a];
+        float fade = ev->w > 0 ? ev->w : 0.05f;
+        loop_stop(a, v, fade);
+        shot_voice* s = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)ev->a);
+        if (s) shot_stop(a, s, fade);
+        v->shot = -1;
+        return;
+    }
+    if (ev->type == SG_AUDIO_EVENT_SHAPE) {
+        if (ev->a >= a->voice_count || !a->engine_ok) return;
+        v = &a->voices[ev->a];
+        float gain = ev->w, cut = ev->x, send = v->shape ? v->shape_send_to : 0.0f;
+        if (!(ev->b & 1u)) { slot_shape(a, v, (int)ev->a, gain, cut, send); return; }
+        /* the slot's source is here now: its one-shot is placed and levelled again, by the range it began with */
+        v->off = sqrtf(ev->x * ev->x + ev->y * ev->y + ev->z * ev->z) * a->unit_size * 0.0254f;
+        path_shape((float)((ev->b >> SG_AUDIO_HIDDEN_SHIFT) & 15u) / 15.0f, (float)((ev->b >> SG_AUDIO_BOUNCE_SHIFT) & 15u) / 15.0f, v->off, &gain, &cut, &send);
+        slot_shape(a, v, (int)ev->a, gain, cut, send);
+        shot_voice* s = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)ev->a);
+        const sound_def* d = s && !s->flat && s->free_at <= 0 ? def_get(a, s->def) : NULL;
+        if (d) {
+            float away, pan;
+            place(a, d, 0, ev->x, ev->y, ev->z, s->range, &away, &pan);
+            /* and its volume, when the record says one: a third of the way to it a record, so a look that swings round is no click */
+            if (ev->w > 0.0f) s->level += (d->volume * ev->w - s->level) * 0.35f;
+            ma_sound_set_pan(&s->sound, pan);
+            s->base = s->level * away;
+            ma_sound_set_volume(&s->sound, s->base * shape_gain_of(a, v));
+        }
+        return;
+    }
+    if (ev->type == SG_AUDIO_EVENT_ROOM) {
+        /* what some rays out from the listener met */
+        a->room_rays += ev->w;
+        a->room_hits += ev->x;
+        a->room_dist += ev->y;
+        return;
+    }
+    if (ev->type != SG_EVENT_SOUND && ev->type != SG_AUDIO_EVENT_LOOP) return;
+    int sound = (int)(ev->a & SG_AUDIO_SOUND_MASK);
+    float pitch = 1.0f;
+    if (ev->c) memcpy(&pitch, &ev->c, 4);
+    float x = ev->x, y = ev->y, z = ev->z;
+    if (ev->b & SG_AUDIO_WORLD) world_to_listener(a, &x, &y, &z);
+    int flat = (ev->b & SG_AUDIO_FLAT) != 0;
+    float range = (float)((ev->b >> SG_AUDIO_RANGE_SHIFT) & 0xFFFFu) * SG_AUDIO_RANGE_UNIT;
+    /* how it reaches the listener: what gets through, what comes round, what the room answers */
+    float through = 1.0f, cut = 20000.0f, send = 0.0f, metres = sqrtf(x * x + y * y + z * z) * a->unit_size * 0.0254f;
+    if (!flat) path_shape((float)((ev->b >> SG_AUDIO_HIDDEN_SHIFT) & 15u) / 15.0f, (float)((ev->b >> SG_AUDIO_BOUNCE_SHIFT) & 15u) / 15.0f, metres, &through, &cut, &send);
+
+    if (ev->type == SG_AUDIO_EVENT_LOOP) {
+        if (!v) return;
+        sound_def* def = (sound_def*)def_get(a, sound);
+        v->seen = a->now;
+        v->idle = 0;
+        if (def && a->engine_ok && ev->w > 0) {
+            if (!flat) { v->off = metres; slot_shape(a, v, (int)k, through, cut, send); }
+            loop_follow(a, v, sound, def, flat, x, y, z, range, ev->w, pitch);
+        }
+        else loop_stop(a, v, 0.2f);
+        return;
+    }
+
+    float volume = ev->w > 0 ? ev->w : 1.0f;
+    if ((ev->b & SG_AUDIO_CHANNEL) && k > 0 && k < SG_AUDIO_CHANNELS) {
+        /* a channel's new one-shot cuts the channel's previous one (60 ms fade) */
+        int owner = SG_AUDIO_CHAN_SHOT + (int)k, prev = a->channel_shot[k];
+        if (prev >= 0 && a->shots[prev].used && a->shots[prev].slot == owner) shot_stop(a, &a->shots[prev], SG_AUDIO_CHAN_FADE);
+        a->channel_shot[k] = play_shot(a, sound, flat, x, y, z, range, volume, pitch, owner, through, cut, send);
+        return;
+    }
+    if (!(ev->b & (SG_AUDIO_SLOT | SG_AUDIO_CHANNEL))) {
+        play_shot(a, sound, flat, x, y, z, range, volume, pitch, -1, through, cut, send);
+        return;
+    }
+    if (ev->b & SG_AUDIO_CHANNEL) {   /* channel 0 (or out of range): fire and forget */
+        play_shot(a, sound, flat, x, y, z, range, volume, pitch, -1, through, cut, send);
+        return;
+    }
+    if (!v) return;
+    /* a voice slot's one-shot replaces the slot's last one (mono) */
+    shot_voice* old = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)k);
+    if (old) shot_stop(a, old, 0.015f);
+    v->shot = play_shot(a, sound, flat, x, y, z, range, volume, pitch, SG_AUDIO_SLOT_SHOT + (int)k, 1.0f, 20000.0f, 0.0f);
+    if (v->shot >= 0 && !flat) { v->off = metres; slot_shape(a, v, (int)k, through, cut, send); }
+}
+
+void sg_audio_stream_push(sg_audio* a, const float* stereo, uint32_t frames, uint32_t sample_rate)
+{
+    sg_audio_stream_push_ex(a, SG_AUDIO_STREAM_SOUND_PASS, stereo, frames, sample_rate);
+}
+
+uint32_t sg_audio_stream_queued(sg_audio* a)
+{
+    return sg_audio_stream_queued_ex(a, SG_AUDIO_STREAM_SOUND_PASS);
+}
+
+void sg_audio_stream_push_ex(sg_audio* a, uint32_t stream, const float* stereo, uint32_t frames, uint32_t sample_rate)
+{
+    if (!a || !stereo || !frames || !a->engine_ok || stream >= SG_AUDIO_STREAMS) return;
+    int k = (int)stream;
+    if (!a->stream_active[k] || a->stream[k].sample_rate != sample_rate) {
+        if (!stream_start(a, k, sample_rate)) return;
+    }
+    stream_source* s = &a->stream[k];
+    uint32_t read = __atomic_load_n(&s->read, __ATOMIC_ACQUIRE);
+    uint32_t space = s->capacity - (s->write - read);
+    if (frames > space) frames = space; /* overrun: drop the newest */
+    for (uint32_t i = 0; i < frames; i++) {
+        uint32_t at = (s->write + i) % s->capacity;
+        s->ring[at * 2] = stereo[i * 2];
+        s->ring[at * 2 + 1] = stereo[i * 2 + 1];
+    }
+    __atomic_store_n(&s->write, s->write + frames, __ATOMIC_RELEASE);
+}
+
+uint32_t sg_audio_stream_queued_ex(sg_audio* a, uint32_t stream)
+{
+    if (!a || stream >= SG_AUDIO_STREAMS || !a->stream_active[stream]) return 0;
+    return a->stream[stream].write - __atomic_load_n(&a->stream[stream].read, __ATOMIC_ACQUIRE);
+}
+
+uint32_t sg_audio_sample_rate(sg_audio* a)
+{
+    return a && a->engine_ok ? ma_engine_get_sample_rate(&a->engine) : 48000u;
+}
+
+int sg_audio_is_live(sg_audio* a)
+{
+    return a && a->live;
+}
+
+void sg_audio_update(sg_audio* a, double dt)
+{
+    if (!a) return;
+    if (!a->paused) a->now += dt;
+    capture_step(a, dt);
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
+        shot_voice* v = &a->shots[i];
+        if (!v->used) continue;
+        if (v->cut_at > 0 && a->now >= v->cut_at) {
+            stop_sound(&v->sound, v->fade);
+            v->cut_at = 0;
+            if (v->fade <= 0) { shot_free(v); continue; }
+        }
+        if (v->free_at > 0 && a->now >= v->free_at) { shot_free(v); continue; }
+        if (!a->paused && !ma_sound_is_playing(&v->sound)) shot_free(v); /* finished, cut or faded out */
+    }
+    for (uint32_t k = 0; k < a->slot_count; k++) {
+        slot_voice* v = &a->slots[k];
+        if (v->loop_fading && a->now >= v->fading_until) { ma_sound_uninit(&v->loop); v->loop_fading = 0; }
+    }
+    for (uint32_t k = 0; k < a->slot_count; k++)
+        if (a->slots[k].shot >= 0 && !a->shots[a->slots[k].shot].used) a->slots[k].shot = -1;
+    /* voice slots: a loop whose records stopped fades out (time and update count: ticks at 60 Hz leave frames at
+       144 fps without a record, and one long frame shouldn't cut a loop that is still refreshed) */
+    for (uint32_t k = 0; k < a->voice_count; k++) {
+        slot_voice* v = &a->voices[k];
+        if (v->loop_active && !a->paused && ++v->idle >= 2 && a->now - v->seen >= SG_AUDIO_LOOP_TIMEOUT) loop_stop(a, v, 0.2f);
+        if (v->loop_fading && a->now >= v->fading_until) { ma_sound_uninit(&v->loop); v->loop_fading = 0; }
+        if (v->shot >= 0 && (!a->shots[v->shot].used || a->shots[v->shot].slot != SG_AUDIO_SLOT_SHOT + (int)k)) v->shot = -1;
+        if (v->shape) {
+            /* shaped slots ease to what they were last told, and open again once nothing tells them */
+            if (a->now - v->shape_seen >= 0.5) { v->shape_gain_to = 1.0f; v->shape_cut_to = 20000.0f; v->shape_send_to = 0.0f; }
+            if (v->shape_gain != v->shape_gain_to || v->shape_cut != v->shape_cut_to || v->shape_send != v->shape_send_to) {
+                float ease = 1.0f - expf(-(float)dt / 0.07f);
+                v->shape_gain += (v->shape_gain_to - v->shape_gain) * ease;
+                v->shape_cut = expf(logf(v->shape_cut) + (logf(v->shape_cut_to) - logf(v->shape_cut)) * ease);
+                v->shape_send += (v->shape_send_to - v->shape_send) * ease;
+                if (fabsf(v->shape_gain - v->shape_gain_to) < 0.002f) v->shape_gain = v->shape_gain_to;
+                if (fabsf(v->shape_cut - v->shape_cut_to) < 2.0f) v->shape_cut = v->shape_cut_to;
+                if (fabsf(v->shape_send - v->shape_send_to) < 0.002f) v->shape_send = v->shape_send_to;
+                shape_apply(a, v, (int)k);
+            }
+        }
+    }
+    /* The room, from what the rays out from the listener met since the last estimate (some two dozen at least, or what
+       there is after half a second). Its size: the mean way to what they met (for a point in a room about three
+       quarters of its mean free path 4V/S). How open it is: the share that met nothing. Sabine's decay time is
+       0.161 V / (S a) = 0.04 (4V/S) / a, with a what the surfaces take (SG_AUDIO_ROOM_ABSORB) and all of what leaves.
+       The level falls with the square of what stays in; the first of it comes after the way to a wall and back. */
+    if (a->reverb && a->room_rays > 0.0f && (a->room_rays >= 24.0f || a->now - a->room_at >= 0.5)) {
+        const float open = 1.0f - a->room_hits / a->room_rays, size = a->room_hits > 0.0f ? a->room_dist / a->room_hits : 30.0f;
+        const float takes = SG_AUDIO_ROOM_ABSORB * (1.0f - open) + open;
+        float rt = 0.04f * (size * 1.33f) / takes, wet = 0.5f * (1.0f - open) * (1.0f - open), late = 2.0f * size / 343.0f;
+        rt = rt < 0.15f ? 0.15f : rt > 3.5f ? 3.5f : rt;
+        late = late < 0.004f ? 0.004f : late > 0.08f ? 0.08f : late;
+        const float take = a->room_at > 0.0 ? 0.35f : 1.0f;   /* an estimate is noisy: a third of the way to each */
+        a->room_rt += (rt - a->room_rt) * take;
+        a->room_wet += (wet - a->room_wet) * take;
+        a->room_delay += (late - a->room_delay) * take;
+        static int muted = -1;   /* SGPU_AUDIO_REVERB=0: the room is not answered (A/B) */
+        if (muted < 0) { const char* e = getenv("SGPU_AUDIO_REVERB"); muted = e && e[0] == (char)48; }
+        a->reverb->rt60 = a->room_rt;
+        a->reverb->wet = muted ? 0.0f : a->room_wet;
+        a->reverb->predelay = a->room_delay;
+        static int trace = -1;   /* SGPU_AUDIO_TRACE=1: what the room is taken for, as it changes */
+        if (trace < 0) { const char* e = getenv("SGPU_AUDIO_TRACE"); trace = e && e[0] == '1'; }
+        if (trace) fprintf(stderr, "[audio] room: %.0f rays, %.1f m to what they met, %.2f open: rt60 %.2f s, level %.2f, %.0f ms late\n", a->room_rays, size, open, a->room_rt, a->room_wet, a->room_delay * 1000.0f);
+        a->room_rays = a->room_hits = a->room_dist = 0.0f;
+        a->room_at = a->now;
+    }
+}
+
+uint32_t sg_audio_active_voices(sg_audio* a)
+{
+    if (!a) return 0;
+    uint32_t n = 0;
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) n += a->shots[i].used;
+    for (uint32_t k = 0; k < a->slot_count; k++) n += a->slots[k].loop_active;
+    for (uint32_t k = 0; k < a->voice_count; k++) n += a->voices[k].loop_active;
+    for (int k = 0; k < SG_AUDIO_STREAMS; k++) n += (uint32_t)a->stream_active[k];
+    return n;
+}
+
+float sg_audio_falloff(sg_audio* a, uint32_t sound, float distance)
+{
+    const sound_def* d = a ? def_get(a, (int)sound) : NULL;
+    return d ? def_gain(a, d, distance) : 0.0f;
+}
+
+int sg_audio_voice_looping(sg_audio* a, uint32_t slot, float* volume)
+{
+    if (volume) *volume = 0.0f;
+    if (!a || slot >= a->voice_count || !a->voices[slot].loop_active) return 0;
+    if (volume) *volume = ma_sound_get_volume(&a->voices[slot].loop);
+    return 1;
+}
+
+int sg_audio_voice_shot(sg_audio* a, uint32_t slot, float* volume)
+{
+    if (volume) *volume = 0.0f;
+    shot_voice* s = a && slot < a->voice_count ? owned_shot(a, &a->voices[slot], SG_AUDIO_SLOT_SHOT + (int)slot) : NULL;
+    if (!s || s->free_at > 0) return 0;
+    if (volume) *volume = ma_sound_get_volume(&s->sound);
+    return 1;
+}
+
+float sg_audio_limiter_min_gain(sg_audio* a)
+{
+    return a && a->limiter ? a->limiter->peak_gain : 0.0f;
+}
+
+uint32_t sg_audio_cached_files(sg_audio* a)
+{
+    return a ? a->cached_files : 0;
+}
+
+float sg_audio_gain_at(sg_audio* a, uint32_t sound, float x, float y, float z, float range)
+{
+    const sound_def* d = a ? def_get(a, (int)sound) : NULL;
+    if (!d) return 0.0f;
+    float gain, pan;
+    place(a, d, 0, x, y, z, range, &gain, &pan);
+    return d->volume * gain;
+}

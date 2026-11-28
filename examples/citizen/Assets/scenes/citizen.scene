@@ -1,0 +1,859 @@
+{
+  "__guid": "f3d0c004-771c-4b0b-ac30-4770ccccd16c",
+  "GameObjects": [
+    {
+      "__guid": "a2dcfe97-72aa-49b4-a007-3e896b1b7742",
+      "Flags": 0,
+      "Name": "Sun",
+      "Rotation": "-0.2,0.41,0.33,0.83",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.DirectionalLight",
+          "__guid": "14627d57-8d48-4962-a2bd-9d1955e627d9",
+          "FogMode": "Enabled",
+          "FogStrength": 1,
+          "LightColor": "1,0.95,0.85,1",
+          "Shadows": true,
+          "SkyColor": "0.18,0.32,0.62,1"
+        }
+      ]
+    },
+    {
+      "__guid": "0201b19c-ea65-49bc-a28a-9fafcc9b3ace",
+      "Flags": 0,
+      "Name": "Main Camera",
+      "Position": "-200,0,90",
+      "Rotation": "0,0.104528,0,0.994522",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "5b57a72d-ec06-45b7-a3cf-d39cfb9da718",
+          "BackgroundColor": "0.33333,0.46275,0.52157,1",
+          "ClearFlags": "All",
+          "FieldOfView": 75,
+          "IsMainCamera": true,
+          "Orthographic": false,
+          "OrthographicHeight": 1204,
+          "Priority": 1,
+          "RenderExcludeTags": "",
+          "RenderTags": "",
+          "TargetEye": "None",
+          "Viewport": "0,0,1,1",
+          "ZFar": 40000,
+          "ZNear": 2
+        }
+      ]
+    },
+    {
+      "__guid": "7ef9e3e0-01a6-4f44-a677-d38b59ff5370",
+      "Flags": 0,
+      "Name": "Floor",
+      "Position": "0,0,-10",
+      "Rotation": "0,0,0,1",
+      "Scale": "32,32,0.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ac4e90bc-a68b-4152-a5de-9fd1227dc2cb",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.36,0.38,0.42,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "6f64cc5f-ab9f-4dcb-af4b-605f2060327b",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "fa7b0a8a-3680-4fd2-acd6-0f49cfc133bb",
+      "Flags": 0,
+      "Name": "Wall",
+      "Position": "400,0,60",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.4,10,2.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "5338b3d4-7abe-4106-a27e-acbd56079b18",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.55,0.57,0.62,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3d036f9f-471d-4c3d-a91f-9d9abbd936a9",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "57d1b30f-2a4d-45ee-a944-c8b96a237093",
+      "Flags": 0,
+      "Name": "Wall Side",
+      "Position": "250,-250,60",
+      "Rotation": "0,0,0,1",
+      "Scale": "6,0.4,2.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "fe0d1467-19fa-4c89-a869-281f87e0c136",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.55,0.57,0.62,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "9efdaa8c-474b-4dd0-ac85-6eedae07c4ec",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "b9b7595d-116b-45de-a7f1-cea6974cbb86",
+      "Flags": 0,
+      "Name": "Stair 1",
+      "Position": "-150,250,4",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.16",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ccc83f33-afcd-4e90-a4b8-b907670ff937",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "5ff8a909-737f-4d2b-a082-e87e9e470b42",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "c03ec569-d575-4abf-ae53-32c47c641c00",
+      "Flags": 0,
+      "Name": "Stair 2",
+      "Position": "-174,250,8",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.32",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ba95ba5c-2985-4f42-aef1-ff34016cd3be",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "dfa61a65-c0bb-4f0c-aefa-ece464488dc7",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "fbd4505f-c187-4b2d-aa9e-340bd6c68050",
+      "Flags": 0,
+      "Name": "Stair 3",
+      "Position": "-198,250,12",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "d6ce0366-4e0e-4c00-afe2-779645cb643e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "bffa4306-5616-453f-ae75-976d1e546247",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "b35db633-58e2-421b-a4bd-869ccea28a05",
+      "Flags": 0,
+      "Name": "Stair 4",
+      "Position": "-222,250,16",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.64",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "f737329a-b05b-4267-a160-a5217467859d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "4714391b-fabe-498f-ab8a-8be23fc7bdbf",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "0abc8548-2346-4d97-ac96-cfc0e440c6c4",
+      "Flags": 0,
+      "Name": "Stair 5",
+      "Position": "-246,250,20",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.8",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "c5934408-5770-4ef9-a9fc-18c3eff3d528",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "85d9aedd-81e5-4f5c-aa3a-46348e43b262",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "33968557-13ab-48ae-ae89-044c92cb89a1",
+      "Flags": 0,
+      "Name": "Stair 6",
+      "Position": "-270,250,24",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,2.4,0.96",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "7f5dd5de-8dea-49c0-ad46-01d713a86f6a",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "759cc4d4-8a17-466a-af1e-0a953258aed5",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "f0ab8b9b-ece0-4f8c-a321-86554c5e90c4",
+      "Flags": 0,
+      "Name": "Landing",
+      "Position": "-342,250,24",
+      "Rotation": "0,0,0,1",
+      "Scale": "1.92,2.4,0.96",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "1f8ea1f8-a6eb-4d02-a00b-55c43ae2e064",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "fc219a71-6ccf-4dfc-a6cd-64e35f6f2f30",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "7fdb25ce-7d46-4e34-a5f4-a7277fc4314e",
+      "Flags": 0,
+      "Name": "Tall Block",
+      "Position": "-150,-250,160",
+      "Rotation": "0,0,0,1",
+      "Scale": "3,3,6.4",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "a35538e6-f09e-43d0-ab39-44a4aaece41e",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.55,0.57,0.62,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "f2375319-f007-47fb-acfb-e102d5ee5b73",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "8b5c2e7c-daab-4f7e-a493-9ba58a3c9070",
+      "Flags": 0,
+      "Name": "Ramp",
+      "Position": "100,350,30",
+      "Rotation": "0,-0.139173,0,0.990268",
+      "Scale": "4,2,0.16",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "148773e6-638c-4a38-acae-fe50c91046be",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.55,0.15,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "3cc102b8-8924-4eda-a7b9-64a8d625fa37",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": true,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        }
+      ]
+    },
+    {
+      "__guid": "a85514d4-e7dc-4463-a49e-c954a1ac5b88",
+      "Flags": 0,
+      "Name": "Crate 0",
+      "Position": "250,100,12",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "ebff97a0-c597-4b1e-ac0b-dd749114ea45",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "2a216fe0-d928-4ef3-aa22-db1d10462f10",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2f072af7-adbc-4180-a9e2-dac96d30e425",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "723c4d84-3561-45ca-a07b-794b6644fab1",
+      "Flags": 0,
+      "Name": "Crate 1",
+      "Position": "250,113,36",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "6c7b3d40-95ff-473b-a1df-f53e6c1c3406",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "27496bb4-77ae-4374-a636-2dfdbe42b91a",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "402780ad-12b2-40bf-ae73-14865c499489",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "2408e8d4-d579-4ebb-a8d3-d40f6b35be53",
+      "Flags": 0,
+      "Name": "Crate 2",
+      "Position": "250,126,60",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "37b025ab-e517-4e89-ac55-cb47406f78ad",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "463346d5-b1ab-4f84-aa9a-c38b3585ba66",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "e837977b-cbfb-4412-ae0b-1242b5f91b61",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "ab836d33-085e-4ca2-a4f3-932a7ed1990d",
+      "Flags": 0,
+      "Name": "Crate 3",
+      "Position": "250,126,12",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "bf43cbca-29db-45d5-a059-afa70b00f4bb",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.7,0.08,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "aaab0057-6c06-4ca2-a43e-dbecfd0ede2c",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "7263824a-cb8a-42ac-a157-79694433b9a6",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "d84557b2-c181-46c1-a46b-d01af042d82c",
+      "Flags": 0,
+      "Name": "Crate 4",
+      "Position": "250,139,36",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "80464d6b-319b-4d87-a859-bf3f687e650d",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.04,0.22,0.6,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "ac7d8729-ccfd-444d-a573-3e2758e5c3f8",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "2aeab41c-4307-4fcb-a400-576e84474385",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "a73b68a1-1ac9-47ee-afb2-526f89e0f46c",
+      "Flags": 0,
+      "Name": "Crate 5",
+      "Position": "250,152,12",
+      "Rotation": "0,0,0,1",
+      "Scale": "0.48,0.48,0.48",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.ModelRenderer",
+          "__guid": "3cf3cb1d-e949-401f-a409-64b5b847f46b",
+          "BodyGroups": 18446744073709551615,
+          "MaterialOverride": "materials/default.vmat",
+          "Model": "models/dev/box.vmdl",
+          "RenderType": "On",
+          "Tint": "0.85,0.6,0.05,1"
+        },
+        {
+          "__type": "Sandbox.BoxCollider",
+          "__guid": "0303bc73-abf8-452d-a591-d7e912c6aeed",
+          "Scale": "50,50,50",
+          "Center": "0,0,0",
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0.6,
+          "Elasticity": 0.05
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "3d32d172-1498-4c48-ac13-eab2106922d9",
+          "Gravity": true,
+          "MotionEnabled": true,
+          "StartAsleep": false,
+          "MassOverride": 0
+        }
+      ]
+    },
+    {
+      "__guid": "b8d59c82-4262-40a8-a266-7434bafda426",
+      "Flags": 0,
+      "Name": "Citizen 1",
+      "Position": "0,-120,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "134cdce6-b772-49af-aea8-0923edc181ca",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "ea599663-f2f5-455b-a7a4-148bfd31477f",
+          "Start": "0,0,15",
+          "End": "0,0,57",
+          "Radius": 15,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "9685bb98-4d24-4dfb-a483-468d694e68df",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "8faece4d-024e-494a-a9d1-3863cc29e065",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "CitizenController",
+          "Slot": 0
+        }
+      ]
+    },
+    {
+      "__guid": "eae7b571-bfcc-4d5f-a062-7559e11fff04",
+      "Flags": 0,
+      "Name": "Citizen 2",
+      "Position": "0,-40,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "17f8b8cb-b2b0-4d2e-a4b6-e08de75de62f",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "879964bb-1098-4970-a311-3ca192a9c424",
+          "Start": "0,0,15",
+          "End": "0,0,57",
+          "Radius": 15,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "a07e05fb-ed43-42b7-afa3-a7ee1621847d",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "7cfcd739-4255-4bdd-a607-b36850ffd0d9",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "CitizenController",
+          "Slot": 1
+        }
+      ]
+    },
+    {
+      "__guid": "7307b75c-c123-49ff-a9c1-ba237e205352",
+      "Flags": 0,
+      "Name": "Citizen 3",
+      "Position": "0,40,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "261e4880-eb99-4c85-aa6f-3620f401491b",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "709de806-7758-4cd7-a843-93f843c75815",
+          "Start": "0,0,15",
+          "End": "0,0,57",
+          "Radius": 15,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "bbc0a21c-192f-4812-a12e-673cc9bd68e2",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "72c1cf60-bbe5-4c3a-ac7d-216945ce7109",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "CitizenController",
+          "Slot": 2
+        }
+      ]
+    },
+    {
+      "__guid": "54e68b08-3900-4969-a41e-b883b9097ca0",
+      "Flags": 0,
+      "Name": "Citizen 4",
+      "Position": "0,120,0",
+      "Rotation": "0,0,0,1",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.SkinnedModelRenderer",
+          "__guid": "573aaa0f-c3b5-422b-a070-33558fad054f",
+          "AnimationGraph": null,
+          "BodyGroups": 341,
+          "BoneMergeTarget": null,
+          "CreateAttachments": false,
+          "CreateBoneObjects": false,
+          "Model": "models/citizen/citizen.vmdl",
+          "PlaybackRate": 1,
+          "RenderType": "On",
+          "Tint": "1,1,1,1",
+          "UseAnimGraph": false
+        },
+        {
+          "__type": "Sandbox.CapsuleCollider",
+          "__guid": "fd84057d-589b-4847-a0c3-f20b47c26d8b",
+          "Start": "0,0,15",
+          "End": "0,0,57",
+          "Radius": 15,
+          "Static": false,
+          "IsTrigger": false,
+          "Friction": 0,
+          "Elasticity": 0
+        },
+        {
+          "__type": "Sandbox.Rigidbody",
+          "__guid": "09c819a4-ba37-4a39-a264-5b61e7813253",
+          "Gravity": false,
+          "MotionEnabled": false,
+          "StartAsleep": false,
+          "MassOverride": 80
+        },
+        {
+          "__type": "Sandbox.GpuComponent",
+          "__guid": "e8333610-5f98-4b24-a670-0f411647464f",
+          "__enabled": true,
+          "Flags": 0,
+          "ComponentType": "CitizenController",
+          "Slot": 3
+        }
+      ]
+    }
+  ],
+  "SceneProperties": {
+    "FixedUpdateFrequency": 60,
+    "MaxFixedUpdates": 5,
+    "NetworkFrequency": 30,
+    "NetworkInterpolation": true,
+    "ThreadedAnimation": true,
+    "TimeScale": 1,
+    "UseFixedUpdate": true,
+    "NavMesh": {
+      "Enabled": false
+    }
+  },
+  "Title": "citizen",
+  "Description": "Third-person citizens: walk, run, crouch, jump, ragdoll.",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

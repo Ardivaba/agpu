@@ -1,0 +1,82 @@
+diff --git a/native/examples/island-gs/Code/Weather.gs b/native/examples/island-gs/Code/Weather.gs
+index b44f9276d..f488a4396 100644
+--- a/native/examples/island-gs/Code/Weather.gs
++++ b/native/examples/island-gs/Code/Weather.gs
+@@ -232,20 +232,29 @@ public static class Light
+ 	static Vector3 SkyRadiance( Env e, Vector3 rd, bool sunDisk )
+ 	{
+ 		float y = MathF.Max( rd.y, 0f );
+-		var zen = mix( new Vector3( 0.035f, 0.2f, 0.48f ), new Vector3( 0.28f, 0.31f, 0.36f ), e.RainAmount );
+-		var hor = mix( new Vector3( 0.4f, 0.67f, 0.79f ), new Vector3( 0.5f, 0.53f, 0.56f ), e.RainAmount );
+-		var c = mix( hor, zen, MathF.Pow( y, 0.45f ) );
+ 		float sd = Math.Clamp( dot( rd, Isl.SunDir.Normal ), 0f, 1f );
+-		c += new Vector3( 1f, 0.75f, 0.45f ) * MathF.Pow( sd, 6f ) * 0.35f * (1f - e.RainAmount);
+-		// A small angular disk keeps the sun distinct after exposure instead of bleaching a large patch of sky.
+-		c += new Vector3( 1f, 0.9f, 0.7f ) * ((sunDisk ? smoothstep( 0.99994f, 0.999985f, sd ) * 18f : 0f) + MathF.Pow( sd, 256f ) * 0.18f) * (1f - e.RainAmount) * (1f - e.RainAmount);
+-		if ( rd.y < 0f ) c = mix( hor * 0.9f, new Vector3( 0.1f, 0.25f, 0.32f ), smoothstep( 0f, -0.4f, rd.y ) );
+-		var nightZen = mix( new Vector3( 0.006f, 0.014f, 0.04f ), new Vector3( 0.009f, 0.014f, 0.025f ), e.RainAmount );
+-		var nightHor = mix( new Vector3( 0.045f, 0.06f, 0.105f ), new Vector3( 0.025f, 0.034f, 0.05f ), e.RainAmount );
+-		var night = mix( nightHor, nightZen, MathF.Pow( y, 0.45f ) );
+-		night += new Vector3( 0.045f, 0.07f, 0.12f ) * MathF.Pow( sd, 64f ) * (1f - e.RainAmount);
+-		if ( sunDisk ) night += new Vector3( 0.48f, 0.65f, 1.02f ) * smoothstep( 0.99994f, 0.999985f, sd ) * (1f - e.RainAmount);
+-		if ( rd.y < 0f ) night = mix( nightHor * 0.6f, new Vector3( 0.005f, 0.013f, 0.024f ), smoothstep( 0f, -0.4f, rd.y ) );
++		var c = Vector3.Zero;
++		var night = Vector3.Zero;
++		// Stable presets have an exactly zero blend weight; retain both paths during the transition.
++		if ( e.Night != 1f )
++		{
++			var zen = mix( new Vector3( 0.035f, 0.2f, 0.48f ), new Vector3( 0.28f, 0.31f, 0.36f ), e.RainAmount );
++			var hor = mix( new Vector3( 0.4f, 0.67f, 0.79f ), new Vector3( 0.5f, 0.53f, 0.56f ), e.RainAmount );
++			c = mix( hor, zen, MathF.Pow( y, 0.45f ) );
++			c += new Vector3( 1f, 0.75f, 0.45f ) * MathF.Pow( sd, 6f ) * 0.35f * (1f - e.RainAmount);
++			// A small angular disk keeps the sun distinct after exposure instead of bleaching a large patch of sky.
++			c += new Vector3( 1f, 0.9f, 0.7f ) * ((sunDisk ? smoothstep( 0.99994f, 0.999985f, sd ) * 18f : 0f) + MathF.Pow( sd, 256f ) * 0.18f) * (1f - e.RainAmount) * (1f - e.RainAmount);
++			if ( rd.y < 0f ) c = mix( hor * 0.9f, new Vector3( 0.1f, 0.25f, 0.32f ), smoothstep( 0f, -0.4f, rd.y ) );
++		}
++		if ( e.Night != 0f )
++		{
++			var nightZen = mix( new Vector3( 0.006f, 0.014f, 0.04f ), new Vector3( 0.009f, 0.014f, 0.025f ), e.RainAmount );
++			var nightHor = mix( new Vector3( 0.045f, 0.06f, 0.105f ), new Vector3( 0.025f, 0.034f, 0.05f ), e.RainAmount );
++			night = mix( nightHor, nightZen, MathF.Pow( y, 0.45f ) );
++			night += new Vector3( 0.045f, 0.07f, 0.12f ) * MathF.Pow( sd, 64f ) * (1f - e.RainAmount);
++			if ( sunDisk ) night += new Vector3( 0.48f, 0.65f, 1.02f ) * smoothstep( 0.99994f, 0.999985f, sd ) * (1f - e.RainAmount);
++			if ( rd.y < 0f ) night = mix( nightHor * 0.6f, new Vector3( 0.005f, 0.013f, 0.024f ), smoothstep( 0f, -0.4f, rd.y ) );
++		}
+ 		c = mix( c, night, e.Night );
+ 		c += e.Lightning * new Vector3( 0.5f, 0.55f, 0.7f ) * (1f - y * 0.5f);
+ 		return c;
+@@ -254,16 +263,24 @@ public static class Light
+ 	/// <summary>The sky's light arriving round a normal (cosine-weighted), for diffuse ambient.</summary>
+ 	public static Vector3 SkyIrradiance( Env e, Vector3 n )
+ 	{
+-		var zen = mix( new Vector3( 0.17f, 0.33f, 0.66f ), new Vector3( 0.3f, 0.32f, 0.36f ), e.RainAmount );
+-		var hor = mix( new Vector3( 0.5f, 0.62f, 0.76f ), new Vector3( 0.42f, 0.44f, 0.47f ), e.RainAmount );
+-		var gnd = mix( new Vector3( 0.34f, 0.3f, 0.24f ), new Vector3( 0.2f, 0.2f, 0.2f ), e.RainAmount ) * 0.6f;
+-		var c = n.y > 0f ? mix( hor, zen, n.y ) : mix( hor, gnd, -n.y );
+-		c += new Vector3( 1f, 0.8f, 0.55f ) * 0.18f * MathF.Max( dot( n, Isl.SunDir ), 0f ) * (1f - e.RainAmount);
+-		c += new Vector3( 0.62f, 0.5f, 0.34f ) * 0.45f * Math.Clamp( 1f - n.y, 0f, 1f ) * (1f - e.RainAmount * 0.7f);
+-		var nightZen = new Vector3( 0.012f, 0.026f, 0.055f );
+-		var nightHor = new Vector3( 0.03f, 0.04f, 0.067f );
+-		var nightGround = new Vector3( 0.009f, 0.013f, 0.019f );
+-		var night = n.y > 0f ? mix( nightHor, nightZen, n.y ) : mix( nightHor, nightGround, -n.y );
++		var c = Vector3.Zero;
++		var night = Vector3.Zero;
++		if ( e.Night != 1f )
++		{
++			var zen = mix( new Vector3( 0.17f, 0.33f, 0.66f ), new Vector3( 0.3f, 0.32f, 0.36f ), e.RainAmount );
++			var hor = mix( new Vector3( 0.5f, 0.62f, 0.76f ), new Vector3( 0.42f, 0.44f, 0.47f ), e.RainAmount );
++			var gnd = mix( new Vector3( 0.34f, 0.3f, 0.24f ), new Vector3( 0.2f, 0.2f, 0.2f ), e.RainAmount ) * 0.6f;
++			c = n.y > 0f ? mix( hor, zen, n.y ) : mix( hor, gnd, -n.y );
++			c += new Vector3( 1f, 0.8f, 0.55f ) * 0.18f * MathF.Max( dot( n, Isl.SunDir ), 0f ) * (1f - e.RainAmount);
++			c += new Vector3( 0.62f, 0.5f, 0.34f ) * 0.45f * Math.Clamp( 1f - n.y, 0f, 1f ) * (1f - e.RainAmount * 0.7f);
++		}
++		if ( e.Night != 0f )
++		{
++			var nightZen = new Vector3( 0.012f, 0.026f, 0.055f );
++			var nightHor = new Vector3( 0.03f, 0.04f, 0.067f );
++			var nightGround = new Vector3( 0.009f, 0.013f, 0.019f );
++			night = n.y > 0f ? mix( nightHor, nightZen, n.y ) : mix( nightHor, nightGround, -n.y );
++		}
+ 		c = mix( c, night * (1f - e.RainAmount * 0.35f) * 1.2f, e.Night );
+ 		return c + e.Lightning * new Vector3( 0.4f, 0.45f, 0.6f );
+ 	}

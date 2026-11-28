@@ -1,0 +1,75 @@
+﻿{
+    "CapturedUtc":  "2026-11-02T17:18:14.2933194Z",
+    "Repository":  "C:\\Users\\Shadow\\Desktop\\workspace\\sbox-public",
+    "Commit":  "8ee5efda796f181961c96d1385b6c7c34b1ade0d",
+    "Branch":  "feature/island-spaceflight",
+    "WorkingTree":  [
+                        " M examples/island-gs/scene.json",
+                        " M examples/island-gs/tools/build-solar-scene.mjs",
+                        "?? examples/island-gs/Code/RinggateHud.gs",
+                        "?? examples/island-gs/Code/SolarHudCatalog.gs",
+                        "?? examples/island-gs/Code/WorldNavigationHud.gs",
+                        "?? examples/island-gs/tools/build-solar-hud-catalog.mjs",
+                        "?? tests/ringgatehud/",
+                        "?? tests/solarhud/"
+                    ],
+    "Files":  [
+                  {
+                      "Path":  "src/components/comp_codegen.c",
+                      "Sha256":  "EF917FE56BF8EEEC5D8D17ABFB7A48EB10445D808E8692D99FB56D44411F154B"
+                  },
+                  {
+                      "Path":  "src/components/comp_parse.c",
+                      "Sha256":  "7FD1631C2B806BCCEC91A303BF0BF81A45278F851AE4CCCFED7CA2E41C0E25B5"
+                  },
+                  {
+                      "Path":  "src/components/comp_module.c",
+                      "Sha256":  "4BE1DDB1558A46B002EC11AFD45FACA39D552ABA3815479D4F43442A56DF2784"
+                  },
+                  {
+                      "Path":  "src/components/comp_gsharp.c",
+                      "Sha256":  "DE7D4A41733BC9362EB578487F12DA45AEB65F17ED6857795E5D89699BBF862D"
+                  },
+                  {
+                      "Path":  "src/core/compile.c",
+                      "Sha256":  "81C99B9055439A1D9DC8604CF44CB84BB11CAE49655EF74CABA8A97B2B085CAF"
+                  },
+                  {
+                      "Path":  "src/core/pipeline.c",
+                      "Sha256":  "FCFF2F0FD15E774226E6E21B72503F2B5CC62DA5DD6299E692277DCE2F13350E"
+                  },
+                  {
+                      "Path":  "src/core/context.c",
+                      "Sha256":  "06EF50BB4EA450384068413DA55CA6F22BE0AD4E5BCF2462E80C9FC663C0B760"
+                  },
+                  {
+                      "Path":  "tools/gsharp/GSharp.Compiler/Unit.cs",
+                      "Sha256":  "E3598ACCA9EECBAEAD2B9BF6E5FAB88D9FAFC058FD06502A98258BF7854E6400"
+                  },
+                  {
+                      "Path":  "tools/gsharp/GSharp.Compiler/Translator.cs",
+                      "Sha256":  "C65B187BF1C6A805DC20844E77B1E3BBDE1734FAE018FAE64CC0F269303BE2F1"
+                  },
+                  {
+                      "Path":  "examples/island-gs/Code/Terrain.gs",
+                      "Sha256":  "F5AB2BB6FF18682D5650AF3E6865A8EC75D016B5F8C1758409AE434DE0B3FAE0"
+                  },
+                  {
+                      "Path":  "examples/island-gs/Code/Ocean.gs",
+                      "Sha256":  "B7B5F5A7F2BBBBCE4317EDBAD7C623C2BBDF9BB54FF06D39F8DF00DBFDBEABDC"
+                  },
+                  {
+                      "Path":  "examples/island-gs/Code/WorldNavigationHud.gs",
+                      "Sha256":  "542945917F0536AC04D89256B90A79AD91A402FB4EE15047B398FFFA7EAE42CA"
+                  },
+                  {
+                      "Path":  "tests/out/ground-final-build/sgpu-player.exe",
+                      "Sha256":  "4068FD856D1B080B94019116D334489054CF5E349E59CC78D72FB3CFDF88A02F"
+                  },
+                  {
+                      "Path":  "build/gsharp/gsc.exe",
+                      "Sha256":  "D11E926BB1184F09C16DC40512030344AFBDE765F9E4B22A3C63D0D20107B6C1"
+                  }
+              ],
+    "Note":  "Read-only research provenance. No compilation or GPU benchmark launched. Existing user standalone left untouched."
+}

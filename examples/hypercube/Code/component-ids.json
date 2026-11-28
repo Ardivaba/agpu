@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "about": "Stable GPU component type ids, append-only: keep this file with the sources. Generated shaders address component storage by these ids.",
+  "types": {
+    "Cell": 0,
+    "Flood": 1,
+    "Fractal": 2,
+    "Infinite": 3,
+    "InfiniteBlock": 4,
+    "Instrument": 5,
+    "Narrator": 6,
+    "NarratorSubtitles0": 7,
+    "NarratorSubtitles1": 8,
+    "NarratorSubtitles2": 9,
+    "Rewind": 10,
+    "RewindCrew": 11,
+    "Room": 12,
+    "Shatter": 13,
+    "ShatterCrew": 14,
+    "Singularity": 15,
+    "Swarm": 16,
+    "Visitor": 17
+  }
+}

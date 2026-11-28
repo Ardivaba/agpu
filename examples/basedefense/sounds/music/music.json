@@ -1,0 +1,14 @@
+[
+ {
+  "title": "High Grade",
+  "calm": "sounds/music/high_grade_calm.flac",
+  "seconds": 96.6,
+  "drive": "sounds/music/high_grade_drive.flac"
+ },
+ {
+  "title": "Preamp",
+  "calm": "sounds/music/preamp_calm.flac",
+  "seconds": 87.478,
+  "drive": "sounds/music/preamp_drive.flac"
+ }
+]
