@@ -61,8 +61,11 @@ fs.mkdirSync(cacheDir, { recursive: true });
 function wavFromPcm16(pcm, rate) {
 	const h = Buffer.alloc(44);
 	h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
-	h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24);
-	h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+	// ElevenLabs' sound effects come as interleaved STEREO 16-bit PCM (writing them as mono played them an octave low at
+	// half speed, twice as long as asked)
+	const ch = 2;
+	h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(ch, 22); h.writeUInt32LE(rate, 24);
+	h.writeUInt32LE(rate * 2 * ch, 28); h.writeUInt16LE(2 * ch, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
 	return Buffer.concat([h, pcm]);
 }
 

@@ -112,7 +112,8 @@ public sealed class Soldier : GpuComponent
 		if ( ProbeSpeed > 0 ) Yaw = ProbeYaw;
 		ModeUntil = Own( 2 ) * 6;
 		RespondAt = -1;
-		Stance = (int)( Own( 14 ) * 8 );
+		// the player stands straight (BL_Idle_Standing); the crowd gets a random stance, slumped and grumpy ones included
+		Stance = Index == 0 ? 0 : (int)( Own( 14 ) * 8 );
 		StanceTime = Own( 15 ) * 5;
 		FlinchAt = -100;
 		LookPoint = Feet + Rotation.FromYaw( Yaw ).Forward * 200 + Vector3.Up * 60;
@@ -339,7 +340,7 @@ public sealed class Soldier : GpuComponent
 	Pose Legs( Skeleton sk, float dt, Vector3 local, float speed )
 	{
 		StanceTime += dt * ( 0.9f + Own( 9 ) * 0.2f );
-		Pose pose = StanceClip( sk, Stance ).Sample( StanceTime ).LockRoot();
+		Pose pose = StanceClip( sk, Index == 0 ? 0 : Stance ).Sample( StanceTime ).LockRoot();
 		if ( speed < 1.5f ) return pose;
 		// which way the legs go, with a margin so a strafe straight sideways does not flicker between forward and back clips
 		if ( local.x < -0.25f * speed ) Heading |= 1; else if ( local.x > 0.25f * speed ) Heading &= ~1;
@@ -391,7 +392,9 @@ public sealed class Soldier : GpuComponent
 		else if ( Index == 0 )
 		{
 			var cam = Scene.First<OrbitCamera>();
-			if ( cam.IsValid() ) { want = head + new Angles( cam.Pitch - 12, cam.Yaw, 0 ).ToRotation().Forward * 300; looks = true; }
+			// the player looks the way the camera faces, but nearly level: the orbit camera sits above him looking down, and
+			// copying its pitch bowed his head and neck toward the ground whenever he stood still
+			if ( cam.IsValid() ) { want = head + new Angles( MathX.Clamp( ( cam.Pitch - 14 ) * 0.15f, -6, 6 ), cam.Yaw, 0 ).ToRotation().Forward * 300; looks = true; }
 		}
 		else
 		{
@@ -548,7 +551,7 @@ public sealed class Soldier : GpuComponent
 		else if ( what < 0.7f ) Begin( dir, Fidgets, (int)( Rolled( 5 ) * 12 ) );
 		else
 		{
-			Stance = (int)( Rolled( 6 ) * 8 );
+			Stance = Index == 0 ? 0 : (int)( Rolled( 6 ) * 8 );
 			ModeUntil = dir.Clock + 3 + Rolled( 7 ) * 8;
 		}
 	}

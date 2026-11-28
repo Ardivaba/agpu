@@ -60,7 +60,9 @@ public sealed class Playground : GpuComponent
 		EmoteClock = Clock;
 		EmoteCount++;
 		// the crowd's voice for it, from where it was thrown (Sfx.CrowdCheer .. CrowdFaint follow Cheer .. Faint)
-		Sound.PlayAt( Sfx.CrowdCheer + kind, EmoteOrigin + Vector3.Up * 60, 1, 0.95f + 0.1f * Random.Float( Random.Hash( (uint)EmoteCount, 3u ) ), 3000 );
+		// each reaction has the same number of takes (tools/sounds.json), one after the other: pick one of this kind's
+		uint take = Random.Hash( (uint)EmoteCount, 7u ) % (uint)Sfx.CrowdCheerCount;
+		Sound.PlayAt( Sfx.CrowdCheer + kind * Sfx.CrowdCheerCount + (int)take, EmoteOrigin + Vector3.Up * 60, 1, 0.97f + 0.06f * Random.Float( Random.Hash( (uint)EmoteCount, 3u ) ), 3000 );
 	}
 
 	/// <summary>A soldier's bones as dotted lines on the screen: Bones.World reads any skinned GameObject's bones.</summary>

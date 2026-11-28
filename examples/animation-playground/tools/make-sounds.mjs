@@ -24,6 +24,7 @@ for (const s of sounds) {
 	if (!process.argv.includes("--no-generate")) {
 		const args = [path.join(repo, "tools", "sfx.mjs"), s.prompt, "--out", out];
 		if (s.duration) args.push("--duration", String(s.duration));
+		if (s.influence != null) args.push("--influence", String(s.influence));
 		if (s.loop) args.push("--loop");
 		if (s.variants > 1) args.push("--variants", String(s.variants));
 		execFileSync(process.execPath, args, { stdio: "inherit" });

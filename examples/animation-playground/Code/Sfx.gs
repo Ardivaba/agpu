@@ -10,12 +10,12 @@ public static class Sfx
 	public const int CrateBody = 12, CrateBodyCount = 3;
 	public const int CrateGround = 15, CrateGroundCount = 3;
 	public const int BodyThud = 18, BodyThudCount = 3;
-	public const int CrowdCheer = 21, CrowdCheerCount = 1;
-	public const int CrowdWave = 22, CrowdWaveCount = 1;
-	public const int CrowdTaunt = 23, CrowdTauntCount = 1;
-	public const int CrowdDance = 24, CrowdDanceCount = 1;
-	public const int CrowdSalute = 25, CrowdSaluteCount = 1;
-	public const int CrowdFaint = 26, CrowdFaintCount = 1;
-	public const int Sparks = 27, SparksCount = 2;
-	public const int Ambience = 29, AmbienceCount = 1;
+	public const int CrowdCheer = 21, CrowdCheerCount = 3;
+	public const int CrowdWave = 24, CrowdWaveCount = 3;
+	public const int CrowdTaunt = 27, CrowdTauntCount = 3;
+	public const int CrowdDance = 30, CrowdDanceCount = 3;
+	public const int CrowdSalute = 33, CrowdSaluteCount = 3;
+	public const int CrowdFaint = 36, CrowdFaintCount = 3;
+	public const int Sparks = 39, SparksCount = 2;
+	public const int Ambience = 41, AmbienceCount = 1;
 }
