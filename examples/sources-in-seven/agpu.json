@@ -1,0 +1,5 @@
+{
+  "name": "sources-in-seven",
+  "description": "One small asset source per language (and an importer in Python), each written with its SDK's helper.",
+  "libraries": {}
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+export AGPU_DATA_DIR=/var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/user AGPU_LAYOUT_FILE=/var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/layout-lib.json AGPU_ASSETS_FILE=/var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/assets.json AGPU_LIBRARIES_DIR=/var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/libcache
+cd /Users/ardivaba/workspace/agpu/editor-rs
+tools/shoot.py /private/tmp/claude-501/-Users-ardivaba-sgpu-public/89eb7c67-14ce-43bd-8d28-1612ca524663/scratchpad/polish/l1 3.5,13,18.5 -- /var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/libtest --origin 6,0 --size 1400x900 --script "1:tab:editor/libraries;2:command:library.add git:http://10.255.255.1/none.git;3:command:library.remove nothing;4:ui:editor/libraries/cancel:click;5.5:command:library.add git:file:///var/folders/np/3wnqj18x2_b24yc18w0fh1dm0000gn/T//polish/hello.git;11:tab:hello-library/hello-notes/main;14:command:library.remove hello-library;20:quit"

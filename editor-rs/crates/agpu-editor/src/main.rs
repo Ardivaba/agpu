@@ -1,7 +1,11 @@
 //! The A&GPU editor: a GPUI shell around the running game.
 //!
 //!   agpu-editor [project | --project FOLDER] [--scene NAME] [--mode native|texture] [--gallery] [--background] [--points] [--size WxH]
-//!               [--read-only] [--script "SECONDS:ACTION;..."]
+//!               [--read-only] [--ask] [--script "SECONDS:ACTION;..."]
+//!
+//! --ask         a test run asks about unsaved edits like a person's session (Save / Discard / Cancel over the
+//!               window) instead of refusing; the script answers with prompt:LABEL / prompt-key:enter|escape|tab.
+//!               Script verbs for the ways out: close-button, menu-quit (Cmd+Q), terminate (the Dock's Quit), crash.
 //!
 //! --read-only   (or AGPU_READ_ONLY=1; --writable undoes it) nothing of the project is written: scene.save refuses, no
 //!               layout, recovery or thumbnail file, no asset file operation. tools/shoot.py passes it for projects
@@ -43,6 +47,7 @@
 //! "AGPU_WINDOW <CGWindowID>" once the window exists (for `screencapture -l`) and "AGPU_RESULT {json}" on quit.
 #[cfg(feature = "bus")]
 mod bus;
+mod anim_panel;
 mod assets;
 mod camera;
 mod docks;
@@ -63,6 +68,7 @@ mod scene_view;
 mod schema;
 mod shell;
 mod state;
+mod text_input;
 mod ui;
 mod welcome;
 
@@ -71,6 +77,50 @@ use objc2::msg_send;
 use objc2::runtime::AnyObject;
 use std::path::PathBuf;
 use std::time::Duration;
+
+gpui::actions!(agpu, [Quit]);
+
+/// AppKit's `terminate:` (what the Dock's Quit and a logout send; the `terminate` script verb).
+pub fn terminate() {
+    // SAFETY: the shared application, on the main thread
+    unsafe {
+        let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
+        let _: () = msg_send![app, performSelector: objc2::sel!(terminate:), withObject: std::ptr::null_mut::<AnyObject>(), afterDelay: 0.0f64];
+    }
+}
+
+/// `applicationShouldTerminate:` for GPUI's application delegate, which has none: every way of ending the
+/// application that does not go through the editor's own quit (the Dock's Quit, a logout, `terminate:`) is held back
+/// while the scene has unsaved edits, and the editor asks Save / Discard / Cancel instead (welcome::Root).
+extern "C-unwind" fn should_terminate(_: &AnyObject, _: objc2::runtime::Sel, _: *mut AnyObject) -> usize {
+    use std::sync::atomic::Ordering::Relaxed;
+    if project::TERMINATE_OK.load(Relaxed) || !project::DIRTY.load(Relaxed) {
+        return 1; // NSTerminateNow
+    }
+    project::TERMINATE_HELD.fetch_add(1, Relaxed);
+    eprintln!("agpu-editor: quit held back: the scene has unsaved edits");
+    project::request(project::Request::Quit);
+    0 // NSTerminateCancel
+}
+
+fn guard_terminate() {
+    let Some(class) = objc2::runtime::AnyClass::get(c"GPUIApplicationDelegate") else {
+        eprintln!("agpu-editor: no GPUIApplicationDelegate class: quitting from the Dock will not ask about unsaved edits");
+        return;
+    };
+    // SAFETY: the method's signature matches its type encoding (NSUInteger, id, SEL, id)
+    let added = unsafe {
+        objc2::ffi::class_addMethod(
+            class as *const _ as *mut _,
+            objc2::sel!(applicationShouldTerminate:),
+            std::mem::transmute::<extern "C-unwind" fn(&AnyObject, objc2::runtime::Sel, *mut AnyObject) -> usize, unsafe extern "C-unwind" fn()>(should_terminate),
+            c"Q@:@".as_ptr(),
+        )
+    };
+    if !added.as_bool() {
+        eprintln!("agpu-editor: applicationShouldTerminate: could not be added");
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -108,6 +158,7 @@ pub fn parse_size(text: &str) -> (f32, f32) {
 fn options() -> (Options, Option<PathBuf>) {
     let mut start = None;
     let mut o = Options { project: PathBuf::new(), scene: None, mode: Mode::Native, background: false, points: false, gallery: false, read_only: std::env::var("AGPU_READ_ONLY").is_ok_and(|v| !v.is_empty() && v != "0"), script: Vec::new(), size: (1280.0, 800.0), origin: None };
+    let mut ask = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -124,6 +175,7 @@ fn options() -> (Options, Option<PathBuf>) {
             "--points" => o.points = true,
             "--gallery" => o.gallery = true,
             "--read-only" => o.read_only = true,
+            "--ask" => ask = true,
             "--writable" => o.read_only = false,
             "--size" => o.size = parse_size(&args.next().expect("--size WxH")),
             "--origin" => {
@@ -141,6 +193,7 @@ fn options() -> (Options, Option<PathBuf>) {
             other => start = Some(PathBuf::from(other)),
         }
     }
+    project::UNATTENDED.store((o.background || !o.script.is_empty()) && !ask, std::sync::atomic::Ordering::Relaxed);
     // a path that is no project is not fatal: the window opens on a page that says why
     (o, start.map(|path| std::path::absolute(&path).unwrap_or(path)))
 }
@@ -158,6 +211,7 @@ fn main() {
             std::process::exit(2);
         });
     }
+    guard_terminate();
     let mut application = gpui_platform::application();
     if background {
         // before the run loop: no Dock icon, never the active application (on macOS "headless" is the accessory
@@ -165,6 +219,11 @@ fn main() {
         application = application.with_windowing(gpui::WindowingRequest::Headless);
     }
     application.run(move |cx: &mut App| {
+        // Cmd+Q and the application menu's Quit ask about unsaved edits like the close button (welcome::Root)
+        cx.on_action(|_: &Quit, _| project::request(project::Request::Quit));
+        cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
+        text_input::bind_keys(cx);
+        cx.set_menus(vec![gpui::Menu { name: "A&GPU".into(), items: vec![gpui::MenuItem::action("Quit A&GPU", Quit)], disabled: false }]);
         let (w, h) = options.size;
         let screen = cx.primary_display().map(|d| d.bounds()).unwrap_or(Bounds { origin: point(px(0.), px(0.)), size: size(px(1512.), px(982.)) });
         let origin = match options.origin {

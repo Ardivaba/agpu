@@ -1,0 +1,13 @@
+{
+  "info": {
+    "name": "Animation basics",
+    "description": "Animation as code: one fox whose pose is built by a component's Animate function (clip blend, a masked layer, an inertial switch, look-at, a foot planted on a step found by a physics ray, a sprung tail), and a ball whose component reads the fox's tail bone the same frame to leave a particle trail and throws sparks where it hits."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 64 }
+  }
+}

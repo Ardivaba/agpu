@@ -200,6 +200,7 @@ class Loaded:
 
 
 plugins = {}
+_project = os.environ.get("AGPU_PROJECT")       # host.init says it too
 _load_lock = threading.Lock()
 _site_dirs = set()
 
@@ -249,13 +250,14 @@ def load(record):
         mine = {name: module for name, module in sys.modules.items() if _is_local(module, record.dir)}
         for name in mine:
             del sys.modules[name]                           # so the plugin's own modules are imported again
-        name = "agpu_plugin_" + "".join(c if c.isalnum() else "_" for c in record.id)
+        # a library's plugin is "<library>/<id>": "a/b-c" and "a-b/c" must not share a module name
+        name = "agpu_plugin_" + "".join(c if c.isalnum() else ("__" if c == "/" else "_") for c in record.id)
         module = type(sys)(name)
         module.__file__ = path
         previous = sys.modules.get(name)
         sys.modules[name] = module
         sys.path.insert(0, record.dir)
-        agpu._loading = {"id": record.id, "manifest": record.manifest, "dir": record.dir}
+        agpu._loading = {"id": record.id, "manifest": record.manifest, "dir": record.dir, "project": _project}
         agpu._created = None
         try:
             exec(code, module.__dict__)
@@ -317,6 +319,7 @@ def install(record):
         return describe(error)
     plugin._bind(transport)
     record.plugin, record.modules = plugin, modules
+    agpu.assets.report(plugin)          # what plugin.json lacks for the sources and importers the code registered
     return None
 
 
@@ -337,6 +340,8 @@ def subscribe(record):
 def host_init(params):
     if params.get("protocol", PROTOCOL) != PROTOCOL:
         raise BusError("bad-params", "this host speaks bus protocol %d, the editor asked for %r" % (PROTOCOL, params.get("protocol")))
+    global _project
+    _project = params.get("project") or _project
     listed = params.get("plugins") or []
     add_environments([os.path.abspath(p["dir"]) for p in listed])
     report = []

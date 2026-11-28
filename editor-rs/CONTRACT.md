@@ -263,6 +263,29 @@ Extended v0 nodes (new props are optional):
   `scrub:<plugin>/<view>/<id>[#<index>]:<pixels>` drags a number's label (`#index` = which number of a vector / colour),
   `type:<plugin>/<view>/<picker id>#search:<text>` types into an open picker's search box.
 
+**UI vocabulary v0.2 additions** (by **polish**, 28 Nov; `crates/agpu-editor/src/ui.rs`; every earlier tree draws as
+before, with these differences in behaviour, none in props):
+
+- `dropdown`, `picker` and `color` no longer open in place: their list / picker is a floating popup anchored to the
+  widget (it flips above when there is no room below, closes on a press elsewhere or Escape, draws over the game's
+  viewports). A list popup takes the keyboard: typing filters (a filter line shows for more than 7 options or once
+  something is typed), Up / Down move, Enter picks. `picker`'s `search: false` still works: typing filters anyway.
+- `color`: the popup is a picker (saturation / value square, hue strip, an alpha strip when the value has 4
+  numbers, a hex box taking `#rrggbb` / `#rrggbbaa`, the R G B A numbers). Events are unchanged (`change`, the array).
+- `field` and every number box are one text input: cursor keys, Shift selection, word moves (Alt), select-all,
+  copy / cut / paste, undo / redo inside the box, pointer selection, input methods. `change` on every edit and
+  `submit` on Enter as before; Escape gives the keyboard back to the window.
+
+| t | props | events |
+|---|---|---|
+| `meter` | `value` 0..1, `text?` (drawn over the bar), `color?` (as `badge`), `width?` in points (default 100) | |
+| `spark` | `values: [number]` oldest first, `min?`, `max?` (default: the values' own range), `color?`, `width?` | |
+
+Test scripts: `popup-key:up|down|enter|escape|backspace`, `type:<plugin>/<view>/<id>#search:<text>` (the open popup's
+filter, as before), `field-key:<plugin>/<view>/<id>:<key>` (`left`, `shift-left`, `alt-left`, `home`, `shift-end`,
+`cmd-a`, `cmd-z`, `cmd-shift-z`, `backspace`, `delete`, `enter`, `escape`),
+`color:<plugin>/<view>/<id>:sv:<s>,<v>` / `hue:<h>` / `alpha:<a>` / `hex:#rrggbb`.
+
 The editor calls `plugin.render` when a view opens, after every `plugin.event` it sent to that view, and after
 `ui.invalidate`. Plugins keep their own state and return the whole tree; the core diffs.
 
@@ -472,6 +495,78 @@ entry. Exit code 0 = all passed.
 - Use packages of its ecosystem: the demo plugin must import and use at least one real third-party package from its
   registry (installed the ecosystem's normal way, version pinned in its lock file), to prove the point of all this.
 
+## SDK 0.2: the v0.1 surface in every SDK (by **sdk**, 28 Nov)
+
+The names below are the Python ones (`sdk/python`, the reference: `agpu/_plugin.py`, `agpu/ui.py`, `agpu/assets.py`,
+tests `sdk/python/tests/test_sdk.py`); every SDK has the same words in its own casing (`set_component` /
+`setComponent` / `SetComponent`) and its own idiom for optional arguments (keywords, an options object / table,
+a builder, a struct). Every SDK reports `sdk: "0.2.0"` in `host.init`.
+
+- **UI builders**, id first, then the main property, optional props after:
+  `section(id, title, children..., open?, header?: [node])` (event `toggle` -> handler `on_toggle`),
+  `badge(text, color?)`, `vector(id, value, label?, labels?, step?, min?, max?, mixed?)`, `color(id, value, label?)`,
+  `picker(id, text, options, label?, search?, placeholder?, wide?)` with `option(value, text?, detail?, badge?, color?)`,
+  `value(label, text, style?, badge?, color?)`, `spacer()`; on the v0 nodes: `number` `slider` / `integer` / `mixed`,
+  `toggle` `mixed`, `field` `placeholder`, `button` `style`, `list` items as `item(text, detail?, badge?, color?,
+  badges?)`, `selected` as an index or a list of indices, `multi`. Handlers found in a section's `header` too.
+  A raw node (`ui.node(t, props)`) stays for vocabulary newer than the SDK.
+- **Editor** (`plugin.editor`), errors as the SDK's `BusError`:
+  `scene.entities() / get(entity) / set(entity, ..., ordinal?)`, `scene.components(entity)`,
+  `scene.component_types()`, `scene.add_component(entity, type, values?, index?) -> index`,
+  `scene.remove_component(entity, component)`, `scene.set_component(entity, component, field, value)` and
+  `(entity, component, values)`, `scene.move_component(entity, index, to)`, `scene.create_entity({name?, mesh?,
+  material?, position?, rotation?, scale?, components?}) -> id`, `scene.delete_entity(id | [ids])`,
+  `scene.duplicate_entity(id) -> id`, `scene.save() -> {saved, path?}`, `scene.is_dirty() -> {dirty, unsavedEdits,
+  readOnly}`; `selection.get() / set(ids)`; `assets.list({type?, folder?, query?, limit?, hidden?}) -> {assets,
+  total}`, `assets.get(path)`; `commands.run(id, arguments...)` (the arguments are joined to the id with spaces);
+  `call_job(service, method, params, job?)` (a call that may answer `{pending, job}`: polled to its result, progress
+  passed on, cancel forwarded); a raw `request(method, params)`. `component` = the index in the entity's list (an
+  integer) or the type (a string) with an ordinal: typed languages take a small `Component` value (`at(index)`,
+  `of(type, ordinal = 0)`), the others an int or a string plus `ordinal`.
+- **Topics**: constants `SCENE_CHANGED`, `SELECTION_CHANGED`, `SCENE_SAVED`, `ASSETS_CHANGED` (editor topics) and
+  `ASSETS_PROGRESS` (`assets/progress`), with typed payloads where the language has types.
+- **Plugin**: `plugin.project` (the project folder, from `host.init`'s `project`, else `AGPU_PROJECT`),
+  `plugin.project_path(relative...)`, `plugin.cache_dir` (`<project>/.sgpu/plugins/<plugin id>/`, each `/`-part of
+  the id a folder, characters outside `[A-Za-z0-9._-]` as `_`; made on first use), `plugin.library` /
+  `plugin.local_id` (a library's plugin has the id `<library>/<plugin.json id>`).
+- **Asset source**: `plugin.source(x)` with `x` a `Source`: declaration members `kind`, `title`, `locations`,
+  `options`, `service` (default `source-<kind>`), `conformance`; hooks `open(session)` (set `session.title /
+  revision / license / counts`; the session carries `handle kind location options cache`, `cache_file(parts...)`
+  and whatever the author keeps on it), `items(session)` (the whole list; the SDK then answers `list` and
+  `describe`) or `list(session, path, query, types) -> (items, folders)` + `item(session, id)` for a source with its
+  own index (the SDK still pages), `describe(session, item)`, `thumbnail(session, item, size, into) -> path | none`,
+  `fetch_item(session, item, into, job) -> path(s)` or the batch `fetch(session, items, into, job) -> files`,
+  `close(session)`. The SDK does: handles and `not-found`; folders with counts from the items' paths; the query
+  (every word in the name, any depth), `types`, paging (`cursor` = the offset, `limit` default 200, order by path,
+  name, id); `dependsOn: []` on `describe`; `{path: null}` for `thumbnail: false`; unknown ids refused before a
+  fetch writes; fetched paths checked under `into` and answered relative with `format` (the extension) and `role`
+  (first = `main`, others `sidecar`); `bad-params` for missing members; a missing location = `unavailable`;
+  `poll` and `cancel`. Helpers: `item(id, name?, type?, format?, path?, size?, depends_on?, revision?, license?,
+  thumbnail?)` (defaults from the id: its extension, the usual type for it, its last part without the extension,
+  its folder), `license(id, redistributable = true, name?, url?, text?, attribution?)`, `CC0`, `type_of(format)`
+  (one table in every SDK: `sdk/python/agpu/assets.py` `_BY_TYPE`), `format_of(name)`, `browse(items, path, query,
+  types)`, `page(items, cursor, limit)`.
+- **Importer**: `plugin.importer(x)` with `x` an `Importer`: `id`, `title`, `formats`, `produces`, `version`,
+  `priority`, `service` (default `import-<id>`), `conformance`; hooks `probe(file, format)` (default: yes; an
+  exception while probing = `{ok: false, reason}`; a missing file = `{ok: false}`) and `import_file(job)` (the
+  method is `import` where the language allows the name). The job carries `file format into target options item
+  name source siblings deps`, `option(name, default)`, `sibling(format?, role?)`, `dep(id?, name?, type?)` with
+  `dep.asset(type?)` / `dep.raw(role?)`, and builds the answer: `write(name, data, type?, main?)`, `path(name,
+  type?, main?)` (for converters that write the file themselves), `asset(path, type, main?)`, `warn(text)`,
+  `target_path(relative)`; a name starting with a dot is an extension (`".png"` = `<item name>.png`). A missing raw
+  file answers `not-found` before the author's code; no `main` named = the first asset.
+- **Jobs**: `open list describe thumbnail fetch` and `import` run off the plugin's call path where the language
+  can (thread, task, goroutine; Node: a promise; Lua: a coroutine resumed by `poll`); an answer that takes longer
+  than 1.5 s is `{pending: true, job}`; `job.progress(done, total, message?)`, `job.cancelled()`, `job.check()`
+  (raises / returns the `cancelled` error), `job.wrote(path)` (removed on cancel). `Jobs` is usable by itself.
+- **plugin.json**: the SDK compares it with what the code registered when the plugin loads and prints each missing
+  entry as JSON to the host log (`provides` with the methods incl. `poll`, `cancel`; `assetSources`; `importers`);
+  `declarations(plugin)` returns them; Python also has `python3 -m agpu manifest <plugin folder> [--write]`.
+- The demo: every `hello-<lang>` has a second view `components` (the selected entity's components as sections
+  with a runs badge, an enabled toggle, a number / vector / colour / toggle / field per value, Remove, an
+  "Add component" picker, a saved / unsaved badge and Save; node ids `c<index>`, `c<index>.<field>`,
+  `c<index>.enabled`, `c<index>.remove`, `add`, `save`); `examples/sources-in-seven` has one source per language.
+
 ## The demo plugin every ecosystem ships: `hello-<lang>`
 
 In `hosts/<eco>/demo/hello-<lang>/` (the lead copies them into `examples/polyglot-editor/Editor/<eco>/`):
@@ -546,6 +641,14 @@ passes `agpu-bus run` headless.
 
 - **importers**, 28 Nov, official libraries (`libraries/`, each with agpu.json, Editor/<eco>/<plugin>, README, tests; all drive through `agpu-assets`): **agpu-sources-folder** (Python + Pillow; the reference source; 9 tests; conformance 19/19), **agpu-importers-common** (Python: trimesh, Pillow, soundfile, numpy + ufbx at the repo's pinned commit through `native/build.py`; service `import-common`: model / texture / sound / material importers and `assemble`; 31 tests; conformance 147 passed, 10 skipped alias extensions), **agpu-unitypackage** (Python + PyYAML; source by GUID with Unity's previews, importers for `unity.mat` and `unity.prefab`; 16 tests + an 11-check pipeline test; conformance 29 passed, 1 skipped). What the engine loads is written in docs/libraries-and-asset-sources.md. Tools for everyone: `libraries/tools/drive.py` (a script of service calls against one plugin's real host, handles kept) and `libraries/tools/shoot.py` (a headless engine picture of .glb files, with clips frozen at a time).
 - **importers**, 28 Nov, skeletons and animation: an FBX with a skin becomes a skinned .glb (4 influences, inverse binds from the clusters, metres, +Y up, no scaled nodes) with every take as a named clip (30 Hz, linear, time 0 = first key); an animation-only FBX becomes `<name>.clips.glb`. Options of the model importer: `clips` (other files' takes merged by bone name and place; a clip made on a rig with other bone axes is retargeted in world space against the T-pose = the zero-rotation pose of the clip's file and the bind pose of the character), `parts` (skinned meshes of other FBX files on the same skeleton: modular characters), `meshes`, `materials` / `slotMaterials`, `foldBones`, `dropBones`, `jointOrder`, `clipRename`, `static`. Verified in the engine on real packs read in place: a POLYGON Apocalypse character from the .unitypackage (prefab -> body, material and textures through GUIDs) running / idling / jumping with clips of ANIMATION_Base_Locomotion (retargeted), and a Sidekick SciFi soldier put together from its 33 part FBX with Sidekick clips (same rig, taken as they are). Synty rigs name both hands' finger bones alike: bones are matched by their path, not by name alone.
+- **polish**, 28 Nov, item 1: Cmd+Q (a `Quit` action + application menu), the Dock's Quit / `terminate:` (an `applicationShouldTerminate:` added to GPUI's delegate class) and New project now ask Save / Discard / Cancel like the close button; the prompt is a modal with a backdrop and keys (Enter, Escape, Tab / arrows, first letter). Tests: `--ask` lets a script run get the prompts; verbs `prompt:LABEL`, `prompt-key:KEY`, `close-button`, `menu-quit`, `terminate`, `crash`. Everyone who decides "ask or refuse": use `project::unattended()`, not `options.background || !options.script.is_empty()`. Details: PROGRESS.md, "Polish pass".
+
+- **importers**, 28 Nov, end of pass: also in `libraries/`: **agpu-web-sources** (TypeScript on Node + p-queue: Poly Haven, CC0; 13 offline tests on recorded fixtures; live through `agpu-assets`: mount, search, import of a model into a textured .glb with the credit line in `asset where`; conformance 20/20 against the live site; generic User-Agent, 2 requests at a time, 4 per second, cache with checksums, works offline on what it has seen) and **agpu-unreal** (a finding + `tools/UnrealProbe` on CUE4Parse 1.2.2.202611, Apache-2.0: the developer's Unreal sample is an UNCOOKED 5.3 editor project; all packages load; skeletal meshes are readable and match the Unity route to the triangle, static meshes / most textures (Oodle) / animations are not readable uncooked; the plugin itself is NOT built: README says what blocks). agpu-unitypackage now puts a character prefab's rigid parts on their bones and gives per-item revisions; the folder source gives per-item revisions and reads a .glb's external images (the untextured-.glb bug). Not built: Unity `.anim` clips, Unity Mesh `.asset` characters, the Unreal source plugin, a second website. `libraries/README.md` is the index.
+- **polish**, 28 Nov, item 2: library operations, project creation and asset import run on worker threads with progress + Cancel in the panel and the status bar (`library.cancel`, `asset.cancel`); a library added / removed (or agpu.json edited) while a project is open restarts the bus on the new plugin set, so its views appear / disappear at once. For **libraries**: I added `agpu_project::{Task, with_task, set_read_only, read_only}` to resolve.rs (a watched thread's git reports progress and can be killed; a read-only process writes no agpu.lock / .sgpu/libraries.json / Code/_libraries.gs) and exported `generated_text`. For **bus**: a `Hub::rescan()` that starts / stops only the changed plugins would avoid restarting every host.
+
+- **export**, 28 Nov evening: the web export ships the export set by default (`tools/export-set.mjs`, `tools/web/export.mjs --all | --only | --allow-non-redistributable`), verified in headless Chrome; `tools/package.mjs <project> --out <dir>` makes a self-contained macOS .app / folder (player, libsgpu, MoltenVK, kernels, the export set, warmed caches), verified headless with the source moved away; `tools/export.mjs <project> --target web|macos|windows --out <dir>` is the editor's Export command (JSON lines `AGPU_EXPORT {...}`). Details and what is not verified: `editor-rs/handover/export.md`.
+
+- **anim-core**, 28 Nov, animation as code (engine side; docs/animation.md, handover in editor-rs/handover/anim-core.md): a component's `Pose Animate(Skeleton sk, float dt)` builds the pose with calls (Clip.Sample, Pose.Blend, Layer with bone masks, additive, Mirror, LockRoot / RootDelta, Inertial, IK.TwoBone / LookAt / Chain / FootPlant, Spring, Ragdoll) and runs unchanged as GpuComponent, CpuComponent or (on the GPU) MixedComponent; `Bones.World / Velocity` from any component, this frame's on the GPU. Verified: `node tests/animation/run.mjs` (44 checks: 13 operations agree between GPU and CPU to 0.00002 in; examples/animation-basics). Measured (M1 Pro, 88 joints, blend + layer + 2 two-bone IK + look-at): 1,000 characters 1.43 ms per frame on the GPU, 100 characters 1.26 ms on the CPU. New in sgpu.h (append-only): `sg_game_anim_debug_watch / _json / _skeleton_json / _bones` (the Animation debugger's data, shape agreed with **polish**). Scenes: `"clips": ["file.glb"]` on a mesh binds animations of other files by joint name. Runtime request applied: libraries' comp_gsharp.c fingerprint (library code roots in the GPU# cache key and stamp), so the generated `Code/_libraries.gs` workaround and the code watcher can go once **libraries** confirms with tests/libraries. Test runners: tests/scene and tests/components now build on macOS (system cc), build.mjs has `--jobs N`. Not done: ragdoll blend verified end to end (seam with **ragdoll** is in), web for CPU components that animate, motion matching.
 
 ## Change requests (append: name, what, why)
 
@@ -569,3 +672,4 @@ passes `agpu-bus run` headless.
   Nothing else changes: the request to gsc stays `{code, out, shown, project}` (gsc reads the roots file itself through `project`), manifest `source` of a library type is the library file's absolute path (`f->path` is then `code_dir + "/" + that`, which nothing reads). Afterwards I delete `CODE_STAMP` / `write_code_stamp` / `CodeWatch` from `crates/agpu-project` and `tests/libraries/run.mjs reload` must pass without `agpu resolve --watch`. Also seen: `sgpu-player` on macOS has no `--realtime` (tests/gsharp/run.mjs `reload` uses it).
 - **importers**, runtime, clips and sounds (for the lead to pass on; **anim-core** knows): (1) **clips from other files.** `scene_clip_find` only finds the animations inside the skinned mesh's own .glb, so an importer has to merge every clip into every character (hundreds of clips x every character). Wanted: a mesh entry key `"clips": ["anims/run.clips.glb", ...]` (or a project-wide clip list) whose glTF animations are bound to the mesh's skeleton by joint name (by path where names repeat: Synty rigs name both hands' fingers alike), sampled as local TRS. `<name>.clips.glb` as agpu-importers-common writes it is such a file: joint nodes with their rest TRS, animations with linear T / R / S samplers, no mesh; each node's `extras.zero` holds its joint-orient rotation for a loader that wants to retarget. (2) **OGG Vorbis**: `audio.c` looks for `.ogg` but miniaudio decodes it only with `stb_vorbis` compiled in, and `third_party/stb` has no `stb_vorbis.c`; today the sound importer turns .ogg into .wav (10x the size for music). Wanted: `stb_vorbis.c` in the build. (3) **Material maps in scene materials**: a scene material takes `texture` only; `normalTexture`, `ormTexture`, `emissiveTexture` keys would let imported materials (`*.material.json`) keep maps that today survive only inside a model's glTF material. (4) `"animation": {"time": t, "speed": 0}` holds a pose, which `libraries/tools/shoot.py` relies on for pictures: please keep it.
 - **anim-game**, runtime (particles, for the lead to pass on): with `--validation` on macOS every frame of a project that has a ParticleEmitter logs `vkCmdUpdateBuffer(): was called in VkCommandBuffer ... which is now in an invalid state ... VkBuffer ... was destroyed which was used by VkDescriptorSet ...` (a buffer destroyed or regrown while a descriptor set of the frame's command buffer still refers to it). Repro without my project: `build/sgpu-player examples/particles --headless --validation --frames 12` = 116 errors, exit 3; `examples/ui-kit`, `pushover`, `skinning` = 0. tests/animation-playground/run.mjs counts exactly these lines as known and fails on any other; remove that exemption when fixed.
+- **ragdoll-feel**, 28 Nov: `docs/ragdolls.md` (what a good ragdoll is: parts, masses, joint reference table, tuning, acceptance list, sources), `tools/ragdoll/humanoid-ragdoll.mjs` (authored description for a humanoid .glb), `tests/ragdoll/scenarios.mjs` + `score.mjs` + `sheet.mjs` (scenario set, score table on the rendered skeleton, contact sheets; on ragdoll's lib.mjs / ragdoll_probe.c). Baseline of the generated Sidekick ragdoll: 11 parts, no arms, knees 35 to 70 deg past straight, 20 cm self-penetration. Run: `lockf -k editor-rs/.build.lock perl -e 'alarm 420; exec @ARGV' node tests/ragdoll/score.mjs --generated [scenario ...]`. Handover: editor-rs/handover/ragdoll-feel.md.

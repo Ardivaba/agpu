@@ -61,12 +61,13 @@ function log(text) {
 const plugins = new Map();          // id -> { id, dir, manifest, worker, subscribed }
 const outgoing = new Map();         // our request id -> { worker, local } (a plugin's call) or { resolve } (the host's own)
 let nextId = 0;
+let project = process.env.AGPU_PROJECT || null;     // the open project's folder: `host.init` says it
 
 /** Start a thread for the plugin and load its code there. Resolves to { worker, topics } or { error }. */
 function start(record) {
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./runtime.mjs", import.meta.url), {
-      workerData: { id: record.id, dir: record.dir, manifest: record.manifest, sdkDir: SDK_DIR },
+      workerData: { id: record.id, dir: record.dir, manifest: record.manifest, sdkDir: SDK_DIR, project },
       stdout: true, stderr: true, name: record.id,
     });
     worker.inflight = new Set();      // ids of the editor's requests this thread has not answered yet
@@ -165,6 +166,7 @@ async function hostInit(message) {
   if ((params.protocol ?? PROTOCOL) !== PROTOCOL) {
     return writeMessage({ id: message.id, error: { code: "bad-params", message: `this host speaks bus protocol ${PROTOCOL}, the editor asked for ${params.protocol}` } });
   }
+  if (typeof params.project === "string" && params.project) project = params.project;
   const started = (params.plugins ?? []).map(async (listed) => {
     const dir = existsSync(listed.dir) ? realpathSync(listed.dir) : path.resolve(listed.dir);
     const record = { id: listed.id, dir, manifest: listed.manifest ?? { id: listed.id }, worker: null, subscribed: new Set() };

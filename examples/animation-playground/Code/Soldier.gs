@@ -1,48 +1,54 @@
 /// <summary>
 /// One soldier: the player's (Index 0) or one of the crowd. Every soldier runs this same component with its own
-/// state: where it stands and goes, what it is doing, which emote reached it and when. Who it is (pace, posture,
-/// which idles it favours, how quickly it reacts) comes from hashes of its Index, so no two behave alike and nothing
-/// about them is authored.
+/// state, and its animation is the code in Animate: a pose is a value that gets sampled, blended, layered, leaned,
+/// turned to look and pushed about, per instance, on the GPU. No graph: the state machine is the fields below.
+/// Who a soldier is (pace, height, restlessness, which stances and fidgets it favours, how fast it reacts) comes from
+/// hashes of its Index, so no two behave alike and nothing about them is authored.
 /// </summary>
 [Title( "Soldier" ), Category( "Animation Playground" ), Icon( "directions_walk" )]
+[Animation( Joints = 96, Poses = 12 )]
 public sealed class Soldier : GpuComponent
 {
 	/// <summary>0 = the player's soldier; 1.. = the crowd, nearest the middle first.</summary>
 	[Property] public int Index { get; set; }
 
+	// where it is and what it is doing
 	[State] public Vector3 Feet;
 	[State] public Vector3 Velocity;
+	[State] public Vector3 Push;         // acceleration, smoothed: what the body leans into
 	[State] public Vector3 Home;
 	[State] public Vector3 Goal;
 	[State] public float Yaw;            // where the body faces, degrees
 	[State] public int Mode;
 	[State] public float ModeUntil;      // on the director's clock
 	[State] public int Roll;             // counts decisions: seeds the next one
-	[State] public uint Stance;          // the idle clip stood in
-	[State] public uint Act;             // the clip of the emote or one-off being done
-	[State] public int ActLoops;
+	[State] public int Strafe;           // the player's: face the camera and strafe
+	// an act: an emote or a fidget, layered over whatever the legs are doing
+	[State] public int Act;              // 0 = none, else 1 + kind * 16 + pick
+	[State] public float ActStart, ActEnd;
 	[State] public int SeenEmote;        // the director's EmoteCount this soldier has scheduled
 	[State] public float RespondAt;
 	[State] public int RespondKind;
-	[State] public int Strafe;           // the player's: face the camera and strafe
-	[State] public float DownUntil;      // limp until then (the director's clock)
+	// the pose's own state
+	[State] public int Stance;
+	[State] public float StanceTime;
+	[State] public float Stride;         // where in the stride the legs are, 0..1, shared by every gait
+	[State] public float ActWeight, LookWeight;
+	[State] public Vector3 LookPoint;
+	[State] public Vector3 FlinchAxis;
+	[State] public float FlinchAt;
+	// physics
+	[State] public float DownUntil;      // limp until then
 	[State] public int Hits;
-	[State] public Vector3 HandL, HandR; // where the hands were a tick ago: their speed makes the trails
+	[State] public float Tall;           // this soldier's scale
 	[State] public int Planted;          // bit 0 / 1: the left / right foot is on the ground
 	[State] public float FootAbove;      // the lower ankle's height over the ground's visible surface, inches (the tests read it)
-	[State] public uint Playing;
-	[State] public float PlayingRate;
 
-	public const int Idle = 0, Walk = 1, Emote = 2, Fidget = 3, Down = 4;
+	public const int Idle = 0, Walk = 1, Down = 4;
+	public const int Fidgets = 6;        // the act kind after the director's emotes
 	const float Inch = 39.37f;           // inches in a metre
-	const float WalkPace = 1.4516f * Inch, RunPace = 2.5852f * Inch, SprintPace = 7.243f * Inch;   // what the clips cover (ClipCatalog)
+	const float WalkPace = 1.4516f * Inch, RunPace = 2.5852f * Inch, SprintPace = 7.243f * Inch;   // what the clips cover (models/clips.json)
 	const float ModelYaw = 180;          // the models face the other way along X
-
-	[Glsl( "SG_JOINT_soldier0_hand_l" )] static uint JHandL => 0;
-	[Glsl( "SG_JOINT_soldier0_hand_r" )] static uint JHandR => 0;
-	[Glsl( "SG_JOINT_soldier0_foot_l" )] static uint JFootL => 0;
-	[Glsl( "SG_JOINT_soldier0_foot_r" )] static uint JFootR => 0;
-	[Glsl( "SG_JOINT_soldier0_head" )] static uint JHead => 0;
 
 	SkinnedModelRenderer Model => GetComponent<SkinnedModelRenderer>();
 	/// <summary>A number in [0, 1) that is this soldier's own: the same every time for the same k.</summary>
@@ -50,6 +56,7 @@ public sealed class Soldier : GpuComponent
 	/// <summary>A fresh roll for this soldier's next decision.</summary>
 	float Rolled( uint k ) => Random.Float( Random.Hash( Random.Hash( (uint)Index, (uint)Roll ), k ) );
 	float Pace => 0.82f + Own( 1 ) * 0.36f;
+	bool Acting( Playground dir ) => Act != 0 && dir.Clock < ActEnd;
 
 	protected override void OnStart()
 	{
@@ -57,11 +64,14 @@ public sealed class Soldier : GpuComponent
 		Home = Feet;
 		Goal = Feet;
 		Yaw = Index == 0 ? 0 : WorldRotation.Angles().yaw + ModelYaw;
-		Stance = Clips.BL_Idle_Standing;
 		ModeUntil = Own( 2 ) * 6;
 		RespondAt = -1;
-		float tall = 0.95f + Own( 3 ) * 0.1f;
-		if ( Index != 0 ) WorldScale = new Vector3( tall, tall, tall );
+		Stance = (int)( Own( 14 ) * 8 );
+		StanceTime = Own( 15 ) * 5;
+		FlinchAt = -100;
+		LookPoint = Feet + Rotation.FromYaw( Yaw ).Forward * 200 + Vector3.Up * 60;
+		Tall = Index == 0 ? 1 : 0.95f + Own( 3 ) * 0.1f;
+		WorldScale = new Vector3( Tall, Tall, Tall );
 	}
 
 	protected override void OnFixedUpdate()
@@ -81,69 +91,216 @@ public sealed class Soldier : GpuComponent
 			Model.StopRagdoll( 0.7f );
 			Feet = WorldPosition.WithZ( Home.z );
 			Rest( dir );
-			Playing = uint.MaxValue;
 		}
+		var before = Velocity;
 		Hear( dir );
 		if ( Index == 0 ) Steer( dir, dt ); else Think( dir, dt );
+		if ( dt > 0 ) Push = Vector3.Lerp( ( Velocity - before ) / dt, Push, MathF.Exp( -10 * dt ) );
 
 		Feet += Velocity * dt;
-		Model.Move( Feet, Rotation.FromYaw( Yaw + ModelYaw ) );
-		Animate( dir );
-		FootAbove = MathF.Min( Model.JointPosition( JFootL ).z, Model.JointPosition( JFootR ).z ) - dir.GroundTop;
-		if ( dir.UseParticles != 0 ) Effects( dir, dt );
+		// through the kinematic capsule, which takes the GameObject's transform (its own centre is 0.9 m up: the scene's "center").
+		// Not SkinnedModelRenderer.Move: with a centred body that adds the centre a second time and the soldier floats.
+		Rigidbody.SetKinematicTarget( Feet, Rotation.FromYaw( Yaw + ModelYaw ) );
+		if ( dir.UseParticles != 0 ) Effects( dir );
 	}
 
-	// ---------------------------------------------------------------- physics in the loop
-
-	/// <summary>Something flying hit this soldier: sparks at the contact, and a hard enough hit takes them off their feet.</summary>
-	protected override void OnCollisionStart( Collision c )
-	{
-		var dir = Scene.First<Playground>();
-		if ( !dir.IsValid() || Mode == Down || c.Other.Body.Type != BodyType.Dynamic ) return;
-		float hard = c.Contact.NormalSpeed;
-		if ( hard < 60 ) return;
-		Hits++;
-		if ( dir.UseParticles != 0 ) dir.Sparks.BurstAt( (int)MathX.Clamp( hard / 5, 16, 120 ), c.Contact.Point, c.Contact.Normal );
-		if ( dir.UseRagdoll == 0 ) return;
-		var push = ( -c.Contact.Normal ).WithZ( 0.25f ).Normal;
-		Model.Ragdoll( push * MathX.Clamp( hard, 120, 900 ) * 6 );
-		Mode = Down;
-		DownUntil = dir.Clock + 2.2f + Own( 12 ) * 1.5f;
-		RespondAt = -1;
-	}
-
-	// ---------------------------------------------------------------- bones driving effects
+	// ---------------------------------------------------------------- the animation
 
 	/// <summary>
-	/// Particles straight off the skeleton: dust where a foot comes down while moving, and trails from the hands while
-	/// emoting, brighter the faster the hand moves. The joints are read on the GPU in the same script that moves them.
+	/// The pose, every frame. Read top to bottom it is the whole "animation graph": legs by speed and direction, an
+	/// act over the top, a lean from acceleration, a flinch from the last hit, the head and spine turned to what the
+	/// soldier is looking at.
 	/// </summary>
-	void Effects( Playground dir, float dt )
+	protected override Pose Animate( Skeleton sk, float frame )
 	{
-		var model = Model;
-		var footL = model.JointPosition( JFootL );
-		var footR = model.JointPosition( JFootR );
-		float ground = Feet.z + 5.5f;      // the ankle's height when the foot is flat
-		int planted = ( footL.z < ground ? 1 : 0 ) | ( footR.z < ground ? 2 : 0 );
-		float speed = Velocity.Length;
-		if ( speed > 70 )
-		{
-			if ( ( planted & 1 ) != 0 && ( Planted & 1 ) == 0 ) dir.Dust.BurstAt( speed > 180 ? 9 : 4, footL.WithZ( Feet.z + 1 ), Vector3.Up - Velocity.Normal * 0.6f );
-			if ( ( planted & 2 ) != 0 && ( Planted & 2 ) == 0 ) dir.Dust.BurstAt( speed > 180 ? 9 : 4, footR.WithZ( Feet.z + 1 ), Vector3.Up - Velocity.Normal * 0.6f );
-		}
-		Planted = planted;
+		var dir = Scene.First<Playground>();
+		if ( !dir.IsValid() || Index > dir.Active || Mode == Down ) return sk.Current();
+		float dt = frame * dir.TimeScale;
+		var local = ( Rotation.FromYaw( -Yaw ) * Velocity ).WithZ( 0 );      // X ahead, Y to the left
+		float speed = local.Length;
 
-		var handL = model.JointPosition( JHandL );
-		var handR = model.JointPosition( JHandR );
-		if ( Mode == Emote && dt > 0 )
+		Pose pose = Legs( sk, dt, local, speed );
+
+		// an emote or a fidget: the whole body when standing, from the spine up over moving legs
+		bool acting = Acting( dir );
+		ActWeight = dir.UseInertial != 0 ? ( acting ? 1f : 0f ) : Anim.Fade( ActWeight, acting, 0.25f, dt );
+		if ( ActWeight > 0.001f )
 		{
-			var tint = Color.Lerp( new Color( 0.2f, 0.9f, 1f, 1f ), new Color( 1f, 0.35f, 0.9f, 1f ), Own( 13 ) );
-			var vl = ( handL - HandL ) / dt;
-			var vr = ( handR - HandR ) / dt;
-			if ( vl.Length > 55 && vl.Length < 2000 ) Particles.Emit( handL, vl * 0.15f + Vector3.Up * 6, tint, 2.6f, 0.45f );
-			if ( vr.Length > 55 && vr.Length < 2000 ) Particles.Emit( handR, vr * 0.15f + Vector3.Up * 6, tint, 2.6f, 0.45f );
+			var over = ActClip( sk, Act ).Sample( dir.Clock - ActStart, Looping( Act ) );
+			float still = 1 - MathX.Clamp( speed / 30, 0, 1 );
+			pose = pose.Layer( over, sk.Mask( "spine_01" ), ActWeight );
+			pose = pose.Layer( over, sk.Mask( "spine_01" ).Inverted, ActWeight * still );
 		}
-		HandL = handL; HandR = handR;
+		// a change of what the body is doing is not cross-faded: the jump is measured and decays (toggle N to see the cut)
+		if ( dir.UseInertial != 0 ) pose = pose.Inertial( ( acting ? Act : 0 ) * 16 + Stance, 0.12f );
+
+		// lean into acceleration: forward when setting off, back when stopping, into the turn when turning
+		var push = Push.WithZ( 0 );
+		if ( push.Length > 20 )
+		{
+			var lean = Rotation.FromAxis( Vector3.Cross( Vector3.Up, push.Normal ), MathX.Clamp( push.Length * 0.02f, 0, 9 ) );
+			pose = pose.Rotate( sk.Bone( "spine_01" ), lean, 1 );
+			pose = pose.Rotate( sk.Bone( "spine_03" ), lean, 1 );
+		}
+		// the last hit: the trunk rocks away from it and settles
+		float since = dir.Clock - FlinchAt;
+		if ( since < 1.2f ) pose = pose.Rotate( sk.Bone( "spine_02" ), Rotation.FromAxis( FlinchAxis, 26 * MathF.Exp( -4.5f * since ) * MathF.Cos( 13 * since ) ), 1 );
+
+		// eyes on something: the head leads, the spine follows
+		LookWeight = Anim.Fade( LookWeight, dir.UseLook != 0 && Looks( dir ), 0.35f, dt );
+		if ( LookWeight > 0.001f ) pose = IK.LookAt( pose, sk.Bone( "head" ), LookPoint, 75, LookWeight, 4 );
+
+		FootAbove = MathF.Min( pose.Bone( sk.Bone( "foot_l" ) ).Position.z, pose.Bone( sk.Bone( "foot_r" ) ).Position.z ) - dir.GroundTop;
+		return pose;
+	}
+
+	/// <summary>
+	/// Locomotion: a stance when still, then walk, run and sprint blended by speed, each gait a blend of its forward /
+	/// back and left / right clips by direction. Every gait is sampled at the same point of the stride, so feet stay in
+	/// step through any blend, and the stride advances by the ground actually covered, so feet do not slide.
+	/// </summary>
+	Pose Legs( Skeleton sk, float dt, Vector3 local, float speed )
+	{
+		StanceTime += dt * ( 0.9f + Own( 9 ) * 0.2f );
+		Pose pose = StanceClip( sk, Stance ).Sample( StanceTime );
+		if ( speed < 1.5f ) return pose;
+
+		int slow = speed < RunPace ? 0 : 1;                           // the two gaits either side of this speed
+		float paceA = slow == 0 ? WalkPace : RunPace, paceB = slow == 0 ? RunPace : SprintPace;
+		float w = MathX.Clamp( ( speed - paceA ) / ( paceB - paceA ), 0, 1 );
+		float seconds = MathX.Lerp( GaitSeconds( sk, slow ), GaitSeconds( sk, slow + 1 ), w );
+		float covers = MathX.Lerp( paceA, paceB, w );
+		Stride += dt / seconds * MathX.Clamp( speed / covers, 0.55f, 1.5f );
+		Stride -= MathF.Floor( Stride );
+
+		Pose gait = Gait( sk, slow, local );
+		if ( w > 0.01f ) gait = Pose.Blend( gait, Gait( sk, slow + 1, local ), w );
+		return Pose.Blend( pose, gait, MathX.Clamp( speed / ( WalkPace * 0.6f ), 0, 1 ) );
+	}
+
+	float GaitSeconds( Skeleton sk, int gait ) => gait == 0 ? sk.Clip( "BL_Walk_FwdStrafeF" ).Length : gait == 1 ? sk.Clip( "BL_Run_FwdStrafeF" ).Length : sk.Clip( "BL_Sprint_F" ).Length;
+
+	/// <summary>One gait (0 walk, 1 run, 2 sprint) heading the way the body moves relative to where it faces.</summary>
+	Pose Gait( Skeleton sk, int gait, Vector3 local )
+	{
+		float ax = MathF.Abs( local.x ), ay = MathF.Abs( local.y ), side = ay / MathF.Max( ax + ay, 0.001f );
+		Clip along, across;
+		if ( gait == 0 )
+		{
+			along = local.x >= 0 ? sk.Clip( "BL_Walk_FwdStrafeF" ) : sk.Clip( "BL_Walk_BckStrafeB" );
+			across = local.y >= 0 ? sk.Clip( "BL_Walk_FwdStrafeL" ) : sk.Clip( "BL_Walk_FwdStrafeR" );
+		}
+		else
+		{
+			along = local.x < 0 ? sk.Clip( "BL_Run_BckStrafeB" ) : gait == 2 ? sk.Clip( "BL_Sprint_F" ) : sk.Clip( "BL_Run_FwdStrafeF" );
+			across = local.y >= 0 ? sk.Clip( "BL_Run_FwdStrafeL" ) : sk.Clip( "BL_Run_FwdStrafeR" );
+		}
+		Pose pose = along.Sample( Stride * along.Length );
+		if ( side > 0.02f ) pose = Pose.Blend( pose, across.Sample( Stride * across.Length ), side );
+		return pose;
+	}
+
+	/// <summary>What the soldier looks at, if anything: the player's looks where the camera does; the crowd at the player when he is near, or at where the emote they answer came from.</summary>
+	bool Looks( Playground dir )
+	{
+		var want = LookPoint;
+		bool looks = false;
+		var head = Feet + Vector3.Up * 62 * Tall;
+		if ( Index == 0 )
+		{
+			var cam = Scene.First<OrbitCamera>();
+			if ( cam.IsValid() ) { want = head + new Angles( cam.Pitch - 12, cam.Yaw, 0 ).ToRotation().Forward * 300; looks = true; }
+		}
+		else
+		{
+			var player = dir.Player;
+			var to = player.Feet + Vector3.Up * 62 - head;
+			// the nosier ones notice from further off; nobody cranes at what is behind them
+			bool near = to.Length < 110 + Own( 4 ) * 170 && Vector3.Dot( to.Normal, Rotation.FromYaw( Yaw ).Forward ) > -0.35f;
+			if ( near ) { want = player.Feet + Vector3.Up * 62; looks = true; }
+			else if ( Acting( dir ) && ActKind( Act ) < Fidgets && ActKind( Act ) != Playground.Wave ) { want = dir.EmoteOrigin + Vector3.Up * 60; looks = ( want - head ).Length > 40; }
+		}
+		LookPoint = Vector3.Lerp( want, LookPoint, MathF.Exp( -8 * Time.Delta ) );
+		return looks;
+	}
+
+	// ---------------------------------------------------------------- the clips, by name
+
+	static int ActKind( int act ) => ( act - 1 ) / 16;
+	static bool Looping( int act ) => ActKind( act ) == Playground.Dance;
+
+	Clip StanceClip( Skeleton sk, int k )
+	{
+		if ( k == 1 ) return sk.Clip( "IDL_Base" );
+		if ( k == 2 ) return sk.Clip( "IDL_ArmsFolded_Casual_Loop" );
+		if ( k == 3 ) return sk.Clip( "IDL_HandsOnHips_Base_Loop" );
+		if ( k == 4 ) return sk.Clip( "IDL_Posture_Slumped_Loop" );
+		if ( k == 5 ) return sk.Clip( "IDL_Posture_Aggressive_Loop" );
+		if ( k == 6 ) return sk.Clip( "IDL_Thoughtful_L_Loop" );
+		if ( k == 7 ) return sk.Clip( "IDL_ArmsFolded_Grumpy_Loop" );
+		return sk.Clip( "BL_Idle_Standing" );
+	}
+
+	Clip ActClip( Skeleton sk, int act )
+	{
+		int kind = ActKind( act ), pick = ( act - 1 ) % 16;
+		if ( kind == Playground.Wave ) return sk.Clip( "EMOT_Happy_ArmsRaised" );
+		if ( kind == Playground.Faint ) return sk.Clip( "EMOT_Sad_MelodramaticFaint" );
+		if ( kind == Playground.Salute ) return pick % 3 == 0 ? sk.Clip( "EMOT_Greet_Salute_Stomp" ) : pick % 3 == 1 ? sk.Clip( "EMOT_Greet_Bow" ) : sk.Clip( "EMOT_Greet_Salute" );
+		if ( kind == Playground.Dance )
+		{
+			if ( pick % 5 == 0 ) return sk.Clip( "EMOT_Dance_Twist" );
+			if ( pick % 5 == 1 ) return sk.Clip( "EMOT_Dance_ChestPump" );
+			if ( pick % 5 == 2 ) return sk.Clip( "EMOT_Dance_GreasedLightnin" );
+			if ( pick % 5 == 3 ) return sk.Clip( "EMOT_Dance_RunningStep" );
+			return sk.Clip( "EMOT_Dance_Spin_Slick" );
+		}
+		if ( kind == Playground.Taunt )
+		{
+			if ( pick % 8 == 0 ) return sk.Clip( "EMOT_Taunt_LaughAndPoint" );
+			if ( pick % 8 == 1 ) return sk.Clip( "EMOT_Taunt_SlowClap" );
+			if ( pick % 8 == 2 ) return sk.Clip( "EMOT_Aggressive_Roar_High" );
+			if ( pick % 8 == 3 ) return sk.Clip( "EMOT_Sporty_Flex_Biceps" );
+			if ( pick % 8 == 4 ) return sk.Clip( "EMOT_Taunt_Raspberry" );
+			if ( pick % 8 == 5 ) return sk.Clip( "EMOT_Taunt_MockCrying" );
+			if ( pick % 8 == 6 ) return sk.Clip( "EMOT_Aggressive_ThroatSlit" );
+			return sk.Clip( "EMOT_Angry_ShakeFist" );
+		}
+		if ( kind == Playground.Cheer )
+		{
+			if ( pick % 8 == 0 ) return sk.Clip( "EMOT_Happy_ArmsRaised" );
+			if ( pick % 8 == 1 ) return sk.Clip( "EMOT_Happy_FistPump" );
+			if ( pick % 8 == 2 ) return sk.Clip( "EMOT_Greet_Wave" );
+			if ( pick % 8 == 3 ) return sk.Clip( "EMOT_Celebrate_AirGuitar" );
+			if ( pick % 8 == 4 ) return sk.Clip( "EMOT_Celebrate_Clapping_Polite" );
+			if ( pick % 8 == 5 ) return sk.Clip( "EMOT_Happy_TwoThumbs_Bold" );
+			if ( pick % 8 == 6 ) return sk.Clip( "EMOT_Celebrate_BeatChest" );
+			return sk.Clip( "EMOT_Celebrate_Dab" );
+		}
+		// fidgets
+		if ( pick % 12 == 0 ) return sk.Clip( "IDL_Bored_FootTap" );
+		if ( pick % 12 == 1 ) return sk.Clip( "IDL_Look_L" );
+		if ( pick % 12 == 2 ) return sk.Clip( "IDL_Look_R" );
+		if ( pick % 12 == 3 ) return sk.Clip( "IDL_Stretch_Arms" );
+		if ( pick % 12 == 4 ) return sk.Clip( "IDL_Yawn" );
+		if ( pick % 12 == 5 ) return sk.Clip( "IDL_WeightShift_L" );
+		if ( pick % 12 == 6 ) return sk.Clip( "IDL_CheckWatch" );
+		if ( pick % 12 == 7 ) return sk.Clip( "IDL_Bored_KickGround" );
+		if ( pick % 12 == 8 ) return sk.Clip( "IDL_Stretch_Shoulders" );
+		if ( pick % 12 == 9 ) return sk.Clip( "IDL_Inspect_Hands" );
+		if ( pick % 12 == 10 ) return sk.Clip( "IDL_HeadNod_Small" );
+		return sk.Clip( "IDL_WeightShift_R" );
+	}
+	/// <summary>How long an act runs, seconds: gameplay code has no skeleton to ask, so emotes get a set time and the pose samples the clip clamped.</summary>
+	static float ActSeconds( int act )
+	{
+		int kind = ActKind( act );
+		if ( kind == Playground.Wave ) return 2.6f;
+		if ( kind == Playground.Faint ) return 5;
+		if ( kind == Playground.Salute ) return 2.8f;
+		if ( kind == Playground.Taunt ) return 3.2f;
+		if ( kind == Playground.Cheer ) return 2.8f;
+		return 3;
 	}
 
 	// ---------------------------------------------------------------- the player
@@ -154,19 +311,22 @@ public sealed class Soldier : GpuComponent
 		if ( keys.KeyPressed( Keys.C ) ) Strafe = 1 - Strafe;
 		var cam = Scene.First<OrbitCamera>();
 		float camYaw = cam.IsValid() ? cam.Yaw : 0;
-		var facing = Rotation.FromYaw( camYaw );
 		var move = keys.AnalogMove;
-		if ( dir.Tour != 0 ) { float t = dir.TourClock; move = t < 13 ? new Vector3( 1, 0, 0 ) : Vector3.Zero; camYaw = t * 28; facing = Rotation.FromYaw( camYaw ); }
+		float speed = keys.KeyDown( Keys.Shift ) ? SprintPace : keys.KeyDown( Keys.Alt ) ? WalkPace : RunPace;
+		if ( dir.Tour != 0 )
+		{
+			// the tour walks him in a wide circle: walk, run, sprint, then stand
+			float t = dir.TourClock;
+			camYaw = t * 28;
+			move = t < 13 ? new Vector3( 1, 0, 0 ) : Vector3.Zero;
+			speed = t < 5 ? WalkPace : t < 10 ? RunPace : SprintPace;
+		}
+		var facing = Rotation.FromYaw( camYaw );
 		var wish = facing.Forward * move.x + facing.Left * move.y;
 		if ( wish.Length > 1 ) wish = wish.Normal;
-		float speed = keys.KeyDown( Keys.Shift ) ? SprintPace : keys.KeyDown( Keys.Alt ) ? WalkPace : RunPace;
-		if ( dir.Tour != 0 ) speed = dir.TourClock < 5 ? WalkPace : dir.TourClock < 10 ? RunPace : SprintPace;
-		if ( Mode == Emote && wish.Length > 0.1f ) Mode = Idle;      // moving cancels an emote
-		if ( Mode == Emote ) wish = Vector3.Zero;
-		Velocity = Vector3.Lerp( wish * speed, Velocity, MathF.Exp( -9 * dt ) ).WithZ( 0 );
+		Velocity = Vector3.Lerp( wish * speed, Velocity, MathF.Exp( -7 * dt ) ).WithZ( 0 );
 		if ( Strafe != 0 ) Turn( camYaw, 720 * dt );
 		else if ( Velocity.Length > 12 ) Turn( MathF.Atan2( Velocity.y, Velocity.x ) * 57.29578f, 540 * dt );
-		if ( Mode == Emote && dir.Clock > ModeUntil ) Mode = Idle;
 	}
 
 	// ---------------------------------------------------------------- the crowd
@@ -176,13 +336,9 @@ public sealed class Soldier : GpuComponent
 		var player = dir.Player;
 		var toPlayer = ( player.IsValid() ? player.Feet : Feet + Vector3.Forward * 10000 ) - Feet;
 		float near = toPlayer.Length;
+		bool acting = Acting( dir );
 
-		if ( Mode == Emote || Mode == Fidget )
-		{
-			Velocity = Vector3.Lerp( Vector3.Zero, Velocity, MathF.Exp( -8 * dt ) );
-			if ( dir.Clock > ModeUntil ) Rest( dir );
-		}
-		else if ( Mode == Walk )
+		if ( Mode == Walk )
 		{
 			var to = ( Goal - Feet ).WithZ( 0 );
 			if ( to.Length < 8 || dir.Clock > ModeUntil ) Rest( dir );
@@ -196,13 +352,11 @@ public sealed class Soldier : GpuComponent
 		else
 		{
 			Velocity = Vector3.Lerp( Vector3.Zero, Velocity, MathF.Exp( -8 * dt ) );
-			// notice the player: turn to them when they come close (the nosier ones from further off)
-			if ( near < 90 + Own( 4 ) * 110 && near > 1 ) Turn( MathF.Atan2( toPlayer.y, toPlayer.x ) * 57.29578f, ( 40 + Own( 5 ) * 120 ) * dt );
-			if ( dir.Clock > ModeUntil ) Decide( dir );
+			if ( !acting && dir.Clock > ModeUntil ) Decide( dir );
 		}
 
 		// step aside: nobody stands in the player's way
-		if ( near < 42 && near > 0.01f && Mode != Emote )
+		if ( near < 42 && near > 0.01f )
 		{
 			var away = ( -toPlayer ).WithZ( 0 ).Normal;
 			var side = new Vector3( -away.y, away.x, 0 ) * ( Own( 6 ) < 0.5f ? 1f : -1f );
@@ -232,18 +386,20 @@ public sealed class Soldier : GpuComponent
 			Mode = Walk;
 			ModeUntil = dir.Clock + 6;
 		}
-		else if ( what < 0.7f )
-		{
-			Mode = Fidget;
-			Act = FidgetClip( (int)( Rolled( 5 ) * 7 ) );
-			ActLoops = 0;
-			ModeUntil = dir.Clock + Anim.Duration( Act ) - 0.25f;
-		}
+		else if ( what < 0.7f ) Begin( dir, Fidgets, (int)( Rolled( 5 ) * 12 ) );
 		else
 		{
-			Stance = StanceClip( (int)( Rolled( 6 ) * 4 ) );
+			Stance = (int)( Rolled( 6 ) * 8 );
 			ModeUntil = dir.Clock + 3 + Rolled( 7 ) * 8;
 		}
+	}
+
+	void Begin( Playground dir, int kind, int pick )
+	{
+		Act = 1 + kind * 16 + pick;
+		ActStart = dir.Clock;
+		ActEnd = dir.Clock + ( Looping( Act ) ? 6 + Rolled( 10 ) * 4 : ActSeconds( Act ) );
+		ModeUntil = MathF.Max( ModeUntil, ActEnd + Rolled( 12 ) * 2 );
 	}
 
 	// ---------------------------------------------------------------- emotes that spread
@@ -266,73 +422,69 @@ public sealed class Soldier : GpuComponent
 		RespondAt = -1;
 		Roll++;
 		if ( Index != 0 && Rolled( 8 ) < 0.04f ) return;                 // a few don't join in
-		Act = EmoteClip( RespondKind, (int)( Rolled( 9 ) * 4 ) );
-		ActLoops = RespondKind == Playground.Dance ? 1 : 0;
-		Mode = Emote;
-		ModeUntil = dir.Clock + ( ActLoops != 0 ? 6 + Rolled( 10 ) * 4 : Anim.Duration( Act ) - 0.25f );
-		// most turn to face where it came from
+		Begin( dir, RespondKind, (int)( Rolled( 9 ) * 16 ) );
+		// some of those standing turn their whole body to where it came from; the rest only look
 		var to = dir.EmoteOrigin - Feet;
-		if ( Index != 0 && RespondKind != Playground.Wave && to.Length > 20 && Rolled( 11 ) < 0.7f ) Yaw = MathF.Atan2( to.y, to.x ) * 57.29578f;
+		if ( Index != 0 && Mode == Idle && RespondKind != Playground.Wave && to.Length > 20 && Rolled( 11 ) < 0.45f ) Yaw = MathF.Atan2( to.y, to.x ) * 57.29578f;
 	}
 
-	static uint EmoteClip( int kind, int pick )
+	// ---------------------------------------------------------------- physics in the loop
+
+	/// <summary>
+	/// Something flying hit this soldier: sparks at the contact; the trunk rocks away from the blow; a hard enough hit
+	/// takes them off their feet (a ragdoll from the pose they were in), and they get up where they come to rest.
+	/// </summary>
+	protected override void OnCollisionStart( Collision c )
 	{
-		if ( kind == Playground.Wave ) return Clips.EMOT_Happy_ArmsRaised;
-		if ( kind == Playground.Salute ) return Clips.EMOT_Greet_Salute;
-		if ( kind == Playground.Faint ) return Clips.EMOT_Sad_MelodramaticFaint;
-		if ( kind == Playground.Dance ) return ( pick & 1 ) == 0 ? Clips.EMOT_Dance_Twist : Clips.EMOT_Dance_ChestPump;
-		if ( kind == Playground.Taunt ) return pick == 0 ? Clips.EMOT_Taunt_LaughAndPoint : pick == 1 ? Clips.EMOT_Taunt_SlowClap : pick == 2 ? Clips.EMOT_Aggressive_Roar_High : Clips.EMOT_Sporty_Flex_Biceps;
-		return pick == 0 ? Clips.EMOT_Happy_ArmsRaised : pick == 1 ? Clips.EMOT_Happy_FistPump : pick == 2 ? Clips.EMOT_Greet_Wave : Clips.EMOT_Celebrate_AirGuitar;
+		var dir = Scene.First<Playground>();
+		if ( !dir.IsValid() || Mode == Down || c.Other.Body.Type != BodyType.Dynamic ) return;
+		float hard = c.Contact.NormalSpeed;
+		if ( hard < 40 ) return;
+		Hits++;
+		if ( dir.UseParticles != 0 ) dir.Sparks.BurstAt( (int)MathX.Clamp( hard / 5, 16, 120 ), c.Contact.Point, c.Contact.Normal );
+		var push = ( -c.Contact.Normal ).WithZ( 0 ).Normal;
+		FlinchAxis = Vector3.Cross( Vector3.Up, push );
+		FlinchAt = dir.Clock;
+		if ( dir.UseRagdoll == 0 || hard < 160 ) return;
+		Model.Ragdoll( ( push + Vector3.Up * 0.25f ).Normal * MathX.Clamp( hard, 120, 900 ) * 6 );
+		Mode = Down;
+		DownUntil = dir.Clock + 2.2f + Own( 12 ) * 1.5f;
+		RespondAt = -1;
+		Act = 0;
 	}
-	static uint StanceClip( int pick ) => pick == 0 ? Clips.BL_Idle_Standing : pick == 1 ? Clips.IDL_Base : pick == 2 ? Clips.IDL_ArmsFolded_Casual_Loop : Clips.IDL_HandsOnHips_Base_Loop;
-	static uint FidgetClip( int pick ) => pick == 0 ? Clips.IDL_Bored_FootTap : pick == 1 ? Clips.IDL_Look_L : pick == 2 ? Clips.IDL_Look_R : pick == 3 ? Clips.IDL_Stretch_Arms
-		: pick == 4 ? Clips.IDL_Yawn : pick == 5 ? Clips.IDL_WeightShift_L : Clips.IDL_CheckWatch;
 
-	// ---------------------------------------------------------------- the body
+	// ---------------------------------------------------------------- bones driving effects
+
+	/// <summary>
+	/// Particles straight off the skeleton: dust where a foot comes down while moving, and trails from the hands while
+	/// emoting, more the faster the hand moves. The bones are this frame's, read on the GPU by the script that posed them.
+	/// </summary>
+	void Effects( Playground dir )
+	{
+		var footL = Bones.World( GameObject, "foot_l" ).Position;
+		var footR = Bones.World( GameObject, "foot_r" ).Position;
+		float ground = dir.GroundTop + 5.5f * Tall;      // an ankle this low has its foot down
+		int planted = ( footL.z < ground ? 1 : 0 ) | ( footR.z < ground ? 2 : 0 );
+		float speed = Velocity.Length;
+		if ( speed > 70 )
+		{
+			if ( ( planted & 1 ) != 0 && ( Planted & 1 ) == 0 ) dir.Dust.BurstAt( speed > 180 ? 9 : 4, footL.WithZ( dir.GroundTop + 1 ), Vector3.Up - Velocity.Normal * 0.6f );
+			if ( ( planted & 2 ) != 0 && ( Planted & 2 ) == 0 ) dir.Dust.BurstAt( speed > 180 ? 9 : 4, footR.WithZ( dir.GroundTop + 1 ), Vector3.Up - Velocity.Normal * 0.6f );
+		}
+		Planted = planted;
+
+		if ( !Acting( dir ) || ActKind( Act ) >= Fidgets ) return;
+		var tint = Color.Lerp( new Color( 0.2f, 0.9f, 1f, 1f ), new Color( 1f, 0.35f, 0.9f, 1f ), Own( 13 ) );
+		var vl = Bones.Velocity( GameObject, "hand_l" );
+		var vr = Bones.Velocity( GameObject, "hand_r" );
+		if ( vl.Length > 55 && vl.Length < 2000 ) Particles.Emit( Bones.World( GameObject, "hand_l" ).Position, vl * 0.15f + Vector3.Up * 6, tint, 2.6f, 0.45f );
+		if ( vr.Length > 55 && vr.Length < 2000 ) Particles.Emit( Bones.World( GameObject, "hand_r" ).Position, vr * 0.15f + Vector3.Up * 6, tint, 2.6f, 0.45f );
+	}
 
 	void Turn( float toYaw, float step )
 	{
 		float d = toYaw - Yaw;
 		d -= 360 * MathF.Floor( ( d + 180 ) / 360 );
 		Yaw += MathX.Clamp( d, -step, step );
-	}
-
-	/// <summary>
-	/// Today's animation: one clip at a time with a crossfade (SkinnedModelRenderer.Play), picked from what the soldier
-	/// is doing. This is the part the pose API replaces: blends by speed and direction, layers, look-at, IK.
-	/// </summary>
-	void Animate( Playground dir )
-	{
-		float speed = Velocity.WithZ( 0 ).Length;
-		uint clip = Stance;
-		float rate = 0.9f + Own( 9 ) * 0.2f, fade = 0.25f;
-		bool loop = true;
-		if ( Mode == Emote || Mode == Fidget ) { clip = Act; loop = ActLoops != 0; rate = 1; fade = 0.2f; }
-		else if ( speed > 6 )
-		{
-			var local = Rotation.FromYaw( -Yaw ) * Velocity;      // X ahead, Y to the left
-			int way = MathF.Abs( local.x ) >= MathF.Abs( local.y ) ? ( local.x >= 0 ? 0 : 2 ) : ( local.y > 0 ? 1 : 3 );
-			if ( speed > ( RunPace + SprintPace ) * 0.5f && way == 0 ) { clip = Clips.BL_Sprint_F; rate = speed / SprintPace; }
-			else if ( speed > ( WalkPace + RunPace ) * 0.5f )
-			{
-				clip = way == 0 ? Clips.BL_Run_F : way == 1 ? Clips.BL_Run_FwdStrafeL : way == 2 ? Clips.BL_Run_BckStrafeB : Clips.BL_Run_FwdStrafeR;
-				rate = speed / RunPace;
-			}
-			else
-			{
-				clip = way == 0 ? Clips.BL_Walk_F : way == 1 ? Clips.BL_Walk_FwdStrafeL : way == 2 ? Clips.BL_Walk_BckStrafeB : Clips.BL_Walk_FwdStrafeR;
-				rate = speed / WalkPace;
-			}
-			rate = MathX.Clamp( rate, 0.5f, 1.6f );
-			fade = 0.18f;
-		}
-		rate *= dir.TimeScale;
-		// Play restarts a clip, so it is only called for a new clip or a pace that drifted
-		if ( clip != Playing || MathF.Abs( rate - PlayingRate ) > 0.2f * PlayingRate )
-		{
-			Model.Play( clip, rate, loop, clip == Playing ? 0.1f : fade );
-			Playing = clip;
-			PlayingRate = rate;
-		}
 	}
 }

@@ -785,7 +785,7 @@ sg_result comp_parse_text(const char* text, const char* name, const char* rel, c
         sg_str_append(&with, "\nvoid OnAnimate() { if (!saBegin(EntityId, iTimeDelta)) return; saEnd(Animate(EntityId, saDelta())); }\n");
     else if (anim)
         sg_str_appendf(&with,
-            "\n%s[Buffer] vec4 sgAnimScratch[%u];\n[Buffer] vec4 sgAnimKeep[%u];\n[Buffer] uint sgAnimDbg[256];\n"
+            "\n%s[Buffer] vec4 sgAnimScratch[%u];\n[Buffer] vec4 sgAnimKeep[%u];\n[Buffer] uint sgAnimDbg[512];\n"
             "void OnAnimate() { if (!saBegin(_sgSlot, iTimeDelta)) return; saEnd(Animate(_sgSlot, saDelta())); }\n%s",
             mixed ? "#ifndef SGPU_CPU\n" : "", poses * joints * 3u, 4u + joints * 10u, mixed ? "#endif\n" : "");
     if (!with.data) { memset(f, 0, sizeof *f); return sg_fail(SG_ERROR, "out of memory"); }

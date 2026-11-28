@@ -1,0 +1,7 @@
+{ "id": "toml-importer", "name": "TOML importer (Python)", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": [],
+  "provides":  [{ "service": "import-toml", "methods": ["probe", "import", "poll", "cancel"] }],
+  "importers": [{ "id": "toml", "title": "TOML to JSON", "service": "import-toml", "version": "1",
+                  "formats": ["toml"], "produces": "text", "priority": 0,
+                  "conformance": { "files": { "toml": "fixture/settings.toml" } } }] }

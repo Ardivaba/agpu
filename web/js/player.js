@@ -45,6 +45,7 @@ function spirvHash(words) {
   return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
 }
 
+const FS_stat = (M, p) => M.FS.stat(p);
 async function fetchBytes(url) {
   const res = await fetch(url + V);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
@@ -241,6 +242,11 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
       onStatus(`Downloading ${(bytes / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`, 0.03 + 0.07 * bytes / Math.max(1, total), "download");
     }
   }));
+  // a staged download (manifest "pending", js/stream.js): what comes later is there as empty files, which the runtime
+  // takes as "on its way"
+  for (const p of manifest.pending || []) {
+    try { FS_stat(Module, p); } catch { const dir = p.slice(0, p.lastIndexOf("/")); if (dir) Module.FS.mkdirTree(dir); Module.FS.writeFile(p, new Uint8Array(0)); }
+  }
   phase("download");
 
   // saves (project.json sgpu.saves: [{ slot, component, fields: [seven property names, "" to skip] }]): what the game
@@ -417,6 +423,27 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
         check(await Module.ccall("sgw_dump_components", "number", ["string"], [file], { async: true }), "dumpComponents");
         return JSON.parse(FS.readFile(file, { encoding: "utf8" }));
       });
+    },
+    // one component type's instances, read back from the GPU (two small readbacks: a few times a second at most)
+    component(type) {
+      return betweenFrames(async () => {
+        const p = await Module.ccall("sgw_component_json", "number", ["string"], [String(type)], { async: true });
+        return p ? JSON.parse(Module.UTF8ToString(p)) : null;
+      });
+    },
+    // files written after the start (streamed assets): the runtime takes them, as one batch
+    filesChanged(paths) {
+      return betweenFrames(async () => {
+        for (const p of paths) check(await Module.ccall("sgw_file_changed", "number", ["string"], [String(p)], { async: true }), "filesChanged");
+        check(await Module.ccall("sgw_file_changed", "number", ["string"], [""], { async: true }), "filesChanged");
+      });
+    },
+    // the staged download's later packs (null: this game has none); onStream(state) as they arrive
+    async startStream(onStream) {
+      if (!manifest.pending || !manifest.pending.length) return null;
+      const streamModule = "./stream.js";
+      const { startStream } = await import(streamModule + V);
+      return startStream({ game, base, fetchBytes, query: V, onProgress: onStream });
     },
     // the WGSL the browser compiles for a component type's programs: { "Spinner.OnFixedUpdate": "...wgsl...", ... }
     // (from the SPIR-V of the programs last compiled or loaded, through the same translation the runtime uses)

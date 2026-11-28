@@ -341,6 +341,8 @@ uint sgSceneFindEntity(uint entityId) {
 #define SG_SKIN_EXTERNAL  2u   /* joints[] written directly (ragdoll, gameplay): the pose pass leaves them alone */
 #define SG_SKIN_ANIMATED  4u   /* (unused: an instance is animated while anim[slot].clipA != SG_NONE) */
 #define SG_SKIN_RAGDOLL   8u   /* set by the physics module while a ragdoll drives the joints */
+#define SG_SKIN_CODE     16u   /* an Animate function owns this instance's pose and palette (sgpu_anim.glsl): the ragdoll
+                                  export leaves joints[] and pose[] to it and writes sg_skin_ragdollPose instead */
 #define SG_ANIM_LOOP      1u
 
 struct SgSkin      { uint skeleton; uint palette; uint jointCount; uint flags; };
@@ -356,7 +358,12 @@ struct SgAnim      { uint clipA; float timeA; float startA; float speedA;
                      float layer; uint pad0; uint pad1; uint pad2; };
 /* flags: 2 step, 4 open loop (the last frame is not the first again: a loop's period is frameCount / fps) */
 struct SgClip      { uint frameFirst; uint frameCount; uint jointCount; uint flags; float fps; float duration; uint skeleton; uint nameHash; };
-struct SgBoneMotion { vec4 position; vec4 velocity; };   /* world space (m, m/s), written when an animation commits (sgpu_anim.glsl) */
+/* world space (m, m/s), written when an animation commits (sgpu_anim.glsl). velocity.w: the joint's ragdoll weight
+   of this frame (0: its part follows the animation, kinematic; > 0: simulated, blended into the pose by that much) */
+struct SgBoneMotion { vec4 position; vec4 velocity; };
+/* a ragdoll part as the physics module exports it for a SG_SKIN_CODE instance: model space (like joints[]),
+   position.w = 1 while the joint has a simulated part, 0 otherwise */
+struct SgRagdollBone { vec4 position; vec4 rotation; };
 
 #if !defined(SG_SCENE_NO_BUFFERS) && !defined(SG_SCENE_NO_SKIN)
 #  extension GL_EXT_buffer_reference : require
@@ -372,6 +379,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgSkeletonB
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgJointInfoBuf { SgJointInfo d[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgClipBuf      { SgClip d[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgBoneMotionBuf { SgBoneMotion d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgRagdollBoneBuf { SgRagdollBone d[]; };
 layout(std430, set = 0, binding = SG_SCENE_BINDING_SKIN) readonly buffer SgSceneSkinTable {
     uvec2 sg_skin_skins, sg_skin_joints, sg_skin_pose, sg_skin_anim;
     uvec2 sg_skin_skeletons, sg_skin_jointInfo, sg_skin_clips, sg_skin_frames;
@@ -385,6 +393,8 @@ layout(std430, set = 0, binding = SG_SCENE_BINDING_SKIN) readonly buffer SgScene
     uint  sg_ray_flags;      /* 1 = the TLAS is built (0: no ray tracing; traces miss) */
     uint  sg_ray_meshCount;
     uvec2 sg_skin_motion;    /* SgBoneMotion per palette entry */
+    uvec2 sg_skin_ragdollPose;   /* SgRagdollBone per palette entry (written by the physics module) */
+    uvec2 sg_skin_animTarget;    /* mat4 per palette entry: the joints animation alone gives a SG_SKIN_CODE instance */
     uvec2 sg_skin_pad3;
 };
 

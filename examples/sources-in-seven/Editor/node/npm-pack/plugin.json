@@ -1,0 +1,7 @@
+{ "id": "npm-pack", "name": "npm package source (Node)", "version": "0.1.0",
+  "entry": "main.ts",
+  "capabilities": [],
+  "provides":     [{ "service": "source-npm-pack", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
+  "assetSources": [{ "kind": "npm-pack", "title": "npm package tarball", "service": "source-npm-pack",
+                     "locations": ["file:.tgz"],
+                     "conformance": { "location": "fixture/tiny-pack-1.0.0.tgz" } }] }

@@ -150,7 +150,12 @@ CONTRACT.md). The reference plugin passes 28 / 28.
   imported files are left out); delete `Assets/` + the cache and restore (8 items, 2.8 s); change detection;
   reimport; unmount. Hashing: 300 MB in 0.97 s cold, under 10 ms warm.
 - Removing a dependency does not offer to remove now-orphaned dependencies (`requested: false` with no dependents).
-- The export set follows what the index follows. Not followed today: a `.material.json` file's texture, a `.sound`
-  file's audio (if the index does not), paths built at run time: use `export.include`.
+- The export set follows the index, then adds what the runtime reads by itself (the GPU# cache key's inputs: every
+  `.gs` / `.gsx` / `.glsl` / `.css` of the components folder, `ProjectSettings/Input.config`;
+  `component-ids.json`) and what shipped files name outside the index (`#include` of a `.glsl`; strings of a
+  `.json` / `.scene` / `.gltf` / `.sound`, so also a `.material.json`'s texture and `data:` channels; a `.glb`'s
+  external images and buffers; a sound under another of wav / mp3 / flac / ogg). `why` says which rule shipped a
+  file. Not seen: paths built at run time, and files the runtime finds by convention beside another one (for
+  example `<x>.sgvg.materials.json`, if it reads those): use `export.include`.
 - The native (Windows builder) packaging is not wired; the web export is, opt-in.
 - A watcher: nothing re-checks states by itself; the editor asks (`status`) when it wants.

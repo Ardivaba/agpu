@@ -162,6 +162,8 @@ def convert(file, format, into, name, options=None, siblings=(), deps=(), projec
         document, buffers, images, warnings = _from_trimesh(file, format, files, options)
     elif format == "fbx":
         document, buffers, images, warnings, kind = _from_fbx(file, files, options, name, project)
+    elif format == "rigdump":
+        document, buffers, images, warnings, kind = _from_fbx_rig(file, files, options, name, project, read_rig_dump(os.path.dirname(file)))
     else:
         raise ModelError("no model importer for '.%s'" % format)
     step(1, "packing")
@@ -315,6 +317,25 @@ def _fbx_read(file, lods=False, local=False, rigged=False):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return meta, vertices, embedded
+
+
+def read_rig_dump(folder):
+    """A character as `fbx_extract --rig` writes it, read back from a folder: meta.json, vertices.bin, skin.bin and
+    (optional) anim.bin. Other plugins that parse a format of their own (Unreal's skeletal meshes, in C#) write this
+    and call `import-common.rig`, so that one glTF writer, one retargeter and one set of options serve them all.
+    Everything is already in metres, +Y up, right-handed; the layout is described in native/fbx_extract.c."""
+    with open(os.path.join(folder, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    vertices = numpy.fromfile(os.path.join(folder, "vertices.bin"), dtype="<f4").reshape(-1, 8).astype("f8")
+    skin = numpy.fromfile(os.path.join(folder, "skin.bin"), dtype=numpy.dtype([("j", "<u4", 4), ("w", "<f4", 4)]))
+    if len(skin) != len(vertices):
+        raise ModelError("the rig dump is damaged: %d vertices, %d skin records" % (len(vertices), len(skin)))
+    meta["joints"], meta["weights"] = skin["j"].astype("i8"), skin["w"].astype("f8")
+    keys = os.path.join(folder, "anim.bin")
+    meta["keys"] = numpy.fromfile(keys, dtype="<f4") if os.path.exists(keys) else numpy.zeros(0, dtype="<f4")
+    meta.setdefault("takes", [])
+    meta.setdefault("textures", [])
+    return meta, vertices, {}
 
 
 def _given_material(given, index, project, warnings, cache):
@@ -472,7 +493,8 @@ def _from_fbx(file, files, options, name, project=None):
 
 
 def _list(value):
-    return [value] if isinstance(value, str) else list(value or [])
+    """An option that is a list, also when it came from a command line as one string: "a.fbx, b.fbx"."""
+    return [part.strip() for part in value.split(",") if part.strip()] if isinstance(value, str) else list(value or [])
 
 
 def _chosen_parts(meta, options):
@@ -503,9 +525,7 @@ def _from_fbx_rig(file, files, options, name, project, rigged):
     clips = rig.clips_of(meta, meta["keys"], name or stem)
     for clip in clips:
         clip["own"] = True                                      # its channels name this file's nodes by index
-    extra = options.get("clips") or []
-    if isinstance(extra, str):
-        extra = [extra]
+    extra = _list(options.get("clips"))
     for entry in extra:
         path = entry if os.path.isabs(entry) else None
         if path is None and project and os.path.isfile(os.path.join(project, entry)):
@@ -538,7 +558,7 @@ def _from_fbx_rig(file, files, options, name, project, rigged):
     # option parts: more skinned FBX files made on the same skeleton, joined into this character
     others = []
     extra_parts = options.get("parts") or []
-    for entry in [extra_parts] if isinstance(extra_parts, str) else extra_parts:
+    for entry in _list(extra_parts):
         path = entry if os.path.isabs(entry) else (os.path.join(project, entry) if project and os.path.isfile(os.path.join(project, entry)) else files.find(entry))
         if not path or not os.path.isfile(path):
             warnings.append("parts: '%s' was not found" % entry)
@@ -559,12 +579,59 @@ def _from_fbx_rig(file, files, options, name, project, rigged):
                 materials.append(found[position])
             final[index] = same
         others.append({"meta": other_meta, "vertices": other_vertices, "materials": final, "label": os.path.basename(path)})
+    # option attachments: rigid models that ride on a bone (how a Unity prefab puts a helmet on a head):
+    # [{"file", "node"?, "matrix"? (16, column-major, in the character's model space at its bind pose), "unitScale"?,
+    #   "bones": [bone names, nearest first], "materials"?: [material or null per slot]}]
+    attached, cache = [], {}
+
+    def material_index(description, fallback_name):
+        entry = _given_material(dict({"name": fallback_name}, **description), len(materials), project, warnings, cache) if isinstance(description, dict) else description
+        same = next((i for i, m in enumerate(materials) if m.get("name") == entry.get("name")), None)
+        if same is None:
+            materials.append(entry)
+            same = len(materials) - 1
+        return same
+    for number, piece in enumerate(options.get("attachments") or []):
+        path = piece.get("file")
+        if not path or not os.path.isfile(path):
+            warnings.append("attachments: '%s' was not found" % path)
+            continue
+        try:
+            a_meta, a_vertices, a_embedded = _fbx_read(path, local=bool(piece.get("node")))
+        except ModelError as error:
+            warnings.append("attachments: %s: %s" % (os.path.basename(path), error))
+            continue
+        matrix = numpy.array(piece.get("matrix") or [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], dtype=float).reshape(4, 4).T
+        chosen = a_meta["parts"]
+        if piece.get("node"):
+            wanted = str(piece["node"]).lower()
+            named_parts = [p for p in chosen if p["node"].lower() == wanted or p.get("mesh", "").lower() == wanted]
+            chosen = named_parts or (chosen if len({p["node"] for p in chosen}) == 1 else [])
+            if piece.get("unitScale", True):
+                matrix = matrix @ numpy.diag([a_meta["sourceUnitMeters"]] * 3 + [1.0])
+        if not chosen:
+            warnings.append("attachments: %s has no mesh node '%s'" % (os.path.basename(path), piece.get("node")))
+            continue
+        a_files = Files(path, [{"path": p} for p in files.by_name.values()], (), project)
+        slots = piece.get("materials") or []
+        for part in chosen:
+            given = slots[part["slot"]] if part["slot"] < len(slots) else None
+            if isinstance(given, dict):
+                index = material_index(given, "material%d" % len(materials))
+            elif part["material"] >= 0:
+                index = material_index(_fbx_material(a_meta["materials"][part["material"]], part["material"], a_embedded, a_files, warnings), "")
+            else:
+                index = None
+            attached.append({"vertices": _transform(a_vertices[part["first"]:part["first"] + part["count"]], matrix),
+                             "bones": [str(b) for b in piece.get("bones") or []], "material": index,
+                             "label": piece.get("label") or os.path.basename(path)})
     patterns = options.get("meshes")
     try:
         document, buffers, images, more, details = rig.build(
             meta, vertices, meta["joints"], meta["weights"], materials, remap, name, GENERATOR + " (ufbx)", clips,
             [patterns] if isinstance(patterns, str) else patterns, others,
-            {"fold": _list(options.get("foldBones")), "drop": _list(options.get("dropBones")), "order": options.get("jointOrder", "file")})
+            {"fold": _list(options.get("foldBones")), "drop": _list(options.get("dropBones")), "order": options.get("jointOrder", "file")},
+            attached)
     except rig.RigError as error:
         raise ModelError(str(error))
     warnings += more

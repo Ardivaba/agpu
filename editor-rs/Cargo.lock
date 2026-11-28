@@ -141,6 +141,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+ "unicode-segmentation",
 ]
 
 [[package]]

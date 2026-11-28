@@ -1,0 +1,6 @@
+{
+  "name": "agpu-unreal",
+  "version": "0.1.0",
+  "description": "Unreal Engine assets: a finding and a probe tool on CUE4Parse; not an asset source yet (see README).",
+  "license": "MIT"
+}

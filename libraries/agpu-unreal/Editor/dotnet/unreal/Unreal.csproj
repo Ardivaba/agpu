@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Where the editor's .NET SDK is: the host passes AgpuSdk; a plain `dotnet build` finds it by walking up. -->
+  <PropertyGroup>
+    <AgpuSdk Condition="'$(AgpuSdk)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'editor-rs/sdk/dotnet/Agpu.Plugin.props'))/editor-rs/sdk/dotnet</AgpuSdk>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <Import Project="$(AgpuSdk)/Agpu.Plugin.props" />
+
+  <ItemGroup>
+    <!-- The Unreal package parser (Apache-2.0). The exact versions of it and of what it needs: packages.lock.json. -->
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202611" />
+  </ItemGroup>
+
+</Project>

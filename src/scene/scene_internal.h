@@ -372,6 +372,8 @@ struct sg_scene {
     uint32_t*       palette_free; uint32_t palette_free_count, palette_free_cap;   /* (first, count) pairs */
     scene_upload*   uploads; uint32_t upload_count, upload_cap;
     sg_buffer       motion_gpu;    /* gpu_bone_motion per palette entry (animation commits write it) */
+    sg_buffer       ragdollpose_gpu;   /* per palette entry: vec4 position (w = 1: a simulated part), vec4 rotation, model space: the physics module writes it, saRagdoll reads it */
+    sg_buffer       animtarget_gpu;    /* mat4 per palette entry: the model-space joints animation alone gives (ragdoll drive / kinematic targets) */
     scene_anim_cpu* anim_cpus;     /* scene_anim.c */
     uint32_t        anim_cpu_count, anim_cpu_cap, anim_cpu_last;
     sg_buffer       skinverts, skins_gpu, anim_gpu, pose_gpu, joints_gpu, skinmats_gpu, skeletons_gpu, jointinfo_gpu,

@@ -6,6 +6,9 @@ use std::time::Instant;
 pub struct Perf {
     /// (name, milliseconds per sample)
     sections: Vec<(&'static str, Vec<f32>)>,
+    /// The sections of the frame being timed, for the slow-frame line.
+    frame: Vec<(&'static str, f32)>,
+    slow_lines: u32,
 }
 
 const CAP: usize = 20_000;
@@ -23,6 +26,28 @@ impl Perf {
         if samples.len() < CAP {
             samples.push(ms as f32);
         }
+        if self.frame.len() < 64 {
+            self.frame.push((name, ms as f32));
+        }
+    }
+
+    /// The end of a frame's own work (render() is about to return): a frame whose work took over 100 ms, or that
+    /// came over 250 ms after the one before, gets one line on stderr saying what it was made of, so a log of a real
+    /// session names the culprit. `gap_ms`: since the previous frame began. At most 300 lines a session.
+    pub fn frame_end(&mut self, work_ms: f64, gap_ms: f64, seconds: f64, note: &str) {
+        if (work_ms > 100.0 || gap_ms > 250.0) && self.slow_lines < 300 {
+            self.slow_lines += 1;
+            let mut parts: Vec<String> = self.frame.iter().filter(|(name, ms)| *ms >= 1.0 && !matches!(*name, "interval" | "gpui+wait" | "render_fn")).map(|(name, ms)| format!("{name} {ms:.0}")).collect();
+            if parts.is_empty() {
+                parts.push("no section over 1 ms".into());
+            }
+            let outside = (gap_ms - work_ms).max(0.0);
+            eprintln!(
+                "agpu-editor: slow frame at {seconds:.2} s: {gap_ms:.0} ms since the last one; this frame's own work {work_ms:.0} ms [{}]; {outside:.0} ms outside render() (GPUI layout and paint, or the window was not given a frame: occluded, inactive, another process holding the GPU); {note}",
+                parts.join(", ")
+            );
+        }
+        self.frame.clear();
     }
 
     /// Adds the time since `since` and returns now, for timing sections one after another.

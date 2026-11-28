@@ -1,0 +1,61 @@
+{
+  "id": "pack-source",
+  "name": "Pack source (Python SDK test)",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "provides": [
+    {
+      "service": "source-sdk-pack",
+      "methods": [
+        "open",
+        "list",
+        "describe",
+        "thumbnail",
+        "fetch",
+        "close",
+        "poll",
+        "cancel"
+      ]
+    },
+    {
+      "service": "import-upper",
+      "methods": [
+        "probe",
+        "import",
+        "poll",
+        "cancel"
+      ]
+    }
+  ],
+  "assetSources": [
+    {
+      "kind": "sdk-pack",
+      "title": "Folder (Python SDK test)",
+      "service": "source-sdk-pack",
+      "locations": [
+        "folder"
+      ],
+      "conformance": {
+        "location": "fixture/pack"
+      }
+    }
+  ],
+  "importers": [
+    {
+      "id": "upper",
+      "title": "Upper-case text",
+      "service": "import-upper",
+      "version": "1",
+      "formats": [
+        "txt"
+      ],
+      "produces": "text",
+      "priority": 0,
+      "conformance": {
+        "files": {
+          "txt": "fixture/pack/readme.txt"
+        }
+      }
+    }
+  ]
+}

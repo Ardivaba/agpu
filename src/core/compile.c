@@ -944,6 +944,10 @@ static uint64_t hash_include_closure(const char* path, uint64_t h, include_set* 
 static sg_result compile_hlsl_claimed(const char* tool_dir, const char* cache_dir, const char* spv, uint64_t key, const char* source_path,
                                       const char* entry, sg_str* argstr, sg_spirv* out, char** diagnostics);
 
+/* where this thread's dxc child is published while it runs (sg_compile_thread_child), NULL = nowhere */
+static _Thread_local void* volatile* g_child_slot;
+void sg_compile_thread_child(void* volatile* slot) { g_child_slot = slot; }
+
 sg_result sg_compile_hlsl_ex(const char* tool_dir, const char* cache_dir, const char* source_path, const char* entry,
                              const char* stage, const char* const* defines, sg_spirv* out, char** diagnostics)
 {
@@ -1016,7 +1020,7 @@ static sg_result compile_hlsl_claimed(const char* tool_dir, const char* cache_di
     sg_str cmd = { 0 };
     sg_str_appendf(&cmd, "\"%s\" %s -I \"%s\" -Fo \"%s\" \"%s\"", dxc, args.data, dir[0] ? dir : ".", out_path, source_path);
     char* output = NULL;
-    int code = sg_run_process(cmd.data, &output);
+    int code = sg_run_process_ex(cmd.data, &output, g_child_slot);
     sg_str_free(&cmd);
     if (code != 0) {
         if (code == -1) append_diag(diagnostics, "could not start dxc");

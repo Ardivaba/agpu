@@ -517,7 +517,8 @@ impl Shell {
         if key.plugin == EDITOR && key.view == "assets" {
             return self.render_assets(window, cx);
         }
-        let tree = if key.plugin == EDITOR { Some(self.builtin_tree(&key.view)) } else { self.trees.get(key).cloned() };
+        // the editor's own trees are shared, not copied, each frame (the Hierarchy's has a row per entity)
+        let tree: Option<std::rc::Rc<serde_json::Value>> = if key.plugin == EDITOR { Some(self.builtin_tree_shared(&key.view)) } else { self.trees.get(key).cloned().map(std::rc::Rc::new) };
         let content = match tree {
             Some(tree) => self.render_tree(key, &tree, window, cx),
             None => div().text_color(rgb(DIM)).child("waiting for the plugin...").into_any_element(),

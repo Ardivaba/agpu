@@ -31,7 +31,9 @@ pub const INTERACTIVE: &[&str] = &["button", "toggle", "field", "number", "slide
 pub const VOCABULARY: &[&str] =
     &["column", "row", "scroll", "text", "button", "toggle", "field", "number", "slider", "dropdown", "list", "separator",
       // v0.1
-      "section", "picker", "vector", "color", "badge", "value", "spacer"];
+      "section", "picker", "vector", "color", "badge", "value", "spacer",
+      // v0.2
+      "meter", "spark"];
 
 /// Visits every node, parents first.
 pub fn walk<'a>(tree: &'a Value, visit: &mut dyn FnMut(&'a Value)) {

@@ -8,21 +8,12 @@
 //! field that has the keyboard: what the user is typing wins until they leave the field.
 use crate::ext::ViewKey;
 use crate::shell::{ACCENT, BG, DIM, LINE, RAISED, Shell, TEXT};
-use gpui::{AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Window, canvas, div, prelude::*, px, rgb};
+use crate::text_input::{InputEvent, TextInput};
+use gpui::{AnyElement, Bounds, Context, Entity, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Window, canvas, deferred, div, point, prelude::*, px, rgb, rgba};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
-
-pub struct FieldState {
-    /// What the field shows: the user's text while they type.
-    pub text: String,
-    /// The cursor, in characters from the start.
-    pub cursor: usize,
-    /// The value the plugin's tree last gave: a different one replaces `text`.
-    seen: String,
-    pub focus: FocusHandle,
-}
 
 /// What a number being scrubbed needs: where it started and how a pixel changes it.
 #[derive(Clone, Debug)]
@@ -45,9 +36,24 @@ struct Scrub {
 
 #[derive(Default)]
 pub struct WidgetStates {
-    fields: HashMap<(ViewKey, String), FieldState>,
-    /// The one dropdown, picker or colour that is open.
+    /// Every text box (text_input.rs), by view and state id.
+    fields: HashMap<(ViewKey, String), Entity<TextInput>>,
+    /// What the text boxes said since the last frame: (view, state id, "change" | "submit" | "cancel", text).
+    pending: Vec<(ViewKey, String, &'static str, String)>,
+    /// The one popup that is open: a dropdown's or picker's list, or a colour's picker. It floats over the window,
+    /// anchored to its head (`anchors`), and has the keyboard: typing filters a list, the arrows move, Enter picks,
+    /// Escape or a press anywhere else closes.
     open_dropdown: Option<(ViewKey, String)>,
+    popup_query: String,
+    popup_cursor: usize,
+    /// The values of the rows the open list shows, in order (as of the last frame).
+    popup_values: Vec<Value>,
+    /// The popup a press outside just closed: its own head's click must not open it again.
+    popup_closed: Option<((ViewKey, String), std::time::Instant)>,
+    /// Where each head that owns a popup is on screen, and the parts of the colour picker (as of the last frame).
+    anchors: HashMap<(ViewKey, String), Rc<Cell<Bounds<Pixels>>>>,
+    /// Hue, saturation, value of each colour being picked (the hue survives a grey or black colour).
+    hsv: HashMap<(ViewKey, String), [f64; 3]>,
     tracks: HashMap<(ViewKey, String), Rc<Cell<Bounds<Pixels>>>>,
     /// Sections the user opened or closed (the tree's `open` is only the start).
     sections: HashMap<(ViewKey, String), bool>,
@@ -55,9 +61,65 @@ pub struct WidgetStates {
     scrubbable: HashMap<(ViewKey, String), ScrubInfo>,
     /// The numbers of each `vector` / `color` on screen: one of them changing sends the whole array.
     vectors: HashMap<(ViewKey, String), Vec<f64>>,
-    /// The first option each open picker shows: Enter in its search box picks it.
-    picker_first: HashMap<(ViewKey, String), Value>,
     scrub: Option<Scrub>,
+}
+
+impl WidgetStates {
+    /// Opens `slot`'s popup (or none): the filter and the cursor start over.
+    pub fn open_popup(&mut self, slot: Option<(ViewKey, String)>) {
+        self.open_dropdown = slot;
+        self.popup_query.clear();
+        self.popup_cursor = 0;
+        self.popup_values.clear();
+    }
+
+    /// A head was pressed: its popup opens, or closes when it was open (also when this very press closed it).
+    pub fn toggle_popup(&mut self, slot: (ViewKey, String)) {
+        let just_closed = self.popup_closed.take().is_some_and(|(closed, at)| closed == slot && at.elapsed().as_millis() < 400);
+        if self.open_dropdown.as_ref() == Some(&slot) || just_closed {
+            self.open_popup(None);
+        } else {
+            self.open_popup(Some(slot));
+        }
+    }
+
+    pub fn popup_open(&self) -> bool {
+        self.open_dropdown.is_some()
+    }
+}
+
+pub fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [f64; 3] {
+    let h = (h.rem_euclid(1.0)) * 6.0;
+    let (i, f) = (h.floor() as i32, h - h.floor());
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    match i {
+        0 => [v, t, p],
+        1 => [q, v, p],
+        2 => [p, v, t],
+        3 => [p, q, v],
+        4 => [t, p, v],
+        _ => [v, p, q],
+    }
+}
+
+pub fn rgb_to_hsv(r: f64, g: f64, b: f64) -> [f64; 3] {
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    let h = if d < 1e-9 {
+        0.0
+    } else if max == r {
+        ((g - b) / d).rem_euclid(6.0) / 6.0
+    } else if max == g {
+        ((b - r) / d + 2.0) / 6.0
+    } else {
+        ((r - g) / d + 4.0) / 6.0
+    };
+    [h, if max < 1e-9 { 0.0 } else { d / max }, max]
+}
+
+fn hex_of(rgb3: [f64; 3]) -> u32 {
+    let c = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (c(rgb3[0]) << 16) | (c(rgb3[1]) << 8) | c(rgb3[2])
 }
 
 /// A colour by name (the vocabulary's badge colours) or `#rrggbb`: (background, text).
@@ -118,59 +180,139 @@ fn element_id(key: &ViewKey, id: &str, part: &str) -> SharedString {
 }
 
 impl Shell {
-    /// A key into a field (from the keyboard, or a test's script): edits the text at the cursor and tells the plugin.
-    /// `key` is GPUI's key name ("backspace", "left", "enter", ...), `typed` the character it produces, if any.
-    pub fn field_key(&mut self, view: &ViewKey, id: &str, key: &str, typed: Option<&str>) {
-        let Some(field) = self.widgets.fields.get_mut(&(view.clone(), id.to_string())) else { return };
-        let mut chars: Vec<char> = field.text.chars().collect();
-        field.cursor = field.cursor.min(chars.len());
-        let mut changed = false;
-        match key {
-            "backspace" if field.cursor > 0 => {
-                chars.remove(field.cursor - 1);
-                field.cursor -= 1;
-                changed = true;
+    /// A key into a text box from a test's script: `key` is a key's name as the box's bindings know it ("backspace",
+    /// "left", "shift-left", "cmd-a", "cmd-z", "enter", ...), `typed` the text it produces, if any. The same functions
+    /// run as for a real key. `ID#search` is the open popup's filter.
+    pub fn field_key(&mut self, view: &ViewKey, id: &str, key: &str, typed: Option<&str>, cx: &mut Context<Self>) {
+        if let Some(owner) = id.strip_suffix("#search") {
+            if self.widgets.open_dropdown.as_ref() == Some(&(view.clone(), owner.to_string())) {
+                self.popup_key(if key.is_empty() { "" } else { key }, typed);
             }
-            "delete" if field.cursor < chars.len() => {
-                chars.remove(field.cursor);
-                changed = true;
-            }
-            "left" => field.cursor = field.cursor.saturating_sub(1),
-            "right" => field.cursor = (field.cursor + 1).min(chars.len()),
-            "home" => field.cursor = 0,
-            "end" => field.cursor = chars.len(),
-            "enter" => {
-                let text = field.text.clone();
-                self.field_commit(view, id, "submit", text);
-                return;
-            }
-            "backspace" | "delete" | "tab" | "escape" | "up" | "down" => {}
-            _ => {
-                if let Some(typed) = typed.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
-                    for c in typed.chars() {
-                        chars.insert(field.cursor, c);
-                        field.cursor += 1;
-                    }
-                    changed = true;
+            return;
+        }
+        let Some(input) = self.widgets.fields.get(&(view.clone(), id.to_string())).cloned() else {
+            eprintln!("agpu-editor: type: no text box {}/{}/{id} on screen", view.plugin, view.view);
+            return;
+        };
+        let events = input.update(cx, |input, _| {
+            match typed.filter(|t| !t.is_empty() && key.is_empty()) {
+                Some(text) => input.insert(text),
+                None => {
+                    input.press(key);
                 }
             }
+            input.take_events()
+        });
+        self.field_events(view, id, events);
+    }
+
+    fn field_events(&mut self, view: &ViewKey, id: &str, events: Vec<InputEvent>) {
+        for event in events {
+            self.widgets.pending.push(match event {
+                InputEvent::Change(text) => (view.clone(), id.to_string(), "change", text),
+                InputEvent::Submit(text) => (view.clone(), id.to_string(), "submit", text),
+                InputEvent::Cancel => (view.clone(), id.to_string(), "cancel", String::new()),
+            });
         }
-        if changed {
-            field.text = chars.into_iter().collect();
-            let text = field.text.clone();
-            self.field_commit(view, id, "change", text);
+    }
+
+    /// Once a frame, before the panels are built: what the text boxes said goes to their owners. Returns true when
+    /// a box asked to give the keyboard back (Escape).
+    pub fn flush_field_events(&mut self) -> bool {
+        let mut blur = false;
+        for (view, id, kind, text) in std::mem::take(&mut self.widgets.pending) {
+            match kind {
+                "cancel" => blur = true,
+                _ => self.field_commit(&view, &id, kind, text),
+            }
         }
+        blur
+    }
+
+    /// A key while a popup is open. A list: typing filters, Up / Down move, Enter picks, Backspace takes a
+    /// character off the filter. Any popup: Escape closes. True: the key is used up.
+    pub fn popup_key(&mut self, key: &str, typed: Option<&str>) -> bool {
+        let Some(slot) = self.widgets.open_dropdown.clone() else { return false };
+        if key == "escape" {
+            self.widgets.open_popup(None);
+            return true;
+        }
+        if self.widgets.hsv.contains_key(&slot) {
+            return false; // a colour picker: its boxes take the keys
+        }
+        let count = self.widgets.popup_values.len();
+        match key {
+            "up" => self.widgets.popup_cursor = self.widgets.popup_cursor.saturating_sub(1),
+            "down" => self.widgets.popup_cursor = (self.widgets.popup_cursor + 1).min(count.saturating_sub(1)),
+            "enter" => {
+                if let Some(value) = self.widgets.popup_values.get(self.widgets.popup_cursor).cloned() {
+                    self.widgets.open_popup(None);
+                    self.ui_event(&slot.0, &slot.1, "change", value);
+                }
+            }
+            "backspace" => {
+                self.widgets.popup_query.pop();
+                self.widgets.popup_cursor = 0;
+            }
+            _ => match typed.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                Some(text) => {
+                    self.widgets.popup_query.push_str(text);
+                    self.widgets.popup_cursor = 0;
+                }
+                None => return key != "tab",
+            },
+        }
+        true
+    }
+
+    /// The colour picker's pointer: `part` is "sv" (x = saturation, y = 1 - value), "hue" (x) or "alpha" (x), all
+    /// 0..1; also what the `color:` script verb calls. The owner gets the whole array, as from the number boxes.
+    pub fn color_drag(&mut self, view: &ViewKey, id: &str, part: &str, x: f64, y: f64) {
+        let slot = (view.clone(), id.to_string());
+        let Some(mut numbers) = self.widgets.vectors.get(&slot).cloned() else { return };
+        if numbers.len() < 3 {
+            return;
+        }
+        let mut hsv = self.widgets.hsv.get(&slot).copied().unwrap_or_else(|| rgb_to_hsv(numbers[0], numbers[1], numbers[2]));
+        let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        match part {
+            "sv" => {
+                hsv[1] = x;
+                hsv[2] = 1.0 - y;
+            }
+            "hue" => hsv[0] = x.min(0.9999),
+            "alpha" if numbers.len() > 3 => numbers[3] = (x * 1000.0).round() / 1000.0,
+            _ => {}
+        }
+        let rgb3 = hsv_to_rgb(hsv[0], hsv[1], hsv[2]);
+        for i in 0..3 {
+            numbers[i] = (rgb3[i] * 1000.0).round() / 1000.0;
+        }
+        self.widgets.hsv.insert(slot.clone(), hsv);
+        self.widgets.vectors.insert(slot, numbers.clone());
+        self.ui_event(view, id, "change", json!(numbers));
+    }
+
+    /// `#rrggbb` or `#rrggbbaa` typed into the colour picker (or the `color:..:hex:` script verb).
+    pub fn color_hex(&mut self, view: &ViewKey, id: &str, text: &str) {
+        let slot = (view.clone(), id.to_string());
+        let Some(mut numbers) = self.widgets.vectors.get(&slot).cloned() else { return };
+        let digits = text.trim().trim_start_matches('#');
+        let parsed: Option<Vec<f64>> = (digits.len() == 6 || digits.len() == 8).then(|| (0..digits.len() / 2).map(|i| u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).ok().map(|v| (v as f64 / 255.0 * 1000.0).round() / 1000.0)).collect()).flatten();
+        let Some(parsed) = parsed else { return };
+        for (i, v) in parsed.iter().enumerate().take(numbers.len()) {
+            numbers[i] = *v;
+        }
+        self.widgets.hsv.remove(&slot);
+        self.widgets.vectors.insert(slot, numbers.clone());
+        self.ui_event(view, id, "change", json!(numbers));
     }
 
     /// A field's text goes to its owner. A number field sends a number, and only on Enter.
     fn field_commit(&mut self, view: &ViewKey, id: &str, kind: &str, text: String) {
-        if let Some(picker) = id.strip_suffix("#search") {
-            // a picker's search box filters its list here; Enter picks the first option left
+        if let Some(color) = id.strip_suffix("#hex") {
             if kind == "submit" {
-                if let Some(value) = self.widgets.picker_first.get(&(view.clone(), picker.to_string())).cloned() {
-                    self.widgets.open_dropdown = None;
-                    self.ui_event(view, picker, "change", value);
-                }
+                self.color_hex(view, color, &text);
             }
             return;
         }
@@ -222,12 +364,12 @@ impl Shell {
                 false
             }
             "open" => {
-                self.widgets.open_dropdown = if self.widgets.open_dropdown.as_ref() == Some(&slot) { None } else { Some(slot) };
+                self.widgets.toggle_popup(slot);
                 true
             }
             // a choice made closes the list it was made in (a click did so already; a script's event does here)
             "change" if self.widgets.open_dropdown.as_ref() == Some(&slot) && !self.widgets.vectors.contains_key(&slot) => {
-                self.widgets.open_dropdown = None;
+                self.widgets.open_popup(None);
                 false
             }
             _ => false,
@@ -312,13 +454,128 @@ impl Shell {
             .into_any_element()
     }
 
+    /// Where a popup's head is on screen: a canvas the head carries (the head must be `relative`).
+    fn anchor(&mut self, slot: &(ViewKey, String)) -> impl IntoElement + use<> {
+        let cell = self.widgets.anchors.entry(slot.clone()).or_default().clone();
+        canvas(move |bounds, _, _| cell.set(bounds), |_, _, _, _| {}).absolute().size_full()
+    }
+
+    /// A popup: `content` floats over everything (the game's native views too: GPUI paints deferred elements above
+    /// them), under its head's bottom-left corner, or above the head when it would leave the window; a press
+    /// anywhere else closes it. `height`: about how tall it will be.
+    fn popup(&mut self, slot: &(ViewKey, String), content: gpui::Div, height: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let head = self.widgets.anchors.get(slot).map(|c| c.get()).unwrap_or_default();
+        let below = f32::from(window.viewport_size().height) - f32::from(head.origin.y + head.size.height);
+        let flip = below < height + 12.0 && f32::from(head.origin.y) > below;
+        let position = if flip { point(head.origin.x, head.origin.y - px(2.)) } else { point(head.origin.x, head.origin.y + head.size.height + px(2.)) };
+        let closing = slot.clone();
+        let panel = content
+            .id(element_id(&slot.0, &slot.1, "popup"))
+            .occlude()
+            .min_w(head.size.width.max(px(190.)))
+            .max_w(px(460.))
+            .p_1()
+            .rounded_md()
+            .shadow_lg()
+            .bg(rgb(0x0f1114))
+            .border_1()
+            .border_color(rgb(ACCENT))
+            .text_sm()
+            .text_color(rgb(TEXT))
+            .on_mouse_down_out(cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                if this.widgets.open_dropdown.as_ref() == Some(&closing) {
+                    this.widgets.open_popup(None);
+                    this.widgets.popup_closed = Some((closing.clone(), std::time::Instant::now()));
+                    cx.notify();
+                }
+            }));
+        deferred(gpui::anchored().position(position).anchor(if flip { gpui::Anchor::BottomLeft } else { gpui::Anchor::TopLeft }).snap_to_window_with_margin(px(6.)).child(panel)).with_priority(4).into_any_element()
+    }
+
+    /// The open list of a dropdown or a picker as a popup: the options the typed filter leaves, the row the arrows
+    /// are on, the current choice marked. `None` when this slot's popup is not the open one.
+    fn popup_list(&mut self, view: &ViewKey, id: &str, options: &[Value], current: Option<&str>, hint: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let slot = (view.clone(), id.to_string());
+        if self.widgets.open_dropdown.as_ref() != Some(&slot) {
+            return None;
+        }
+        let query = self.widgets.popup_query.to_lowercase();
+        let mut rows = div().id(element_id(view, id, "popup-rows")).flex().flex_col().gap(px(1.)).max_h(px(308.)).overflow_y_scroll();
+        let mut values = Vec::new();
+        let mut hidden = 0;
+        for (index, option) in options.iter().enumerate() {
+            let text = option_text(option);
+            let detail = option.get("detail").and_then(Value::as_str).unwrap_or("").to_string();
+            let badge_text = option.get("badge").and_then(Value::as_str).unwrap_or("");
+            let haystack = format!("{text} {detail} {badge_text}").to_lowercase();
+            if !query.split_whitespace().all(|word| haystack.contains(word)) {
+                continue;
+            }
+            if values.len() >= 80 {
+                hidden += 1;
+                continue;
+            }
+            let value = option.get("value").cloned().unwrap_or_else(|| Value::String(text.clone()));
+            let at = values.len();
+            values.push(value.clone());
+            let is_current = current.is_some_and(|c| c == text || Value::String(c.to_string()) == value);
+            let (view_key, event_id) = (view.clone(), id.to_string());
+            rows = rows.child(
+                div()
+                    .id(element_id(view, id, &format!("pick-{index}")))
+                    .flex_none()
+                    .px_2()
+                    .h(px(22.))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .rounded_sm()
+                    .when(at == self.widgets.popup_cursor.min(79), |d| d.bg(rgb(ACCENT)))
+                    .hover(|d| d.bg(rgb(0x30363d)))
+                    .cursor_pointer()
+                    .child(div().flex_none().w(px(10.)).text_xs().text_color(rgb(TEXT)).child(if is_current { "\u{2713}" } else { "" }))
+                    .child(div().flex_none().whitespace_nowrap().child(SharedString::from(text)))
+                    .child(div().flex_1().min_w(px(0.)).overflow_hidden().whitespace_nowrap().text_color(rgb(DIM)).text_xs().child(SharedString::from(detail)))
+                    .children(badges_of(option))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.widgets.open_popup(None);
+                        this.ui_event(&view_key, &event_id, "change", value.clone());
+                        cx.notify();
+                    })),
+            );
+        }
+        if values.is_empty() {
+            rows = rows.child(div().px_2().text_color(rgb(DIM)).child("nothing matches"));
+        }
+        if hidden > 0 {
+            rows = rows.child(div().px_2().text_xs().text_color(rgb(DIM)).child(SharedString::from(format!("... {hidden} more: type to narrow the list"))));
+        }
+        let shown = values.len();
+        self.widgets.popup_cursor = self.widgets.popup_cursor.min(shown.saturating_sub(1));
+        self.widgets.popup_values = values;
+        let mut panel = div().flex().flex_col().gap(px(2.));
+        // the filter line: for long lists, and whenever something was typed
+        let filter = options.len() > 7 || !query.is_empty();
+        if filter {
+            let typed = self.widgets.popup_query.clone();
+            panel = panel.child(
+                div().px_2().h(px(22.)).flex().items_center().gap_1().rounded_sm().bg(rgb(BG)).border_1().border_color(rgb(LINE)).child(if typed.is_empty() { div().text_color(rgb(DIM)).text_xs().child(SharedString::from(hint.to_string())) } else { div().child(SharedString::from(typed)) }).child(div().w(px(1.)).h(px(13.)).bg(rgb(TEXT))),
+            );
+        }
+        let height = shown.clamp(1, 14) as f32 * 23.0 + if filter { 26.0 } else { 0.0 } + 12.0;
+        Some(self.popup(&slot, panel.child(rows), height, window, cx))
+    }
+
     /// The head of a picker: a button that opens its list.
-    fn picker_head(&self, view: &ViewKey, id: &str, node: &Value, cx: &mut Context<Self>) -> AnyElement {
+    fn picker_head(&mut self, view: &ViewKey, id: &str, node: &Value, cx: &mut Context<Self>) -> AnyElement {
         let slot = (view.clone(), id.to_string());
         let open = self.widgets.open_dropdown.as_ref() == Some(&slot);
         let wide = node.get("label").is_some() || node.get("wide").and_then(Value::as_bool).unwrap_or(false);
+        let anchor = self.anchor(&slot);
         div()
             .id(element_id(view, id, "picker"))
+            .relative()
             .when(wide, |d| d.flex_1())
             .when(!wide, |d| d.flex_none())
             .h(px(24.))
@@ -333,77 +590,22 @@ impl Shell {
             .hover(|d| d.bg(rgb(0x30363d)))
             .cursor_pointer()
             .overflow_hidden()
+            .child(anchor)
             .child(SharedString::from(node.get("text").map(text_of).unwrap_or_default()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.widgets.open_dropdown = if this.widgets.open_dropdown.as_ref() == Some(&slot) { None } else { Some(slot.clone()) };
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.widgets.toggle_popup(slot.clone());
+                // the popup has the keyboard (typing filters it)
+                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .into_any_element()
     }
 
-    /// The open list of a picker: a search box (unless `search` is false) and the options it leaves.
+    /// The open list of a picker (a popup).
     fn picker_panel(&mut self, view: &ViewKey, id: &str, node: &Value, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let slot = (view.clone(), id.to_string());
-        if self.widgets.open_dropdown.as_ref() != Some(&slot) {
-            return None;
-        }
-        let search = node.get("search").and_then(Value::as_bool).unwrap_or(true);
-        let search_id = format!("{id}#search");
-        let mut panel = div().flex().flex_col().gap(px(2.)).p_1().rounded_sm().bg(rgb(0x0f1114)).border_1().border_color(rgb(ACCENT));
-        let mut query = String::new();
-        if search {
-            let input = self.text_box(view, &search_id, "", window, cx);
-            query = self.widgets.fields.get(&(view.clone(), search_id.clone())).map(|f| f.text.to_lowercase()).unwrap_or_default();
-            let hint = node.get("placeholder").and_then(Value::as_str).unwrap_or("search");
-            panel = panel.child(div().flex().flex_row().items_center().gap_2().child(div().flex_none().text_color(rgb(DIM)).child(SharedString::from(hint.to_string()))).child(input));
-        }
-        let mut shown = 0;
-        self.widgets.picker_first.remove(&slot);
-        for (index, option) in node.get("options").and_then(Value::as_array).into_iter().flatten().enumerate() {
-            let text = option_text(option);
-            let detail = option.get("detail").and_then(Value::as_str).unwrap_or("").to_string();
-            let badge_text = option.get("badge").and_then(Value::as_str).unwrap_or("");
-            let haystack = format!("{text} {detail} {badge_text}").to_lowercase();
-            if !query.split_whitespace().all(|word| haystack.contains(word)) {
-                continue;
-            }
-            let value = option.get("value").cloned().unwrap_or_else(|| Value::String(text.clone()));
-            if shown == 0 {
-                self.widgets.picker_first.insert(slot.clone(), value.clone());
-            }
-            shown += 1;
-            if shown > 40 {
-                panel = panel.child(div().px_2().text_color(rgb(DIM)).child("... type to narrow the list"));
-                break;
-            }
-            let (view_key, event_id) = (view.clone(), id.to_string());
-            panel = panel.child(
-                div()
-                    .id(element_id(view, id, &format!("pick-{index}")))
-                    .px_2()
-                    .h(px(22.))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .rounded_sm()
-                    .when(shown == 1 && search, |d| d.bg(rgb(RAISED)))
-                    .hover(|d| d.bg(rgb(ACCENT)))
-                    .cursor_pointer()
-                    .child(div().flex_none().whitespace_nowrap().child(SharedString::from(text)))
-                    .child(div().flex_1().min_w(px(0.)).overflow_hidden().whitespace_nowrap().text_color(rgb(DIM)).text_xs().child(SharedString::from(detail)))
-                    .children(badges_of(option))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.widgets.open_dropdown = None;
-                        this.ui_event(&view_key, &event_id, "change", value.clone());
-                        cx.notify();
-                    })),
-            );
-        }
-        if shown == 0 {
-            panel = panel.child(div().px_2().text_color(rgb(DIM)).child("nothing matches"));
-        }
-        Some(panel.into_any_element())
+        let options = node.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
+        let hint = node.get("placeholder").and_then(Value::as_str).unwrap_or("type to filter").to_string();
+        self.popup_list(view, id, &options, None, &hint, window, cx)
     }
 
     /// The row of a `vector` / `color`: per number a letter to scrub and a box to type in.
@@ -431,63 +633,34 @@ impl Shell {
         out
     }
 
-    /// The editable text box of `field` and `number`. `state_id` keys its state; `value` is what the tree says.
+    /// The editable text box of `field` and `number` (a [`TextInput`]). `state_id` keys its state; `value` is what
+    /// the tree says: it replaces the text unless the user is typing in the box.
     fn text_box(&mut self, view: &ViewKey, state_id: &str, value: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.text_box_with(view, state_id, value, "", window, cx)
+    }
+
+    fn text_box_with(&mut self, view: &ViewKey, state_id: &str, value: &str, placeholder: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let slot = (view.clone(), state_id.to_string());
-        let field = self.widgets.fields.entry(slot).or_insert_with(|| FieldState { text: value.to_string(), cursor: value.chars().count(), seen: value.to_string(), focus: cx.focus_handle() });
-        let focused = field.focus.is_focused(window);
-        if field.seen != value {
-            // the plugin's value changed: show it, unless the user is typing here (their text wins until they leave)
-            field.seen = value.to_string();
-            if !focused {
-                field.text = value.to_string();
-                field.cursor = field.text.chars().count();
-            }
-        }
-        let cursor = field.cursor.min(field.text.chars().count());
-        let before: String = field.text.chars().take(cursor).collect();
-        let after: String = field.text.chars().skip(cursor).collect();
-        let focus = field.focus.clone();
-        let (key_view, key_id) = (view.clone(), state_id.to_string());
-        let (click_view, click_id) = (view.clone(), state_id.to_string());
-        div()
-            .id(element_id(view, state_id, "box"))
-            .track_focus(&focus)
-            .flex_1()
-            .min_w(px(40.))
-            .h(px(24.))
-            .px_2()
-            .flex()
-            .flex_row()
-            .items_center()
-            .rounded_sm()
-            .bg(rgb(0x0f1114))
-            .border_1()
-            .border_color(rgb(if focused { ACCENT } else { LINE }))
-            .overflow_hidden()
-            .cursor_text()
-            .child(SharedString::from(before))
-            .when(focused, |d| d.child(div().flex_none().w(px(1.)).h(px(14.)).bg(rgb(TEXT))))
-            .child(SharedString::from(after))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                    if let Some(field) = this.widgets.fields.get_mut(&(click_view.clone(), click_id.clone())) {
-                        window.focus(&field.focus, cx);
-                        field.cursor = field.text.chars().count();
-                    }
-                    cx.notify();
-                }),
-            )
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.modifiers.platform || event.keystroke.modifiers.control {
-                    return; // shortcuts are the window's
-                }
-                this.field_key(&key_view, &key_id, &event.keystroke.key, event.keystroke.key_char.as_deref());
-                cx.stop_propagation();
-                cx.notify();
-            }))
-            .into_any_element()
+        let input = self
+            .widgets
+            .fields
+            .entry(slot)
+            .or_insert_with(|| {
+                cx.new(|cx| {
+                    let mut input = TextInput::new(placeholder, cx);
+                    input.set_text(value);
+                    input
+                })
+            })
+            .clone();
+        let focused = input.read(cx).focus().is_focused(window);
+        let events = input.update(cx, |input, _| {
+            input.set_placeholder(placeholder);
+            input.sync(value, focused);
+            input.take_events()
+        });
+        self.field_events(view, state_id, events);
+        input.into_any_element()
     }
 
     fn label(text: &str) -> gpui::Div {
@@ -584,13 +757,8 @@ impl Shell {
                     .into_any_element()
             }
             "field" => {
-                let input = self.text_box(view, &id, &text("value"), window, cx);
                 // a hint shows while the box is empty
-                let empty = self.widgets.fields.get(&(view.clone(), id.clone())).is_some_and(|f| f.text.is_empty());
-                let input = match node.get("placeholder").and_then(Value::as_str).filter(|_| empty) {
-                    Some(hint) => div().flex_1().relative().flex().child(input).child(div().absolute().left(px(10.)).top(px(3.)).text_color(rgb(DIM)).child(SharedString::from(hint.to_string()))).into_any_element(),
-                    None => input,
-                };
+                let input = self.text_box_with(view, &id, &text("value"), node.get("placeholder").and_then(Value::as_str).unwrap_or(""), window, cx);
                 let row = div().flex().flex_row().items_center().gap_2();
                 match node.get("label").and_then(Value::as_str) {
                     Some(label) => row.child(Self::label(label)).child(input),
@@ -704,8 +872,10 @@ impl Shell {
                 let slot = (view.clone(), id.clone());
                 let open = self.widgets.open_dropdown.as_ref() == Some(&slot);
                 let toggle_slot = slot.clone();
+                let anchor = self.anchor(&slot);
                 let head = div()
                     .id(element_id(view, &id, "dropdown"))
+                    .relative()
                     .flex_1()
                     .h(px(24.))
                     .px_2()
@@ -715,42 +885,20 @@ impl Shell {
                     .justify_between()
                     .rounded_sm()
                     .bg(rgb(RAISED))
+                    .hover(|d| d.bg(rgb(0x30363d)))
                     .cursor_pointer()
+                    .child(anchor)
                     .child(SharedString::from(text("value")))
                     .child(div().text_color(rgb(DIM)).child(if open { "^" } else { "v" }))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.widgets.open_dropdown = if this.widgets.open_dropdown.as_ref() == Some(&toggle_slot) { None } else { Some(toggle_slot.clone()) };
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.widgets.toggle_popup(toggle_slot.clone());
+                        window.focus(&this.focus, cx);
                         cx.notify();
                     }));
-                let mut column = div().flex().flex_col().gap(px(2.)).child(div().flex().flex_row().items_center().gap_2().child(Self::label(&text("label"))).child(head));
-                if open {
-                    // the options open in place, under the head (a floating menu is the next step)
-                    let current = text("value");
-                    for (index, option) in node.get("options").and_then(Value::as_array).into_iter().flatten().enumerate() {
-                        let option = text_of(option);
-                        let (view_key, event_id, chosen) = (view.clone(), id.clone(), option.clone());
-                        column = column.child(
-                            div()
-                                .id(element_id(view, &id, &format!("option-{index}")))
-                                .ml(px(86.))
-                                .px_2()
-                                .h(px(22.))
-                                .flex()
-                                .items_center()
-                                .rounded_sm()
-                                .bg(rgb(if option == current { ACCENT } else { BG }))
-                                .hover(|d| d.bg(rgb(RAISED)))
-                                .cursor_pointer()
-                                .child(SharedString::from(option))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.widgets.open_dropdown = None;
-                                    this.ui_event(&view_key, &event_id, "change", Value::String(chosen.clone()));
-                                    cx.notify();
-                                })),
-                        );
-                    }
-                }
-                column.into_any_element()
+                // the options float under the head (popup_list)
+                let options = node.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
+                let list = self.popup_list(view, &id, &options, Some(&text("value")), "type to filter", window, cx);
+                div().flex().flex_row().items_center().gap_2().child(Self::label(&text("label"))).child(head).children(list).into_any_element()
             }
             "list" => {
                 // `selected`: an index or several; an item: a string or {text, detail?, badge?, color?, badges?}
@@ -760,8 +908,30 @@ impl Shell {
                     None => Vec::new(),
                 };
                 let multi = node.get("multi").and_then(Value::as_bool).unwrap_or(false);
+                let items: &[Value] = node.get("items").and_then(Value::as_array).map_or(&[], Vec::as_slice);
+                // A long list is virtualised: rows of one height, and only those that can be on screen are elements
+                // (the others are a spacer above and one below). Which rows those are comes from where the list was
+                // in the window when it was last painted, so it works inside any scrolling parent; a few extra rows
+                // each side cover the frame between a scroll and the next paint.
+                const VIRTUAL_FROM: usize = 80;
+                const ROW: f32 = 24.0;
+                const EXTRA: usize = 10;
+                let virtual_list = items.len() > VIRTUAL_FROM;
+                let (first, last) = if virtual_list {
+                    let top = f32::from(self.widgets.tracks.entry((view.clone(), format!("{id}#list"))).or_default().get().origin.y);
+                    let bottom = f32::from(window.viewport_size().height);
+                    let first = (((0.0 - top) / ROW).floor().max(0.0) as usize).saturating_sub(EXTRA).min(items.len());
+                    let last = ((((bottom - top) / ROW).ceil().max(0.0) as usize) + EXTRA).clamp(first, items.len());
+                    (first, last)
+                } else {
+                    (0, items.len())
+                };
                 let mut column = div().flex().flex_col();
-                for (index, item) in node.get("items").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                if virtual_list {
+                    let capture = self.widgets.tracks.entry((view.clone(), format!("{id}#list"))).or_default().clone();
+                    column = column.relative().child(canvas(move |bounds, _, _| capture.set(bounds), |_, _, _, _| {}).absolute().size_full()).child(div().flex_none().h(px(first as f32 * ROW)));
+                }
+                for (index, item) in items.iter().enumerate().take(last).skip(first) {
                     let (view_key, event_id) = (view.clone(), id.clone());
                     let is_selected = selected.contains(&(index as u64));
                     let detail = item.get("detail").and_then(Value::as_str).unwrap_or("").to_string();
@@ -770,6 +940,7 @@ impl Shell {
                             .id(element_id(view, &id, &format!("item-{index}")))
                             .px_2()
                             .py(px(2.))
+                            .when(virtual_list, |d| d.flex_none().h(px(ROW)).overflow_hidden())
                             .flex()
                             .flex_row()
                             .items_center()
@@ -798,7 +969,44 @@ impl Shell {
                             ),
                     );
                 }
+                if virtual_list {
+                    column = column.child(div().flex_none().h(px((items.len() - last) as f32 * ROW)));
+                }
                 column.into_any_element()
+            }
+            // ---- v0.2: read-only pictures of numbers
+            "meter" => {
+                // a bar: `value` 0..1, `text?` over it, `color?`, `width?` in points (default 100)
+                let value = number("value").unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                let (fill, _) = named_color(node.get("color").and_then(Value::as_str).unwrap_or("blue"));
+                let width = number("width").unwrap_or(100.0) as f32;
+                if width <= 0.0 {
+                    return div().into_any_element();
+                }
+                div()
+                    .relative()
+                    .flex_none()
+                    .w(px(width))
+                    .h(px(14.))
+                    .rounded_sm()
+                    .overflow_hidden()
+                    .bg(rgb(RAISED))
+                    .child(div().absolute().top_0().left_0().h_full().w(gpui::relative(value)).bg(rgb(fill)))
+                    .child(div().absolute().top_0().left_0().size_full().flex().items_center().justify_center().text_xs().child(SharedString::from(text("text"))))
+                    .into_any_element()
+            }
+            "spark" => {
+                // a small timeline: `values` oldest first, `min?` / `max?` (default: the values' own), `color?`, `width?`
+                let values: Vec<f64> = node.get("values").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
+                let low = number("min").unwrap_or_else(|| values.iter().copied().fold(f64::MAX, f64::min));
+                let high = number("max").unwrap_or_else(|| values.iter().copied().fold(f64::MIN, f64::max));
+                let (fill, _) = named_color(node.get("color").and_then(Value::as_str).unwrap_or("blue"));
+                let mut bars = div().flex_none().w(px(number("width").unwrap_or(100.0) as f32)).h(px(14.)).flex().flex_row().items_end().rounded_sm().overflow_hidden().bg(rgb(RAISED));
+                for value in &values {
+                    let ratio = if high > low { ((value - low) / (high - low)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+                    bars = bars.child(div().flex_1().h(gpui::relative(ratio.max(0.04))).bg(rgb(fill)));
+                }
+                bars.into_any_element()
             }
             // ---- v0.1
             "spacer" => div().flex_1().into_any_element(),
@@ -869,14 +1077,17 @@ impl Shell {
                 div().flex().flex_row().items_center().gap_1().child(Self::label(&text("label"))).children(boxes).into_any_element()
             }
             "color" => {
-                // a swatch; a click opens its numbers (0..1) under it
+                // a swatch with its hex; a click opens the picker (saturation / value square, hue, alpha, hex, numbers)
                 let numbers: Vec<f64> = node.get("value").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
-                let channel = |i: usize| (numbers.get(i).copied().unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u32;
-                let hex = (channel(0) << 16) | (channel(1) << 8) | channel(2);
+                let rgb3 = [numbers.first().copied().unwrap_or(0.0), numbers.get(1).copied().unwrap_or(0.0), numbers.get(2).copied().unwrap_or(0.0)];
+                let hex = hex_of(rgb3);
                 let slot = (view.clone(), id.clone());
                 let open = self.widgets.open_dropdown.as_ref() == Some(&slot);
+                let toggle_slot = slot.clone();
+                let anchor = self.anchor(&slot);
                 let swatch = div()
                     .id(element_id(view, &id, "swatch"))
+                    .relative()
                     .flex_none()
                     .w(px(44.))
                     .h(px(20.))
@@ -885,18 +1096,94 @@ impl Shell {
                     .border_color(rgb(if open { ACCENT } else { LINE }))
                     .bg(rgb(hex))
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.widgets.open_dropdown = if this.widgets.open_dropdown.as_ref() == Some(&slot) { None } else { Some(slot.clone()) };
+                    .child(anchor)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.widgets.toggle_popup(toggle_slot.clone());
+                        window.focus(&this.focus, cx);
                         cx.notify();
                     }));
-                let mut column = div().flex().flex_col().gap(px(2.)).child(
-                    div().flex().flex_row().items_center().gap_2().child(Self::label(&text("label"))).child(swatch).child(div().font_family("Menlo").text_xs().text_color(rgb(DIM)).child(SharedString::from(format!("#{hex:06x}")))),
-                );
-                if open {
+                let mut row = div().flex().flex_row().items_center().gap_2().child(Self::label(&text("label"))).child(swatch).child(div().font_family("Menlo").text_xs().text_color(rgb(DIM)).child(SharedString::from(format!("#{hex:06x}"))));
+                if !open {
+                    self.widgets.hsv.remove(&slot);
+                    // scripts and plugins may still change the numbers of a closed colour
+                    self.widgets.vectors.insert(slot.clone(), numbers.clone());
+                } else {
+                    // the hue and saturation being picked survive a colour that has none (grey, black)
+                    let hsv = match self.widgets.hsv.get(&slot).copied() {
+                        Some(kept) if hex_of(hsv_to_rgb(kept[0], kept[1], kept[2])) == hex => kept,
+                        _ => rgb_to_hsv(rgb3[0], rgb3[1], rgb3[2]),
+                    };
+                    self.widgets.hsv.insert(slot.clone(), hsv);
+                    let alpha = numbers.get(3).copied();
+                    let mut panel = div().flex().flex_col().gap_2().p_1().w(px(236.));
+                    // one draggable strip: its bounds are remembered, the pointer's place in it goes to color_drag
+                    let mut strip = |this: &mut Shell, part: &'static str, height: f32, cx: &mut Context<Shell>| {
+                        let cell = this.widgets.anchors.entry((view.clone(), format!("{id}#{part}"))).or_default().clone();
+                        let capture = cell.clone();
+                        let send = {
+                            let (view, id) = (view.clone(), id.clone());
+                            move |this: &mut Shell, position: gpui::Point<Pixels>| {
+                                let b = cell.get();
+                                if b.size.width > px(0.) && b.size.height > px(0.) {
+                                    this.color_drag(&view, &id, part, (f32::from(position.x - b.origin.x) / f32::from(b.size.width)) as f64, (f32::from(position.y - b.origin.y) / f32::from(b.size.height)) as f64);
+                                }
+                            }
+                        };
+                        let moved = send.clone();
+                        div()
+                            .id(element_id(view, &id, part))
+                            .relative()
+                            .w_full()
+                            .h(px(height))
+                            .rounded_sm()
+                            .overflow_hidden()
+                            .cursor_pointer()
+                            .child(canvas(move |bounds, _, _| capture.set(bounds), |_, _, _, _| {}).absolute().size_full())
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                    send(this, event.position);
+                                    cx.notify();
+                                }),
+                            )
+                            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                                if event.pressed_button == Some(MouseButton::Left) {
+                                    moved(this, event.position);
+                                    cx.notify();
+                                }
+                            }))
+                    };
+                    let hue_rgb = hex_of(hsv_to_rgb(hsv[0], 1.0, 1.0));
+                    let stop = |color: gpui::Rgba, at: f32| gpui::linear_color_stop(color, at);
+                    let knob = |x: f64, y: f64| div().absolute().left(gpui::relative(x as f32)).top(gpui::relative(y as f32)).ml(px(-5.)).mt(px(-5.)).size(px(10.)).rounded_full().border_2().border_color(rgb(0xffffff)).shadow_md();
+                    let mark = |x: f64| div().absolute().left(gpui::relative(x as f32)).top_0().ml(px(-2.)).w(px(4.)).h_full().rounded_sm().border_1().border_color(rgb(0x000000)).bg(rgb(0xffffff));
+                    let sv = strip(self, "sv", 132.0, cx)
+                        .bg(rgb(hue_rgb))
+                        .child(div().absolute().size_full().bg(gpui::linear_gradient(90., stop(rgba(0xffffffff), 0.), stop(rgba(0xffffff00), 1.))))
+                        .child(div().absolute().size_full().bg(gpui::linear_gradient(180., stop(rgba(0x00000000), 0.), stop(rgba(0x000000ff), 1.))))
+                        .child(knob(hsv[1], 1.0 - hsv[2]));
+                    let mut hue = strip(self, "hue", 14.0, cx).flex().flex_row();
+                    for segment in 0..6 {
+                        let (from, to) = (hex_of(hsv_to_rgb(segment as f64 / 6.0, 1.0, 1.0)), hex_of(hsv_to_rgb((segment + 1) as f64 / 6.0, 1.0, 1.0)));
+                        hue = hue.child(div().flex_1().h_full().bg(gpui::linear_gradient(90., stop(rgb(from), 0.), stop(rgb(to), 1.))));
+                    }
+                    panel = panel.child(sv).child(hue.child(mark(hsv[0])));
+                    if let Some(alpha) = alpha {
+                        let solid = rgba((hex << 8) | 0xff);
+                        let clear = rgba(hex << 8);
+                        panel = panel.child(strip(self, "alpha", 14.0, cx).bg(rgb(0x808080)).child(div().absolute().size_full().bg(gpui::linear_gradient(90., stop(clear, 0.), stop(solid, 1.)))).child(mark(alpha)));
+                    }
+                    let hex_text = match alpha {
+                        Some(a) => format!("#{hex:06x}{:02x}", (a.clamp(0.0, 1.0) * 255.0).round() as u32),
+                        None => format!("#{hex:06x}"),
+                    };
+                    let hex_box = self.text_box(view, &format!("{id}#hex"), &hex_text, window, cx);
+                    panel = panel.child(div().flex().flex_row().items_center().gap_2().child(div().flex_none().w(px(30.)).h(px(22.)).rounded_sm().border_1().border_color(rgb(LINE)).bg(rgb(hex))).child(div().flex_none().text_xs().text_color(rgb(DIM)).child("Hex")).child(hex_box));
                     let boxes = self.vector_boxes(view, &id, node, &numbers, &["R", "G", "B", "A"], (0.005, 0.0, 1.0), window, cx);
-                    column = column.child(div().flex().flex_row().items_center().gap_1().pl(px(86.)).children(boxes));
+                    panel = panel.child(div().flex().flex_row().flex_wrap().items_center().gap_1().children(boxes));
+                    row = row.child(self.popup(&slot, panel, 250.0 + if alpha.is_some() { 22.0 } else { 0.0 }, window, cx));
                 }
-                column.into_any_element()
+                row.into_any_element()
             }
             // a widget this editor does not know yet: shown as what it is, with whatever it contains
             other => div()

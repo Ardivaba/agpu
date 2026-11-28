@@ -10,6 +10,6 @@
     "scene": "scene.json",
     "components": "Code",
     "maxInstances": 8192,
-    "physics": { "maxBodies": 2048, "maxRagdolls": 96, "ragdollParts": 24, "substeps": 2 }
+    "physics": { "maxBodies": 2048, "maxQueries": 512, "maxRagdolls": 96, "ragdollParts": 24, "substeps": 2 }
   }
 }

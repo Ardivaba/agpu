@@ -23,7 +23,7 @@ import os
 import re
 import tarfile
 
-INDEX_VERSION = 3
+INDEX_VERSION = 4
 TEXT_LIMIT = 24 * 1024 * 1024           # a YAML asset larger than this is not searched for references
 YAML_HEAD = b"%YAML"
 GUID = re.compile(rb"guid: ([0-9a-fA-F]{32})")
@@ -122,6 +122,7 @@ def build_index(package, cache, progress=None, cancelled=lambda: False):
             entry["path"] = tar.extractfile(info).read().decode("utf-8", "replace").split("\n")[0].strip()
         elif part == "asset":
             entry["size"] = info.size
+            entry["stamp"] = "%d-%d" % (info.size, int(info.mtime))      # changes when the asset does: the item's revision
             if info.size <= TEXT_LIMIT:
                 stream = tar.extractfile(info)
                 head = stream.read(5)
@@ -158,7 +159,7 @@ def build_index(package, cache, progress=None, cancelled=lambda: False):
                 seen.add(ref)
                 refs.append(ref)
         asset = {"path": path, "size": entry["size"], "type": kind, "format": fmt, "refs": refs}
-        for key in ("preview", "importer", "normalMap", "globalScale", "useFileScale", "rig", "skinned", "meshData", "clip"):
+        for key in ("stamp", "preview", "importer", "normalMap", "globalScale", "useFileScale", "rig", "skinned", "meshData", "clip"):
             if key in entry:
                 asset[key] = entry[key]
         assets[guid] = asset

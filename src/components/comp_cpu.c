@@ -217,8 +217,18 @@ static char* cpu_source(comp_file* const* types, uint32_t count, sg_str* diag, i
     for (uint32_t t = 0; t < count && !anim; t++) {
         const comp_file* f = types[t];
         if (!f->cpu || !f->cpu_code) continue;
-        anim = (f->has_anim && !f->mixed) || strstr(f->cpu_code, "saBoneWorld") || strstr(f->cpu_code, "saBoneVelocity") || strstr(f->cpu_code, "saBoneExists");
+        anim = (f->has_anim && !f->mixed) || strstr(f->cpu_code, "saBoneWorld") || strstr(f->cpu_code, "saBoneVelocity") || strstr(f->cpu_code, "saBoneExists") ||
+               strstr(f->cpu_code, "sgEntityPosition") || strstr(f->cpu_code, "sgEntityRotation") || strstr(f->cpu_code, "sgEntityScale") || strstr(f->cpu_code, "sgEntityExists");
     }
+#ifdef __EMSCRIPTEN__
+    /* the library's CPU back end is C++ (sgpu_anim.glsl, under SGPU_CPU); the page builds CPU components by translating
+       to JavaScript and has no back end for it yet: say so instead of failing inside the translator */
+    if (anim) {
+        if (diag) sg_str_append(diag, "error: animation (Animate, Bones) in a CPU component is not available on the web yet: derive from GpuComponent there\n");
+        (*errors)++;
+        anim = false;
+    }
+#endif
     if (anim) {
         const char* lib = st_embedded_include("components/sgpu_anim.glsl");
         if (!lib) { if (diag) sg_str_append(diag, "error: sgpu_anim.glsl is not embedded in this build\n"); (*errors)++; }

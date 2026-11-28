@@ -7,8 +7,14 @@
 //! (the palette, `--script`, a plugin's `commands.run`; the same operations as the `agpu` command line).
 //! The project is resolved when it opens (`project::open`): a library that does not resolve is that page's error.
 //! While the project is open a watcher follows the game code of its `path:` libraries, so an edit there hot-reloads
-//! like an edit under the project's own `Code/`. Editor plugins of a library added later load when the project is
-//! opened again (the bus reads the plugin folders once).
+//! like an edit under the project's own `Code/`.
+//!
+//! Nothing here blocks the window: add / remove / update / resolve run on a worker thread (`Job`), a `git:` clone
+//! reports its progress line and can be cancelled (`library.cancel`, the Cancel button in the panel and in the
+//! status bar); the result is applied when it arrives (`poll_libraries`). When the set of editor plugins changed,
+//! the bus is started again on the new set, so a library's views appear or disappear without reopening the project.
+//! A read-only session resolves in memory: `agpu.lock`, `.sgpu/libraries.json` and `Code/_libraries.gs` stay as
+//! they are (`agpu_project::set_read_only`).
 use crate::ext::CommandInfo;
 use crate::shell::Shell;
 use agpu_project::{CodeWatch, Listing, Options, WatchEvent, ops};
@@ -26,13 +32,36 @@ pub struct Libraries {
     /// What the last operation said: (level, text).
     message: Option<(String, String)>,
     watch: Option<CodeWatch>,
+    /// The library plugins the running bus was started with.
+    listed_plugins: Vec<String>,
+    /// The operation running on its worker thread.
+    job: Option<Job>,
+    /// Operations finished since the project opened, and how many of them restarted the bus (for tests).
+    pub(crate) finished: u32,
+    pub(crate) rescans: u32,
+}
+
+struct Job {
+    /// The command as it was asked ("library.add git:...").
+    command: String,
+    started: std::time::Instant,
+    task: agpu_project::Task,
+    result: std::sync::mpsc::Receiver<Result<String, String>>,
 }
 
 impl Libraries {
     /// Resolves the project's `agpu.json` (a project without one has no libraries). `git:` libraries come from the
     /// cache; one that is not there yet is fetched now. Any error is the text for the project's error page.
-    pub fn open(root: &Path) -> Result<Libraries, String> {
+    pub fn open(root: &Path, read_only: bool) -> Result<Libraries, String> {
+        // a read-only session writes neither agpu.lock nor .sgpu/libraries.json: the resolution stays in memory
+        agpu_project::set_read_only(read_only);
         let resolution = agpu_project::resolve(root);
+        if read_only && resolution.ok() && !resolution.libraries.is_empty() {
+            let generated = root.join(agpu_project::GENERATED);
+            if std::fs::read_to_string(&generated).ok().as_deref() != Some(agpu_project::generated_text(&resolution).as_str()) {
+                eprintln!("agpu-editor: read-only: {} is missing or out of date and is not written; the game code of this project's libraries compiles from what that file says (open the project once without --read-only, or run `agpu resolve`)", generated.display());
+            }
+        }
         if !resolution.ok() {
             let errors: Vec<String> = resolution.errors.iter().map(|e| format!("- {e}")).collect();
             return Err(format!(
@@ -44,15 +73,42 @@ impl Libraries {
         }
         // nothing to follow without libraries; a library added later starts the watcher (`refresh`)
         let watch = (!resolution.libraries.is_empty()).then(|| CodeWatch::start(root, &Options::default(), Duration::from_millis(250)));
-        Ok(Libraries { listing: ops::listing_of(&resolution), draft: String::new(), message: None, watch })
+        Ok(Libraries { listing: ops::listing_of(&resolution), draft: String::new(), message: None, watch, listed_plugins: Vec::new(), job: None, finished: 0, rescans: 0 }.listed())
     }
 
     /// Resolves again (never fetches) and rebuilds what the panel shows.
     fn refresh(&mut self, root: &Path) {
         let options = Options { offline: true, ..Options::default() };
         self.listing = ops::list(root, &options);
+        self.listed_plugins = self.plugin_ids();
         if self.watch.is_none() && !self.listing.rows.is_empty() {
             self.watch = Some(CodeWatch::start(root, &options, Duration::from_millis(250)));
+        }
+    }
+}
+
+impl Libraries {
+    fn plugin_ids(&self) -> Vec<String> {
+        self.listing.rows.iter().flat_map(|r| r.contributions.plugins.iter().map(|p| format!("{}/{}", r.library.name, p.id))).collect()
+    }
+
+    fn listed(mut self) -> Self {
+        self.listed_plugins = self.plugin_ids();
+        self
+    }
+
+    /// The running operation for the panel and the status bar: (the command, git's progress line, seconds so far).
+    pub(crate) fn busy(&self) -> Option<(String, String, f64)> {
+        self.job.as_ref().map(|job| (job.command.clone(), job.task.progress.lock().unwrap().clone(), job.started.elapsed().as_secs_f64()))
+    }
+
+    pub(crate) fn cancel(&mut self) -> bool {
+        match &self.job {
+            Some(job) => {
+                job.task.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                true
+            }
+            None => false,
         }
     }
 }
@@ -73,6 +129,9 @@ pub fn split_target(views: &[crate::ext::ViewInfo], target: &str) -> Option<(Str
 impl Shell {
     pub(crate) fn library_commands(&self) -> Vec<CommandInfo> {
         let mut all: Vec<CommandInfo> = agpu_project::COMMANDS.iter().map(|(id, title)| CommandInfo { id: id.to_string(), title: title.to_string() }).collect();
+        if self.libraries.busy().is_some() {
+            all.push(CommandInfo { id: "library.cancel".into(), title: "Libraries: Cancel the running operation".into() });
+        }
         for row in &self.libraries.listing.rows {
             let name = &row.library.name;
             all.push(CommandInfo { id: format!("library.remove {name}"), title: format!("Libraries: Remove {name}") });
@@ -92,16 +151,51 @@ impl Shell {
         let rest = rest.trim();
         // a source may hold spaces (a folder name): `library.add` takes the whole rest; the others take words
         let args: Vec<&str> = if name == "library.add" { Some(rest).filter(|r| !r.is_empty()).into_iter().collect() } else { rest.split_whitespace().collect() };
+        if name == "library.cancel" {
+            match self.libraries.cancel() {
+                true => self.log(EDITOR, "info", "libraries: cancelling".into()),
+                false => self.log(EDITOR, "info", "library.cancel: nothing is running".into()),
+            }
+            return true;
+        }
         let writes = matches!(name, "library.add" | "library.remove" | "library.update");
-        let result = if writes && self.state.read_only() {
-            Err(format!("{name}: not done, the editor is read-only (--read-only): nothing on disk changes"))
-        } else {
-            let before: Vec<String> = self.libraries.listing.rows.iter().flat_map(|r| r.contributions.plugins.iter().map(|p| p.id.clone())).collect();
-            let result = agpu_project::run_command(&self.project.root, name, &args, &Options::default());
-            self.libraries.refresh(&self.project.root);
-            let after: Vec<String> = self.libraries.listing.rows.iter().flat_map(|r| r.contributions.plugins.iter().map(|p| p.id.clone())).collect();
-            result.map(|text| if before == after { text } else { format!("{text}\nthe set of editor plugins changed: open the project again (project.open) to load it") })
-        };
+        if writes && self.state.read_only() {
+            self.library_done(name, Err(format!("{name}: not done, the editor is read-only (--read-only): nothing on disk changes")));
+            return true;
+        }
+        if name == "library.list" {
+            // what is known now: never a fetch, never a write
+            let listing = ops::list(&self.project.root, &Options { offline: true, write: false, ..Options::default() });
+            self.log(EDITOR, "info", ops::format_listing(&listing).trim_end().to_string());
+            return true;
+        }
+        if let Some((running, _, _)) = self.libraries.busy() {
+            self.library_done(name, Err(format!("{name}: not started, `{running}` is still running (library.cancel stops it)")));
+            return true;
+        }
+        // everything else may run git or walk folders: a worker thread does it, `poll_libraries` takes the result
+        let task = agpu_project::Task::default();
+        task.say("starting");
+        let (send, result) = std::sync::mpsc::channel();
+        let (root, command, args, worker) = (self.project.root.clone(), name.to_string(), args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), task.clone());
+        let spawned = std::thread::Builder::new().name("library operation".into()).spawn(move || {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let out = agpu_project::with_task(&worker, || agpu_project::run_command(&root, &command, &args, &Options::default()));
+            let _ = send.send(out);
+        });
+        match spawned {
+            Ok(_) => {
+                eprintln!("agpu-editor: libraries: {id} started on a worker thread");
+                self.libraries.message = None;
+                self.libraries.job = Some(Job { command: id.trim().to_string(), started: std::time::Instant::now(), task, result });
+            }
+            Err(e) => self.library_done(name, Err(format!("{name}: no worker thread: {e}"))),
+        }
+        true
+    }
+
+    /// The end of a library operation: the panel's line and the console.
+    fn library_done(&mut self, name: &str, result: Result<String, String>) {
         match result {
             Ok(text) => {
                 self.libraries.message = (name != "library.list").then(|| ("info".to_string(), text.lines().next().unwrap_or("").to_string()));
@@ -112,17 +206,67 @@ impl Shell {
                 self.log(EDITOR, "error", text);
             }
         }
-        true
+    }
+
+    /// The set of library plugins changed: the bus starts again on what the project resolves to now (its hosts are
+    /// shut down off the UI thread), so new views appear and removed ones go without reopening the project.
+    fn rescan_plugins(&mut self) {
+        let old = std::mem::replace(&mut self.extensions, Box::new(crate::ext::NoExtensions));
+        self.assets.sources = None;
+        // a hub's shutdown waits for its hosts: not on the UI thread
+        let old = SendBox(old);
+        let _ = std::thread::Builder::new().name("old bus shutdown".into()).spawn(move || drop(old));
+        self.hosts.clear();
+        self.trees.retain(|key, _| key.plugin == EDITOR);
+        self.forget_plugin_views();
+        if !self.options.gallery {
+            if let Some(extensions) = crate::ext::connect(&self.options.project, self.state.clone()) {
+                self.extensions = extensions;
+            }
+        }
+        #[cfg(feature = "bus")]
+        self.attach_sources();
+        self.libraries.rescans += 1;
+        self.log(EDITOR, "info", "libraries: the set of editor plugins changed, the extension hosts were started again".into());
     }
 
     /// Once per frame: what the code watcher did.
     pub(crate) fn poll_libraries(&mut self) {
+        if let Some(job) = &self.libraries.job {
+            let done = match job.result.try_recv() {
+                Ok(result) => Some(result),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Err("the worker thread ended without an answer".to_string())),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(result) = done {
+                let job = self.libraries.job.take().unwrap();
+                let name = job.command.split_whitespace().next().unwrap_or("library").to_string();
+                let seconds = job.started.elapsed().as_secs_f64();
+                let result = match result {
+                    Err(text) if job.task.cancelled() => Err(format!("{}: cancelled after {seconds:.1} s ({})", job.command, text.lines().next().unwrap_or(""))),
+                    other => other,
+                };
+                eprintln!("agpu-editor: libraries: {} finished in {seconds:.2} s: {}", job.command, if result.is_ok() { "ok" } else { "failed" });
+                let before = self.libraries.listed_plugins.clone();
+                self.libraries.refresh(&self.project.root);
+                self.libraries.finished += 1;
+                self.library_done(&name, result);
+                if before != self.libraries.listed_plugins {
+                    self.rescan_plugins();
+                }
+            }
+        }
         let events = self.libraries.watch.as_ref().map(CodeWatch::poll).unwrap_or_default();
         for event in events {
             match event {
                 WatchEvent::CodeChanged => self.log(EDITOR, "info", "libraries: game code of a library changed, recompiling".into()),
                 WatchEvent::Resolved(errors) => {
+                    let before = self.libraries.listed_plugins.clone();
                     self.libraries.refresh(&self.project.root);
+                    // agpu.json edited by hand or by an agent: the same as an operation from the panel
+                    if before != self.libraries.listed_plugins && self.libraries.job.is_none() {
+                        self.rescan_plugins();
+                    }
                     match errors.is_empty() {
                         true => self.log(EDITOR, "info", "libraries: agpu.json changed, resolved again".into()),
                         false => self.log(EDITOR, "error", format!("libraries: agpu.json changed and does not resolve:\n{}", errors.join("\n"))),
@@ -146,6 +290,14 @@ impl Shell {
             { "t": "spacer" },
             { "t": "text", "text": count, "style": "dim" }
         ] })];
+        if let Some((command, progress, seconds)) = libraries.busy() {
+            children.push(json!({ "t": "row", "gap": 6, "children": [
+                { "t": "badge", "text": "working", "color": "yellow" },
+                { "t": "text", "text": format!("{command}   {progress}   {seconds:.0} s") },
+                { "t": "spacer" },
+                { "t": "button", "id": "cancel", "text": "Cancel", "style": "danger" }
+            ] }));
+        }
         if let Some((level, text)) = &libraries.message {
             for line in text.lines() {
                 children.push(json!({ "t": "value", "label": if level == "error" { "Error" } else { "Done" }, "text": line, "style": if level == "error" { "warn" } else { "dim" } }));
@@ -209,12 +361,13 @@ impl Shell {
                 let spec = if id == "spec" { value.as_str().unwrap_or("").trim().to_string() } else { self.libraries.draft.trim().to_string() };
                 if !spec.is_empty() {
                     self.run_command(&format!("library.add {spec}"));
-                    if self.libraries.message.as_ref().is_some_and(|(level, _)| level == "info") {
+                    if self.libraries.job.is_some() {
                         self.libraries.draft.clear();
                     }
                 }
             }
             ("spec", _) => self.libraries.draft = value.as_str().unwrap_or("").to_string(),
+            ("cancel", _) => self.run_command("library.cancel"),
             ("update", _) => self.run_command("library.update"),
             ("resolve", _) => self.run_command("library.resolve"),
             (other, _) => {
@@ -227,3 +380,9 @@ impl Shell {
         }
     }
 }
+
+/// The old bus, handed to a thread only to be dropped there (its Drop shuts the hosts down and waits for them).
+struct SendBox(Box<dyn crate::ext::Extensions>);
+// SAFETY: the box is not used again on the thread that made it; the hub inside is `Arc`-shared and thread-safe, and
+// dropping it is all the other thread does
+unsafe impl Send for SendBox {}

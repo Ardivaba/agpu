@@ -53,10 +53,13 @@ namespace Sandbox
 		/// </summary>
 		[Glsl( "saSpring({this}, {0}, {1}, {2}, {3}, {4})" )] public Pose Spring( Bone bone, float stiffness = 150f, float damping = 10f, float gravity = 0f, float weight = 1f ) => default;
 		/// <summary>
-		/// Blends, where the mask says and by weight, towards the pose the GameObject's ragdoll bodies are in (GPU only;
-		/// unchanged without a ragdoll, and on the CPU).
+		/// Physics as a pose source: blends, where the mask says and by weight, towards the pose the GameObject's ragdoll
+		/// parts are in. With a ragdoll running and a mask of one arm, only that arm is simulated (the rest of the body's
+		/// parts follow the animation); fade the weight to 0 to blend it home. drive 0 = limp; up to 1 = the masked joints
+		/// are pulled towards the animated pose (an active ragdoll). A ragdoll that Animate does not blend takes the whole
+		/// body. GPU only: unchanged without a ragdoll, and in a CpuComponent.
 		/// </summary>
-		[Glsl( "saRagdoll({this}, {0}, {1})" )] public Pose Ragdoll( BoneMask mask, float weight = 1f ) => default;
+		[Glsl( "saRagdoll({this}, {0}, {1}, {2})" )] public Pose Ragdoll( BoneMask mask, float weight = 1f, float drive = 0f ) => default;
 		/// <summary>Where a bone of this pose is in the world: ray origins and targets inside Animate.</summary>
 		[Glsl( "saPoseBone({this}, {0})" )] public BoneTransform Bone( Bone bone ) => default;
 		/// <summary>Moves a bone by a world-space offset (dropping the hips so both feet reach the ground).</summary>

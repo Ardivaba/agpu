@@ -1,0 +1,173 @@
+diff --git a/src/physics/physics.c b/src/physics/physics.c
+index 5be689a..fdf8e4e 100644
+--- a/src/physics/physics.c
++++ b/src/physics/physics.c
+@@ -6,6 +6,10 @@
+  * Port of the s&box GPU Box3D solver; Box3D (c) 2026 Erin Catto, MIT License (shaders/physics/LICENSE-Box3D.txt).
+  */
+ #include "physics.h"
++#if defined(__APPLE__) || defined(__linux__)
++#include <dlfcn.h>
++#include <limits.h>
++#endif
+ #include "physics_internal.h"
+ #include "core/core.h"   /* sg_time_seconds */
+ 
+@@ -77,6 +81,10 @@ struct sg_physics {
+     volatile LONG k_state, k_next, k_active, k_fail, k_precompiled, k_compiled;
+     HANDLE        k_threads[4];
+     uint32_t      k_thread_count;
++    /* sg_physics_destroy while the loaders work: k_cancel stops them taking kernels, and the dxc child each one is
++       waiting for (published in k_child, core.h sg_compile_thread_child) is killed */
++    volatile LONG  k_cancel, k_thread_slot;
++    void* volatile k_child[4];
+     char          k_error[600];
+     char          k_spv_dir[1100], k_hlsl[1100];
+     bool          k_have_hlsl, k_prefer_source;
+@@ -192,6 +200,16 @@ static void module_dir(char* out, size_t cap)
+             snprintf(out, cap, "%s", p);
+         }
+     }
++#elif defined(__APPLE__) || defined(__linux__)
++    /* the folder of libsgpu (a shipped game's precompiled kernels are in sgpu-shaders/physics next to it) */
++    Dl_info info;
++    if (dladdr((void*)&module_dir, &info) && info.dli_fname) {
++        char p[PATH_MAX];
++        if (!realpath(info.dli_fname, p)) snprintf(p, sizeof p, "%s", info.dli_fname);
++        char* slash = strrchr(p, '/');
++        if (slash) *slash = 0;
++        snprintf(out, cap, "%s", p);
++    }
+ #endif
+ }
+ 
+@@ -339,7 +357,10 @@ static DWORD WINAPI kernels_thread(void* arg)
+ {
+     sg_physics* p = arg;
+     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
++    LONG slot = InterlockedIncrement(&p->k_thread_slot) - 1;
++    if (slot >= 0 && slot < 4) sg_compile_thread_child(&p->k_child[slot]);
+     for (;;) {
++        if (p->k_cancel) break;
+         LONG k = InterlockedIncrement(&p->k_next) - 1;
+         if (k >= (LONG)K_COUNT) break;
+         if (!kernel_wanted((uint32_t)k)) continue;
+@@ -348,6 +369,7 @@ static DWORD WINAPI kernels_thread(void* arg)
+             if (InterlockedCompareExchange(&p->k_fail, 1, 0) == 0) snprintf(p->k_error, sizeof p->k_error, "%s", err);
+         }
+     }
++    sg_compile_thread_child(NULL);
+     if (InterlockedDecrement(&p->k_active) == 0) InterlockedExchange(&p->k_state, p->k_fail ? 3 : 2);
+     return 0;
+ }
+@@ -357,6 +379,7 @@ static sg_result load_kernels_async(sg_physics* p)
+     kernels_prepare(p);
+     p->k_t0 = sg_time_seconds();
+     p->k_next = 0; p->k_fail = 0; p->k_active = 0;
++    p->k_cancel = 0; p->k_thread_slot = 0;
+     InterlockedExchange(&p->k_state, 1);
+     uint32_t n = 4;
+     for (uint32_t i = 0; i < n; i++) {
+@@ -375,6 +398,25 @@ static void kernels_join(sg_physics* p)
+     p->k_thread_count = 0;
+ }
+ 
++/* the world is going away while its kernels are still being compiled: the loaders take no further kernel, and the
++   compiler each one waits for is killed (a kernel can be seconds of dxc; joining them all used to hold
++   sg_game_destroy for 7 to 12 s). A killed compile fails like any other: its temporary file is deleted, the SPIR-V
++   cache only ever receives finished files by rename. */
++static void kernels_cancel(sg_physics* p)
++{
++    if (!p->k_thread_count) return;
++    InterlockedExchange(&p->k_cancel, 1);
++    for (uint32_t i = 0; i < p->k_thread_count; i++) {
++        while (WaitForSingleObject(p->k_threads[i], 5) == WAIT_TIMEOUT)
++            for (uint32_t c = 0; c < 4; c++) {
++                void* proc = p->k_child[c];
++                if (proc) TerminateProcess((HANDLE)proc, 1);
++            }
++        CloseHandle(p->k_threads[i]);
++    }
++    p->k_thread_count = 0;
++}
++
+ bool sg_physics_ready(sg_physics* p)
+ {
+     if (!p) return false;
+@@ -705,7 +747,7 @@ void sg_physics_destroy(sg_physics* p)
+ {
+     if (!p) return;
+     sg_context* ctx = p->ctx;
+-    kernels_join(p);   /* loader threads still creating pipelines: wait, then drop what they made */
++    kernels_cancel(p);   /* loader threads still compiling / creating pipelines: stop them, then drop what they made */
+     vkDeviceWaitIdle(ctx->device);
+     for (uint32_t k = 0; k < K_COUNT; k++) if (p->k[k].pipeline) sg_pipeline_destroy(ctx, &p->k[k]);
+     for (uint32_t k = 0; k < K_COUNT; k++) if (p->k_staged[k].pipeline) sg_pipeline_destroy(ctx, &p->k_staged[k]);
+@@ -910,6 +952,8 @@ sg_result sg_physics_set_joints(sg_physics* p, const sg_physics_joint_desc* desc
+             j[JO_TWISTMAX] = s->twist_max;
+             j[JO_TWISTON] = s->twist_enable ? 1.0f : 0.0f;
+             j[JO_ACTIVE] = 1.0f;
++            j[JO_DRIVE_SCALE] = 1.0f;
++            j[JO_TARGET + 3] = 1.0f;
+             j[JO_BREAK] = s->break_speed;
+             memcpy(&j[JO_USER], &s->user_id, 4);
+             uint32_t none = SGP_NONE;
+@@ -1562,17 +1606,18 @@ static void gs_colors(sg_physics* p, VkCommandBuffer cmd, int k, uint32_t use_bi
+     dispatch_ind(p, cmd, K_GsOverflowApply, &ps, SGA_OVF_BODIES);
+ }
+ 
+-/* use_bias 1: soft joints with position correction (before IntegratePositions); 0: relax, a rigid velocity
+-   projection after it, so the correction velocity does not stay in the bodies */
+-static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias)
++/* One pass over the joints, before the contacts of the same iteration. use_bias 1: soft joints with position
++   correction (before IntegratePositions); 0: relax, a rigid velocity projection after it, so the correction velocity
++   does not stay in the bodies. warm 1: the first pass of a substep applies the rows' accumulated impulses first. */
++static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias, uint32_t warm)
+ {
+     if (!p->desc.max_joints) return;
+     sgp_push ps;
+     for (uint32_t c = 0; c < JOINT_COLORS; c++) {
+-        push_u(&ps, use_bias, c, 0, 0);
++        push_u(&ps, use_bias, c, warm, 0);
+         dispatch_ind(p, cmd, K_JointSolveColor, &ps, SGA_JOINT_COLOR + c);
+     }
+-    push_u(&ps, use_bias, 0, 0, 0);
++    push_u(&ps, use_bias, 0, warm, 0);
+     dispatch_ind(p, cmd, K_JointSolveOverflow, &ps, SGA_JOINT_OVF);
+ }
+ 
+@@ -1680,16 +1725,16 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
+             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
+             dispatch_ind(p, cmd, K_JacobiWarm, NULL, SGA_PAIRS);
+             dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+-            push_u(&ps, 1, 0, 0, 0);
+             for (uint32_t it = 0; it < d->iterations; it++) {
++                record_joints(p, cmd, 1, it == 0);
++                push_u(&ps, 1, 0, 0, 0);
+                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
+                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+             }
+-            record_joints(p, cmd, 1);
+             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
+-            record_joints(p, cmd, 0);
+-            push_u(&ps, 0, 0, 0, 0);
+             for (uint32_t it = 0; it < d->relax_iterations; it++) {
++                record_joints(p, cmd, 0, 0);
++                push_u(&ps, 0, 0, 0, 0);
+                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
+                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+             }
+@@ -1758,11 +1803,9 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
+             if (p->substep_fn) { p->substep_fn(p->substep_user, cmd, sub, dt / (float)d->substeps); sg_cmd_barrier(cmd); }
+             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
+             gs_colors(p, cmd, K_GsWarm, 0, L, J);
+-            for (uint32_t it = 0; it < d->iterations; it++) gs_colors(p, cmd, K_GsSolve, 1, L, J);
+-            record_joints(p, cmd, 1);
++            for (uint32_t it = 0; it < d->iterations; it++) { record_joints(p, cmd, 1, it == 0); gs_colors(p, cmd, K_GsSolve, 1, L, J); }
+             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
+-            record_joints(p, cmd, 0);
+-            for (uint32_t it = 0; it < d->relax_iterations; it++) gs_colors(p, cmd, K_GsSolve, 0, L, J);
++            for (uint32_t it = 0; it < d->relax_iterations; it++) { record_joints(p, cmd, 0, 0); gs_colors(p, cmd, K_GsSolve, 0, L, J); }
+         }
+         gs_colors(p, cmd, K_GsRestitution, 0, L, J);
+         }

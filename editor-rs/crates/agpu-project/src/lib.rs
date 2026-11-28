@@ -11,4 +11,4 @@ pub mod watch;
 pub use file::{FILE_NAME, ProjectFile, SourceMount, Spec, is_slug};
 pub use ops::{COMMANDS, Contributions, Listing, PluginSummary, Row, contributions, list, listing_of, run_command};
 pub use watch::{CodeWatch, WatchEvent};
-pub use resolve::{CODE_STAMP, GENERATED, LOCK_NAME, Library, Lock, Locked, Options, Resolution, Update, default_cache_dir, resolve, resolve_with};
+pub use resolve::{CODE_STAMP, GENERATED, LOCK_NAME, Library, Lock, Locked, Options, Resolution, Update, default_cache_dir, generated_text, read_only, resolve, resolve_with, set_read_only, with_task, Task};

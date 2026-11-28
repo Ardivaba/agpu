@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["sdk.test.ts", "readme-blocks/*.ts", "readme-blocks/*.tsx"]
+}

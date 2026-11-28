@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
-const { id, dir, manifest, sdkDir } = workerData;
+const { id, dir, manifest, sdkDir, project } = workerData;
 const SDK_URL = pathToFileURL(path.join(sdkDir, "src", "index.ts")).href;
 const CALL_TIMEOUT = Number(process.env.AGPU_CALL_TIMEOUT || 30) * 1000;
 
@@ -88,8 +88,9 @@ try {
   if (!definition || definition[DEFINITION] !== true) {
     throw new Error(`${path.basename(entry)} must end with: export default definePlugin((plugin) => { ... })`);
   }
-  plugin = new Plugin({ id, manifest, dir }, transport);
+  plugin = new Plugin({ id, manifest, dir, project }, transport);
   await definition.setup(plugin);
+  plugin._loaded();         // what plugin.json lacks for the registered sources and importers goes to the log
 } catch (error) {
   log(`plugin ${id} failed to load:\n${error?.stack ?? error}`);
   parentPort.postMessage({ type: "loaded", ok: false, error: describe(error) });

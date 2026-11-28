@@ -22,7 +22,7 @@ const newest = Math.max(...fs.readdirSync(HLSL).filter(f => /\.(hlsl|hlsli|h)$/.
 const todo = KERNELS.filter(k => { const spv = path.join(OUT, k + ".spv"); return argv.includes("--force") || !fs.existsSync(spv) || fs.statSync(spv).mtimeMs < newest; });
 const t0 = Date.now();
 let failed = 0, next = 0;
-await Promise.all(Array.from({ length: Math.min(os.cpus().length, todo.length) }, async () => {
+await Promise.all(Array.from({ length: Math.min(+process.env.SGPU_JOBS || os.cpus().length, todo.length) }, async () => {
   while (next < todo.length) {
     const k = todo[next++], spv = path.join(OUT, k + ".spv");
     const r = await new Promise((resolve) => {

@@ -1,6 +1,6 @@
 // Builds the web runtime: the sgpu C sources + vkweb (Vulkan on WebGPU) with emscripten into
 // web/build/sgpu.js + sgpu.wasm (an ES module factory: `import createSgpu from "./sgpu.js"`).
-//   node tools/web/build.mjs [--debug] [--profiling] [--clean] [-v] [--out DIR]
+//   node tools/web/build.mjs [--debug] [--profiling] [--clean] [-v] [--out DIR] [--jobs N]
 // --out DIR: a private build (objects and sgpu.js/.wasm in DIR; export.mjs --runtime DIR packs it).
 // SGPU_TOOLCHAIN=dir: the .toolchain to use (a copy of the sources elsewhere; emscripten erases its cache when
 // it is reached through another path, so never link the toolchain folder into a copy).
@@ -32,6 +32,8 @@ const GEN = argv.includes("--gen") ? path.resolve(argv[argv.indexOf("--gen") + 1
 if (!fs.existsSync(path.join(GEN, "sg_engine_shaders.h"))) { console.error("build/gen/sg_engine_shaders.h missing: run node build.mjs --shaders"); process.exit(1); }
 
 const env = emEnv;
+// --jobs N (or SGPU_JOBS): compiles at a time (default: the cores, 12 at most)
+const JOBS = Math.max(1, +(argv.includes("--jobs") ? argv[argv.indexOf("--jobs") + 1] : process.env.SGPU_JOBS) || Math.min(os.cpus().length, 12));
 
 function run(argv) {
   return new Promise((resolve) => {
@@ -98,7 +100,7 @@ for (const src of sources) {
 let failed = false;
 const t0 = Date.now();
 let next = 0;
-await Promise.all(Array.from({ length: Math.max(1, Math.min(os.cpus().length, 12)) }, async () => {
+await Promise.all(Array.from({ length: JOBS }, async () => {
   while (next < jobs.length) {
     const j = jobs[next++];
     const r = await run(j.argv);
@@ -115,20 +117,20 @@ console.log(`compiled ${jobs.length} files in ${((Date.now() - t0) / 1000).toFix
 
 const objs = sources.map(src => path.join(OBJ, path.relative(NATIVE, src).replace(/[\\/]/g, "_").replace(/\.c$/, ".o")));
 const exportsList = ["_sgw_start", "_sgw_frame", "_sgw_resize", "_sgw_key", "_sgw_mouse_move", "_sgw_mouse_button", "_sgw_mouse_delta",
-  "_sgw_pointer_lock", "_sgw_focus_lost", "_sgw_error", "_sgw_name", "_sgw_stat", "_sgw_profile_report", "_sgw_net_host", "_sgw_net_join", "_sgw_net_set_name", "_sgw_dump_components", "_sgw_set_scene", "_sgw_reset", "_sgw_pause", "_main", "_malloc", "_free"];
+  "_sgw_pointer_lock", "_sgw_focus_lost", "_sgw_error", "_sgw_name", "_sgw_stat", "_sgw_profile_report", "_sgw_net_host", "_sgw_net_join", "_sgw_net_set_name", "_sgw_dump_components", "_sgw_set_scene", "_sgw_reset", "_sgw_pause", "_sgw_file_changed", "_sgw_component_json", "_main", "_malloc", "_free"];
 // two builds of the same objects: JSPI (Chrome/Edge 137+: the runtime's GPU waits suspend the WebAssembly stack) and
 // Asyncify (everywhere else, bigger and a little slower); the page picks one (js/player.js)
 const linkFor = (name, async) => [
   ...objs, "-o", path.join(OUT, name + ".js"), "--use-port=emdawnwebgpu", "-sDEFAULT_TO_CXX",
   debug ? "-O1" : "-O2", ...(debug ? ["-g"] : []), ...(profiling ? ["--profiling-funcs"] : []),
-  ...(async === "jspi" ? ["-sJSPI", "-sJSPI_EXPORTS=sgw_start,sgw_frame,sgw_dump_components,sgw_set_scene,sgw_reset"] : ["-sASYNCIFY", "-sASYNCIFY_STACK_SIZE=1048576"]),
+  ...(async === "jspi" ? ["-sJSPI", "-sJSPI_EXPORTS=sgw_start,sgw_frame,sgw_dump_components,sgw_set_scene,sgw_reset,sgw_file_changed,sgw_component_json"] : ["-sASYNCIFY", "-sASYNCIFY_STACK_SIZE=1048576"]),
   "-sMODULARIZE", "-sEXPORT_ES6", "-sEXPORT_NAME=createSgpu", "-sENVIRONMENT=web",
   "-sALLOW_MEMORY_GROWTH", "-sINITIAL_MEMORY=128MB", "-sMAXIMUM_MEMORY=4GB", "-sSTACK_SIZE=8MB",
   "-sFORCE_FILESYSTEM", "-sINVOKE_RUN=0",
   `-sEXPORTED_FUNCTIONS=${exportsList.join(",")}`,
   "-sEXPORTED_RUNTIME_METHODS=FS,ccall,cwrap,UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAPU8,HEAPU32,HEAP32,HEAP16,HEAPU16,HEAPF32,HEAPF64,WebGPU,ENV",
 ];
-const results = await Promise.all([run(linkFor("sgpu", "jspi")), run(linkFor("sgpu-asyncify", "asyncify"))]);
+const results = JOBS < 8 ? [await run(linkFor("sgpu", "jspi")), await run(linkFor("sgpu-asyncify", "asyncify"))] : await Promise.all([run(linkFor("sgpu", "jspi")), run(linkFor("sgpu-asyncify", "asyncify"))]);
 for (const r of results) {
   const out = r.out.split("\n").filter(l => l.trim() && !/INFO/.test(l)).join("\n");
   if (r.code !== 0) { console.error(`link failed\n${out}`); process.exit(1); }

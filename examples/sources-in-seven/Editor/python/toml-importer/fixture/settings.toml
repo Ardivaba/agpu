@@ -1,0 +1,7 @@
+# a fixture for `agpu-assets conformance`
+title = "Frontier"
+max_players = 8
+
+[spawn]
+position = [0.0, 1.5, -4.0]
+weapons = ["axe", "bow"]

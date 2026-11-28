@@ -33,6 +33,7 @@ public sealed class PluginBinding
 		plugin.Id = id;
 		plugin.Directory = directory;
 		plugin.Manifest = manifest;
+		plugin.ProjectDir = link.Project;
 		plugin.Editor = new EditorApi( link, plugin );
 		var b = new PluginBinding( plugin );
 		b.Scan();
@@ -103,7 +104,13 @@ public sealed class PluginBinding
 		return r;
 	}
 
-	public Task Start() => Plugin.Start();
+	/// <summary>Starts the plugin, then says on the host's log what plugin.json lacks for the sources and importers it registered.</summary>
+	public async Task Start()
+	{
+		await Plugin.Start();
+		if ( Plugin.Manifest.Count > 0 ) foreach ( var line in Assets.Missing( Plugin ) )
+			Console.Error.WriteLine( $"[agpu] plugin {Plugin.Id}: plugin.json {line}" );
+	}
 
 	public void Stop() => Plugin.Stop();
 

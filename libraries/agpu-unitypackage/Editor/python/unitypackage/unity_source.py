@@ -208,6 +208,8 @@ class UnityPackages:
         item = {"id": guid, "name": file.rsplit(".", 1)[0] if "." in file else file, "path": folder,
                 "type": asset["type"], "format": asset["format"], "size": asset["size"],
                 "dependsOn": [r for r in asset["refs"] if unity_package.needed(index["assets"][r])]}
+        if asset.get("stamp"):
+            item["revision"] = asset["stamp"]                   # per item: one changed asset does not mark the whole mount
         if not asset.get("preview"):
             item["thumbnail"] = False
         return item

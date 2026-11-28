@@ -1,16 +1,26 @@
 """The plugin object, its state and the editor client. No I/O here: the host binds a transport to each plugin."""
 import inspect
+import os
+import re
 import threading
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from . import ui
 
-SDK_VERSION = "0.1.0"
+SDK_VERSION = "0.2.0"
+
+# The editor's own topics (`bus.subscribe`); plugin topics are anything containing a `/`.
+SCENE_CHANGED = "scene.changed"             # {entity, plugin, what}
+SELECTION_CHANGED = "selection.changed"     # {entities: [id]}
+SCENE_SAVED = "scene.saved"                 # {path, plugin?}
+ASSETS_CHANGED = "assets.changed"           # {changes: [{path, kind: "added" | "modified" | "removed"}], total}
+ASSETS_PROGRESS = "assets/progress"         # {op, source, item?, stage, done, total, message?} (from the registry)
 
 
 class BusError(Exception):
     """An error answer from the editor or from another plugin. `code` is one of the protocol's error codes:
-    unknown-method, bad-params, not-found, denied, plugin-error, timeout, unavailable."""
+    unknown-method, bad-params, not-found, denied, plugin-error, timeout, unavailable, cancelled."""
 
     def __init__(self, code: str, message: str = "") -> None:
         super().__init__("%s: %s" % (code, message) if message else code)
@@ -19,14 +29,15 @@ class BusError(Exception):
 
 
 def _invoke(fn: Callable[..., Any], *args: Any) -> Any:
-    """Call fn with as many of args as it takes: handlers may ignore the value they are offered."""
+    """Call fn with as many of args as it takes without a default: handlers may ignore the value they are offered."""
     try:
         parameters = inspect.signature(fn).parameters.values()
     except (TypeError, ValueError):
         return fn(*args)
     if any(p.kind == p.VAR_POSITIONAL for p in parameters):
         return fn(*args)
-    count = sum(1 for p in parameters if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD))
+    # parameters with a default are the handler's own (`lambda value, i=index: ...`), never filled from the event
+    count = sum(1 for p in parameters if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty)
     return fn(*args[:count])
 
 
@@ -98,8 +109,23 @@ class _Log:
         self._editor.notify("log.write", level=level, text=" ".join(str(p) for p in parts))
 
 
+def _component(params: Dict[str, Any], component: Any, ordinal: Optional[int]) -> Dict[str, Any]:
+    """A component of an entity is addressed by its index in the entity's list (an int) or by its type (a string)
+    plus `ordinal` (which instance of that type, 0 = the first)."""
+    if isinstance(component, bool) or not isinstance(component, (int, str)):
+        raise BusError("bad-params", "component: an index (int) or a type name (str), got %r" % (component,))
+    if isinstance(component, int):
+        params["index"] = component
+    else:
+        params["type"] = component
+        if ordinal:
+            params["ordinal"] = ordinal
+    return params
+
+
 class _Scene:
-    """Needs the `scene.read` capability (`scene.write` for `set`) in plugin.json."""
+    """Needs the `scene.read` capability (`scene.write` for everything that edits) in plugin.json. Every edit is one
+    undo step, applies to the running game and stays unsaved until `save()`."""
 
     def __init__(self, editor: "Editor") -> None:
         self._editor = editor
@@ -109,17 +135,106 @@ class _Scene:
         return self._editor.request("scene.entities")["entities"]
 
     def get(self, entity: Any) -> Dict[str, Any]:
-        """`{"id", "name", "position": [x, y, z], "components": {"Spinner": {"Speed": 120}}}`"""
+        """`{"id", "name", "position", "rotation", "scale", "mesh", "material", "visible",
+        "components": {"Spinner": {"Speed": 120}}, "list": [{"index", "type", "ordinal", "enabled", "values"}]}`"""
         return self._editor.request("scene.get", entity=entity)
 
     def set(self, entity: Any, name: Optional[str] = None, position: Optional[List[float]] = None,
-            component: Optional[str] = None, field: Optional[str] = None, value: Any = None) -> None:
+            component: Optional[str] = None, field: Optional[str] = None, value: Any = None,
+            ordinal: Optional[int] = None) -> None:
         """One undoable step: rename, move, or set one field of one component."""
-        params = {"entity": entity, "name": name, "position": position, "component": component, "field": field}
+        params = {"entity": entity, "name": name, "position": position, "component": component, "field": field,
+                  "ordinal": ordinal}
         params = {k: v for k, v in params.items() if v is not None}
         if field is not None:
             params["value"] = value
         self._editor.request("scene.set", **params)
+
+    def components(self, entity: Any) -> List[Dict[str, Any]]:
+        """Every component of an entity, in order:
+        `[{"index", "type", "ordinal", "enabled", "title", "runs": "GPU" | "CPU" | "Mixed" | "?", "values": {...}}]`"""
+        return self._editor.request("scene.components", entity=entity)["components"]
+
+    def component_types(self) -> List[Dict[str, Any]]:
+        """Every component type of the project: `[{"type", "title", "category", "runs", "description", "file",
+        "events", "fields": [{"name", "type", "kind", "default", "title", "min"?, "max"?, "step"?, ...}]}]`"""
+        return self._editor.request("scene.componentTypes")["types"]
+
+    def add_component(self, entity: Any, type: str, values: Optional[Dict[str, Any]] = None,
+                      index: Optional[int] = None) -> int:
+        """Returns the new component's index in the entity's list."""
+        params: Dict[str, Any] = {"entity": entity, "type": type}
+        if values:
+            params["values"] = values
+        if index is not None:
+            params["index"] = index
+        return self._editor.request("scene.addComponent", params)["index"]
+
+    def remove_component(self, entity: Any, component: Any, ordinal: Optional[int] = None) -> None:
+        """`component`: the index (int), or the type (str) with `ordinal`."""
+        self._editor.request("scene.removeComponent", _component({"entity": entity}, component, ordinal))
+
+    def set_component(self, entity: Any, component: Any, field: Any = None, value: Any = None,
+                      ordinal: Optional[int] = None, values: Optional[Dict[str, Any]] = None) -> None:
+        """`set_component(3, "Spinner", "Speed", 480)`, or several at once: `set_component(3, 0, values={...})`.
+        The field `"enabled"` turns the component on / off."""
+        params = _component({"entity": entity}, component, ordinal)
+        if isinstance(field, dict) and values is None:
+            field, values = None, field
+        if values is not None:
+            params["values"] = values
+        if field is not None:
+            params["field"], params["value"] = field, value
+        self._editor.request("scene.setComponent", params)
+
+    def move_component(self, entity: Any, index: int, to: int) -> None:
+        self._editor.request("scene.moveComponent", entity=entity, index=index, to=to)
+
+    def create_entity(self, name: Optional[str] = None, mesh: Optional[str] = None, material: Optional[str] = None,
+                      position: Optional[List[float]] = None, rotation: Optional[List[float]] = None,
+                      scale: Optional[List[float]] = None, components: Optional[List[Dict[str, Any]]] = None) -> Any:
+        """Returns the new entity's id. `mesh`: a mesh of the scene or a primitive (box, sphere, capsule, cylinder,
+        plane); `rotation`: a quaternion x, y, z, w; `components`: `[{"type": "Spinner", "Speed": 90}]`."""
+        params = {"name": name, "mesh": mesh, "material": material, "position": position, "rotation": rotation,
+                  "scale": scale, "components": components}
+        return self._editor.request("scene.createEntity", {k: v for k, v in params.items() if v is not None})["id"]
+
+    def delete_entity(self, entity: Any) -> None:
+        """One entity id, or a list of them."""
+        if isinstance(entity, (list, tuple, set)):
+            self._editor.request("scene.deleteEntity", entities=list(entity))
+        else:
+            self._editor.request("scene.deleteEntity", entity=entity)
+
+    def duplicate_entity(self, entity: Any) -> Any:
+        """Returns the copy's id."""
+        return self._editor.request("scene.duplicateEntity", entity=entity)["id"]
+
+    def save(self) -> Dict[str, Any]:
+        """Write the scene file: `{"saved": bool, "path"?}` (`saved` is False when the file already says the same)."""
+        return self._editor.request("scene.save")
+
+    def is_dirty(self) -> Dict[str, Any]:
+        """`{"dirty": bool, "unsavedEdits": n, "readOnly": bool}`"""
+        return self._editor.request("scene.isDirty")
+
+
+class _Assets:
+    """The project's files as the asset browser sees them. Needs the `assets.read` capability in plugin.json."""
+
+    def __init__(self, editor: "Editor") -> None:
+        self._editor = editor
+
+    def list(self, type: Optional[str] = None, folder: Optional[str] = None, query: Optional[str] = None,
+             limit: Optional[int] = None, hidden: Optional[bool] = None) -> Dict[str, Any]:
+        """`{"assets": [{"path", "name", "type", "size", "modified", "usedBy", ...}], "total"}`. `type`: folder scene
+        component model mesh material texture sound shader plugin font project text other."""
+        params = {"type": type, "folder": folder, "query": query, "limit": limit, "hidden": hidden}
+        return self._editor.request("assets.list", {k: v for k, v in params.items() if v is not None})
+
+    def get(self, path: str) -> Dict[str, Any]:
+        """One asset by its project-relative path, with `usedByList` and its details by type. `not-found` otherwise."""
+        return self._editor.request("assets.get", path=path)
 
 
 class _Selection:
@@ -137,8 +252,19 @@ class _Commands:
     def __init__(self, editor: "Editor") -> None:
         self._editor = editor
 
-    def run(self, command: str) -> None:
-        self._editor.request("commands.run", command=command)
+    def run(self, command: str, *arguments: Any) -> None:
+        """A plugin's command by its id, or one of the editor's own with its arguments after the id:
+        `run("component.set", 2, "Spinner", "Speed", 480)` (the same as `run("component.set 2 Spinner Speed 480")`)."""
+        self._editor.request("commands.run", command=" ".join([command] + [_argument(a) for a in arguments]))
+
+
+def _argument(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        import json
+        return json.dumps(value, separators=(",", ":"))
+    return str(value)
 
 
 class Editor:
@@ -150,6 +276,7 @@ class Editor:
         self.scene = _Scene(self)
         self.selection = _Selection(self)
         self.commands = _Commands(self)
+        self.assets = _Assets(self)
 
     def request(self, _method: str, _params: Optional[Dict[str, Any]] = None, **params: Any) -> Any:
         """Any editor method by name (for methods newer than this SDK). Raises BusError."""
@@ -169,6 +296,38 @@ class Editor:
         `editor.call("echo-lua", "shout", text="hi")`."""
         return self.request("bus.call", {"service": service, "method": method, "params": dict(params or {}, **more)})
 
+    def call_job(self, service: str, method: str, params: Optional[Dict[str, Any]] = None, job: Any = None,
+                 timeout: float = 600.0) -> Any:
+        """Call a method of another plugin that may answer `{"pending": true, "job"}` (an asset source's `fetch`,
+        an importer's `import`) and wait for its result as the registry does: poll until it is done. With `job` (the
+        job this code itself runs in) the other side's progress is passed on and a cancel is forwarded."""
+        answer = self.call(service, method, params)
+        if not (isinstance(answer, dict) and answer.get("pending") is True):
+            return answer
+        theirs, started, pause = answer.get("job"), time.monotonic(), 0.1
+        while True:
+            if job is not None and job.cancelled():
+                try:
+                    self.call(service, "cancel", {"job": theirs})
+                except BusError:
+                    pass
+                raise BusError("cancelled", "the job was cancelled")
+            if time.monotonic() - started > timeout:
+                try:
+                    self.call(service, "cancel", {"job": theirs})
+                except BusError:
+                    pass
+                raise BusError("timeout", "%s.%s did not finish in %g s" % (service, method, timeout))
+            time.sleep(pause)
+            if time.monotonic() - started > 2:
+                pause = 0.5
+            polled = self.call(service, "poll", {"job": theirs})
+            if polled.get("done"):
+                return polled.get("result")
+            progress = polled.get("progress")
+            if job is not None and progress:
+                job.progress(progress.get("done", 0), progress.get("total", 0), progress.get("message"))
+
     def publish(self, topic: str, data: Any = None) -> None:
         self.notify("bus.publish", topic=topic, data=data)
 
@@ -185,10 +344,12 @@ class Editor:
 class Plugin:
     """One editor plugin. Create it with `agpu.plugin()` at the top of the entry file, then register things on it."""
 
-    def __init__(self, id: str, manifest: Optional[Dict[str, Any]] = None, dir: Optional[str] = None) -> None:
-        self.id = id
+    def __init__(self, id: str, manifest: Optional[Dict[str, Any]] = None, dir: Optional[str] = None,
+                 project: Optional[str] = None) -> None:
+        self.id = id                    # on the bus; a library's plugin is "<library>/<plugin.json id>"
         self.manifest: Dict[str, Any] = manifest or {}
         self.dir = dir
+        self._project = project
         self.editor = Editor(self)
         self._transport: Any = None
         self._views: Dict[str, Callable[..., Any]] = {}
@@ -201,6 +362,41 @@ class Plugin:
         self._save: Optional[Callable[[], Any]] = None
         self._restore: Optional[Callable[[Any], None]] = None
         self._lock = threading.Lock()
+
+    # ---- where the plugin lives ----
+
+    @property
+    def project(self) -> Optional[str]:
+        """The open project's folder (absolute), or None outside an editor."""
+        return self._project or os.environ.get("AGPU_PROJECT") or None
+
+    @property
+    def library(self) -> Optional[str]:
+        """The library this plugin came with (its id on the bus is `<library>/<local id>`), or None for a plugin of
+        the project itself."""
+        return self.id.rsplit("/", 1)[0] if "/" in self.id else None
+
+    @property
+    def local_id(self) -> str:
+        """The id as plugin.json says it, without the library."""
+        return self.id.rsplit("/", 1)[-1]
+
+    @property
+    def cache_dir(self) -> str:
+        """A folder of this plugin's own inside the project, `<project>/.sgpu/plugins/<plugin id>/` (made on first
+        use, ignored by version control, safe to delete): for files too big for a message, downloads, indexes."""
+        base = self.project or os.path.join(os.path.expanduser("~"), ".cache", "agpu", "detached")
+        parts = [re.sub(r"[^A-Za-z0-9._-]", "_", part) or "_" for part in self.id.split("/")]
+        path = os.path.join(base, ".sgpu", "plugins", *parts)
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def project_path(self, *parts: str) -> str:
+        """A project-relative path made absolute (an absolute one is returned as it is)."""
+        path = os.path.join(*parts) if parts else ""
+        if os.path.isabs(path) or not self.project:
+            return path
+        return os.path.join(self.project, path)
 
     # ---- what a plugin author registers ----
 
@@ -260,6 +456,16 @@ class Plugin:
             self._subscriptions.setdefault(topic, []).append(fn)
             return fn
         return register(handler) if handler else register
+
+    def source(self, source: Any) -> Any:
+        """Offer an asset source kind: an instance (or a subclass, also as a decorator) of `agpu.assets.Source`."""
+        from . import assets
+        return assets._register_source(self, source)
+
+    def importer(self, importer: Any) -> Any:
+        """Offer an importer: an instance (or a subclass, also as a decorator) of `agpu.assets.Importer`."""
+        from . import assets
+        return assets._register_importer(self, importer)
 
     def save_state(self, fn: Callable[[], Any]) -> Callable[[], Any]:
         """`@plugin.save_state`: return any JSON value to keep across a hot reload (instead of `plugin.state`)."""
@@ -359,5 +565,7 @@ def _collect(tree: Any, into: Dict[Any, Callable[..., Any]]) -> None:
     if handlers and "id" in tree:
         for kind, fn in handlers.items():
             into[(tree["id"], kind)] = fn
-    for child in tree.get("children", ()) if isinstance(tree, dict) else ():
-        _collect(child, into)
+    if isinstance(tree, dict):
+        for key in ("header", "children"):          # a section's `header` holds nodes too
+            for child in tree.get(key) or ():
+                _collect(child, into)

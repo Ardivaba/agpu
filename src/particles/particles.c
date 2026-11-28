@@ -108,6 +108,7 @@ typedef struct pt_state {
     bool        tex_ok;
     /* GPU */
     sg_buffer   queue;   uint32_t q_cap, q_words;
+    sg_buffer*  retired; uint32_t retired_count, retired_cap;   /* replaced mid-frame: destroyed at the next frame's start */
     sg_buffer   parts, dead, counters, keys, draws, bins, emitters, grid, coldepth, dummy, flock;
     uint32_t    capacity;
     uint32_t    cd_w, cd_h;
@@ -748,6 +749,33 @@ static void destroy_pipelines(pt_state* st)
 
 static void free_buf(pt_state* st, sg_buffer* b) { if (b->buffer) sg_buffer_destroy(st->ctx, b); memset(b, 0, sizeof *b); }
 
+/* A buffer replaced while a frame is being recorded (the queue growing when the system turns on, the pool growing with
+   the scene, the depth copy following the view's size) may already be named by that command buffer: the game's passes
+   bind the queue (pt_bind) before the scene's prepare hook runs, and where descriptor sets replace push descriptors
+   (macOS) destroying it invalidates the whole recording. So a replaced buffer is kept until the start of the next
+   frame (pt_begin_frame) or the module's end. */
+static void retire_buf(pt_state* st, sg_buffer* b)
+{
+    if (!b->buffer) { memset(b, 0, sizeof *b); return; }
+    if (st->retired_count == st->retired_cap) {
+        uint32_t cap = st->retired_cap ? st->retired_cap * 2 : 8;
+        sg_buffer* grown = realloc(st->retired, (size_t)cap * sizeof *grown);
+        if (!grown) { memset(b, 0, sizeof *b); return; }   /* leaked rather than destroyed under the recording */
+        st->retired = grown;
+        st->retired_cap = cap;
+    }
+    st->retired[st->retired_count++] = *b;
+    memset(b, 0, sizeof *b);
+}
+
+static void flush_retired(pt_state* st)
+{
+    if (!st->retired_count) return;
+    vkDeviceWaitIdle(st->ctx->device);
+    for (uint32_t i = 0; i < st->retired_count; i++) sg_buffer_destroy(st->ctx, &st->retired[i]);
+    st->retired_count = 0;
+}
+
 static sg_result make(pt_state* st, sg_buffer* b, VkDeviceSize bytes, VkBufferUsageFlags extra)
 {
     return sg_buffer_create(st->ctx, bytes < 16 ? 16 : bytes, extra, SG_MEM_GPU, b);
@@ -759,7 +787,7 @@ static sg_result ensure_queue(pt_state* st, bool full)
     uint32_t cap = full ? st->queue_wanted : 0;
     uint32_t words = full ? PQ_HEADER + 2 * 4096 + PQ_STATE_WORDS * PT_EMITTERS_MAX + PQ_REQ_WORDS * cap : PQ_HEADER;
     if (st->queue.buffer && st->q_cap == cap && st->q_words == words) return SG_OK;
-    if (st->queue.buffer) { vkDeviceWaitIdle(st->ctx->device); free_buf(st, &st->queue); }
+    retire_buf(st, &st->queue);
     sg_result r = sg_buffer_create(st->ctx, (VkDeviceSize)words * 4, SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->queue);
     if (r) return r;
     st->q_cap = cap;
@@ -775,10 +803,10 @@ static sg_result ensure_queue(pt_state* st, bool full)
     return r;
 }
 
-static void free_pool(pt_state* st)
+static void free_pool(pt_state* st, bool retire)
 {
     sg_buffer* bs[] = { &st->parts, &st->dead, &st->counters, &st->keys, &st->draws, &st->bins };
-    for (size_t i = 0; i < sizeof bs / sizeof bs[0]; i++) free_buf(st, bs[i]);
+    for (size_t i = 0; i < sizeof bs / sizeof bs[0]; i++) { if (retire) retire_buf(st, bs[i]); else free_buf(st, bs[i]); }
     st->capacity = 0;
 }
 
@@ -792,8 +820,7 @@ static sg_result ensure_pool(pt_state* st)
     }
     if (r) return r;
     if (st->capacity >= st->capacity_wanted && st->parts.buffer) return SG_OK;
-    if (st->parts.buffer) vkDeviceWaitIdle(st->ctx->device);
-    free_pool(st);
+    free_pool(st, true);
     uint32_t cap = st->capacity_wanted;
     r = make(st, &st->parts, (VkDeviceSize)cap * PT_PART_BYTES, 0);
     if (!r) r = make(st, &st->dead, (VkDeviceSize)cap * 4, 0);
@@ -801,7 +828,7 @@ static sg_result ensure_pool(pt_state* st)
     if (!r) r = make(st, &st->keys, (VkDeviceSize)cap * 8, 0);
     if (!r) r = make(st, &st->draws, (VkDeviceSize)cap * PT_DRAW_BYTES, 0);
     if (!r) r = make(st, &st->bins, (PT_BINS * 2 + 2 * (PT_BINS / 1024)) * 4, 0);
-    if (r) { free_pool(st); return r; }
+    if (r) { free_pool(st, true); return r; }
     st->capacity = cap;
     st->need_init = true;
     sg_log(st->ctx, SG_LOG_INFO, "particles: pool of %u particles (%.1f MB), %u emitter(s)", cap,
@@ -822,7 +849,7 @@ static sg_result ensure_extras(pt_state* st, uint32_t w, uint32_t h)
         if (cw != st->cd_w || ch != st->cd_h || !st->coldepth.buffer) {
             VkDeviceSize need = 64 * 4 + (VkDeviceSize)cw * ch * 4;
             if (!st->coldepth.buffer || st->coldepth.size < need) {
-                if (st->coldepth.buffer) { vkDeviceWaitIdle(st->ctx->device); free_buf(st, &st->coldepth); }
+                retire_buf(st, &st->coldepth);
                 r = make(st, &st->coldepth, need, 0);
                 if (r) return r;
             }
@@ -1211,7 +1238,9 @@ static void pt_destroy(sg_game* game, void* state)
     sg_scene* scene = sg_scene_module_get(game);
     if (scene && st->hooked) sg_scene_remove_hook(scene, st);
     destroy_pipelines(st);
-    free_pool(st);
+    flush_retired(st);
+    free(st->retired);
+    free_pool(st, false);
     free_buf(st, &st->queue);
     free_buf(st, &st->emitters);
     free_buf(st, &st->grid);
@@ -1237,6 +1266,13 @@ static void pt_reset(sg_game* game, void* state, VkCommandBuffer cmd)
     st->cd_valid = false;
 }
 
+/* the start of a frame: nothing recorded so far names the buffers replaced during earlier frames */
+static void pt_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
+{
+    pt_state* st = state;
+    if (st) flush_retired(st);
+}
+
 static uint32_t pt_bind(sg_game* game, void* state, sg_bind* out, uint32_t max)
 {
     pt_state* st = state;
@@ -1248,7 +1284,7 @@ static uint32_t pt_bind(sg_game* game, void* state, sg_bind* out, uint32_t max)
 static const sg_module particles_module = {
     .name = "particles", .order = 22,
     .glsl = pt_glsl, .layout = pt_layout,
-    .create = pt_create, .destroy = pt_destroy, .reset = pt_reset, .bind = pt_bind,
+    .create = pt_create, .destroy = pt_destroy, .reset = pt_reset, .bind = pt_bind, .begin_frame = pt_begin_frame,
 };
 SG_MODULE_REGISTER(particles_module)
 

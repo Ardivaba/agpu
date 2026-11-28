@@ -17,16 +17,25 @@ loads with empty meshes.
 
 | | where |
 |---|---|
-| A playable soldier: walk / run / sprint, 4-way strafes, playback rate matched to ground speed | `Soldier.Steer`, `Soldier.Animate` |
-| A crowd: every soldier wanders, changes stance, fidgets, turns to the player when he comes close and steps out of his way, each by its own temperament | `Soldier.Think`, `Soldier.Decide` |
-| Emotes that spread: an emote thrown into the crowd reaches each soldier after distance / speed; each picks its own response, most turn to face the source; the wave sweeps along one axis like a stadium's | `Playground.Throw`, `Soldier.Hear` |
-| Physics in the loop: thrown crates knock soldiers down (GPU ragdoll from the pose they were in), they get up where they came to rest | `Crate.gs`, `Soldier.OnCollisionStart` |
-| Bones driving effects in the same script: dust where a foot comes down, trails off the hands while emoting (faster hand, more trail), sparks at contacts | `Soldier.Effects` |
+| Locomotion as a page of code: a stance when still, walk / run / sprint blended by speed, each gait a blend of its forward / back and left / right clips, all sampled at one point of the stride (feet stay in step through any blend) that advances by the ground covered (feet do not slide) | `Soldier.Legs`, `Soldier.Gait` |
+| Emotes and fidgets layered over whatever the legs do: the whole body when standing, from the spine up when moving | `Soldier.Animate` |
+| Inertial transitions: a change of act or stance is not cross-faded; the jump decays (N toggles it: off shows the cut and falls back to a fade) | `pose.Inertial` in `Soldier.Animate` |
+| Lean from acceleration (setting off, stopping, turning), a flinch away from the last hit | `Soldier.Animate` |
+| Look-at: the player looks where the camera looks; the crowd turn head and spine to the player when he comes near (the nosier from further off, nobody at what is behind them) and to where an emote came from | `Soldier.Looks`, `IK.LookAt` |
+| Foot IK on the drill yard (steps, a deck, a ramp, uneven slabs): a ray under each foot, hips dropped to the lower one, legs solved, feet tilted | `Soldier.Tread`, `Soldier.Plant`, `IK.FootPlant` |
+| A crowd: every soldier wanders, changes stance, fidgets, notices the player and steps out of his way, each by its own temperament | `Soldier.Think`, `Soldier.Decide` |
+| Emotes that spread: an emote thrown into the crowd reaches each soldier after distance / speed; each picks its own response from the pack; the wave sweeps along one axis like a stadium's | `Playground.Throw`, `Soldier.Hear` |
+| Physics in the loop: thrown crates knock soldiers down (a GPU ragdoll from the pose they were in), light hits rock the trunk, they get up where they came to rest | `Crate.gs`, `Soldier.OnCollisionStart` |
+| Bones driving effects in the same script: dust where a foot comes down, trails off the hands while emoting (faster hand, more trail), sparks at contacts | `Soldier.Effects`, `Bones.World`, `Bones.Velocity` |
+| The same component on the CPU or the GPU: two drill squads march a ring, one run by `MarcherGpu`, one by `MarcherCpu`, the same source with the base class changed; V switches which marches | `MarcherGpu.gs` (`MarcherCpu.gs` is generated from it) |
 | Controls on screen, a tour that plays through the features unattended | `Playground.gs` |
 
 Nobody tells a soldier anything: the director (`Playground.gs`) holds a few numbers (the clock, the last emote and where
 it was thrown, the throw count) and every soldier works out its own part from them on the GPU. That is why a thousand
 of them cost what one does to write.
+
+The project opens with ten soldiers (`scene.json`); the crowd of a thousand is a second scene (`crowd.json`, the
+panel's button or M), because today a skinned soldier with its component and body cannot be spawned from gameplay.
 
 ## Controls
 
@@ -41,6 +50,9 @@ of them cost what one does to write.
 | G H J K U Y | throw an emote into the crowd: cheer, wave, taunt, dance, salute, faint |
 | F | throw a crate |
 | I L N R P B | toggles: foot IK, look-at, inertial blends, ragdoll hits, bone particles, show bones |
+| V | which drill squad marches: the GPU's or the CPU's |
+| M | the other scene: the ten, or the crowd of a thousand |
+| PageUp / PageDown | camera pitch |
 | T | the tour |
 | Tab | hide / show the panel |
 

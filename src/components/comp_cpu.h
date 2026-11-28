@@ -37,8 +37,11 @@ typedef struct comp_cpu_lib comp_cpu_lib;
 #define COMP_CPU_FIELDS \
     "\n[State] vec3 sgCpuPosition;\n[State] vec4 sgCpuRotation;\n[State] vec3 sgCpuScale;\n[State] int sgCpuMoved;\n[State] int sgCpuStarted;\n"
 /* The GPU side of that: a function the type's OnFixedUpdate / OnUpdate programs call before the event (comp_codegen.c
-   comp_program_code), in the type's code so the programs write the transform back. */
-#define COMP_CPU_APPLY "void sgCpuApply() { if (sgCpuMoved != 0) { Position = sgCpuPosition; Rotation = sgCpuRotation; Scale = sgCpuScale; } }\n"
+   comp_program_code), in the type's code so the programs write the transform back.
+   sgCpuMoved is a mask of the parts the CPU side has written so far (1 position, 2 rotation, 4 scale): only those are
+   applied, so a part the CPU component never wrote stays with whoever else moves the entity (a GPU component on the
+   same entity, physics), and a part it wrote once is the CPU's from then on. */
+#define COMP_CPU_APPLY "void sgCpuApply() { if ((sgCpuMoved & 1) != 0) Position = sgCpuPosition; if ((sgCpuMoved & 2) != 0) Rotation = sgCpuRotation; if ((sgCpuMoved & 4) != 0) Scale = sgCpuScale; }\n"
 /* Animation as code on the CPU: the functions shaders/components/sgpu_anim.glsl's CPU back end calls (SgAnimHost
    there; src/scene/scene_anim.c serves them). Set once per loaded library; a library without animation ignores it. */
 typedef struct comp_cpu_anim_host {
@@ -48,6 +51,7 @@ typedef struct comp_cpu_anim_host {
     uint32_t (*rig)(void* ctx, uint32_t skeleton);
     void     (*commit)(void* ctx, uint32_t entity, const float* local12, uint32_t joints, const float* entity_trs10, float dt);
     bool     (*bone)(void* ctx, uint32_t entity, uint32_t name_hash, float* position3, float* rotation4, float* velocity3);
+    bool     (*entity)(void* ctx, uint32_t entity, float* trs10);
 } comp_cpu_anim_host;
 void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host);
 /* The CPU functions of event ev: the lifecycle names, or a mixed component's OnCpu* ones (NULL: it has none). */

@@ -1,5 +1,5 @@
 // hello-node: the demo plugin of the npm ecosystem (see CONTRACT.md, "The demo plugin every ecosystem ships").
-import { definePlugin, ui, BusError, type EntitySummary } from "@agpu/editor";
+import { definePlugin, ui, BusError, SCENE_CHANGED, SCENE_SAVED, SELECTION_CHANGED, type EntitySummary } from "@agpu/editor";
 import { stringify } from "yaml";               // a real package from npm, pinned in package-lock.json
 
 export default definePlugin((plugin) => {
@@ -64,6 +64,57 @@ export default definePlugin((plugin) => {
     );
   });
 
+  // ---- The second view: the selected entity's components, with the v0.1 scene methods and nodes ----
+  const RUNS: Record<string, string> = { GPU: "green", CPU: "blue", Mixed: "purple" };
+  const isNumbers = (value: unknown): value is number[] =>
+    Array.isArray(value) && value.length >= 2 && value.length <= 4 && value.every((n) => typeof n === "number");
+
+  plugin.view("components", async () => {
+    const { scene } = editor;
+    try {
+      const [dirty, selected] = await Promise.all([scene.isDirty(), editor.selection.get()]);
+      const head = ui.row({ gap: 6 },
+        ui.text("Components (Node)", "title"),
+        ui.spacer(),
+        dirty.dirty ? ui.badge(`${dirty.unsavedEdits} unsaved`, "yellow") : ui.badge("saved", "green"),
+        ui.button("save", "Save", { style: "ghost", onClick: async () => { await scene.save(); } }),
+      );
+      if (!selected.length) return ui.column({ gap: 6 }, head, ui.value("Entity", "none selected", { style: "dim" }));
+      const entity = selected[0];
+      const [{ name }, components, types] = await Promise.all([scene.get(entity), scene.components(entity), scene.componentTypes()]);
+      return ui.column({ gap: 6 },
+        head,
+        ui.value("Entity", name),
+        components.map((c) => {
+          const index = c.index;
+          return ui.section(`c${index}`, c.title || c.type, {
+            header: [
+              ui.badge(c.runs ?? "?", RUNS[c.runs] ?? "gray"),
+              ui.toggle(`c${index}.enabled`, "", c.enabled ?? true, (on) => scene.setComponent(entity, index, "enabled", on)),
+            ],
+          },
+            Object.entries(c.values).map(([field, value]) => {
+              const id = `c${index}.${field}`;
+              const onChange = (changed: unknown) => scene.setComponent(entity, index, field, changed);
+              if (typeof value === "boolean") return ui.toggle(id, field, value, onChange);
+              if (typeof value === "number") return ui.number(id, value, { label: field, onChange });
+              if (isNumbers(value)) return (field.toLowerCase().includes("color") ? ui.color : ui.vector)(id, value, { label: field, onChange });
+              if (typeof value === "string") return ui.field(id, value, { label: field, onChange });
+              return ui.value(field, typeof value === "object" ? JSON.stringify(value) : value);
+            }),
+            ui.button(`c${index}.remove`, "Remove", { style: "danger", onClick: () => scene.removeComponent(entity, index) }),
+          );
+        }),
+        ui.picker("add", "Add component",
+          types.map((t) => ui.option(t.type, t.title || t.type, { detail: t.category, badge: t.runs, color: RUNS[t.runs] })),
+          { placeholder: "Search components", onChange: async (type) => { await scene.addComponent(entity, type); } }),
+      );
+    } catch (error) {
+      if (!(error instanceof BusError)) throw error;
+      return ui.column({ gap: 6 }, ui.value("Scene", `${error.code}: ${error.message}`, { style: "warn" }));
+    }
+  });
+
   plugin.on("inc", () => { state.count += 1; shareCount(); });
   plugin.on("say", (value: string) => { state.say = value; });
   plugin.on("shout", async () => {
@@ -89,7 +140,8 @@ export default definePlugin((plugin) => {
     shout: ({ text = "" }: { text?: string }) => ({ text: `${String(text).toUpperCase()} (node)` }),
   });
 
-  const redraw = () => editor.invalidate("main");
-  plugin.subscribe("scene.changed", redraw);
-  plugin.subscribe("selection.changed", redraw);
+  const redraw = () => editor.invalidate();                // both views
+  plugin.subscribe(SCENE_CHANGED, redraw);
+  plugin.subscribe(SELECTION_CHANGED, redraw);
+  plugin.subscribe(SCENE_SAVED, redraw);
 });

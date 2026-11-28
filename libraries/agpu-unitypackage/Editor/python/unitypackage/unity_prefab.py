@@ -8,6 +8,8 @@ of the package (with their position and material overrides), inactive objects an
 
 What is not: scripts (MonoBehaviour), colliders, lights, particle systems, animators, Unity's built-in meshes
 (cube, sphere...), meshes stored as Unity `.asset` files, and overrides other than transform and materials.
+In a skinned prefab the static pieces are the character's rigid attachments: each names the objects above it, i.e. the
+bone it hangs on.
 
 Coordinates. Unity is left-handed, +Y up; the engine is right-handed, +Y up. Unity's FBX importer mirrors X when it
 loads a model, so with S = diag(-1, 1, 1): a mesh vertex in Unity is S * (file scale * raw FBX vertex), and a point
@@ -80,7 +82,7 @@ def global_scale(meta):
 
 
 def plan(text, lookup, parent=None, depth=0, warnings=None):
-    """{"pieces": [{guid, node, matrix (16, column-major, right-handed), materials: [guid or None], scale}],
+    """{"pieces": [{guid, node, matrix (16, column-major, right-handed), materials: [guid or None], scale, above: [names]}],
         "skinned": [{guid, node, materials: [guid or None]}], "warnings": [...]}
 
     `lookup(guid)` -> {"format", "name", "meta": parsed .meta or {}, "text": YAML text for a nested prefab} or None
@@ -161,9 +163,16 @@ def plan(text, lookup, parent=None, depth=0, warnings=None):
             found = mesh_of(mesh_filter.data.get("m_Mesh"), object_name) if mesh_filter else None
             if found:
                 transform = of_object.get(object_id)
+                # the objects above it, nearest first: in a character these are its bones (a helmet hangs on Head)
+                above, walker = [], transform
+                while walker is not None and len(above) < 64:
+                    walker = transforms.get(unity_yaml.file_id(walker.data.get("m_Father")))
+                    owner = by_id.get(unity_yaml.file_id(walker.data.get("m_GameObject"))) if walker is not None else None
+                    if owner is not None:
+                        above.append(str(owner.data.get("m_Name", "")))
                 out["pieces"].append({"guid": found[0], "node": found[1], "scale": found[2],
                                       "matrix": to_engine(world(transform.file_id) if transform else parent),
-                                      "materials": materials_of(renderer)})
+                                      "materials": materials_of(renderer), "above": above})
         else:
             found = mesh_of(renderer.data.get("m_Mesh"), object_name)
             if found:

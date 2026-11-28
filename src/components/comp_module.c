@@ -5932,6 +5932,14 @@ static uint32_t cpu_anim_rig(void* ctx, uint32_t skeleton) { return sg_scene_ani
 static void     cpu_anim_commit(void* ctx, uint32_t entity, const float* local12, uint32_t joints, const float* trs10, float dt) { sg_scene_anim_commit(ctx, entity, local12, joints, trs10, dt); }
 static bool     cpu_anim_bone(void* ctx, uint32_t entity, uint32_t hash, float* p, float* r, float* v) { return sg_scene_anim_bone(ctx, entity, hash, p, r, v); }
 
+static bool     cpu_anim_entity(void* ctx, uint32_t entity, float* trs10)
+{
+    const sg_scene_entity* e = sg_scene_find_entity(ctx, entity);
+    if (!e) return false;
+    memcpy(trs10, e->position, 12); memcpy(trs10 + 3, e->rotation, 16); memcpy(trs10 + 7, e->scale, 12);
+    return true;
+}
+
 static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
 {
     comp_cpu_lib* lib = NULL;
@@ -5943,7 +5951,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
     {
         static comp_cpu_anim_host host;   /* (one game's scene at a time: set before every run) */
         sg_scene* scene = sg_scene_module_get(st->game);
-        host = (comp_cpu_anim_host){ scene, cpu_anim_begin, cpu_anim_clip, cpu_anim_rig, cpu_anim_commit, cpu_anim_bone };
+        host = (comp_cpu_anim_host){ scene, cpu_anim_begin, cpu_anim_clip, cpu_anim_rig, cpu_anim_commit, cpu_anim_bone, cpu_anim_entity };
         comp_cpu_set_anim_host(lib, scene ? &host : NULL);   /* (a symbol lookup: cheap next to the calls that follow) */
     }
 
@@ -6023,12 +6031,18 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
             memcpy(now + 3, frame.rotation, 16);
             memcpy(now + 7, frame.scale, 12);
             if (memcmp(now, x, sizeof now) != 0 && fp && fr && fs && fm) {
+                /* which parts this run wrote (COMP_CPU_APPLY applies only the parts ever written: the others stay with
+                   a GPU component or a body moving the same entity) */
+                int32_t moved = 0;
+                memcpy(&moved, d + fm->offset, 4);
+                if (memcmp(now, x, 12) != 0) moved |= 1;
+                if (memcmp(now + 3, x + 3, 16) != 0) moved |= 2;
+                if (memcmp(now + 7, x + 7, 12) != 0) moved |= 4;
                 memcpy(x, now, sizeof now);
                 memcpy(d + fp->offset, now, 12);
                 memcpy(d + fr->offset, now + 3, 16);
                 memcpy(d + fs->offset, now + 7, 12);
-                int32_t one = 1;
-                memcpy(d + fm->offset, &one, 4);
+                memcpy(d + fm->offset, &moved, 4);
             }
             changed = true;
         }
@@ -6141,7 +6155,17 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
         sched_end(st);
         return;
     }
-    cpu_run(st, cmd, false);
+    {   /* SGPU_CPU_PROFILE=1: what the CPU components' frame calls (Animate, OnUpdate) cost, logged every 60 frames */
+        static int profile = -1;
+        static double sum; static uint32_t count;
+        if (profile < 0) { const char* e = getenv("SGPU_CPU_PROFILE"); profile = e && e[0] == '1'; }
+        double t0 = profile ? sg_time_seconds() : 0.0;
+        cpu_run(st, cmd, false);
+        if (profile) {
+            sum += sg_time_seconds() - t0;
+            if (++count == 60) { sg_log(st->ctx, SG_LOG_INFO, "SGPU_CPU_PROFILE {\"scope\":\"components.cpu_frame\",\"mean_ms\":%.4f}", sum / count * 1000.0); sum = 0; count = 0; }
+        }
+    }
     sched_begin(st, cmd);
     /* animation as code first: every Animate commits its pose and bones, then the OnUpdates read them */
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_ANIMATE);
@@ -6883,4 +6907,286 @@ SG_API int32_t sg_game_components_loading(sg_game* game, uint32_t* live, uint32_
     if (live) *live = st->pending->live_count;
     if (total) *total = st->pending->count;
     return 1;
+}
+
+/* ------------------------------------------------------------------ animation as code: what the debugger reads
+ *
+ * Every Animate records its calls (shaders/components/sgpu_anim.glsl _saDbg: 8 words each) into the instance's
+ * sgAnimDbg [Buffer] (GPU) or the scene's host record (CPU component). The calls below read one entity's record back
+ * (a blocking readback of 2 KB for a GPU component) and say what it holds. sgpu.h documents the JSON. */
+
+#define ANIM_DBG_WORDS 512u
+#define ANIM_DBG_MAX ((ANIM_DBG_WORDS - 1u) / 8u)
+
+/* the animating instance of an entity: its type and index (GPU), or cpu = true (scene_anim.c holds its record) */
+static bool anim_find(comp_state* st, uint32_t entity_id, comp_rt** type, uint32_t* inst, bool* cpu)
+{
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->f.has_anim || !rt->ents) continue;
+        for (uint32_t i = 0; i < rt->count; i++)
+            if (rt->ents[i] == entity_id) { *type = rt; *inst = i; *cpu = rt->f.cpu && !rt->f.mixed; return true; }
+    }
+    return false;
+}
+
+static const comp_field* anim_field(const comp_file* f, const char* name)
+{
+    for (uint32_t k = 0; k < f->field_count; k++) if (strcmp(f->fields[k].name, name) == 0) return &f->fields[k];
+    return NULL;
+}
+
+/* the record of the entity's last Animate; false: not animated by code (or nothing ran yet) */
+static bool anim_debug_words(comp_state* st, sg_scene* scene, uint32_t entity_id, uint32_t* words, comp_rt** type, bool* cpu)
+{
+    uint32_t inst = 0;
+    if (!scene || !anim_find(st, entity_id, type, &inst, cpu)) return false;
+    if (*cpu) {
+        const uint32_t* w = sg_scene_anim_cpu_debug(scene, entity_id, NULL, NULL);
+        if (!w) return false;
+        memcpy(words, w, ANIM_DBG_WORDS * 4);
+        return true;
+    }
+    const comp_field* fl = anim_field(&(*type)->f, "sgAnimDbg");
+    if (!fl || !(*type)->bbuf.buffer || inst >= (*type)->bcap) return false;
+    return sg_immediate_download(st->ctx, &(*type)->bbuf, (VkDeviceSize)inst * (*type)->f.buffer_size + fl->offset, words, ANIM_DBG_WORDS * 4) == SG_OK;
+}
+
+static float word_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
+
+static const char* anim_bone_name(const sg_scene_skeleton_info* sk, uint32_t j)
+{
+    return sk->names && j < sk->joint_count ? sk->names + (size_t)j * sk->name_stride : "";
+}
+
+/* "mask": the bone whose subtree a mask word (lo | hi << 16) covers, "all" for every bone */
+static void anim_mask_json(cJSON* args, const sg_scene_skeleton_info* sk, uint32_t word, float inside)
+{
+    const char* name = "all";
+    if (word != 0u && !((word & 0xFFFFu) == 0u && (word >> 16) == 0u)) {
+        const uint32_t* j = sk->joints;   /* SgJointInfo: 32 words each; word 2 = span */
+        for (uint32_t k = 0; k < sk->joint_count && j; k++) if (j[k * 32 + 2] == word) { name = anim_bone_name(sk, k); break; }
+    }
+    cJSON_AddStringToObject(args, "mask", name);
+    cJSON_AddBoolToObject(args, "inverted", inside <= 0.0f);
+}
+
+SG_API sg_result sg_game_anim_debug_watch(sg_game* game, uint32_t entity_id, int on)
+{
+    (void)entity_id; (void)on;   /* recording is always on: nothing to switch (kept so a host can say what it watches) */
+    return game ? SG_OK : sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_watch: no game");
+}
+
+SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char** out_json)
+{
+    if (!game || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_json: null argument");
+    *out_json = NULL;
+    comp_state* st = sg_game_module_state(game, "components");
+    sg_scene* scene = sg_scene_module_get(game);
+    cJSON* root = cJSON_CreateObject();
+    if (!root) return sg_fail(SG_ERROR, "out of memory");
+    static uint32_t words[ANIM_DBG_WORDS];
+    comp_rt* rt = NULL;
+    bool cpu = false;
+    sg_scene_skeleton_info sk = { 0 };
+    uint32_t skeleton = scene ? sg_scene_entity_skeleton(scene, entity_id) : UINT32_MAX;
+    bool ok = st && skeleton != UINT32_MAX && sg_scene_get_skeleton_info(scene, skeleton, &sk) == SG_OK &&
+              anim_debug_words(st, scene, entity_id, words, &rt, &cpu);
+    cJSON_AddBoolToObject(root, "animated", ok);
+    if (ok) {
+        uint32_t count = words[0];
+        bool truncated = count >= ANIM_DBG_MAX;
+        if (count > ANIM_DBG_MAX) count = ANIM_DBG_MAX;
+        cJSON_AddNumberToObject(root, "entity", entity_id);
+        cJSON_AddStringToObject(root, "component", rt->f.name);
+        cJSON_AddStringToObject(root, "backend", cpu ? "cpu" : "gpu");
+        cJSON_AddNumberToObject(root, "joints", sk.joint_count);
+        cJSON_AddBoolToObject(root, "truncated", truncated);
+        cJSON* nodes = cJSON_AddArrayToObject(root, "nodes");
+        cJSON* ik = cJSON_AddArrayToObject(root, "ik");
+        static const char* const names[] = { "?", "Sample", "Blend", "Layer", "Add", "TwoBone", "LookAt", "Chain", "Inertial", "Rest", "Copy", "Mirror",
+                                             "Spring", "Ragdoll", "Commit", "FootPlant", "LockRoot", "Current", "MakeAdditive", "Offset" };
+        cJSON* node_of[ANIM_DBG_MAX];
+        int slot_node[256];
+        for (int i = 0; i < 256; i++) slot_node[i] = -1;
+        int id = 0;
+        cJSON* last_ik = NULL;
+        float dt = 0;
+        for (uint32_t k = 0; k < count; k++) {
+            const uint32_t* w = words + 1 + k * 8;
+            uint32_t op = w[0] & 0xFFu, dst = (w[0] >> 8) & 0xFFu, src = (w[0] >> 16) & 0xFFu, a = w[1];
+            float weight = word_float(w[2]), t = word_float(w[3]);
+            if (op == 127u) {   /* the pole of the IK call before it */
+                if (last_ik && w[7]) { float p[3] = { word_float(w[4]), word_float(w[5]), word_float(w[6]) }; cJSON_ReplaceItemInObject(last_ik, "pole", cJSON_CreateFloatArray(p, 3)); }
+                continue;
+            }
+            cJSON* n = cJSON_CreateObject();
+            cJSON* args = cJSON_CreateObject();
+            if (!n || !args) { cJSON_Delete(n); cJSON_Delete(args); break; }
+            node_of[id] = n;
+            cJSON_AddNumberToObject(n, "id", id);
+            cJSON_AddNumberToObject(n, "parent", -1);
+            const char* name = op < sizeof names / sizeof names[0] ? names[op] : "?";
+            if (op == 19u && src == 1u) name = "Rotate";
+            cJSON_AddStringToObject(n, "op", name);
+            cJSON_AddNullToObject(n, "label");
+            cJSON_AddNumberToObject(n, "pose", dst);
+            sg_scene_anim_clip ci;
+            if (op == 1u && sg_scene_anim_clip_info(scene, a, &ci)) {
+                bool loop = src != 0u;
+                float period = (ci.flags & 4u) && ci.fps > 0 ? (float)ci.frame_count / ci.fps : ci.duration;
+                float len = loop ? period : ci.duration;
+                float in = len > 0 ? (loop ? t - floorf(t / len) * len : (t < 0 ? 0 : t > len ? len : t)) : 0;
+                cJSON_AddStringToObject(n, "clip", ci.name);
+                cJSON_AddNumberToObject(n, "time", t);
+                cJSON_AddNumberToObject(n, "duration", len);
+                cJSON_AddNumberToObject(n, "phase", len > 0 ? in / len : 0);
+                cJSON_AddBoolToObject(args, "loop", loop);
+                cJSON_AddNumberToObject(args, "clipId", a);
+            } else {
+                cJSON_AddNullToObject(n, "clip");
+                if (op == 1u) cJSON_AddNumberToObject(n, "time", t);
+            }
+            cJSON_AddNumberToObject(n, "weight", 1);
+            bool binary = op == 2u || op == 3u || op == 4u || op == 18u;
+            bool source = op == 1u || op == 9u || op == 17u || op == 10u;
+            /* the pose this call changed in place, and the one it read, become its children */
+            if (!source && slot_node[dst] >= 0) {
+                cJSON_ReplaceItemInObject(node_of[slot_node[dst]], "parent", cJSON_CreateNumber(id));
+                cJSON_ReplaceItemInObject(node_of[slot_node[dst]], "weight", cJSON_CreateNumber(op == 2u ? 1.0 - weight : 1.0));
+            }
+            if (binary && src != dst && slot_node[src] >= 0) {
+                cJSON* other = node_of[slot_node[src]];
+                if (cJSON_GetObjectItem(other, "parent")->valuedouble < 0) {
+                    cJSON_ReplaceItemInObject(other, "parent", cJSON_CreateNumber(id));
+                    cJSON_ReplaceItemInObject(other, "weight", cJSON_CreateNumber(op == 18u ? 1.0 : weight));
+                }
+                cJSON_AddNumberToObject(args, "from", slot_node[src]);
+            }
+            if (op == 10u && slot_node[src] >= 0) cJSON_AddNumberToObject(args, "of", slot_node[src]);
+            if (binary) cJSON_AddNumberToObject(args, "amount", weight);
+            if (op == 3u || op == 4u || op == 13u) anim_mask_json(args, &sk, a, op == 3u ? t : 1.0f);
+            if (op == 13u) { cJSON_AddBoolToObject(args, "active", src != 0u); cJSON_AddNumberToObject(args, "amount", weight); }
+            if (op == 8u) {
+                cJSON_AddNumberToObject(args, "key", (int32_t)a);
+                cJSON_AddNumberToObject(args, "halfLife", weight);
+                cJSON_AddBoolToObject(args, "switched", src != 0u);
+                cJSON_AddNumberToObject(args, "offsetDegrees", t);
+            }
+            if (op == 5u || op == 6u || op == 7u || op == 15u || op == 12u || op == 19u) {
+                cJSON_AddStringToObject(args, "bone", anim_bone_name(&sk, a));
+                cJSON_AddNumberToObject(args, "boneIndex", a);
+                cJSON_AddNumberToObject(args, "amount", weight);
+                if (op == 5u) cJSON_AddNumberToObject(args, "distance", t);
+                if (op == 6u) { cJSON_AddNumberToObject(args, "degrees", t); cJSON_AddNumberToObject(args, "chain", src); }
+                if (op == 7u) { cJSON_AddNumberToObject(args, "error", t); cJSON_AddNumberToObject(args, "length", src); }
+                if (op == 15u) cJSON_AddNumberToObject(args, "lift", t);
+                if (op == 12u) cJSON_AddNumberToObject(args, "stretch", t);
+            }
+            if ((op == 5u || op == 6u || op == 7u || op == 15u) && w[7]) {
+                cJSON* e = cJSON_CreateObject();
+                float p[3] = { word_float(w[4]), word_float(w[5]), word_float(w[6]) };
+                cJSON_AddNumberToObject(e, "bone", a);
+                cJSON_AddStringToObject(e, "op", name);
+                cJSON_AddNumberToObject(e, "node", id);
+                cJSON_AddItemToObject(e, "target", cJSON_CreateFloatArray(p, 3));
+                cJSON_AddNullToObject(e, "pole");
+                cJSON_AddNumberToObject(e, "weight", weight);
+                cJSON_AddItemToArray(ik, e);
+                last_ik = e;
+            }
+            if (op == 14u) dt = t;
+            cJSON_AddItemToObject(n, "args", args);
+            cJSON_AddItemToArray(nodes, n);
+            slot_node[dst] = id;
+            id++;
+        }
+        cJSON_AddNumberToObject(root, "dt", dt);
+    }
+    char* text = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!text) return sg_fail(SG_ERROR, "out of memory");
+    *out_json = text;
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_anim_debug_skeleton_json(sg_game* game, uint32_t entity_id, char** out_json)
+{
+    if (!game || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_skeleton_json: null argument");
+    *out_json = NULL;
+    sg_scene* scene = sg_scene_module_get(game);
+    sg_scene_skeleton_info sk = { 0 };
+    uint32_t skeleton = scene ? sg_scene_entity_skeleton(scene, entity_id) : UINT32_MAX;
+    if (skeleton == UINT32_MAX || sg_scene_get_skeleton_info(scene, skeleton, &sk) != SG_OK) return sg_fail(SG_ERROR_INVALID_ARG, "entity %u has no skinned mesh", entity_id);
+    sg_str s = { 0 };
+    sg_str_append(&s, "{\"joints\":[");
+    const int32_t* j = sk.joints;
+    for (uint32_t k = 0; k < sk.joint_count; k++) {
+        sg_str_appendf(&s, "%s{\"name\":\"", k ? "," : "");
+        for (const char* p = anim_bone_name(&sk, k); *p; p++) { if (*p == '"' || *p == '\\') sg_str_append(&s, "\\"); sg_str_appendn(&s, p, 1); }
+        sg_str_appendf(&s, "\",\"parent\":%d}", j ? j[k * 32] : -1);
+    }
+    sg_str_append(&s, "]}");
+    *out_json = sg_str_take(&s);
+    return *out_json ? SG_OK : sg_fail(SG_ERROR, "out of memory");
+}
+
+SG_API sg_result sg_game_anim_debug_bones(sg_game* game, uint32_t entity_id, float* out_world, uint32_t max, uint32_t* out_count)
+{
+    if (out_count) *out_count = 0;
+    if (!game || !out_world) return sg_fail(SG_ERROR_INVALID_ARG, "anim_debug_bones: null argument");
+    comp_state* st = sg_game_module_state(game, "components");
+    sg_scene* scene = sg_scene_module_get(game);
+    const sg_scene_entity* e = scene ? sg_scene_find_entity(scene, entity_id) : NULL;
+    uint32_t skeleton = e ? sg_scene_entity_skeleton(scene, entity_id) : UINT32_MAX;
+    sg_scene_skeleton_info sk = { 0 };
+    if (!st || skeleton == UINT32_MAX || sg_scene_get_skeleton_info(scene, skeleton, &sk) != SG_OK) return sg_fail(SG_ERROR_INVALID_ARG, "entity %u has no skinned mesh", entity_id);
+    uint32_t n = sk.joint_count < max ? sk.joint_count : max;
+    float (*model)[16] = malloc((size_t)(n ? n : 1) * 64);
+    if (!model) return sg_fail(SG_ERROR, "out of memory");
+    /* the entity's transform and joints as the GPU has them now (animation, physics and gameplay included) */
+    struct { float position[4], rotation[4], scale[4]; uint32_t mesh, material, entity, flags; } inst;
+    uint32_t skin[4] = { 0 };
+    sg_scene_gpu g;
+    sg_scene_skin_gpu k;
+    sg_scene_get_gpu(scene, &g);
+    sg_scene_get_skin_gpu(scene, &k);
+    sg_result r = e->slot < g.instance_capacity && g.instances && k.skins && k.joints
+                  ? sg_immediate_download(st->ctx, g.instances, (VkDeviceSize)e->slot * 64, &inst, 64) : sg_fail(SG_ERROR, "the scene is not on the GPU yet");
+    if (!r) r = sg_immediate_download(st->ctx, k.skins, (VkDeviceSize)e->slot * 16, skin, 16);
+    if (!r && (!(skin[3] & 1u) || skin[2] < n)) r = sg_fail(SG_ERROR, "entity %u is not skinned on the GPU yet", entity_id);
+    if (!r) r = sg_immediate_download(st->ctx, k.joints, (VkDeviceSize)skin[1] * 64, model, (VkDeviceSize)n * 64);
+    if (r) { free(model); return r; }
+    const float* q = inst.rotation;
+    for (uint32_t j = 0; j < n; j++) {
+        const float* m = model[j];
+        float* o = out_world + (size_t)j * 8;
+        float sc = sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+        /* world position = entity * joint origin */
+        float v[3] = { m[12] * inst.scale[0], m[13] * inst.scale[1], m[14] * inst.scale[2] }, tx[3], rr[3];
+        tx[0] = 2 * (q[1] * v[2] - q[2] * v[1]); tx[1] = 2 * (q[2] * v[0] - q[0] * v[2]); tx[2] = 2 * (q[0] * v[1] - q[1] * v[0]);
+        rr[0] = v[0] + q[3] * tx[0] + (q[1] * tx[2] - q[2] * tx[1]);
+        rr[1] = v[1] + q[3] * tx[1] + (q[2] * tx[0] - q[0] * tx[2]);
+        rr[2] = v[2] + q[3] * tx[2] + (q[0] * tx[1] - q[1] * tx[0]);
+        o[0] = inst.position[0] + rr[0]; o[1] = inst.position[1] + rr[1]; o[2] = inst.position[2] + rr[2];
+        /* rotation = entity rotation * the joint's (from its normalized axes) */
+        float c[9];
+        for (int a = 0; a < 3; a++) {
+            float l = sqrtf(m[a * 4] * m[a * 4] + m[a * 4 + 1] * m[a * 4 + 1] + m[a * 4 + 2] * m[a * 4 + 2]);
+            for (int b = 0; b < 3; b++) c[a * 3 + b] = l > 1e-12f ? m[a * 4 + b] / l : (a == b ? 1.0f : 0.0f);
+        }
+        float jq[4], tr = c[0] + c[4] + c[8];
+        if (tr > 0) { float w = sqrtf(tr + 1) * 2; jq[0] = (c[5] - c[7]) / w; jq[1] = (c[6] - c[2]) / w; jq[2] = (c[1] - c[3]) / w; jq[3] = 0.25f * w; }
+        else if (c[0] > c[4] && c[0] > c[8]) { float w = sqrtf(1 + c[0] - c[4] - c[8]) * 2; jq[0] = 0.25f * w; jq[1] = (c[3] + c[1]) / w; jq[2] = (c[6] + c[2]) / w; jq[3] = (c[5] - c[7]) / w; }
+        else if (c[4] > c[8]) { float w = sqrtf(1 + c[4] - c[0] - c[8]) * 2; jq[0] = (c[3] + c[1]) / w; jq[1] = 0.25f * w; jq[2] = (c[7] + c[5]) / w; jq[3] = (c[6] - c[2]) / w; }
+        else { float w = sqrtf(1 + c[8] - c[0] - c[4]) * 2; jq[0] = (c[6] + c[2]) / w; jq[1] = (c[7] + c[5]) / w; jq[2] = 0.25f * w; jq[3] = (c[1] - c[3]) / w; }
+        o[3] = q[3] * jq[0] + q[0] * jq[3] + q[1] * jq[2] - q[2] * jq[1];
+        o[4] = q[3] * jq[1] - q[0] * jq[2] + q[1] * jq[3] + q[2] * jq[0];
+        o[5] = q[3] * jq[2] + q[0] * jq[1] - q[1] * jq[0] + q[2] * jq[3];
+        o[6] = q[3] * jq[3] - q[0] * jq[0] - q[1] * jq[1] - q[2] * jq[2];
+        o[7] = sc * (inst.scale[0] + inst.scale[1] + inst.scale[2]) / 3.0f;
+    }
+    free(model);
+    if (out_count) *out_count = n;
+    return SG_OK;
 }

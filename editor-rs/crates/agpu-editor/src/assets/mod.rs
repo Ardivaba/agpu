@@ -125,8 +125,52 @@ pub struct Counters {
     pub last_tick: Option<Instant>,
 }
 
+/// An import being copied on its worker thread.
+pub(crate) struct ImportJob {
+    folder: String,
+    started: Instant,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    progress: std::sync::Arc<std::sync::Mutex<String>>,
+    result: std::sync::mpsc::Receiver<Result<Vec<PathBuf>, String>>,
+}
+
+/// `actions::copy_recursive` that stops between files (and between 4 MB pieces of a large one) when asked.
+fn copy_cancellable(from: &Path, to: &Path, cancel: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let stopped = || std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled");
+    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(stopped());
+    }
+    let meta = std::fs::symlink_metadata(from)?;
+    if meta.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            if entry.file_name() != ".DS_Store" {
+                copy_cancellable(&entry.path(), &to.join(entry.file_name()), cancel)?;
+            }
+        }
+    } else if meta.is_file() {
+        let (mut input, mut output) = (std::fs::File::open(from)?, std::fs::File::create(to)?);
+        let mut buffer = vec![0u8; 4 << 20];
+        loop {
+            let n = input.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            output.write_all(&buffer[..n])?;
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(stopped());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub struct Browser {
     pub root: PathBuf,
+    /// The import being copied (asset.import, a Finder drop).
+    import: Option<ImportJob>,
     /// A test run: nothing leaves the editor (no `open`, no Finder, no clipboard): it is logged instead.
     dry: bool,
     /// `AGPU_ASSETS_READONLY=1` (test runs on the shipped examples): the browser changes no file and no scene,
@@ -262,6 +306,7 @@ impl Browser {
             read_only: std::env::var_os("AGPU_ASSETS_READONLY").is_some_and(|v| v == "1"),
             index: Arc::new(Index::default()),
             indexer,
+            import: None,
             thumbs: thumbs::Thumbs::start(root),
             prefs,
             prefs_file,
@@ -618,6 +663,7 @@ impl Shell {
     /// Once a frame: what the index thread and the thumbnail workers finished, a scripted drop, saving preferences.
     pub(crate) fn assets_tick(&mut self, window: &mut gpui::Window) {
         let started = Instant::now();
+        self.import_tick();
         if let Some(last) = self.assets.counters.last_tick.replace(started) {
             let gap = (started - last).as_secs_f64() * 1000.0;
             if gap > 150.0 {
@@ -746,6 +792,7 @@ impl Shell {
             c("asset.new-component", "Asset: New component <Name> [gpu|cpu|mixed] (a .gs file in Code/)"),
             c("asset.new-scene", "Asset: New scene <path.json> [name: adds it to project.json]"),
             c("asset.import", "Asset: Import <files...> (copies them into the folder shown)"),
+            c("asset.cancel", "Asset: Cancel the import that is copying"),
             c("asset.place", "Asset: Place <model or mesh> in the scene [x y z]"),
             c("asset.assign", "Asset: Assign <material | mesh | model | component> to <entity id> (default: the selection)"),
             c("asset.favourite", "Asset: Pin / unpin <path> as a favourite"),
@@ -932,6 +979,10 @@ impl Shell {
                     }
                     self.asset_created(vec![path], &rel, said);
                 }
+                "asset.cancel" => match &self.assets.import {
+                    Some(job) => job.cancel.store(true, std::sync::atomic::Ordering::SeqCst),
+                    None => return Err("asset.cancel: no import is running".into()),
+                },
                 "asset.import" => {
                     need(&args, 1, "asset.import <files...>")?;
                     self.asset_import(&args.iter().map(PathBuf::from).collect::<Vec<_>>(), None)?;
@@ -1275,8 +1326,11 @@ impl Shell {
         let folder = folder.map(str::to_string).unwrap_or_else(|| self.assets.target_folder());
         let dir = self.assets.abs(&folder);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let mut made = Vec::new();
-        let mut names = Vec::new();
+        if self.assets.import.is_some() {
+            return Err("import: another import is still copying (asset.cancel stops it)".into());
+        }
+        // what goes where is decided here; the copying (files of any size, whole folders) is a worker thread's
+        let mut pairs = Vec::new();
         for from in paths {
             let Some(name) = from.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
             if !from.exists() {
@@ -1285,21 +1339,76 @@ impl Shell {
             if from.starts_with(&dir) && from.parent() == Some(dir.as_path()) {
                 continue; // already here
             }
-            let to = actions::unique(&dir, &name);
-            actions::copy_recursive(from, &to).map_err(|e| format!("import {}: {e}", from.display()))?;
-            let rel = to.strip_prefix(&self.assets.root).unwrap_or(&to).to_string_lossy().to_string();
-            self.assets.changed.insert(rel.clone(), (Instant::now(), "added"));
-            names.push(rel);
-            made.push(to);
+            let mut to = actions::unique(&dir, &name);
+            let mut n = 2;
+            while pairs.iter().any(|(_, taken): &(PathBuf, PathBuf)| *taken == to) {
+                to = actions::unique(&dir, &format!("{n} {name}"));
+                n += 1;
+            }
+            pairs.push((from.clone(), to));
         }
-        if made.is_empty() {
+        if pairs.is_empty() {
             return Err("import: nothing to copy".into());
         }
-        self.assets.selected = names.clone();
-        self.assets.undo.push(Undo::Created(made));
-        self.assets.indexer.rescan();
-        self.asset_note(format!("imported {} into {}: {}", names.len(), if folder.is_empty() { "the project root" } else { &folder }, names.join(", ")));
+        let job = ImportJob { folder, started: Instant::now(), cancel: Default::default(), progress: Default::default(), result: std::sync::mpsc::channel().1 };
+        let (send, result) = std::sync::mpsc::channel();
+        let (cancel, progress) = (job.cancel.clone(), job.progress.clone());
+        std::thread::Builder::new()
+            .name("asset import".into())
+            .spawn(move || {
+                let mut made = Vec::new();
+                let mut error = None;
+                for (index, (from, to)) in pairs.iter().enumerate() {
+                    *progress.lock().unwrap() = format!("{} of {}: {}", index + 1, pairs.len(), from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+                    made.push(to.clone());
+                    if let Err(e) = copy_cancellable(from, to, &cancel) {
+                        error = Some(if cancel.load(std::sync::atomic::Ordering::SeqCst) { "cancelled".to_string() } else { format!("import {}: {e}", from.display()) });
+                        break;
+                    }
+                }
+                if error.is_some() {
+                    // nothing half-imported stays behind
+                    for path in &made {
+                        let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+                    }
+                }
+                let _ = send.send(match error {
+                    Some(error) => Err(error),
+                    None => Ok(made),
+                });
+            })
+            .map_err(|e| format!("import: no worker thread: {e}"))?;
+        self.assets.import = Some(ImportJob { result, ..job });
         Ok(())
+    }
+
+    /// Once a frame: the import that finished.
+    fn import_tick(&mut self) {
+        let Some(job) = &self.assets.import else { return };
+        let result = match job.result.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("import: the worker thread ended without an answer".to_string()),
+        };
+        let job = self.assets.import.take().unwrap();
+        match result {
+            Ok(made) => {
+                let names: Vec<String> = made.iter().map(|to| to.strip_prefix(&self.assets.root).unwrap_or(to).to_string_lossy().to_string()).collect();
+                for rel in &names {
+                    self.assets.changed.insert(rel.clone(), (Instant::now(), "added"));
+                }
+                self.assets.selected = names.clone();
+                self.assets.undo.push(Undo::Created(made));
+                self.assets.indexer.rescan();
+                self.asset_note(format!("imported {} into {} in {:.1} s: {}", names.len(), if job.folder.is_empty() { "the project root" } else { &job.folder }, job.started.elapsed().as_secs_f64(), names.join(", ")));
+            }
+            Err(why) => self.asset_error(why),
+        }
+    }
+
+    /// The import being copied, for the status bar: (what, progress, seconds).
+    pub(crate) fn import_busy(&self) -> Option<(String, String, f64)> {
+        self.assets.import.as_ref().map(|job| ("asset.import".to_string(), job.progress.lock().unwrap().clone(), job.started.elapsed().as_secs_f64()))
     }
 
     /// Renames or moves a file, a folder, or a material / mesh of the open scene, and rewrites what refers to it.

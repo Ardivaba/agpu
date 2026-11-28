@@ -1,0 +1,314 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   2,
+   0.9,
+   2.2
+  ],
+  "target": [
+   0,
+   0.4,
+   0.1
+  ],
+  "fov": 40
+ },
+ "environment": {
+  "sky_top": [
+   0.2,
+   0.38,
+   0.75
+  ],
+  "sky_horizon": [
+   0.68,
+   0.78,
+   0.9
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "intensity": 3
+  },
+  "ambient": [
+   0.25,
+   0.28,
+   0.33
+  ]
+ },
+ "materials": [
+  {
+   "name": "ground",
+   "color": [
+    0.35,
+    0.37,
+    0.34,
+    1
+   ],
+   "roughness": 0.9
+  },
+  {
+   "name": "step",
+   "color": [
+    0.55,
+    0.45,
+    0.35,
+    1
+   ],
+   "roughness": 0.8
+  },
+  {
+   "name": "ball",
+   "color": [
+    0.9,
+    0.25,
+    0.1,
+    1
+   ],
+   "roughness": 0.4
+  }
+ ],
+ "meshes": [
+  {
+   "name": "ground",
+   "primitive": "box",
+   "size": [
+    20,
+    0.5,
+    20
+   ]
+  },
+  {
+   "name": "step",
+   "primitive": "box",
+   "size": [
+    0.3,
+    0.1,
+    0.3
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.12
+  },
+  {
+   "name": "fox",
+   "gltf": "models/Fox.glb"
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Ground",
+   "mesh": "ground",
+   "material": "ground",
+   "position": [
+    0,
+    -0.25,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     20,
+     0.5,
+     20
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "Step",
+   "mesh": "step",
+   "material": "step",
+   "position": [
+    0.09,
+    0.05,
+    0.58
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     0.3,
+     0.1,
+     0.3
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "name": "Trail",
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.5,
+      0.9
+     ],
+     "Shape": "Point",
+     "Speed": [
+      0,
+      6
+     ],
+     "Gravity": [
+      0,
+      0,
+      20
+     ],
+     "Drag": 1.5,
+     "Size": [
+      1.4,
+      1.1,
+      0.7,
+      0.2
+     ],
+     "Color0": [
+      1,
+      0.8,
+      0.4,
+      0.9
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.25,
+      0.7
+     ],
+     "Color2": [
+      1,
+      0.4,
+      0.15,
+      0.4
+     ],
+     "Color3": [
+      0.9,
+      0.3,
+      0.1,
+      0
+     ],
+     "Blend": "Additive",
+     "Brightness": 4,
+     "Lighting": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Sparks",
+   "components": [
+    {
+     "type": "ParticleEmitter",
+     "Rate": 0,
+     "Lifetime": [
+      0.4,
+      0.9
+     ],
+     "Shape": "Point",
+     "Direction": [
+      0,
+      0,
+      1
+     ],
+     "ConeAngle": 70,
+     "Speed": [
+      60,
+      180
+     ],
+     "Gravity": [
+      0,
+      0,
+      -500
+     ],
+     "Drag": 0.5,
+     "Size": [
+      1,
+      0.8,
+      0.6,
+      0.2
+     ],
+     "Sprite": "builtin:spark",
+     "Orientation": "Velocity",
+     "Stretch": 0.035,
+     "Color0": [
+      1,
+      0.85,
+      0.5,
+      1
+     ],
+     "Color1": [
+      1,
+      0.6,
+      0.2,
+      1
+     ],
+     "Color2": [
+      1,
+      0.35,
+      0.1,
+      1
+     ],
+     "Color3": [
+      0.8,
+      0.15,
+      0.05,
+      0
+     ],
+     "Blend": "Additive",
+     "Brightness": 10,
+     "Lighting": 0,
+     "CollidePlane": true,
+     "Bounce": 0.4
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    0.7,
+    1.6,
+    0.9
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.12,
+    "mass": 1,
+    "restitution": 0.75
+   },
+   "components": [
+    {
+     "type": "BoneSparks",
+     "Character": 10,
+     "Trail": 3,
+     "Sparks": 4
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Fox",
+   "mesh": "fox",
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "FoxAnimator",
+     "Speed": 2,
+     "LookTarget": 5
+    }
+   ]
+  }
+ ]
+}

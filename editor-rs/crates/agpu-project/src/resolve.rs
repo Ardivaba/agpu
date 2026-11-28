@@ -240,18 +240,116 @@ pub fn read_library(dir: &Path, expected: Option<&str>) -> Result<ProjectFile, S
     Ok(file)
 }
 
+/// Long work that someone watches: what it is doing now, and a flag that stops it. An editor runs a library
+/// operation on a worker thread inside [`with_task`]; every git process of that thread then reports its progress
+/// line into `progress` and is killed when `cancel` is set (the operation fails with "cancelled").
+#[derive(Clone, Default)]
+pub struct Task {
+    pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub progress: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl Task {
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+    pub fn say(&self, text: &str) {
+        *self.progress.lock().unwrap() = text.to_string();
+    }
+}
+
+thread_local! {
+    static TASK: std::cell::RefCell<Option<Task>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` on this thread with `task` watching it.
+pub fn with_task<T>(task: &Task, work: impl FnOnce() -> T) -> T {
+    TASK.with(|slot| *slot.borrow_mut() = Some(task.clone()));
+    let out = work();
+    TASK.with(|slot| *slot.borrow_mut() = None);
+    out
+}
+
+static READ_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A read-only session (the editor's `--read-only`): from now on no resolve of this process writes `agpu.lock`,
+/// `.sgpu/libraries.json` or `Code/_libraries.gs`, whoever asks (the editor, the bus's discovery, a watcher).
+pub fn set_read_only(on: bool) {
+    READ_ONLY.store(on, Ordering::SeqCst);
+}
+
+pub fn read_only() -> bool {
+    READ_ONLY.load(Ordering::SeqCst)
+}
+
 fn git(dir: Option<&Path>, args: &[&str]) -> Result<String, String> {
+    let task = TASK.with(|slot| slot.borrow().clone());
     let mut command = Command::new("git");
     if let Some(dir) = dir {
         command.arg("-C").arg(dir);
     }
-    command.args(["-c", "advice.detachedHead=false"]).args(args);
-    command.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
-    let out = command.output().map_err(|e| format!("cannot run git: {e}"))?;
-    if out.status.success() {
-        return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    command.args(["-c", "advice.detachedHead=false"]);
+    // a watched clone reports its progress instead of staying quiet
+    let watched_clone = task.is_some() && args.first() == Some(&"clone");
+    for arg in args {
+        command.arg(if watched_clone && *arg == "--quiet" { "--progress" } else { arg });
     }
-    let text = String::from_utf8_lossy(&out.stderr);
+    command.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+    let Some(task) = task else {
+        let out = command.output().map_err(|e| format!("cannot run git: {e}"))?;
+        if out.status.success() {
+            return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+        }
+        let text = String::from_utf8_lossy(&out.stderr);
+        return Err(text.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("git failed").trim().to_string());
+    };
+    if task.cancelled() {
+        return Err("cancelled".into());
+    }
+    task.say(&format!("git {}", args.iter().filter(|a| !a.starts_with("--")).take(2).copied().collect::<Vec<_>>().join(" ")));
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot run git: {e}"))?;
+    let read = |mut pipe: Box<dyn std::io::Read + Send>, progress: Option<Task>| {
+        std::thread::spawn(move || {
+            // git writes progress with carriage returns: every piece is a line of its own
+            let (mut all, mut buffer) = (Vec::new(), [0u8; 4096]);
+            let mut shown = 0;
+            while let Ok(n) = pipe.read(&mut buffer) {
+                if n == 0 {
+                    break;
+                }
+                all.extend_from_slice(&buffer[..n]);
+                if let Some(task) = &progress {
+                    let text = String::from_utf8_lossy(&all[shown..]).into_owned();
+                    if let Some(end) = text.rfind(['\r', '\n']) {
+                        if let Some(line) = text[..end].split(['\r', '\n']).filter(|l| !l.trim().is_empty()).last() {
+                            task.say(line.trim());
+                        }
+                        shown += end + 1;
+                    }
+                }
+            }
+            all
+        })
+    };
+    let out = read(Box::new(child.stdout.take().unwrap()), None);
+    let err = read(Box::new(child.stderr.take().unwrap()), Some(task.clone()));
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if task.cancelled() => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("cancelled".into());
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(25)),
+            Err(e) => return Err(format!("git: {e}")),
+        }
+    };
+    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    if status.success() {
+        return Ok(String::from_utf8_lossy(&out).trim().to_string());
+    }
+    let text = String::from_utf8_lossy(&err).replace('\r', "\n");
     Err(text.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("git failed").trim().to_string())
 }
 
@@ -445,7 +543,7 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
         });
     }
     out.libraries.sort_by(|a, b| a.name.cmp(&b.name));
-    if options.write {
+    if options.write && !read_only() {
         if let Err(e) = write_files(&out) {
             out.errors.push(e);
         }
@@ -538,6 +636,9 @@ pub fn code_stamp_text(resolution: &Resolution) -> Option<String> {
 /// Writes [`CODE_STAMP`] when its text changed; removes it when no library has game code. Returns whether the file
 /// changed (a change is what the runtime notices).
 pub fn write_code_stamp(resolution: &Resolution) -> Result<bool, String> {
+    if read_only() {
+        return Ok(false);
+    }
     let path = resolution.project.join(CODE_STAMP);
     let old = std::fs::read_to_string(&path).ok();
     match code_stamp_text(resolution) {

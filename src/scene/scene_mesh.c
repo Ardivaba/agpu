@@ -1,5 +1,6 @@
 /* scene_mesh.c — mesh building (primitives, glTF 2.0 via cgltf, Wavefront OBJ) and the material texture cache. */
 #include "scene_internal.h"
+#include "game/module.h"   /* sg_project_scene_entry */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1231,8 +1232,10 @@ static void joint_defines(sg_str* s, const char* mesh, const cgltf_skin* skin)
    meshes also get their joint ids (joint_defines). */
 char* sg_scene_clip_defines(const cJSON* project, const char* project_dir)
 {
-    const cJSON* sgb = cJSON_GetObjectItemCaseSensitive(project, "sgpu");
-    const cJSON* entry = sgb ? cJSON_GetObjectItemCaseSensitive(sgb, "scene") : NULL;
+    /* the scene the game starts in: "sgpu.scene" itself (a file or an inline object), or with "sgpu.scenes" the entry
+       "scene" names there (else the first). The ids are that scene's clip table order: a project whose scenes list
+       different skinned meshes looks its clips up by name at run time instead (SG_CLIP_NAME_HASHES, sgAnimFindClip). */
+    const cJSON* entry = sg_project_scene_entry(project, -1, NULL, NULL);
     cJSON* doc = NULL;
     const cJSON* scene = NULL;
     char base[1024];

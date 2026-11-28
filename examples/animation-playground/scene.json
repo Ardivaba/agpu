@@ -7,12 +7,22 @@
   { "name": "crate", "color": [ 0.78, 0.52, 0.2, 1 ], "roughness": 0.7 } ], "meshes": [
   { "name": "ground", "primitive": "box", "size": [ 400, 2, 400 ] },
   { "name": "crate", "primitive": "box", "size": [ 0.42, 0.42, 0.42 ] },
-  { "name": "soldier0", "gltf": "models/soldiers/ScifiSoldier_01.glb" },
+  { "name": "soldier0", "gltf": "models/soldiers/ScifiSoldier_01.glb", "clips": [ "models/clips/locomotion.glb", "models/clips/idles.glb", "models/clips/emotes.glb" ] },
   { "name": "soldier1", "gltf": "models/soldiers/ScifiSoldier_02.glb" },
   { "name": "soldier2", "gltf": "models/soldiers/ScifiSoldier_03.glb" },
   { "name": "soldier3", "gltf": "models/soldiers/ScifiSoldier_04.glb" },
   { "name": "soldier4", "gltf": "models/soldiers/ScifiSoldier_05.glb" },
-  { "name": "soldier5", "gltf": "models/soldiers/ScifiSoldier_06.glb" } ], "entities": [
+  { "name": "soldier5", "gltf": "models/soldiers/ScifiSoldier_06.glb" },
+  { "name": "soldier6", "gltf": "models/soldiers/Mix_01.glb" },
+  { "name": "soldier7", "gltf": "models/soldiers/Mix_02.glb" },
+  { "name": "soldier8", "gltf": "models/soldiers/Mix_03.glb" },
+  { "name": "soldier9", "gltf": "models/soldiers/Mix_04.glb" },
+  { "name": "soldier10", "gltf": "models/soldiers/Mix_05.glb" },
+  { "name": "soldier11", "gltf": "models/soldiers/Mix_06.glb" },
+  { "name": "soldier12", "gltf": "models/soldiers/Mix_07.glb" },
+  { "name": "soldier13", "gltf": "models/soldiers/Mix_08.glb" },
+  { "name": "soldier14", "gltf": "models/soldiers/Mix_09.glb" },
+  { "name": "soldier15", "gltf": "models/soldiers/Mix_10.glb" } ], "entities": [
   { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground", "position": [ 0, -1, 0 ],
    "body": { "type": "static", "shape": "box", "size": [ 400, 2, 400 ] } },
   { "id": 2, "name": "Director", "position": [ 0, 0, 0 ], "components": [
@@ -41,19 +51,19 @@
   { "id": 104, "name": "Soldier 5", "mesh": "soldier5", "position": [ 0.444, 0, -4.31 ], "rotation": [ 0, 0.601, 0, 0.8 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 5 } ] },
-  { "id": 105, "name": "Soldier 6", "mesh": "soldier0", "position": [ -4.356, 0, 0.322 ], "rotation": [ 0, 0.596, 0, -0.803 ],
+  { "id": 105, "name": "Soldier 6", "mesh": "soldier6", "position": [ -4.356, 0, 0.322 ], "rotation": [ 0, 0.596, 0, -0.803 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 6 } ] },
-  { "id": 106, "name": "Soldier 7", "mesh": "soldier1", "position": [ 3.651, 0, -2.541 ], "rotation": [ 0, 0.387, 0, -0.922 ],
+  { "id": 106, "name": "Soldier 7", "mesh": "soldier7", "position": [ 3.651, 0, -2.541 ], "rotation": [ 0, 0.387, 0, -0.922 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 7 } ] },
-  { "id": 107, "name": "Soldier 8", "mesh": "soldier2", "position": [ 4.041, 0, 2.159 ], "rotation": [ 0, 0.021, 0, 1 ],
+  { "id": 107, "name": "Soldier 8", "mesh": "soldier8", "position": [ 4.041, 0, 2.159 ], "rotation": [ 0, 0.021, 0, 1 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 8 } ] },
-  { "id": 108, "name": "Soldier 9", "mesh": "soldier3", "position": [ 2.397, 0, -4.028 ], "rotation": [ 0, 0.988, 0, 0.157 ],
+  { "id": 108, "name": "Soldier 9", "mesh": "soldier9", "position": [ 2.397, 0, -4.028 ], "rotation": [ 0, 0.988, 0, 0.157 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 9 } ] },
-  { "id": 109, "name": "Soldier 10", "mesh": "soldier4", "position": [ -4.556, 0, 1.681 ], "rotation": [ 0, 0.955, 0, 0.297 ],
+  { "id": 109, "name": "Soldier 10", "mesh": "soldier10", "position": [ -4.556, 0, 1.681 ], "rotation": [ 0, 0.955, 0, 0.297 ],
    "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
     { "type": "Soldier", "Index": 10 } ] },
   { "id": 60, "name": "Crate 1", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.21, -1.6 ],

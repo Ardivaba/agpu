@@ -65,7 +65,10 @@ struct SgClip {
 
 #define SA_KEEP_HEAD 4u    /* vec4s before the per-joint records of the kept state */
 #define SA_KEEP_JOINT 10u  /* vec4s per joint: inertial offsets (4), last output (2), its velocity (2), spring (2) */
-#define SA_DBG_WORDS 256u  /* the debug record of the last Animate: word 0 = count, then 4 words per call */
+#define SA_OP_POLE     127u  /* a second point of the call before it (a pole) */
+#define SA_DBG_WORDS 512u  /* the debug record of the last Animate: word 0 = count, then 8 words per call:
+                              op | pose << 8 | other << 16, an id (clip, joint, key, mask), weight, a value,
+                              a world point (metres, the scene's units; the call's target), spare */
 
 /* ================================================================== math both back ends share */
 
@@ -217,30 +220,41 @@ SaXf _saCurrentLocal(uint j)
     SgPose p = SgPoseBuf(sg_skin_pose).d[_saPal + j];
     return SaXf(p.t.xyz, p.r, p.s.xyz);
 }
-/* model-space position and rotation the mesh was last skinned with (physics-driven joints included) */
-SaXf _saCurrentModel(uint j)
-{
-    mat4 m = SgMat4Buf(sg_skin_joints).d[_saPal + j];
-    vec3 sc = vec3(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz));
-    mat3 r = mat3(m[0].xyz / max(sc.x, 1e-12), m[1].xyz / max(sc.y, 1e-12), m[2].xyz / max(sc.z, 1e-12));
-    float tr = r[0][0] + r[1][1] + r[2][2];
-    vec4 q;
-    if (tr > 0.0) { float s = sqrt(tr + 1.0) * 2.0; q = vec4((r[1][2] - r[2][1]) / s, (r[2][0] - r[0][2]) / s, (r[0][1] - r[1][0]) / s, 0.25 * s); }
-    else if (r[0][0] > r[1][1] && r[0][0] > r[2][2]) { float s = sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2.0; q = vec4(0.25 * s, (r[1][0] + r[0][1]) / s, (r[2][0] + r[0][2]) / s, (r[1][2] - r[2][1]) / s); }
-    else if (r[1][1] > r[2][2]) { float s = sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2.0; q = vec4((r[1][0] + r[0][1]) / s, 0.25 * s, (r[2][1] + r[1][2]) / s, (r[2][0] - r[0][2]) / s); }
-    else { float s = sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2.0; q = vec4((r[2][0] + r[0][2]) / s, (r[2][1] + r[1][2]) / s, 0.25 * s, (r[0][1] - r[1][0]) / s); }
-    return SaXf(m[3].xyz, normalize(q), sc);
-}
+/* ---- the seam with the ragdoll (sgpu_scene.glsl SG_SKIN_CODE, SgRagdollBone, sg_skin_animTarget) */
+bool _saRagUsed = false;
 bool _saRagdolled() { return (_saFlags & SG_SKIN_RAGDOLL) != 0u; }
+bool _saRagdollUsed() { return _saRagUsed; }
+/* the simulated part of joint j in model space (false: none this tick, the animation stays) */
+bool _saRagdollBone(uint j, out SaXf m)
+{
+    SgRagdollBone b = SgRagdollBoneBuf(sg_skin_ragdollPose).d[_saPal + j];
+    m = SaXf(b.position.xyz, b.rotation, vec3(1.0));
+    return b.position.w > 0.5 && dot(b.rotation, b.rotation) > 0.5;
+}
+void _saRagdollWeight(uint j, float w, float drive)
+{
+    SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
+    mb.d[_saPal + j].velocity.w = max(mb.d[_saPal + j].velocity.w, w);
+    mb.d[_saPal + j].position.w = clamp(drive, 0.0, 1.0);
+}
 void _saDbg(uint op, int dst, int src, uint a, float w, float t)
 {
-    if (_saDbgN * 4u + 5u > SA_DBG_WORDS) return;
-    uint o = 1u + _saDbgN * 4u;
+    if (_saDbgN * 8u + 9u > SA_DBG_WORDS) return;
+    uint o = 1u + _saDbgN * 8u;
     sgAnimDbg[o] = op | (uint(dst) & 0xFFu) << 8 | (uint(src) & 0xFFu) << 16;
     sgAnimDbg[o + 1u] = a;
     sgAnimDbg[o + 2u] = floatBitsToUint(w);
     sgAnimDbg[o + 3u] = floatBitsToUint(t);
+    sgAnimDbg[o + 4u] = 0u; sgAnimDbg[o + 5u] = 0u; sgAnimDbg[o + 6u] = 0u; sgAnimDbg[o + 7u] = 0u;
     _saDbgN++;
+}
+/* the world point (metres) of the call just recorded */
+void _saDbgWorld(vec3 w)
+{
+    if (_saDbgN == 0u) return;
+    uint o = 1u + (_saDbgN - 1u) * 8u;
+    sgAnimDbg[o + 4u] = floatBitsToUint(w.x); sgAnimDbg[o + 5u] = floatBitsToUint(w.y); sgAnimDbg[o + 6u] = floatBitsToUint(w.z);
+    sgAnimDbg[o + 7u] = 1u;
 }
 
 mat4 _saMat(SaXf x)
@@ -248,11 +262,28 @@ mat4 _saMat(SaXf x)
     vec3 ax = sgQuatRotate(x.r, vec3(1, 0, 0)) * x.s.x, ay = sgQuatRotate(x.r, vec3(0, 1, 0)) * x.s.y, az = sgQuatRotate(x.r, vec3(0, 0, 1)) * x.s.z;
     return mat4(vec4(ax, 0), vec4(ay, 0), vec4(az, 0), vec4(x.t, 1));
 }
+/* Before the first ragdoll blend of a frame: the joints of pose p as animation alone gives them go to
+   sg_skin_animTarget (what the ragdoll's drives and kinematic parts follow), and every joint's ragdoll weight
+   starts at 0. */
+void _saRagdollCapture(int p)
+{
+    if (_saRagUsed) return;
+    _saRagUsed = true;
+    SgMat4Buf tb = SgMat4Buf(sg_skin_animTarget);
+    SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
+    mat4 root = SgSkeletonBuf(sg_skin_skeletons).d[_saSkel].root;
+    for (uint j = 0u; j < _saN; j++) {
+        int a = saParent(j);
+        tb.d[_saPal + j] = (a < 0 ? root : tb.d[_saPal + uint(a)]) * _saMat(_saGet(p, j));
+        mb.d[_saPal + j].velocity.w = 0.0;
+        mb.d[_saPal + j].position.w = 0.0;
+    }
+}
 
 /* Starts an Animate call for the skinned instance in slot. false: nothing to animate (no skin). */
 bool saBegin(uint slot, float dt)
 {
-    _saSlot = SG_NONE; _saN = 0u; _saTop = 0; _saDbgN = 0u; _saDt = dt;
+    _saSlot = SG_NONE; _saN = 0u; _saTop = 0; _saDbgN = 0u; _saDt = dt; _saRagUsed = false;
     if (slot == SG_NONE || slot >= sg_skin_capacity || slot >= uint(sg_instances.length())) return false;
     SgSkin k = SgSkinBuf(sg_skin_skins).d[slot];
     if ((k.flags & SG_SKIN_SKINNED) == 0u || k.skeleton >= sg_skin_skeletonCount || k.jointCount == 0u) return false;
@@ -282,28 +313,36 @@ void _saCommit(int p)
     if (_saSlot == SG_NONE) return;
     SgPoseBuf pb = SgPoseBuf(sg_skin_pose);
     SgMat4Buf jb = SgMat4Buf(sg_skin_joints);
+    SgMat4Buf tb = SgMat4Buf(sg_skin_animTarget);
     SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
     SgInstance inst = sg_instances[_saSlot];
     mat4 root = SgSkeletonBuf(sg_skin_skeletons).d[_saSkel].root;
-    bool driven = (_saFlags & (SG_SKIN_RAGDOLL | SG_SKIN_EXTERNAL)) != 0u;
+    /* joints gameplay set directly (sgSetJointModel, no ragdoll) stay as they are; a ragdoll's bodies came in through
+       saRagdoll, so the palette is this pose either way */
+    bool driven = (_saFlags & SG_SKIN_EXTERNAL) != 0u && (_saFlags & SG_SKIN_RAGDOLL) == 0u;
     bool started = _saKeep(0u).x > 0.5;
     float inv = _saDt > 1e-6 ? 1.0 / _saDt : 0.0;
     for (uint j = 0u; j < _saN; j++) {
         SaXf x = _saGet(p, j);
         mat4 m;
+        pb.d[_saPal + j] = SgPose(vec4(x.t, 0.0), x.r, vec4(x.s, 0.0));
         if (driven) m = jb.d[_saPal + j];
         else {
-            pb.d[_saPal + j] = SgPose(vec4(x.t, 0.0), x.r, vec4(x.s, 0.0));
             int a = saParent(j);
             m = (a < 0 ? root : jb.d[_saPal + uint(a)]) * _saMat(x);
             jb.d[_saPal + j] = m;
         }
+        if (!_saRagUsed) tb.d[_saPal + j] = m;   /* (with a ragdoll blend the targets were captured before it) */
         vec3 w = sgInstancePoint(inst, m[3].xyz);
         vec3 before = mb.d[_saPal + j].position.xyz;
-        mb.d[_saPal + j] = SgBoneMotion(vec4(w, 1.0), vec4(started ? (w - before) * inv : vec3(0.0), 0.0));
+        /* the joint's ragdoll weight and drive strength of this frame (0, 0: its part follows the animation) */
+        float rag = _saRagUsed ? mb.d[_saPal + j].velocity.w : 0.0;
+        float drive = _saRagUsed ? mb.d[_saPal + j].position.w : 0.0;
+        mb.d[_saPal + j] = SgBoneMotion(vec4(w, drive), vec4(started ? (w - before) * inv : vec3(0.0), rag));
     }
     /* the engine's own clip player would write over the pose: this instance is animated by code now */
     if (SgAnimBuf(sg_skin_anim).d[_saSlot].clipA != SG_NONE) SgAnimBuf(sg_skin_anim).d[_saSlot].clipA = SG_NONE;
+    if ((_saFlags & SG_SKIN_CODE) == 0u) SgSkinBuf(sg_skin_skins).d[_saSlot].flags = _saFlags | SG_SKIN_CODE;
     vec4 h = _saKeep(0u);
     _saKeepSet(0u, vec4(1.0, h.y, h.z, h.w));
     sgAnimDbg[0] = _saDbgN;
@@ -325,6 +364,7 @@ struct SgAnimHost {
     uint (*rig)(void* ctx, uint skeleton);
     void (*commit)(void* ctx, uint entity, const float* local12, uint joints, const float* entityTrs10, float dt);
     bool (*bone)(void* ctx, uint entity, uint nameHash, float* position3, float* rotation4, float* velocity3);
+    bool (*entity)(void* ctx, uint entity, float* trs10);
 };
 static SgAnimHost* sg_anim_host = nullptr;
 static SgAnimInstC _saInst;
@@ -377,17 +417,27 @@ inline vec4 _saKeep(uint i) { const float* k = _saInst.keep + (size_t)i * 4; ret
 inline void _saKeepSet(uint i, vec4 v) { float* k = _saInst.keep + (size_t)i * 4; k[0] = v.x; k[1] = v.y; k[2] = v.z; k[3] = v.w; }
 inline SaXf _saCurrentLocal(uint j) { return _saFromFloats(_saInst.current + (size_t)j * 12); }
 /* (no physics bodies on the CPU side: a ragdoll blend passes the pose through) */
-inline SaXf _saCurrentModel(uint j) { return _saIdentity(); }
 inline bool _saRagdolled() { return false; }
+inline bool _saRagdollUsed() { return true; }
+inline bool _saRagdollBone(uint j, SaXf& m) { return false; }
+inline void _saRagdollWeight(uint j, float w, float drive) {}
+inline void _saRagdollCapture(int p) {}
 inline void _saDbg(uint op, int dst, int src, uint a, float w, float t)
 {
-    if (!_saInst.dbg || _saDbgN * 4u + 5u > SA_DBG_WORDS) return;
-    uint* o = _saInst.dbg + 1u + _saDbgN * 4u;
+    if (!_saInst.dbg || _saDbgN * 8u + 9u > SA_DBG_WORDS) return;
+    uint* o = _saInst.dbg + 1u + _saDbgN * 8u;
     o[0] = op | ((uint)dst & 0xFFu) << 8 | ((uint)src & 0xFFu) << 16;
     o[1] = a;
     o[2] = floatBitsToUint(w);
     o[3] = floatBitsToUint(t);
+    o[4] = 0u; o[5] = 0u; o[6] = 0u; o[7] = 0u;
     _saDbgN++;
+}
+inline void _saDbgWorld(vec3 w)
+{
+    if (!_saInst.dbg || _saDbgN == 0u) return;
+    uint* o = _saInst.dbg + 1u + (_saDbgN - 1u) * 8u;
+    o[4] = floatBitsToUint(w.x); o[5] = floatBitsToUint(w.y); o[6] = floatBitsToUint(w.z); o[7] = 1u;
 }
 inline bool saBegin(uint entity, float dt)
 {
@@ -433,6 +483,13 @@ inline vec3 saBoneVelocity(uint entity, uint nameHash)
     if (!sg_anim_host || !sg_anim_host->bone(sg_anim_host->ctx, entity, nameHash, nullptr, nullptr, v)) return vec3(0.0);
     return _saDirToSbox(vec3(v[0], v[1], v[2])) / SA_INCH;
 }
+/* another GameObject's transform, from the scene's CPU copy: where it was loaded or last put from the CPU (movement
+   made on the GPU, physics included, is not seen here) */
+inline bool _saEntityXf(uint entity, float* trs10) { return sg_anim_host && sg_anim_host->entity(sg_anim_host->ctx, entity, trs10); }
+inline vec3 sgEntityPosition(uint entity) { float x[10]; if (!_saEntityXf(entity, x)) return vec3(0.0); return _saToSbox(vec3(x[0], x[1], x[2])); }
+inline vec4 sgEntityRotation(uint entity) { float x[10]; if (!_saEntityXf(entity, x)) return vec4(0.0, 0.0, 0.0, 1.0); return _saQToSbox(vec4(x[3], x[4], x[5], x[6])); }
+inline vec3 sgEntityScale(uint entity) { float x[10]; if (!_saEntityXf(entity, x)) return vec3(1.0); return vec3(x[9], x[7], x[8]); }
+inline bool sgEntityExists(uint entity) { float x[10]; return _saEntityXf(entity, x); }
 inline bool saBoneExists(uint entity, uint nameHash) { return sg_anim_host && sg_anim_host->bone(sg_anim_host->ctx, entity, nameHash, nullptr, nullptr, nullptr); }
 #endif /* SGPU_CPU */
 
@@ -442,6 +499,8 @@ SaXf _saRootXf() { return SaXf(_saRT, _saRR, _saRS); }
 
 /* model space <-> the world in s&box units */
 vec3 _saModelToWorld(vec3 m) { return _saToSbox(_saET + _saRot(_saER, _saES * m)); }
+/* a model-space point of the call just recorded, for the debugger (world, metres) */
+void _saDbgPoint(vec3 m) { _saDbgWorld(_saET + _saRot(_saER, _saES * m)); }
 vec3 _saWorldToModel(vec3 w) { return _saRot(_saQConj(_saER), _saFromSbox(w) - _saET) / _saES; }
 vec3 _saDirWorldToModel(vec3 d) { return _saRot(_saQConj(_saER), _saDirFromSbox(d)); }
 vec4 _saRotModelToWorld(vec4 q) { return _saQToSbox(_saQMul(_saER, q)); }
@@ -920,6 +979,8 @@ SgPoseRef saTwoBone(SgPoseRef p, uint tip, vec3 target, vec3 pole, bool usePole,
     _saSet(p.slot, jb, lb);
     _saSet(p.slot, tip, lc);
     _saDbg(SA_OP_TWOBONE, p.slot, usePole ? 1 : 0, tip, w, length(_saWorldToModel(target) - pc));
+    _saDbgPoint(_saWorldToModel(target));
+    if (usePole) { _saDbg(SA_OP_POLE, p.slot, 0, tip, 0.0, 0.0); _saDbgPoint(poleM); }
     return p;
 }
 
@@ -956,6 +1017,7 @@ SgPoseRef saLookAt(SgPoseRef p, uint joint, vec3 target, float maxDegrees, float
         _saTurn(p.slot, q, Q.r, _saQLerp(vec4(0.0, 0.0, 0.0, 1.0), d, share));
     }
     _saDbg(SA_OP_LOOKAT, p.slot, n, joint, w, degrees(lim));
+    _saDbgPoint(tm);
     return p;
 }
 /* glTF's front (+Z of the model) in the axes saLookAt takes */
@@ -986,6 +1048,7 @@ SgPoseRef saChain(SgPoseRef p, uint tip, int length_, vec3 target, int iteration
         if (err < 0.0005) break;
     }
     _saDbg(SA_OP_CHAIN, p.slot, n, tip, w, err);
+    _saDbgPoint(_saWorldToModel(target));
     return p;
 }
 
@@ -1012,6 +1075,7 @@ SgPoseRef saFootPlant(SgPoseRef p, uint foot, vec3 point, vec3 normal, float w)
     SaXf F2 = _saModel(p.slot, foot);
     _saTurn(p.slot, foot, F2.r, _saQLerp(vec4(0.0, 0.0, 0.0, 1.0), _saQFromTo(up, nm), clamp(w, 0.0, 1.0)));
     _saDbg(SA_OP_FOOT, p.slot, 0, foot, w, want.y - F.t.y);
+    _saDbgPoint(want);
     return p;
 }
 
@@ -1147,19 +1211,26 @@ SgPoseRef saSpring(SgPoseRef p, uint joint, float stiffness, float damping, floa
 /* ------------------------------------------------------------------ physics as a pose source */
 
 /* a = a blended, where the mask says and by w, towards the pose this instance's physics bodies are in (its ragdoll:
-   the joints the solver wrote last step). With a mask of one arm and the ragdoll running, only that arm goes limp;
-   fade w back to 0 to blend it home. Without a ragdoll the pose is unchanged. */
-SgPoseRef saRagdoll(SgPoseRef a, SgBoneMask mask, float w)
+   its parts' transforms of the last physics step). With a mask of one arm and the ragdoll running, only that arm is
+   simulated: the parts outside the mask follow the animation (kinematic), the arm hangs off them; fade w back to 0
+   to blend it home. drive: 0 = limp, up to 1 = the masked joints are pulled towards the animation's pose by the
+   ragdoll's joint drives (an active ragdoll: hit reactions that keep their shape). Without a ragdoll the pose is
+   unchanged. Each joint's weight and drive of this frame go to SgBoneMotion (velocity.w, position.w), where the
+   physics module reads them; the animation's own joints go to sg_skin_animTarget before the blend. */
+SgPoseRef saRagdoll(SgPoseRef a, SgBoneMask mask, float w, float drive)
 {
     if (a.slot < 0) return a;
     float k = clamp(w, 0.0, 1.0);
     bool on = _saRagdolled();
-    if (on && k > 0.0) {
-        for (uint j = 0u; j < _saN; j++) {
+    if (on) {
+        _saRagdollCapture(a.slot);
+        for (uint j = 0u; j < _saN; j++) {   /* parents first: a blended parent carries its children */
             float wj = k * clamp(saMaskWeight(mask, j), 0.0, 1.0);
             if (wj <= 0.0) continue;
+            _saRagdollWeight(j, wj, drive);
+            SaXf m;
+            if (!_saRagdollBone(j, m)) continue;
             /* the body's joint in model space, as a local transform under this pose's (already blended) parent */
-            SaXf m = _saCurrentModel(j);
             SaXf pm = _saParentModel(a.slot, j);
             vec4 ipr = _saQConj(pm.r);
             SaXf x = _saGet(a.slot, j);
@@ -1176,6 +1247,8 @@ SgPoseRef saRagdoll(SgPoseRef a, SgBoneMask mask, float w)
 void saEnd(SgPoseRef p)
 {
     if (p.slot < 0 || _saN == 0u) return;
+    /* a ragdoll the animation code did not blend itself takes the whole body */
+    if (_saRagdolled() && !_saRagdollUsed()) saRagdoll(p, saMaskAll(), 1.0, 0.0);
     _saDbg(SA_OP_COMMIT, p.slot, 0, 0u, 1.0, _saDt);
     _saCommit(p.slot);
 }

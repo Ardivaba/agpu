@@ -1,7 +1,7 @@
 {
   "name": "@agpu/editor",
-  "version": "0.1.0",
-  "description": "Write A&GPU editor plugins in TypeScript or JavaScript: views, commands, services and the editor's bus.",
+  "version": "0.2.0",
+  "description": "Write A&GPU editor plugins in TypeScript or JavaScript: views, commands, services, asset sources, importers and the editor's bus.",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=22.18" },
@@ -11,6 +11,6 @@
   },
   "types": "./src/index.ts",
   "files": ["src", "README.md"],
-  "scripts": { "check": "tsc -p tsconfig.json" },
-  "devDependencies": { "typescript": "5.9.3" }
+  "scripts": { "check": "tsc -p tsconfig.json", "test": "node --test tests/sdk.test.ts" },
+  "devDependencies": { "@types/node": "22.10.2", "typescript": "5.9.3", "yaml": "2.6.1" }
 }

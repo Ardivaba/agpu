@@ -1,0 +1,1078 @@
+diff --git a/shaders/physics/physics.hlsl b/shaders/physics/physics.hlsl
+index 672cdb7..4f9c16f 100644
+--- a/shaders/physics/physics.hlsl
++++ b/shaders/physics/physics.hlsl
+@@ -548,11 +548,14 @@ bool ShouldCollide( uint i, uint j )
+     }
+     if ( ( gi & gj & SGP_GROUP_RAGDOLL ) != 0u && ( ( gi ^ gj ) & SGP_GROUP_ID_MASK ) == 0u )
+     {
+-        /* two parts of one ragdoll: never, or (self collision) only when not parent/child or siblings */
++        /* two parts of one ragdoll: never, or (self collision) unless the pair is in the parts' no-collide masks
++           (jointed parts, parts that overlap in the bind pose, pairs the description lists) */
+         if ( ( gi & SGP_GROUP_SELF ) == 0u )
+             return false;
+-        uint pi = ( gi >> 7 ) & 127u, ppi = gi & 127u, pj = ( gj >> 7 ) & 127u, ppj = gj & 127u;
+-        if ( ppi == pj || ppj == pi || ppi == ppj )
++        uint pi = ( gi >> 7 ) & 127u, pj = ( gj >> 7 ) & 127u;
++        if ( pj < 64u && ( BodyU( i, BO_RAGMASK + ( pj >> 5 ) ) & ( 1u << ( pj & 31u ) ) ) != 0u )
++            return false;
++        if ( pi < 64u && ( BodyU( j, BO_RAGMASK + ( pi >> 5 ) ) & ( 1u << ( pi & 31u ) ) ) != 0u )
+             return false;
+     }
+     uint fi = BodyU( i, BO_FILTER );
+@@ -1696,7 +1699,7 @@ void FusedContacts( uint t, uint limit, uint what, bool biased )
+     }
+ }
+ 
+-void FusedJoints( uint t, bool biased )
++void FusedJoints( uint t, bool biased, bool warm )
+ {
+     [loop]
+     for ( uint c = 0; c < (uint)JOINT_COLORS; ++c )
+@@ -1704,7 +1707,7 @@ void FusedJoints( uint t, bool biased )
+         uint n = BpCounters[SGC_JOINT_COLOR + c];
+         [loop]
+         for ( uint i = t; i < n; i += (uint)FUSED_THREADS )
+-            SolveJointBiased( JointLists[c * MaxJoints + i], biased );
++            SolveJointBiased( JointLists[c * MaxJoints + i], biased, warm );
+         AllMemoryBarrierWithGroupSync();
+     }
+     if ( t == 0u )
+@@ -1712,12 +1715,13 @@ void FusedJoints( uint t, bool biased )
+         uint over = BpCounters[SGC_JOINT_OVERFLOW];
+         [loop]
+         for ( uint k = 0; k < over; ++k )
+-            SolveJointBiased( JointLists[JointOverflowIndex( k )], biased );
++            SolveJointBiased( JointLists[JointOverflowIndex( k )], biased, warm );
+     }
+     AllMemoryBarrierWithGroupSync();
+ }
+ 
+-/* after the velocities are integrated: the warm start, the biased iterations, the joints with their correction */
++/* after the velocities are integrated: the warm start, then per iteration the joints (warm-started on the first) and
++   the contacts, biased */
+ [numthreads( FUSED_THREADS, 1, 1 )]
+ void GsFusedBias( uint3 id : SV_GroupThreadID )
+ {
+@@ -1725,21 +1729,25 @@ void GsFusedBias( uint3 id : SV_GroupThreadID )
+     FusedContacts( id.x, limit, 0u, false );
+     [loop]
+     for ( uint it = 0; it < Push.u.x; ++it )
++    {
++        if ( Push.u.y != 0u )
++            FusedJoints( id.x, true, it == 0u );
+         FusedContacts( id.x, limit, 1u, true );
+-    if ( Push.u.y != 0u )
+-        FusedJoints( id.x, true );
++    }
+ }
+ 
+-/* after the positions are integrated: the joints made rigid again, the relaxing iterations */
++/* after the positions are integrated: the relaxing iterations, joints then contacts */
+ [numthreads( FUSED_THREADS, 1, 1 )]
+ void GsFusedRelax( uint3 id : SV_GroupThreadID )
+ {
+     uint limit = clamp( Push.u.z, 2u, (uint)COLOR_SLOTS );
+-    if ( Push.u.y != 0u )
+-        FusedJoints( id.x, false );
+     [loop]
+     for ( uint it = 0; it < Push.u.x; ++it )
++    {
++        if ( Push.u.y != 0u )
++            FusedJoints( id.x, false, false );
+         FusedContacts( id.x, limit, 1u, false );
++    }
+ }
+ 
+ /* after the last substep */
+diff --git a/shaders/physics/physics_cmd.hlsli b/shaders/physics/physics_cmd.hlsli
+index d286a10..61da385 100644
+--- a/shaders/physics/physics_cmd.hlsli
++++ b/shaders/physics/physics_cmd.hlsli
+@@ -29,6 +29,8 @@ uint CmdPhase( uint op, uint body )
+         return body == SGP_NONE ? CMD_PHASE_SPAWN : CMD_PHASE_SPAWN_AT;
+     if ( op == SGP_CMD_APPLY_IMPULSE || op == SGP_CMD_APPLY_FORCE || op == SGP_CMD_APPLY_TORQUE || op == SGP_CMD_APPLY_ANG_IMPULSE )
+         return CMD_PHASE_ADD;
++    if ( op == SGP_CMD_JOINT_PARAMS )
++        return CMD_PHASE_ADD;   /* after the set phase, where the joints of this step are created */
+     if ( op == SGP_CMD_NOP || op >= SGP_CMD_RAGDOLL )
+         return 0;   /* ragdoll requests are consumed by the ragdoll kernels */
+     return CMD_PHASE_SET;
+@@ -310,6 +312,8 @@ void InitJoint( uint j, uint k )
+     Joints[jo + JO_GENA] = asfloat( BodyU( A, BO_GEN ) );
+     Joints[jo + JO_GENB] = asfloat( BodyU( B, BO_GEN ) );
+     Joints[jo + JO_USER] = e.w;
++    Joints[jo + JO_DRIVE_SCALE] = 1.0;
++    Joints[jo + JO_TARGET + 3] = 1.0;
+     Joints[jo + JO_ACTIVE] = 1.0;
+     WakeBody( A );
+     WakeBody( B );
+@@ -419,6 +423,39 @@ void ApplyCommand( uint k, uint phase )
+         return;
+     }
+ 
++    if ( op == SGP_CMD_JOINT_PARAMS )
++    {
++        if ( b < MaxJoints && Joints[b * JOINT_FLOATS + JO_ACTIVE] > 0.5 )
++        {
++            uint jo = b * JOINT_FLOATS;
++            float4 c2 = CmdVec( k, 2 );
++            float4 c3 = CmdVec( k, 3 );
++            if ( ( h.z & SGP_JOINT_SET_LIMITS ) != 0u )
++            {
++                Joints[jo + JO_FLAGS] = a.x;
++                Joints[jo + JO_SWINGZ] = a.y;
++                Joints[jo + JO_FRICTION] = a.z;
++            }
++            if ( ( h.z & SGP_JOINT_SET_DRIVE ) != 0u )
++            {
++                Joints[jo + JO_DRIVE_HZ] = v1.x;
++                Joints[jo + JO_DRIVE_ZETA] = v1.y;
++                Joints[jo + JO_DRIVE_MAX] = v1.z;
++            }
++            if ( ( h.z & SGP_JOINT_SET_TARGET ) != 0u && dot( c2, c2 ) > 1e-12 )
++            {
++                float4 q = B3NormalizeQuat( c2 );
++                Joints[jo + JO_TARGET] = q.x;
++                Joints[jo + JO_TARGET + 1] = q.y;
++                Joints[jo + JO_TARGET + 2] = q.z;
++                Joints[jo + JO_TARGET + 3] = q.w;
++            }
++            if ( ( h.z & SGP_JOINT_SET_SCALE ) != 0u )
++                Joints[jo + JO_DRIVE_SCALE] = saturate( c3.x );
++        }
++        return;
++    }
++
+     if ( op == SGP_CMD_WAKE && b == SGP_NONE )
+     {
+         /* region wake: queued for the per-body WakeRegions pass */
+@@ -529,6 +566,12 @@ void ApplyCommand( uint k, uint phase )
+     {
+         SetBodyU( b, BO_GROUP, h.z );
+         SetBodyU( b, BO_FILTER, asuint( a.x ) );
++        if ( a.w > 0.5 && ( h.z & SGP_GROUP_RAGDOLL ) != 0u )
++        {
++            /* a ragdoll part's no-collide mask (a.y, a.z) */
++            SetBodyU( b, BO_RAGMASK, asuint( a.y ) );
++            SetBodyU( b, BO_RAGMASK + 1, asuint( a.z ) );
++        }
+         return;
+     }
+ 
+diff --git a/shaders/physics/physics_layout.h b/shaders/physics/physics_layout.h
+index 62b8a46..869eb08 100644
+--- a/shaders/physics/physics_layout.h
++++ b/shaders/physics/physics_layout.h
+@@ -42,6 +42,8 @@
+ #define BO_KTPOS          52  /* xyz kinematic target position (SGP_BODY_KTARGET) */
+ #define BO_ENTITY         55  /* uint scene / editor entity id (0 = none, e.g. GPU-spawned bodies) */
+ #define BO_KTROT          56  /* kinematic target rotation */
++#define BO_RAGMASK        56  /* ragdoll parts (BO_GROUP has SGP_GROUP_RAGDOLL; they never have a kinematic target): 2 uints, bit q =
++                                 never collides with part q of its own ragdoll (jointed, overlapping in the bind pose, listed) */
+ #define BO_GEN            60  /* uint generation, incremented on spawn/destroy */
+ #define BO_MESH           61  /* uint mesh id (shape mesh) */
+ #define BO_GROUP          62  /* uint collision group: bodies with the same nonzero group never collide */
+@@ -94,7 +96,7 @@
+ #define BODY_LIST_CAP   32    /* Jacobi: max contacts per body (adjacency list) */
+ #define COLOR_SLOTS     16    /* graph-colour Gauss-Seidel: contact colours */
+ #define JOINT_COLORS    8     /* joint colours (rest go to a serial overflow pass) */
+-#define JOINT_FLOATS    32
++#define JOINT_FLOATS    64
+ #define SGP_PAIR_SUB    0x80000000u   /* set on the A index of the 2nd mesh manifold of a pair */
+ #define SGP_SH_BODY_MASK      0x000FFFFFu  /* shape handle: body index */
+ #define SGP_SH_CHILD_SHIFT    20           /* | child index << 20 (compound children) */
+@@ -102,14 +104,14 @@
+ #define SGP_SH_CHILD          0x04000000u  /* handle refers to a compound child */
+ #define SGP_COMPOUND_MAX_CHILDREN 64
+ 
+-/* joint record (32 floats) */
++/* joint record (64 floats) */
+ #define JO_BODYA    0   /* uint */
+ #define JO_BODYB    1   /* uint */
+ #define JO_LOCALA   2   /* xyz anchor in A's local frame */
+ #define JO_LOCALB   5   /* xyz anchor in B's local frame */
+ #define JO_FRAMEA   8   /* quat: joint frame in A (x axis = twist axis) */
+ #define JO_FRAMEB   12  /* quat: joint frame in B */
+-#define JO_SWING    16  /* swing cone half angle (rad), 0 = free */
++#define JO_SWING    16  /* swing cone half angle about the frame's Y (rad), 0 = free; with JO_SWINGZ an ellipse */
+ #define JO_TWISTMIN 17
+ #define JO_TWISTMAX 18
+ #define JO_TWISTON  19  /* > 0.5 enables the twist limit */
+@@ -120,6 +122,25 @@
+ #define JO_COLOR    24  /* uint colour (internal) */
+ #define JO_USER     25  /* uint user id */
+ #define JO_IMPULSE  26  /* |linear impulse| of the last substep (read by gameplay for damage/sounds) */
++#define JO_FLAGS    27  /* uint SGP_JOINT_* */
++#define JO_SWINGZ   28  /* swing half angle about the frame's Z (rad); 0 = JO_SWING (a circular cone) */
++#define JO_FRICTION 29  /* max friction torque (N m) against any relative rotation; 0 = none */
++#define JO_DRIVE_HZ 30  /* angular drive toward JO_TARGET: frequency (Hz), 0 = no drive */
++#define JO_DRIVE_ZETA 31 /* damping ratio */
++#define JO_DRIVE_MAX 32 /* max drive torque (N m), 0 = unlimited */
++#define JO_DRIVE_SCALE 33 /* runtime strength 0..1 (scales the max torque; 0 = off) */
++#define JO_TARGET   34  /* quat: target rotation of frame B relative to frame A */
++#define JO_ACC_LIN  38  /* xyz accumulated linear impulse of the substep (world; warm start) */
++#define JO_ACC_SWING 41 /* accumulated swing impulses: (cone limit, 0) or, SGP_JOINT_HINGE, the two locked axes (Y, Z) */
++#define JO_ACC_TWIST 43 /* accumulated twist limit impulses: lower, upper */
++#define JO_ACC_FRICTION 45 /* xyz accumulated friction impulse (world) */
++#define JO_ACC_DRIVE 48 /* xyz accumulated drive impulse (world) */
++#define SGP_JOINT_HINGE 1u     /* the swing is locked (two rows): the joint only turns about its X axis, within the twist limits */
++/* SGP_CMD_JOINT_PARAMS arg bits: which groups the command sets */
++#define SGP_JOINT_SET_LIMITS 1u /* a = (asfloat flags, swing Z, friction torque, unused) */
++#define SGP_JOINT_SET_DRIVE  2u /* b = (hertz, damping ratio, max torque, unused) */
++#define SGP_JOINT_SET_TARGET 4u /* c = target quaternion */
++#define SGP_JOINT_SET_SCALE  8u /* d.x = drive strength */
+ 
+ /* ------------------------------------------------------------------ counters (uint, binding SGP_B_COUNTERS) */
+ #define SGC_PAIRS           0
+@@ -254,13 +275,14 @@
+ #define SGP_CMD_RAGDOLL          17  /* body = scene instance slot, arg = SGP_RAGDOLL_*; a = impulse (a.w > 0.5: present),
+                                         b = world point (b.w > 0.5: present), c.x = fade seconds (stop) / weight (blend).
+                                         Consumed by the ragdoll kernels; CmdApply ignores it. */
++#define SGP_CMD_JOINT_PARAMS     18  /* body = joint slot, arg = SGP_JOINT_SET_* bits; applied after the joints are created */
+ #define SGP_RAGDOLL_START  1u
+ #define SGP_RAGDOLL_STOP   2u
+ #define SGP_RAGDOLL_BLEND  3u
+ #define SGP_DESTROY_KEEP_SLOT 1u /* SGP_CMD_DESTROY arg: the slot is not returned to the free stack (ragdoll pool) */
+ 
+ /* ragdoll part collision group (BO_GROUP): RAGDOLL | SELF? | id << 14 | part << 7 | parent part (127 = none). Parts of
+-   one ragdoll never collide unless SELF is set; with SELF, parent/child and sibling parts still do not. */
++   one ragdoll never collide unless SELF is set; with SELF, the pairs in the parts' BO_RAGMASK still do not. */
+ #define SGP_GROUP_RAGDOLL  0x80000000u
+ #define SGP_GROUP_SELF     0x40000000u
+ #define SGP_GROUP_ID_MASK  0x3FFFC000u
+@@ -277,14 +299,17 @@
+                              (weight, fade rate, req fade, req weight) (follow offset) */
+ #define RGS_ACTIVE    1u
+ #define RGS_FADING    2u
+-#define RGT_WORDS4    2   /* tracking per slot part: previous, current (world position, frame time) */
++#define RGT_WORDS4    4   /* tracking per slot part: (world position, tick time) (velocity, 0) (rotation) (angular velocity, 0) */
+ /* asset buffer, uint4 units: [0] (desc count, part base, joint base, map base); desc d at 1 + 2d:
+    (part first, part count, joint first, joint count) (map first (uint words from map base * 4), map count, flags, skeleton);
+    part = RGP_WORDS4 x uint4: (joint, parent part, shape, mass) (dims, friction) (joint->body position, linear damping)
+-   (joint->body rotation) (angular damping, restitution, gravity scale, flags);
+-   joint = RGJ_WORDS4 x uint4: (part a, part b, mode, swing) (anchor in a, twist min) (anchor in b, twist max) (frame a) (frame b) */
+-#define RGP_WORDS4    5
+-#define RGJ_WORDS4    5
++   (joint->body rotation) (angular damping, restitution, gravity scale, flags) (no-collide mask lo, hi, 0, 0);
++   joint = RGJ_WORDS4 x uint4: (part a, part b, mode, swing) (anchor in a, twist min) (anchor in b, twist max) (frame a) (frame b)
++   (SGP_JOINT_* flags, swing Z, friction torque, drive strength) (drive hertz, damping ratio, max torque, 0) (drive target) */
++#define RGP_WORDS4    6
++#define RGJ_WORDS4    8
++#define RG_LOCAL_KICK 12.0 /* m/s: the most a hit's impulse changes the velocity of the part it lands on; the rest of the
++                              impulse goes to the whole body by mass (a 137 N s hit on a 2 kg forearm is not 68 m/s) */
+ #define RGP_FIXED_SIZE 1u  /* part flag: hull / compound dims hold an id and do not scale */
+ #define RGD_SELF      1u   /* desc flag: self collision */
+ 
+diff --git a/shaders/physics/physics_ragdoll.hlsli b/shaders/physics/physics_ragdoll.hlsli
+index 9071bcf..cac1dc7 100644
+--- a/shaders/physics/physics_ragdoll.hlsli
++++ b/shaders/physics/physics_ragdoll.hlsli
+@@ -332,7 +332,7 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+     if ( np == 0u )
+         return false;
+     uint4 ah = RgLd( h.asset, 0u );
+-    uint n = np * 3u + nj + ( hasImp ? 1u : 0u ) + 1u;
++    uint n = np * 3u + nj * 2u + ( hasImp ? 1u : 0u ) + 1u;
+     uint owner = RgOwnerBody( h, slot );
+     uint first;
+     if ( !RgReserve( n, first ) )
+@@ -359,6 +359,43 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+     uint nearest = 0u;
+     float best = 1e30;
+     uint c = first;
++    /* the hit: with a point, the part nearest to it takes the impulse there (with its torque), up to RG_LOCAL_KICK of
++       velocity change; the rest, or all of it without a point, moves the whole body (the same velocity change for
++       every part) */
++    float totalMass = 0.0, nearMass = 1.0;
++    {
++        for ( uint p = 0; p < np; ++p )
++        {
++            uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
++            uint4 p0 = RgLd( h.asset, pr );
++            float4 p4 = RgLdF( h.asset, pr + 4u );
++            float m = asfloat( p0.w );
++            float pm = m > 0.0 ? m * ( ( asuint( p4.w ) & RGP_FIXED_SIZE ) != 0u ? 1.0 : s * s * s ) : 1.0;
++            totalMass += pm;
++            if ( pt.w > 0.5 )
++            {
++                RgM jm = RgLoadM( h.joints, sk.y + min( p0.x, sk.z - 1u ) );
++                float3 bp;
++                float4 bq;
++                RgPartWorld( inst, jm, RgLdF( h.asset, pr + 2u ), RgLdF( h.asset, pr + 3u ), bp, bq );
++                float dd = dot( bp - pt.xyz, bp - pt.xyz );
++                if ( dd < best )
++                {
++                    best = dd;
++                    nearest = p;
++                    nearMass = pm;
++                }
++            }
++        }
++    }
++    float3 localImp = float3( 0.0, 0.0, 0.0 ), bodyDv = float3( 0.0, 0.0, 0.0 );
++    if ( hasImp )
++    {
++        float il = length( imp.xyz );
++        float share = pt.w > 0.5 ? min( 1.0, nearMass * RG_LOCAL_KICK / max( il, 1e-6 ) ) : 0.0;
++        localImp = imp.xyz * share;
++        bodyDv = imp.xyz * ( 1.0 - share ) / max( totalMass, 1e-3 );
++    }
+     for ( uint p = 0; p < np; ++p )
+     {
+         uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+@@ -371,7 +408,7 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+         if ( p == 0u )
+             rootPos = bp;
+         /* velocity: the part's smoothed tracked velocity (RagdollTrack, tick clock), if the track is current */
+-        float3 v = float3( 0.0, 0.0, 0.0 );
++        float3 v = float3( 0.0, 0.0, 0.0 ), av = float3( 0.0, 0.0, 0.0 );
+         uint tr = RgTrackRec( h, slot, p );
+         float4 t0 = RgLdF( h.slots, tr ), t1 = RgLdF( h.slots, tr + 1u );
+         if ( t0.w > 0.0 && h.time - t0.w < 0.25 )
+@@ -380,7 +417,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+             float vl = length( v );
+             if ( vl > 30.0 )
+                 v *= 30.0 / vl;
++            av = RgLdF( h.slots, tr + 3u ).xyz;
++            float al = length( av );
++            if ( al > 20.0 )
++                av *= 20.0 / al;
+         }
++        v += bodyDv;
+         bool fixedSize = ( asuint( p4.w ) & RGP_FIXED_SIZE ) != 0u;
+         float3 dims = fixedSize ? p1.xyz : p1.xyz * s;
+         /* > 0: mass (kg, scales with the instance), < 0: -density */
+@@ -390,20 +432,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+         bottom = min( bottom, bp.y - ( fixedSize ? 0.0 : RgShapeRadius( p0.z, dims ) ) );
+         uint arg = SGP_TYPE_DYNAMIC | ( p0.z << 4 );
+         RgCmd( c++, uint4( SGP_CMD_SPAWN, b, arg, slot ), float4( bp, massArg ), bq, float4( dims, p1.w ),
+-               float4( v, p4.y ), float4( 0.0, 0.0, 0.0, p4.z ) );
++               float4( v, p4.y ), float4( av, p4.z ) );
+         uint parent = p0.y < 127u ? p0.y : 127u;
+         uint group = SGP_GROUP_RAGDOLL | selfc | gid | ( ( p & 127u ) << 7 ) | parent;
+-        RgCmd( c++, uint4( SGP_CMD_SET_FILTER, b, group, slot ), float4( asfloat( SGP_FILTER_DEFAULT ), 0.0, 0.0, 0.0 ), z, z, z, z );
++        uint4 p5 = RgLd( h.asset, pr + 5u );
++        RgCmd( c++, uint4( SGP_CMD_SET_FILTER, b, group, slot ), float4( asfloat( SGP_FILTER_DEFAULT ), asfloat( p5.x ), asfloat( p5.y ), 1.0 ), z, z, z, z );
+         RgCmd( c++, uint4( SGP_CMD_SET_MATERIAL, b, 0u, slot ), float4( p1.w, p4.y, p4.z, p2.w ), float4( p4.x, 0.0, 0.0, 0.0 ), z, z, z );
+-        if ( pt.w > 0.5 )
+-        {
+-            float dd = dot( bp - pt.xyz, bp - pt.xyz );
+-            if ( dd < best )
+-            {
+-                best = dd;
+-                nearest = p;
+-            }
+-        }
+     }
+     for ( uint j = 0; j < nj; ++j )
+     {
+@@ -413,6 +447,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+         uint A = body0 + min( j0.x, np - 1u ), B = body0 + min( j0.y, np - 1u );
+         RgCmd( c++, uint4( SGP_CMD_CREATE_JOINT, joint0 + j, A, B ), float4( j1.xyz * s, asfloat( j0.w ) ), float4( j2.xyz * s, j1.w ),
+                j3, j4, float4( j2.w, (float)( j0.z & 1u ), 0.0, asfloat( slot ) ) );
++        /* hinge / ellipse / friction / drive (applied after the joint exists); torques scale with the instance (s^5:
++           the same angular acceleration for the scaled parts) */
++        float4 j5 = RgLdF( h.asset, jr + 5u ), j6 = RgLdF( h.asset, jr + 6u ), j7 = RgLdF( h.asset, jr + 7u );
++        float ts = s * s * s * s * s;
++        RgCmd( c++, uint4( SGP_CMD_JOINT_PARAMS, joint0 + j, SGP_JOINT_SET_LIMITS | SGP_JOINT_SET_DRIVE | SGP_JOINT_SET_TARGET | SGP_JOINT_SET_SCALE, slot ),
++               float4( j5.x, j5.y, j5.z * ts, 0.0 ), float4( j6.x, j6.y, j6.z * ts, 0.0 ), j7, float4( j5.w, 0.0, 0.0, 0.0 ), z );
+     }
+     /* the instance's own body (character capsule): stops driving the instance, and never touches its ragdoll */
+     RgCmd( c++, owner != SGP_NONE ? uint4( SGP_CMD_SET_FLAGS, owner, SGP_BODY_RAGDOLL_OWNER, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
+@@ -420,8 +460,8 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
+     if ( hasImp )
+     {
+         bool atPoint = pt.w > 0.5;
+-        RgCmd( c++, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
+-               float4( pt.xyz, atPoint ? 0.0 : 1.0 ), z, z, z );
++        RgCmd( c++, atPoint ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ), float4( localImp, 0.0 ),
++               float4( pt.xyz, 0.0 ), z, z, z );
+     }
+     InterlockedAdd( BpCounters[SGC_RAG_ACTIVE], 1u );
+     RgSt( h.slots, rb, uint4( desc, block, RGS_ACTIVE, 0u ) );
+@@ -520,21 +560,36 @@ void RagdollTick( uint3 id : SV_DispatchThreadID )
+             uint np = min( d0.y, h.blockSize );
+             uint body0 = h.bodyBase + s0.y * h.blockSize;
+             uint nearest = 0u;
+-            float best = 1e30;
+-            for ( uint p = 0; p < np && pt.w > 0.5; ++p )
++            float best = 1e30, totalMass = 0.0;
++            for ( uint p = 0; p < np; ++p )
+             {
++                float im = BodyF( body0 + p, BO_INVMASS );
++                totalMass += im > 0.0 ? 1.0 / im : 0.0;
+                 float3 d = LoadV3( body0 + p, BO_POS ) - pt.xyz;
+-                if ( dot( d, d ) < best )
++                if ( pt.w > 0.5 && dot( d, d ) < best )
+                 {
+                     best = dot( d, d );
+                     nearest = p;
+                 }
+             }
++            float nim = BodyF( body0 + nearest, BO_INVMASS );
++            float il = length( imp.xyz );
++            float share = pt.w > 0.5 && nim > 0.0 ? min( 1.0, RG_LOCAL_KICK / ( nim * max( il, 1e-6 ) ) ) : 0.0;
++            float3 dv = imp.xyz * ( 1.0 - share ) / max( totalMass, 1e-3 );
+             uint first;
+             float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
+-            if ( RgReserve( 1u, first ) )
+-                RgCmd( first, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
+-                       float4( pt.xyz, pt.w > 0.5 ? 0.0 : 1.0 ), z, z, z );
++            if ( RgReserve( np + 1u, first ) )
++            {
++                /* the same split as at the start: at the point up to RG_LOCAL_KICK, the rest to every part by mass */
++                for ( uint q = 0; q < np; ++q )
++                {
++                    float qim = BodyF( body0 + q, BO_INVMASS );
++                    RgCmd( first + q, qim > 0.0 ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + q, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
++                           float4( dv / max( qim, 1e-9 ), 0.0 ), float4( 0.0, 0.0, 0.0, 1.0 ), z, z, z );
++                }
++                RgCmd( first + np, share > 0.0 ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
++                       float4( imp.xyz * share, 0.0 ), float4( pt.xyz, 0.0 ), z, z, z );
++            }
+         }
+         return;
+     }
+@@ -575,11 +630,23 @@ void RagdollTrack( uint3 id : SV_DispatchThreadID )
+         float dt = h.time - last.w;
+         if ( dt <= 0.0 )
+             continue;
+-        float3 v = float3( 0.0, 0.0, 0.0 );
++        float3 v = float3( 0.0, 0.0, 0.0 ), av = float3( 0.0, 0.0, 0.0 );
+         if ( last.w > 0.0 && dt < 0.25 )
+-            v = lerp( RgLdF( h.slots, tr + 1u ).xyz, ( bp - last.xyz ) / dt, 1.0 - exp( -dt / 0.08 ) );
++        {
++            float k = 1.0 - exp( -dt / 0.08 );
++            v = lerp( RgLdF( h.slots, tr + 1u ).xyz, ( bp - last.xyz ) / dt, k );
++            float4 lq = RgLdF( h.slots, tr + 2u );
++            float4 dq = B3MulQuat( bq, RgConj( lq ) );
++            if ( dq.w < 0.0 )
++                dq = -dq;
++            float sl = length( dq.xyz );
++            float3 w = sl > 1e-6 ? dq.xyz / sl * ( 2.0 * atan2( sl, dq.w ) / dt ) : float3( 0.0, 0.0, 0.0 );
++            av = lerp( RgLdF( h.slots, tr + 3u ).xyz, w, k );
++        }
+         RgStF( h.slots, tr, float4( bp, h.time ) );
+         RgStF( h.slots, tr + 1u, float4( v, 0.0 ) );
++        RgStF( h.slots, tr + 2u, bq );
++        RgStF( h.slots, tr + 3u, float4( av, 0.0 ) );
+     }
+ }
+ 
+diff --git a/shaders/physics/physics_solver.hlsli b/shaders/physics/physics_solver.hlsli
+index 48c84ed..9a9bdbf 100644
+--- a/shaders/physics/physics_solver.hlsli
++++ b/shaders/physics/physics_solver.hlsli
+@@ -79,8 +79,35 @@ bool JointLive( uint j )
+     return BodyU( a, BO_GEN ) == JointU( j, JO_GENA ) && BodyU( b, BO_GEN ) == JointU( j, JO_GENB );
+ }
+ 
+-/* Soft ball-socket pnt constraint (3x3 effective mass) + swing cone + twist limit, solved in place. */
+-void SolveJointBiased( uint j, bool biased )
++#define JOINT_MAX_BIAS 8.0   /* rad/s: how fast a violated limit is pushed back at most */
++/* One-sided limit row of a joint, Box2D v3 soft-step form. C >= 0 is how far inside the limit the joint is (rad), cdot
++   its rate; kInv the row's effective mass; acc the accumulated impulse (>= 0). Speculative while inside: the joint
++   may close the remaining angle within this substep and no more, so the limit acts before it is crossed. Returns the
++   impulse to apply along the row. */
++float JointLimitRow( float C, float cdot, float kInv, bool biased, inout float acc )
++{
++    float bias = 0.0, massScale = 1.0, impulseScale = 0.0;
++    if ( C > 0.0 )
++        bias = C * InvH;
++    else if ( biased )
++    {
++        bias = max( JointSoft.x * C, -JOINT_MAX_BIAS );
++        massScale = JointSoft.y;
++        impulseScale = JointSoft.z;
++    }
++    float impulse = -kInv * massScale * ( cdot + bias ) - impulseScale * acc;
++    float n = max( acc + impulse, 0.0 );
++    impulse = n - acc;
++    acc = n;
++    return impulse;
++}
++
++/* A joint: ball-socket point (3x3 effective mass), then the angular part about the joint frames (X = twist axis):
++   an angular drive toward a target rotation, friction (a clamped torque against relative rotation), the swing limit
++   (an elliptical cone about X with half angles about Y and Z, or SGP_JOINT_HINGE: the swing locked by two rows) and
++   the twist limits. Every row keeps its accumulated impulse in the joint record; `warm` applies those first (the
++   first pass of a substep). biased: soft with position correction; else a rigid velocity projection (relax). */
++void SolveJointBiased( uint j, bool biased, bool warm )
+ {
+     uint jo = j * JOINT_FLOATS;
+     if ( !JointLive( j ) )
+@@ -140,91 +167,235 @@ void SolveJointBiased( uint j, bool biased )
+     float3 ey = float3( 0.0, 1.0, 0.0 );
+     float3 ez = float3( 0.0, 0.0, 1.0 );
+ 
+-    M3 K;
+-    K.cx = ( mA + mB ) * ex - cross( rA, B3MulMV( iA, cross( rA, ex ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ex ) ) );
+-    K.cy = ( mA + mB ) * ey - cross( rA, B3MulMV( iA, cross( rA, ey ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ey ) ) );
+-    K.cz = ( mA + mB ) * ez - cross( rA, B3MulMV( iA, cross( rA, ez ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ez ) ) );
+-    M3 Kinv = B3InvertMatrix( K );
++    /* ---- the angular geometry of this pass */
++    uint flags = JointU( j, JO_FLAGS );
++    bool hinge = ( flags & SGP_JOINT_HINGE ) != 0u;
++    float swingY = Joints[jo + JO_SWING];
++    float swingZ = Joints[jo + JO_SWINGZ];
++    if ( swingZ <= 0.0 )
++        swingZ = swingY;
++    bool twistOn = Joints[jo + JO_TWISTON] > 0.5;
++    float friction = Joints[jo + JO_FRICTION];
++    float driveHz = Joints[jo + JO_DRIVE_HZ];
++    float driveScale = Joints[jo + JO_DRIVE_SCALE];
++    bool drive = driveHz > 0.0 && driveScale > 0.0;
++    bool swingOn = hinge || swingY > 0.0;
++    bool angular = swingOn || twistOn || friction > 0.0 || drive;
++
++    float3 accLin = float3( Joints[jo + JO_ACC_LIN], Joints[jo + JO_ACC_LIN + 1], Joints[jo + JO_ACC_LIN + 2] );
++    float accS0 = Joints[jo + JO_ACC_SWING], accS1 = Joints[jo + JO_ACC_SWING + 1];
++    float accT0 = Joints[jo + JO_ACC_TWIST], accT1 = Joints[jo + JO_ACC_TWIST + 1];
++    float3 accF = float3( Joints[jo + JO_ACC_FRICTION], Joints[jo + JO_ACC_FRICTION + 1], Joints[jo + JO_ACC_FRICTION + 2] );
++    float3 accD = float3( Joints[jo + JO_ACC_DRIVE], Joints[jo + JO_ACC_DRIVE + 1], Joints[jo + JO_ACC_DRIVE + 2] );
++
++    float3 aX = ex, aY = ey, aZ = ez, bX = ex, coneAxis = float3( 0.0, 0.0, 0.0 );
++    float2 sv = float2( 0.0, 0.0 );
++    float twist = 0.0, coneC = 0.0;
++    bool coneRow = false;
++    float4 qtA = float4( 0.0, 0.0, 0.0, 1.0 ), qRel = float4( 0.0, 0.0, 0.0, 1.0 );
++    if ( angular )
++    {
++        float4 fqA = float4( Joints[jo + JO_FRAMEA], Joints[jo + JO_FRAMEA + 1], Joints[jo + JO_FRAMEA + 2], Joints[jo + JO_FRAMEA + 3] );
++        float4 fqB = float4( Joints[jo + JO_FRAMEB], Joints[jo + JO_FRAMEB + 1], Joints[jo + JO_FRAMEB + 2], Joints[jo + JO_FRAMEB + 3] );
++        qtA = B3MulQuat( dqA, B3MulQuat( qA0, fqA ) );
++        float4 qtB = B3MulQuat( dqB, B3MulQuat( qB0, fqB ) );
++        aX = B3RotateVector( qtA, ex );
++        aY = B3RotateVector( qtA, ey );
++        aZ = B3RotateVector( qtA, ez );
++        bX = B3RotateVector( qtB, ex );
++        qRel = B3InvMulQuat( qtA, qtB );
++        if ( qRel.w < 0.0 )
++            qRel = -qRel;   /* q and -q are the same rotation: keep the angles in (-180, 180] */
++        /* qRel = swing * twist: twist about X (B's X in the world), swing about an axis in A's YZ plane */
++        float tl = sqrt( qRel.x * qRel.x + qRel.w * qRel.w );
++        float4 tw = tl > 1e-6 ? float4( qRel.x / tl, 0.0, 0.0, qRel.w / tl ) : float4( 0.0, 0.0, 0.0, 1.0 );
++        twist = 2.0 * atan2( tw.x, tw.w );
++        float4 sw = B3MulQuat( qRel, float4( -tw.xyz, tw.w ) );
++        float sl = length( sw.yz );
++        float sang = 2.0 * atan2( sl, sw.w );
++        if ( sl > 1e-6 )
++            sv = sw.yz / sl * sang;
++        if ( !hinge && swingY > 0.0 && sang > 1e-4 )
++        {
++            /* ellipse (sy / swingY)^2 + (sz / swingZ)^2 <= 1 in swing space: the row acts along the ellipse's normal */
++            float2 gr = float2( sv.x / ( swingY * swingY ), sv.y / ( swingZ * swingZ ) );
++            float g = sv.x * gr.x + sv.y * gr.y;   /* 1 on the ellipse */
++            float gl = length( gr );
++            if ( gl > 1e-6 )
++            {
++                float2 nrm = gr / gl;
++                float radial = sang * ( 1.0 - 1.0 / sqrt( max( g, 1e-6 ) ) );   /* > 0 outside, along the ray from the centre */
++                coneC = -radial * dot( sv / sang, nrm );
++                coneAxis = aY * nrm.x + aZ * nrm.y;
++                coneRow = true;
++            }
++        }
++    }
++
++    /* ---- warm start: the impulses the rows ended the last substep with */
++    if ( warm )
++    {
++        if ( !hinge && !coneRow )
++            accS0 = 0.0;
++        if ( hinge == false )
++            accS1 = 0.0;
++        float3 L = accF + accD;
++        if ( hinge )
++            L += aY * accS0 + aZ * accS1;
++        else if ( coneRow )
++            L -= coneAxis * accS0;
++        if ( twistOn )
++            L += bX * ( accT0 - accT1 );
++        else
++        {
++            accT0 = 0.0;
++            accT1 = 0.0;
++        }
++        vA -= mA * accLin;
++        wA -= B3MulMV( iA, cross( rA, accLin ) + L );
++        vB += mB * accLin;
++        wB += B3MulMV( iB, cross( rB, accLin ) + L );
++    }
+ 
+-    /* biased: soft with position correction; relax (UseBias 0): rigid velocity projection without bias, so the
+-       correction velocity does not stay in the bodies (Soft Step relaxes joints like contacts) */
+     float3 js = biased ? JointSoft : float3( 0.0, 1.0, 0.0 );
+-    float3 Cdot = ( vB + cross( wB, rB ) ) - ( vA + cross( wA, rA ) );
+-    float3 impulse = -B3MulMV( Kinv, js.y * Cdot + js.y * js.x * C );
+-    Joints[jo + JO_IMPULSE] = length( impulse );
+ 
+-    vA -= mA * impulse;
+-    wA -= B3MulMV( iA, cross( rA, impulse ) );
+-    vB += mB * impulse;
+-    wB += B3MulMV( iB, cross( rB, impulse ) );
++    if ( angular )
++    {
++        M3 sumI;
++        sumI.cx = iA.cx + iB.cx;
++        sumI.cy = iA.cy + iB.cy;
++        sumI.cz = iA.cz + iB.cz;
+ 
+-    float swingLimit = Joints[jo + JO_SWING];
+-    float twistEnable = Joints[jo + JO_TWISTON];
++        /* drive: a soft angular spring toward the target rotation, torque-limited */
++        if ( drive )
++        {
++            float4 qT = float4( Joints[jo + JO_TARGET], Joints[jo + JO_TARGET + 1], Joints[jo + JO_TARGET + 2], Joints[jo + JO_TARGET + 3] );
++            float4 qe = B3MulQuat( qRel, float4( -qT.xyz, qT.w ) );   /* target -> current, in A's frame */
++            if ( qe.w < 0.0 )
++                qe = -qe;
++            float el = length( qe.xyz );
++            float3 err = el > 1e-6 ? qe.xyz / el * ( 2.0 * atan2( el, qe.w ) ) : float3( 0.0, 0.0, 0.0 );
++            float3 errW = B3RotateVector( qtA, err );
++            float omega = 6.2831853 * driveHz;
++            float zeta = Joints[jo + JO_DRIVE_ZETA];
++            float a1 = 2.0 * zeta + H * omega;
++            float a2 = H * omega * a1;
++            float a3 = 1.0 / ( 1.0 + a2 );
++            float3 rhs = ( a2 * a3 ) * ( ( wB - wA ) + ( omega / a1 ) * errW );
++            float3 imp = -B3Solve3( sumI, rhs ) - a3 * accD;
++            float3 n = accD + imp;
++            float maxT = Joints[jo + JO_DRIVE_MAX];
++            float cap = maxT > 0.0 ? maxT * driveScale * H : ( driveScale < 1.0 ? length( n ) * driveScale : -1.0 );
++            float nl = length( n );
++            if ( cap >= 0.0 && nl > cap )
++                n *= cap / max( nl, 1e-12 );
++            imp = n - accD;
++            accD = n;
++            wA -= B3MulMV( iA, imp );
++            wB += B3MulMV( iB, imp );
++        }
++        else
++            accD = float3( 0.0, 0.0, 0.0 );
+ 
+-    if ( swingLimit > 0.0 || twistEnable > 0.5 )
+-    {
+-        float4 fqA = float4( Joints[jo + JO_FRAMEA], Joints[jo + JO_FRAMEA + 1], Joints[jo + JO_FRAMEA + 2], Joints[jo + JO_FRAMEA + 3] );
+-        float4 fqB = float4( Joints[jo + JO_FRAMEB], Joints[jo + JO_FRAMEB + 1], Joints[jo + JO_FRAMEB + 2], Joints[jo + JO_FRAMEB + 3] );
+-        float4 qtA = B3MulQuat( dqA, B3MulQuat( qA0, fqA ) );
+-        float4 qtB = B3MulQuat( dqB, B3MulQuat( qB0, fqB ) );
+-        float3 axisA = B3RotateVector( qtA, ex );
+-        float3 axisB = B3RotateVector( qtB, ex );
++        /* friction: a velocity motor toward no relative rotation, clamped to the torque */
++        if ( friction > 0.0 )
++        {
++            float3 imp = -B3Solve3( sumI, wB - wA );
++            float3 n = accF + imp;
++            float cap = friction * H;
++            float nl = length( n );
++            if ( nl > cap )
++                n *= cap / nl;
++            imp = n - accF;
++            accF = n;
++            wA -= B3MulMV( iA, imp );
++            wB += B3MulMV( iB, imp );
++        }
++        else
++            accF = float3( 0.0, 0.0, 0.0 );
+ 
+-        if ( swingLimit > 0.0 )
++        if ( hinge )
+         {
+-            float cosAng = clamp( dot( axisA, axisB ), -1.0, 1.0 );
+-            float ang = acos( cosAng );
+-            if ( ang > swingLimit )
++            /* the swing locked: two equality rows about A's Y and Z */
++            float kY = dot( aY, B3MulMV( sumI, aY ) );
++            if ( kY > 1e-9 )
+             {
+-                float3 u = cross( axisA, axisB );
+-                float ul = length( u );
+-                if ( ul > 1e-6 )
+-                {
+-                    u /= ul;
+-                    float km = dot( u, B3MulMV( iA, u ) ) + dot( u, B3MulMV( iB, u ) );
+-                    if ( km > 1e-9 )
+-                    {
+-                        float cd = dot( wB - wA, u );
+-                        float lambda = -( js.y * cd + js.y * js.x * ( ang - swingLimit ) ) / km;
+-                        lambda = min( lambda, 0.0 );
+-                        wA -= B3MulMV( iA, u * lambda );
+-                        wB += B3MulMV( iB, u * lambda );
+-                    }
+-                }
++                float imp = -( js.y * ( dot( wB - wA, aY ) + js.x * sv.x ) ) / kY - js.z * accS0;
++                accS0 += imp;
++                wA -= B3MulMV( iA, aY * imp );
++                wB += B3MulMV( iB, aY * imp );
++            }
++            float kZ = dot( aZ, B3MulMV( sumI, aZ ) );
++            if ( kZ > 1e-9 )
++            {
++                float imp = -( js.y * ( dot( wB - wA, aZ ) + js.x * sv.y ) ) / kZ - js.z * accS1;
++                accS1 += imp;
++                wA -= B3MulMV( iA, aZ * imp );
++                wB += B3MulMV( iB, aZ * imp );
++            }
++        }
++        else if ( coneRow )
++        {
++            float km = dot( coneAxis, B3MulMV( sumI, coneAxis ) );
++            if ( km > 1e-9 )
++            {
++                float imp = JointLimitRow( coneC, -dot( wB - wA, coneAxis ), 1.0 / km, biased, accS0 );
++                wA += B3MulMV( iA, coneAxis * imp );
++                wB -= B3MulMV( iB, coneAxis * imp );
+             }
+         }
++        else
++            accS0 = 0.0;
+ 
+-        if ( twistEnable > 0.5 )
++        if ( twistOn )
+         {
+-            float4 qRel = B3InvMulQuat( qtA, qtB );
+-            if ( qRel.w < 0.0 )
+-                qRel = -qRel;   /* q and -q are the same rotation: keep the twist in (-180, 180] */
+-            float twist = 2.0 * atan2( qRel.x, qRel.w );
+             float tMin = Joints[jo + JO_TWISTMIN];
+             float tMax = Joints[jo + JO_TWISTMAX];
+-            float km = dot( axisA, B3MulMV( iA, axisA ) ) + dot( axisA, B3MulMV( iB, axisA ) );
++            float km = dot( bX, B3MulMV( sumI, bX ) );
+             if ( km > 1e-9 )
+             {
+-                if ( twist > tMax )
+-                {
+-                    float cd = dot( wB - wA, axisA );
+-                    float lambda = -( js.y * cd + js.y * js.x * ( twist - tMax ) ) / km;
+-                    lambda = min( lambda, 0.0 );
+-                    wA -= B3MulMV( iA, axisA * lambda );
+-                    wB += B3MulMV( iB, axisA * lambda );
+-                }
+-                else if ( twist < tMin )
+-                {
+-                    float cd = dot( wB - wA, axisA );
+-                    float lambda = -( js.y * cd + js.y * js.x * ( twist - tMin ) ) / km;
+-                    lambda = max( lambda, 0.0 );
+-                    wA -= B3MulMV( iA, axisA * lambda );
+-                    wB += B3MulMV( iB, axisA * lambda );
+-                }
++                float impLo = JointLimitRow( twist - tMin, dot( wB - wA, bX ), 1.0 / km, biased, accT0 );
++                wA -= B3MulMV( iA, bX * impLo );
++                wB += B3MulMV( iB, bX * impLo );
++                float impHi = JointLimitRow( tMax - twist, -dot( wB - wA, bX ), 1.0 / km, biased, accT1 );
++                wA += B3MulMV( iA, bX * impHi );
++                wB -= B3MulMV( iB, bX * impHi );
+             }
+         }
+     }
+ 
++    /* ---- the point, last: it matters most */
++    M3 K;
++    K.cx = ( mA + mB ) * ex - cross( rA, B3MulMV( iA, cross( rA, ex ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ex ) ) );
++    K.cy = ( mA + mB ) * ey - cross( rA, B3MulMV( iA, cross( rA, ey ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ey ) ) );
++    K.cz = ( mA + mB ) * ez - cross( rA, B3MulMV( iA, cross( rA, ez ) ) ) - cross( rB, B3MulMV( iB, cross( rB, ez ) ) );
++    float3 Cdot = ( vB + cross( wB, rB ) ) - ( vA + cross( wA, rA ) );
++    float3 impulse = -B3Solve3( K, js.y * Cdot + js.y * js.x * C ) - js.z * accLin;
++    accLin += impulse;
++
++    vA -= mA * impulse;
++    wA -= B3MulMV( iA, cross( rA, impulse ) );
++    vB += mB * impulse;
++    wB += B3MulMV( iB, cross( rB, impulse ) );
++
++    Joints[jo + JO_IMPULSE] = length( accLin );
++    Joints[jo + JO_ACC_LIN] = accLin.x;
++    Joints[jo + JO_ACC_LIN + 1] = accLin.y;
++    Joints[jo + JO_ACC_LIN + 2] = accLin.z;
++    if ( angular )
++    {
++        Joints[jo + JO_ACC_SWING] = accS0;
++        Joints[jo + JO_ACC_SWING + 1] = accS1;
++        Joints[jo + JO_ACC_TWIST] = accT0;
++        Joints[jo + JO_ACC_TWIST + 1] = accT1;
++        Joints[jo + JO_ACC_FRICTION] = accF.x;
++        Joints[jo + JO_ACC_FRICTION + 1] = accF.y;
++        Joints[jo + JO_ACC_FRICTION + 2] = accF.z;
++        Joints[jo + JO_ACC_DRIVE] = accD.x;
++        Joints[jo + JO_ACC_DRIVE + 1] = accD.y;
++        Joints[jo + JO_ACC_DRIVE + 2] = accD.z;
++    }
++
+     if ( dynA )
+     {
+         StoreV3( a, BO_VEL, vA );
+@@ -381,9 +552,10 @@ void PrepareConstraint( uint p )
+     Constraints[co + 40] = WarmImpulses[wo + 10];
+ }
+ 
++/* Push.u: x = biased, y = colour, z = 1 on the first joint pass of a substep (warm start) */
+ void SolveJoint( uint j )
+ {
+-    SolveJointBiased( j, UseBias != 0 );
++    SolveJointBiased( j, UseBias != 0, Push.u.z != 0u );
+ }
+ 
+ void WarmStartConstraint( uint p )
+diff --git a/shaders/physics/sgpu_physics.glsl b/shaders/physics/sgpu_physics.glsl
+index a84386b..a96eabc 100644
+--- a/shaders/physics/sgpu_physics.glsl
++++ b/shaders/physics/sgpu_physics.glsl
+@@ -84,6 +84,7 @@ struct SgPhysResult { uvec4 head; vec4 a; vec4 b; uvec4 ids0; uvec4 ids1; };  /*
+ #define SG_PHYS_CMD_APPLY_ANG_IMPULSE 15u
+ #define SG_PHYS_CMD_SET_FLAGS        16u
+ #define SG_PHYS_CMD_RAGDOLL          17u
++#define SG_PHYS_CMD_JOINT_PARAMS     18u
+ #define SG_RAGDOLL_START             1u
+ #define SG_RAGDOLL_STOP              2u
+ #define SG_RAGDOLL_BLEND             3u
+@@ -105,7 +106,7 @@ struct SgPhysResult { uvec4 head; vec4 a; vec4 b; uvec4 ids0; uvec4 ids1; };  /*
+ #define SG_PHYS_C_RAG_HWM   55
+ 
+ /* joint record offsets (physics_layout.h JO_*) */
+-#define SG_JOINT_FLOATS 32
++#define SG_JOINT_FLOATS 64
+ #define SG_JOINT_ACTIVE 20
+ #define SG_JOINT_IMPULSE 26
+ 
+diff --git a/src/physics/physics_ragdoll.c b/src/physics/physics_ragdoll.c
+index ac12629..06ad325 100644
+--- a/src/physics/physics_ragdoll.c
++++ b/src/physics/physics_ragdoll.c
+@@ -20,9 +20,16 @@
+  *                            | { "shape": "sphere", "radius": r, "center": [..] }
+  *                            | { "shape": "box", "size": [..], "center": [..], "rotation": [..] }
+  *                            | { "shape": "hull", "points": [x,y,z, ...] } ] } ],
+- *     "joints": [ { "type": "ball"|"hinge"|"fixed", "parent": <part index or bone>, "child": <part index or bone>,
++ *     "joints": [ { "type": "ball"|"cone"|"hinge"|"fixed", "parent": <part index or bone>, "child": <part index or bone>,
+  *                   "frame1": { "position": [..], "rotation": [..] }, "frame2": {...},   (in parent / child part)
+- *                   "swing": 45, "twistMin": -30, "twistMax": 30, "swingLimit": true, "twistLimit": true } ] }
++ *                   "swing": 45, "twistMin": -30, "twistMax": 30, "swingLimit": true, "twistLimit": true,
++ *                   "swingY": 45, "swingZ": 20,        (ball / cone: an elliptical cone, half angles about the frame's Y and Z)
++ *                   "min": 0, "max": 120,              (hinge: the range about the frame's Z; same as twistMin / twistMax)
++ *                   "friction": 4,                     (N m the joint resists rotation with)
++ *                   "driveFrequency": 0, "driveDamping": 1, "driveMaxTorque": 0 } ],   (drive toward the animated pose)
++ *     "noCollide": [ [partA, partB], ... ] }           (with selfCollision: pairs that still never collide; index or bone)
++ * Limits are angles of frame2 relative to frame1: the pose where the two frames coincide is the joint's zero. With
++ * selfCollision, jointed parts and parts whose shapes overlap in the bind pose never collide.
+  * Entities: "ragdoll" as above, "ragdollActive": true = go limp when play starts.
+  *
+  * The pool: physics was created with ragdoll_blocks x ragdoll_block_size spare body/joint slots; a starting ragdoll
+@@ -61,6 +68,7 @@ typedef struct rg_joint_src {
+     uint32_t type, a, b, flags;
+     float    fa_p[3], fa_q[4], fb_p[3], fb_q[4];
+     float    swing, tmin, tmax;   /* degrees */
++    float    swing_z, friction, drive_hz, drive_zeta, drive_max;
+ } rg_joint_src;
+ 
+ typedef struct rg_src {
+@@ -68,6 +76,7 @@ typedef struct rg_src {
+     float        total_mass;
+     rg_part_src* parts;  uint32_t part_count;
+     rg_joint_src* joints; uint32_t joint_count;
++    uint32_t*    no_collide; uint32_t no_collide_count;   /* pairs of part indices */
+     uint64_t     hash;
+ } rg_src;
+ 
+@@ -199,6 +208,7 @@ static void src_free(rg_src* s)
+     }
+     free(s->parts);
+     free(s->joints);
++    free(s->no_collide);
+     memset(s, 0, sizeof *s);
+ }
+ 
+@@ -220,6 +230,7 @@ static void src_hash(rg_src* s)
+         }
+     }
+     if (s->joint_count) h = sg_hash64(s->joints, (size_t)s->joint_count * sizeof *s->joints, h);
++    if (s->no_collide_count) h = sg_hash64(s->no_collide, (size_t)s->no_collide_count * 8, h);
+     s->hash = h ? h : 1;
+ }
+ 
+@@ -284,6 +295,13 @@ static sg_result src_from_api(const sg_ragdoll_desc* d0, rg_src* out)
+         memcpy(j->fa_p, s->frame_a_position, 12); memcpy(j->fa_q, s->frame_a_rotation, 16);
+         memcpy(j->fb_p, s->frame_b_position, 12); memcpy(j->fb_q, s->frame_b_rotation, 16);
+         j->swing = s->swing; j->tmin = s->twist_min; j->tmax = s->twist_max;
++        j->swing_z = s->swing_z; j->friction = s->friction_torque;
++        j->drive_hz = s->drive_frequency; j->drive_zeta = s->drive_damping; j->drive_max = s->drive_max_torque;
++    }
++    if (r == SG_OK && d->no_collide && d->no_collide_count) {
++        out->no_collide = malloc((size_t)d->no_collide_count * 8);
++        if (!out->no_collide) r = sg_fail(SG_ERROR, "ragdoll: out of memory");
++        else { memcpy(out->no_collide, d->no_collide, (size_t)d->no_collide_count * 8); out->no_collide_count = d->no_collide_count; }
+     }
+     free(parts);
+     free(joints);
+@@ -370,6 +388,7 @@ static sg_result src_from_json(const cJSON* o, rg_src* out)
+         rg_joint_src* j = &out->joints[out->joint_count];
+         const cJSON* t = cJSON_GetObjectItemCaseSensitive(jj, "type");
+         const char* ts = cJSON_IsString(t) ? t->valuestring : "ball";
++        memset(j, 0, sizeof *j);
+         j->type = strcmp(ts, "hinge") == 0 ? SG_RAGDOLL_JOINT_HINGE : (strcmp(ts, "fixed") == 0 || strcmp(ts, "slider") == 0) ? SG_RAGDOLL_JOINT_FIXED : SG_RAGDOLL_JOINT_BALL;
+         j->a = json_part_ref(cJSON_GetObjectItemCaseSensitive(jj, "parent"), out);
+         j->b = json_part_ref(cJSON_GetObjectItemCaseSensitive(jj, "child"), out);
+@@ -379,10 +398,27 @@ static sg_result src_from_json(const cJSON* o, rg_src* out)
+         jv(f1, "position", j->fa_p, 3); jv(f1, "rotation", j->fa_q, 4);
+         jv(f2, "position", j->fb_p, 3); jv(f2, "rotation", j->fb_q, 4);
+         j->swing = jf(jj, "swing", 45); j->tmin = jf(jj, "twistMin", -30); j->tmax = jf(jj, "twistMax", 30);
++        if (j->type == SG_RAGDOLL_JOINT_HINGE) { j->tmin = jf(jj, "min", j->tmin); j->tmax = jf(jj, "max", j->tmax); }
++        if (cJSON_GetObjectItemCaseSensitive(jj, "swingY")) { j->swing = jf(jj, "swingY", j->swing); j->swing_z = jf(jj, "swingZ", j->swing); }
++        else j->swing_z = jf(jj, "swingZ", 0);
++        j->friction = jf(jj, "friction", 0);
++        j->drive_hz = jf(jj, "driveFrequency", 0); j->drive_zeta = jf(jj, "driveDamping", 0); j->drive_max = jf(jj, "driveMaxTorque", 0);
+         j->flags = (jb(jj, "swingLimit", true) ? 0 : SG_RAGDOLL_JOINT_NO_SWING_LIMIT) | (jb(jj, "twistLimit", true) ? 0 : SG_RAGDOLL_JOINT_NO_TWIST_LIMIT) |
+                    (jb(jj, "collide", false) ? SG_RAGDOLL_JOINT_COLLIDE : 0);
+         out->joint_count++;
+     }
++    const cJSON* nc = cJSON_GetObjectItemCaseSensitive(o, "noCollide");
++    int nn = cJSON_IsArray(nc) ? cJSON_GetArraySize(nc) : 0;
++    if (nn > 0 && (out->no_collide = malloc((size_t)nn * 8)) != NULL) {
++        for (int i = 0; i < nn; i++) {
++            const cJSON* pr = cJSON_GetArrayItem(nc, i);
++            uint32_t a = json_part_ref(cJSON_GetArrayItem(pr, 0), out), b = json_part_ref(cJSON_GetArrayItem(pr, 1), out);
++            if (a >= out->part_count || b >= out->part_count || a == b) continue;
++            out->no_collide[out->no_collide_count * 2] = a;
++            out->no_collide[out->no_collide_count * 2 + 1] = b;
++            out->no_collide_count++;
++        }
++    }
+     src_hash(out);
+     return SG_OK;
+ }
+@@ -512,7 +548,7 @@ static sg_result rg_generate(const rg_skel* k, uint32_t max_parts, rg_src* out)
+     sg_result r = SG_OK;
+     if (!nc) r = sg_fail(SG_ERROR_INVALID_ARG, "ragdoll: no usable bones");
+     out->space = SG_PHYSICS_SPACE_SGPU;
+-    out->flags = RG_GENERATED;
++    out->flags = RG_GENERATED | SG_RAGDOLL_SELF_COLLIDE;
+     out->parts = r == SG_OK ? calloc(nc, sizeof *out->parts) : NULL;
+     out->joints = r == SG_OK ? calloc(nc, sizeof *out->joints) : NULL;
+     if (r == SG_OK && (!out->parts || !out->joints)) r = sg_fail(SG_ERROR, "ragdoll: out of memory");
+@@ -647,6 +683,44 @@ static float shape_volume(const sg_physics_body_desc* b, float hull_volume)
+     }
+ }
+ 
++/* a compiled part as a segment + radius in model space, for the bind-pose overlap test (sphere: a point; capsule: its
++   axis; box: its longest axis with the mean of the two others; hull / compound: a sphere of the volume) */
++typedef struct rg_seg { float a[3], b[3], r; } rg_seg;
++static void part_seg(const sg_physics_body_desc* bd, float hull_volume, rg_seg* o)
++{
++    float q[4], ax[3] = { 0, 0, 0 }, half = 0;
++    q_norm(bd->rotation, q);
++    const float* d = bd->dims;
++    if (bd->shape == SG_PHYSICS_CAPSULE) { ax[1] = 1; half = d[1]; o->r = d[0]; }
++    else if (bd->shape == SG_PHYSICS_BOX) {
++        int m = d[0] >= d[1] && d[0] >= d[2] ? 0 : (d[1] >= d[2] ? 1 : 2);
++        float lo = fminf(d[0], fminf(d[1], d[2])), mid = d[0] + d[1] + d[2] - d[m] - lo;
++        ax[m] = 1; o->r = 0.5f * (lo + mid); half = fmaxf(d[m] - o->r, 0);
++    }
++    else if (bd->shape == SG_PHYSICS_SPHERE) o->r = d[0];
++    else o->r = cbrtf(fmaxf(hull_volume, 0) * 0.2387324f);
++    float w[3];
++    q_rot(q, ax, w);
++    for (int i = 0; i < 3; i++) { o->a[i] = bd->position[i] - w[i] * half; o->b[i] = bd->position[i] + w[i] * half; }
++}
++static float seg_dist(const float p1[3], const float q1[3], const float p2[3], const float q2[3])
++{
++    float d1[3], d2[3], r[3];
++    for (int i = 0; i < 3; i++) { d1[i] = q1[i] - p1[i]; d2[i] = q2[i] - p2[i]; r[i] = p1[i] - p2[i]; }
++    float a = d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2], e = d2[0] * d2[0] + d2[1] * d2[1] + d2[2] * d2[2];
++    float f = d2[0] * r[0] + d2[1] * r[1] + d2[2] * r[2], c = d1[0] * r[0] + d1[1] * r[1] + d1[2] * r[2], s = 0, t = 0;
++    if (a > 1e-12f && e > 1e-12f) {
++        float b = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2], den = a * e - b * b;
++        s = den > 1e-12f ? fminf(fmaxf((b * f - c * e) / den, 0), 1) : 0;
++        t = (b * s + f) / e;
++        if (t < 0) { t = 0; s = fminf(fmaxf(-c / a, 0), 1); } else if (t > 1) { t = 1; s = fminf(fmaxf((b - c) / a, 0), 1); }
++    } else if (a > 1e-12f) s = fminf(fmaxf(-c / a, 0), 1);
++    else if (e > 1e-12f) t = fminf(fmaxf(f / e, 0), 1);
++    float v[3];
++    for (int i = 0; i < 3; i++) v[i] = (p1[i] + d1[i] * s) - (p2[i] + d2[i] * t);
++    return v_len(v);
++}
++
+ static void desc_free(rg_desc* d) { free(d->parts); free(d->joints); free(d->map); memset(d, 0, sizeof *d); }
+ 
+ static sg_result rg_compile(const rg_src* s, sg_scene* scene, uint32_t skeleton, const rg_skel* k, uint32_t block_size,
+@@ -665,12 +739,13 @@ static sg_result rg_compile(const rg_src* s, sg_scene* scene, uint32_t skeleton,
+     int* idx = malloc((size_t)(s->part_count ? s->part_count : 1) * sizeof(int));     /* source part → compiled part */
+     float* body = malloc((size_t)(s->part_count ? s->part_count : 1) * 7 * 4);       /* body frame, model space */
+     float* mass = calloc(s->part_count ? s->part_count : 1, 4);
+-    if (!out->parts || !out->joints || !out->map || !idx || !body || !mass) { free(idx); free(body); free(mass); desc_free(out); return sg_fail(SG_ERROR, "ragdoll: out of memory"); }
++    rg_seg* seg = calloc(s->part_count ? s->part_count : 1, sizeof *seg);   /* by compiled part */
++    if (!out->parts || !out->joints || !out->map || !idx || !body || !mass || !seg) { free(idx); free(body); free(mass); free(seg); desc_free(out); return sg_fail(SG_ERROR, "ragdoll: out of memory"); }
+     for (uint32_t j = 0; j < k->n; j++) out->map[j] = SGP_NONE;
+ 
+     /* parent part of each source part (from the joints), for ordering and filtering */
+     int* par = malloc((size_t)(s->part_count ? s->part_count : 1) * sizeof(int));
+-    if (!par) { free(idx); free(body); free(mass); desc_free(out); return sg_fail(SG_ERROR, "ragdoll: out of memory"); }
++    if (!par) { free(idx); free(body); free(mass); free(seg); desc_free(out); return sg_fail(SG_ERROR, "ragdoll: out of memory"); }
+     for (uint32_t i = 0; i < s->part_count; i++) { par[i] = -1; idx[i] = -1; }
+     for (uint32_t i = 0; i < s->joint_count; i++) if (s->joints[i].b < s->part_count && s->joints[i].a < s->part_count && par[s->joints[i].b] < 0) par[s->joints[i].b] = (int)s->joints[i].a;
+     /* order: roots first (the first root becomes part 0, the one the instance follows), then breadth first */
+@@ -760,6 +835,7 @@ static sg_result rg_compile(const rg_src* s, sg_scene* scene, uint32_t skeleton,
+         memcpy(&body[i * 7 + 3], bq, 16);
+         mass[i] = m;
+         total += m > 0 ? m : 0;
++        part_seg(&bd, hv, &seg[pc]);
+         idx[i] = (int)pc;
+         if (out->map[jn] == SGP_NONE) out->map[jn] = pc;
+         pc++;
+@@ -838,8 +914,9 @@ static sg_result rg_compile(const rg_src* s, sg_scene* scene, uint32_t skeleton,
+         }
+         float swing, tmin, tmax;
+         uint32_t mode = 1;   /* twist limit on */
+-        if (j->type == SG_RAGDOLL_JOINT_HINGE) { swing = 0.02f; tmin = j->tmin * DEG; tmax = j->tmax * DEG; }
+-        else if (j->type == SG_RAGDOLL_JOINT_FIXED) { swing = 0.01f; tmin = -0.01f; tmax = 0.01f; }
++        uint32_t jflags = 0;
++        if (j->type == SG_RAGDOLL_JOINT_HINGE) { swing = 0; jflags = SGP_JOINT_HINGE; tmin = j->tmin * DEG; tmax = j->tmax * DEG; }
++        else if (j->type == SG_RAGDOLL_JOINT_FIXED) { swing = 0; jflags = SGP_JOINT_HINGE; tmin = 0; tmax = 0; }
+         else {
+             swing = (j->flags & SG_RAGDOLL_JOINT_NO_SWING_LIMIT) ? 0.0f : fmaxf(j->swing * DEG, 0.01f);
+             tmin = j->tmin * DEG; tmax = j->tmax * DEG;
+@@ -853,10 +930,43 @@ static sg_result rg_compile(const rg_src* s, sg_scene* scene, uint32_t skeleton,
+         memcpy(&w[8], la[1], 12); w[11] = tmax;
+         memcpy(&w[12], lf[0], 16);
+         memcpy(&w[16], lf[1], 16);
++        u[20] = jflags;
++        w[21] = j->type == SG_RAGDOLL_JOINT_BALL && j->swing_z > 0 && swing > 0 ? fmaxf(j->swing_z * DEG, 0.01f) : 0.0f;
++        w[22] = j->friction > 0 ? j->friction : 0.0f;
++        w[23] = 0.0f;                                   /* drive strength at the start: off until something turns it on */
++        w[24] = j->drive_hz > 0 ? j->drive_hz : 0.0f;
++        w[25] = j->drive_zeta > 0 ? j->drive_zeta : 1.0f;
++        w[26] = j->drive_max > 0 ? j->drive_max : 0.0f;
++        w[28] = w[29] = w[30] = 0.0f; w[31] = 1.0f;     /* target: the frames coincide (the joint's zero) until an animation sets it */
++        /* jointed parts never collide */
++        if (A < 64 && B < 64) {
++            out->parts[(size_t)A * RGP_WORDS4 * 4 + 20 + (B >> 5)] |= 1u << (B & 31);
++            out->parts[(size_t)B * RGP_WORDS4 * 4 + 20 + (A >> 5)] |= 1u << (A & 31);
++        }
+         jc++;
+     }
+     out->joint_count = jc;
+-    free(idx); free(body); free(mass); free(par); free(order);
++    /* self collision: parts that overlap in the bind pose never collide (they would fight from the first step: thighs at
++       the crotch, upper arms in the chest, a neck in the head), nor do the pairs the description lists */
++    uint32_t masked = 0;
++    for (uint32_t a = 0; r == SG_OK && a < pc && a < 64; a++)
++        for (uint32_t b = a + 1; b < pc && b < 64; b++) {
++            float d = seg_dist(seg[a].a, seg[a].b, seg[b].a, seg[b].b) - seg[a].r - seg[b].r;
++            if (d >= 0.0f) continue;
++            if (!(out->parts[(size_t)a * RGP_WORDS4 * 4 + 20 + (b >> 5)] & (1u << (b & 31)))) masked++;
++            out->parts[(size_t)a * RGP_WORDS4 * 4 + 20 + (b >> 5)] |= 1u << (b & 31);
++            out->parts[(size_t)b * RGP_WORDS4 * 4 + 20 + (a >> 5)] |= 1u << (a & 31);
++        }
++    for (uint32_t i = 0; r == SG_OK && i < s->no_collide_count; i++) {
++        uint32_t sa = s->no_collide[i * 2], sb = s->no_collide[i * 2 + 1];
++        if (sa >= s->part_count || sb >= s->part_count || idx[sa] < 0 || idx[sb] < 0) continue;
++        uint32_t a = (uint32_t)idx[sa], b = (uint32_t)idx[sb];
++        if (a >= 64 || b >= 64 || a == b) continue;
++        out->parts[(size_t)a * RGP_WORDS4 * 4 + 20 + (b >> 5)] |= 1u << (b & 31);
++        out->parts[(size_t)b * RGP_WORDS4 * 4 + 20 + (a >> 5)] |= 1u << (a & 31);
++    }
++    if (getenv("SGPU_RAGDOLL_DEBUG")) printf("  self collision %s, %u pair(s) left out for overlapping in the bind pose\n", (out->flags & RGD_SELF) ? "on" : "off", masked);
++    free(idx); free(body); free(mass); free(par); free(order); free(seg);
+     if (r != SG_OK) { desc_free(out); return r; }
+     out->key = sg_hash64(&skeleton, 4, s->hash ^ ((uint64_t)block_size << 48));
+     return SG_OK;

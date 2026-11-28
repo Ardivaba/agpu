@@ -31,8 +31,44 @@ public sealed class ServiceAttribute : Attribute
 /// </summary>
 public abstract class Plugin
 {
-	/// <summary>The plugin's id from plugin.json.</summary>
+	/// <summary>The plugin's id on the bus: the one in plugin.json, or <c>&lt;library&gt;/&lt;plugin.json id&gt;</c> for a library's plugin.</summary>
 	public string Id { get; internal set; } = "";
+
+	/// <summary>The library this plugin came with, or null for a plugin of the project itself.</summary>
+	public string? Library => Id.LastIndexOf( '/' ) is var at and >= 0 ? Id[..at] : null;
+
+	/// <summary>The id as plugin.json says it, without the library.</summary>
+	public string LocalId => Id[( Id.LastIndexOf( '/' ) + 1 )..];
+
+	/// <summary>The open project's folder (absolute), or null outside an editor.</summary>
+	public string? Project => ProjectDir is { Length: > 0 } p ? p : Environment.GetEnvironmentVariable( "AGPU_PROJECT" ) is { Length: > 0 } e ? e : null;
+	internal string? ProjectDir;
+
+	/// <summary>A project-relative path made absolute (an absolute one is returned as it is).</summary>
+	public string ProjectPath( params string[] parts )
+	{
+		var path = parts.Length == 0 ? "" : Path.Combine( parts );
+		return Path.IsPathRooted( path ) || Project == null ? path : Path.Combine( Project, path );
+	}
+
+	/// <summary>
+	/// A folder of this plugin's own inside the project, <c>&lt;project&gt;/.sgpu/plugins/&lt;plugin id&gt;/</c> (made on
+	/// first use, ignored by version control, safe to delete): for files too big for a message, downloads, indexes.
+	/// </summary>
+	public string CacheDir
+	{
+		get
+		{
+			var path = Path.Combine( Project ?? Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.UserProfile ), ".cache", "agpu", "detached" ), ".sgpu", "plugins" );
+			foreach ( var part in Id.Split( '/' ) )
+			{
+				var safe = System.Text.RegularExpressions.Regex.Replace( part, "[^A-Za-z0-9._-]", "_" );
+				path = Path.Combine( path, safe.Length == 0 ? "_" : safe );
+			}
+			System.IO.Directory.CreateDirectory( path );
+			return path;
+		}
+	}
 
 	/// <summary>The plugin's folder.</summary>
 	public string Directory { get; internal set; } = "";
@@ -94,6 +130,29 @@ public abstract class Plugin
 	/// <summary>Subscribes to a topic; the same as <c>Editor.Subscribe</c>.</summary>
 	protected Task Subscribe( string topic, Action<JsonNode?> handler ) => Editor.Subscribe( topic, handler );
 	protected Task Subscribe( string topic, Func<JsonNode?, Task> handler ) => Editor.Subscribe( topic, handler );
+
+	/// <summary>Offers an asset source kind (CONTRACT.md, "Asset sources and importers"): the SDK serves
+	/// <c>open list describe thumbnail fetch close poll cancel</c> from it. List it in plugin.json.</summary>
+	public void Source( Source source ) => AssetServices.Register( this, source );
+
+	/// <summary>Offers an importer: the SDK serves <c>probe import poll cancel</c> from it. List it in plugin.json.</summary>
+	public void Importer( Importer importer ) => AssetServices.Register( this, importer );
+
+	/// <summary>The long work of this plugin's sources and importers (<c>Jobs.Quick</c>: how long a call may take before it answers <c>{pending, job}</c>).</summary>
+	public Jobs Jobs => AssetServices.Of( this ).Jobs;
+
+	internal AssetServices? AssetState;
+
+	/// <summary>Member names as written (no camelCase): for component values, whose names are the game's own.</summary>
+	internal JsonSerializerOptions Verbatim => _verbatim ??= new() { IncludeFields = true, TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+	JsonSerializerOptions? _verbatim;
+
+	internal JsonNode? ToValues( object? value ) => value switch
+	{
+		null => null,
+		JsonNode n => n.Parent == null ? n : n.DeepClone(),
+		_ => JsonSerializer.SerializeToNode( value, value.GetType(), Verbatim ),
+	};
 
 	internal JsonNode? ToNode( object? value ) => value switch
 	{
