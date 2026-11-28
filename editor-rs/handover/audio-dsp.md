@@ -3,6 +3,12 @@
 Owner: audio-dsp (the spatial renderer: turning the acoustic simulation into sound). Teammates: acoustics (GPU
 simulation, owns docs/audio-design.md), audio-lab (materials, GPU#/editor, test scenes, measurements).
 
+## 29 Nov: change by audio-showcase (see audio-showcase.md)
+
+* `sg_spatial_voice_begin_at`: no borrowing from voices whose `wpos` was worked out with a listener pose from before a
+  jump (`wpos_ok`, cleared in `sg_spatial_set_listener` on a move over 2 m; set again by the voice's next record). A
+  clap after a teleport borrowed a far source's occluded paths and was silent. The trace logs each new voice's borrow.
+
 ## What exists
 
 | File | What |

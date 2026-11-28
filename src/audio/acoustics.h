@@ -25,10 +25,11 @@
 #define AC_SPEED          343.0f
 #define AC_FIX            67108864.0f   /* 2^26: histogram fixed point (relative to the source's free-field direct energy) */
 
-/* Event types (beside audio.h's): GPU# Acoustics.SetMaterial, Sound.SetSource, Sound.Orient */
+/* Event types (beside audio.h's): GPU# Acoustics.SetMaterial, Sound.SetSource, Sound.Orient, Acoustics.SetEnabled / SetQuality */
 #define SG_AUDIO_EVENT_ACOUSTIC_MATERIAL 8u
 #define SG_AUDIO_EVENT_ACOUSTIC_SOURCE   9u
 #define SG_AUDIO_EVENT_ACOUSTIC_ORIENT   10u
+#define SG_AUDIO_EVENT_ACOUSTIC_CONTROL  11u   /* a = 1 simulate / 0 free field (A/B) / other keep, b = quality 0..3 / other keep */
 /* b bit of a sound record whose a bits 20..31 the acoustics kernel set to the record's acoustic index */
 #ifndef SG_AUDIO_ACOUSTIC
 #define SG_AUDIO_ACOUSTIC               (1u << 28)   /* audio.h (audio-dsp) defines these; kept here until it does */

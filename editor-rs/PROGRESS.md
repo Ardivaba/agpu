@@ -141,20 +141,32 @@ frames (its title bar reaches under the menu bar), stays behind the browser and 
 
 - Record button (a red dot; while recording a red stop square and mm:ss) and a camera button; palette commands
   `editor.record` (start / stop) and `editor.screenshot`; in tests `command:editor.record`, `command:editor.screenshot`.
-- What is recorded: the whole window as the window server composites it (GPUI's layer and the game's Metal layer),
-  through ScreenCaptureKit (`SCContentFilter` with `desktopIndependentWindow`; it also works while the window is
-  covered), encoded by AVAssetWriter: H.264 High, .mp4, the window's pixel size, 60 fps asked for, no transform.
-  Files: `~/Desktop/AGPU_editor_<date>_<time>.mp4` / `.png` (`AGPU_RECORD_DIR` overrides the folder); the console
-  names each file. The screenshot goes through `SCScreenshotManager`.
-- Screen Recording permission is only checked (`CGPreflightScreenCaptureAccess`), never asked for: without it the
-  buttons log an error. Started from the terminal it was granted with no dialog.
-- Measured (seven hosts, 3000x1898): 5.44 s -> 310 frames (57 fps average in the file), 2.8 MB, rotation 0, video
-  only; the editor ran at 108.8 fps while recording against 113.6 fps just before. A frame taken from the file shows
-  the toolbar with the stop square and 00:04, the plugin panels after the script's presses and the game.
-- Not in it: sound (the player's recorder mixes the game's audio inside libsgpu's own recorder, which has no outlet
-  for another writer; ScreenCaptureKit's `capturesAudio` is the route to try), pause / resume (the player's P),
-  the cursor. Quitting while a recording runs loses that file (it is never finished). macOS shows its own capture
-  indicator in the window's title bar while recording, and that is in the video.
+- **Built in, no macOS permission** (29 Nov; handover/recorder.md): the editor records what it draws itself. GPUI's
+  Metal renderer is patched (`vendor/gpui-pre-apple`, `[patch.crates-io]` in Cargo.toml) with a frame hook that gets
+  each window frame's command buffer before present; the recorder encodes the composite into that same command buffer:
+  window background, the game views (Game, Scene: their CAMetalLayers are `AgpuCaptureLayer`, which hold the latest
+  presented drawable) in their on-screen rectangles, then GPUI's frame over them (it is transparent where native views
+  show, so popups and prompts stay on top). Into an IOSurface CVPixelBuffer from AVAssetWriter's pool: no CPU readback.
+  Works while the window is covered. Sound: the engine's tap of the final mix (`sg_audio_set_tap`) into an AAC track
+  (48 kHz stereo, 192 kbps), host-clock timestamps like the video. No microphone, no system-audio permission.
+- Files: `~/Desktop/AGPU_editor_<date>_<time>.mp4` / `.png` (`AGPU_RECORD_DIR` overrides the folder); H.264 High,
+  Rec.709 tags, the GPUI view's pixel size (even), at most 60 fps (timestamps from the frames). Screenshot: the same
+  composite of the next frame, PNG.
+- Fallback: ScreenCaptureKit (the whole window as the window server composites it, title bar too; video only) behind
+  `record_with_screencapturekit` in `<data_dir>/settings.json` (or `AGPU_RECORD_SCREENCAPTUREKIT=1`), toggled by
+  `editor.record-source`; off by default. Only then is the Screen Recording permission checked or asked for.
+- Verified (polyglot-editor and audio-lab flyby, background window at --origin 6,0, covered by the browser): 4.86 s,
+  263 frames, 3000x1842, rotation none, 1.4 MB; the frame shows the toolbar with 00:04, the panels and the Scene view
+  moving; audio-lab: an AAC 48 kHz stereo stream, mean -15 dB, max -0.9 dB; editor at 106-113 fps while recording.
+  Logs: `recorder: built in (no screen recording permission needed)`, nothing asked.
+- Sound and picture start together (29 Nov follow-up): the file is made at Record (not at the first frame, which
+  used to stall ~110 ms), sound before the first frame is kept and the block straddling it trimmed by the session
+  start, silence pads the rest. audio-lab courtyard: video and audio start_time 0.000; the Play button turns to
+  Pause at 0.870 s, the first clap (Delay 0.5 s of game time) at 1.409 s, the next at 3.419 / 5.399 (2.0 s apart).
+- `sg_audio_set_tap` is in include/sgpu.h now (additive); recorder.m includes sgpu.h. The project list's picture
+  (welcome.rs) is the built-in screenshot (its own slot, `recorder::thumbnail`), no `screencapture`, no permission.
+- Not in it: the title bar and traffic lights (AppKit's, outside GPUI's view), the cursor, pause / resume. A resize
+  while recording stretches to the file's first size. Quitting finishes a running recording (finish_before_quit).
 - The player's keys, for reference: P starts and pauses / resumes, O stops and saves; it has no screenshot key.
 
 ### Docking: every view is a panel in one layout tree (src/layout.rs, src/docks.rs)

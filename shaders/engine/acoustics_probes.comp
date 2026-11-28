@@ -12,10 +12,21 @@ void main()
 {
     uint p = gl_GlobalInvocationID.x;
     if (p >= AC_PROBES) return;
-    /* a quarter of the probes per update (all of them when the grid moved): a door that closes cuts its edges within
-       four updates */
+    /* a quarter of the probes per update, and what a move of the grid brought in: a door that closes cuts its edges
+       within four updates */
     uint slices = max(pc.pad2 & 0xFFu, 1u), slice = (pc.pad2 >> 8) & 0xFFu;
-    if (scratch[AC_PROBE_STATE + 3u] == 0u && (p % slices) != slice) return;
+    uint state = scratch[AC_PROBE_STATE + 3u];
+    bool test = state == 1u || (p % slices) == slice;
+    if (state == 2u && !test) {
+        /* the grid moved by d cells: the cells it brought in, and the layer beside them (their edges into the new cells) */
+        ivec3 d = ivec3(int(scratch[AC_PROBE_STATE + 4u]), int(scratch[AC_PROBE_STATE + 5u]), int(scratch[AC_PROBE_STATE + 6u]));
+        ivec3 c = acProbeCell(p), n = ivec3(AC_GX, AC_GY, AC_GZ);
+        for (int a = 0; a < 3; a++) {
+            if (d[a] > 0 && c[a] >= n[a] - d[a] - 1) test = true;
+            if (d[a] < 0 && c[a] <= -d[a]) test = true;
+        }
+    }
+    if (!test) return;
     vec3 P = acProbePos(p);
     const vec3 axes[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
     int back = 0;

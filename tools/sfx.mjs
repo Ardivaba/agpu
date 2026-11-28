@@ -131,8 +131,10 @@ function edit(input, target) {
 	if (opt.loop) {
 		const len = duration(input);
 		const x = Math.min(len / 3, opt.xfade ?? Math.max(0.05, Math.min(0.5, len * 0.08)));
-		ff(["-i", input, "-filter_complex",
-			`[0]atrim=0:${x},asetpts=PTS-STARTPTS[head];[0]atrim=${x},asetpts=PTS-STARTPTS[body];[body][head]acrossfade=d=${x}:c1=qsin:c2=qsin`,
+		// the file opened twice, head from one and body from the other: one input pad used twice (or split with asplit)
+		// gave ffmpeg 7.1 an empty file, so every loop came out silent
+		ff(["-i", input, "-i", input, "-filter_complex",
+			`[1]atrim=0:${x},asetpts=PTS-STARTPTS[head];[0]atrim=${x},asetpts=PTS-STARTPTS[body];[body][head]acrossfade=d=${x}:c1=qsin:c2=qsin`,
 			"-ar", "48000", mid]);
 		note = `seamless loop, ${(len - x).toFixed(2)} s, crossfade ${(x * 1000).toFixed(0)} ms`;
 	} else {

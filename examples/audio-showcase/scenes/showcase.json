@@ -1,0 +1,9320 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Audio showcase",
+  "what": "Rooms of every size and material, doors, corridors, a stairwell, a hangar, a stone hall, a glass atrium, a tunnel and a courtyard, each with sounds placed to show what the acoustic simulation does."
+ },
+ "camera": {
+  "position": [
+   -38,
+   1.63,
+   40
+  ],
+  "target": [
+   -39,
+   1.63,
+   39.4
+  ],
+  "fov": 75,
+  "near": 0.05,
+  "far": 900
+ },
+ "environment": {
+  "sky_top": [
+   0.22,
+   0.38,
+   0.68
+  ],
+  "sky_horizon": [
+   0.66,
+   0.74,
+   0.84
+  ],
+  "sky_ground": [
+   0.3,
+   0.3,
+   0.28
+  ],
+  "sun": {
+   "direction": [
+    -0.45,
+    -0.78,
+    -0.42
+   ],
+   "color": [
+    1,
+    0.93,
+    0.82
+   ],
+   "intensity": 3,
+   "shadows": true
+  },
+  "ambient": [
+   0.16,
+   0.17,
+   0.2
+  ],
+  "shadows": {
+   "distance": 60,
+   "bias": 0.06,
+   "normalBias": 0.06,
+   "softness": 1,
+   "strength": 1
+  }
+ },
+ "materials": [
+  {
+   "name": "plaster",
+   "color": [
+    0.86,
+    0.83,
+    0.76,
+    1
+   ],
+   "roughness": 0.9,
+   "acoustic": "plaster"
+  },
+  {
+   "name": "concrete",
+   "color": [
+    0.5,
+    0.5,
+    0.49,
+    1
+   ],
+   "roughness": 0.92,
+   "acoustic": "concrete"
+  },
+  {
+   "name": "wood",
+   "color": [
+    0.58,
+    0.37,
+    0.2,
+    1
+   ],
+   "roughness": 0.65,
+   "acoustic": "wood"
+  },
+  {
+   "name": "tile",
+   "color": [
+    0.8,
+    0.9,
+    0.94,
+    1
+   ],
+   "roughness": 0.15,
+   "acoustic": "tile"
+  },
+  {
+   "name": "carpet",
+   "color": [
+    0.55,
+    0.13,
+    0.16,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "carpet"
+  },
+  {
+   "name": "curtain",
+   "color": [
+    0.2,
+    0.22,
+    0.5,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "curtain"
+  },
+  {
+   "name": "fabric",
+   "color": [
+    0.8,
+    0.72,
+    0.55,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "fabric"
+  },
+  {
+   "name": "stone",
+   "color": [
+    0.7,
+    0.65,
+    0.55,
+    1
+   ],
+   "roughness": 0.8,
+   "acoustic": "stone"
+  },
+  {
+   "name": "metal",
+   "color": [
+    0.62,
+    0.66,
+    0.7,
+    1
+   ],
+   "roughness": 0.35,
+   "metallic": 0.9,
+   "acoustic": "metal"
+  },
+  {
+   "name": "glass",
+   "color": [
+    0.7,
+    0.86,
+    0.95,
+    0.22
+   ],
+   "roughness": 0.05,
+   "translucent": true,
+   "twoSided": true,
+   "acoustic": "glass"
+  },
+  {
+   "name": "grass",
+   "color": [
+    0.26,
+    0.46,
+    0.18,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "grass"
+  },
+  {
+   "name": "gravel",
+   "color": [
+    0.62,
+    0.58,
+    0.52,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "gravel"
+  },
+  {
+   "name": "brick",
+   "color": [
+    0.62,
+    0.3,
+    0.22,
+    1
+   ],
+   "roughness": 0.9,
+   "acoustic": "brick"
+  },
+  {
+   "name": "asphalt",
+   "color": [
+    0.17,
+    0.17,
+    0.18,
+    1
+   ],
+   "roughness": 0.9,
+   "acoustic": "asphalt"
+  },
+  {
+   "name": "door",
+   "color": [
+    0.36,
+    0.2,
+    0.1,
+    1
+   ],
+   "roughness": 0.6,
+   "acoustic": "door"
+  },
+  {
+   "name": "pane",
+   "color": [
+    0.75,
+    0.9,
+    1,
+    0.25
+   ],
+   "roughness": 0.05,
+   "translucent": true,
+   "twoSided": true,
+   "acoustic": "pane"
+  },
+  {
+   "name": "water",
+   "color": [
+    0.2,
+    0.42,
+    0.55,
+    0.75
+   ],
+   "roughness": 0.05,
+   "translucent": true,
+   "acoustic": "water"
+  },
+  {
+   "name": "banner",
+   "color": [
+    0.55,
+    0.1,
+    0.12,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "curtain"
+  },
+  {
+   "name": "roof",
+   "color": [
+    0.42,
+    0.44,
+    0.47,
+    1
+   ],
+   "roughness": 0.8,
+   "acoustic": "roof"
+  },
+  {
+   "name": "towel",
+   "color": [
+    0.95,
+    0.95,
+    0.92,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "fabric"
+  },
+  {
+   "name": "ember",
+   "color": [
+    1,
+    0.4,
+    0.1,
+    1
+   ],
+   "emissive": [
+    6,
+    1.6,
+    0.3
+   ],
+   "roughness": 1,
+   "acoustic": "stone"
+  },
+  {
+   "name": "lamp",
+   "color": [
+    1,
+    0.95,
+    0.85,
+    1
+   ],
+   "emissive": [
+    5,
+    4.6,
+    4
+   ],
+   "roughness": 1,
+   "acoustic": "glass"
+  },
+  {
+   "name": "glow",
+   "color": [
+    1,
+    0.6,
+    0.2,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.6
+   ],
+   "roughness": 0.5,
+   "acoustic": "glass"
+  },
+  {
+   "name": "car",
+   "color": [
+    0.75,
+    0.08,
+    0.06,
+    1
+   ],
+   "roughness": 0.3,
+   "metallic": 0.7,
+   "acoustic": "metal"
+  },
+  {
+   "name": "dark",
+   "color": [
+    0.12,
+    0.12,
+    0.13,
+    1
+   ],
+   "roughness": 0.5,
+   "metallic": 0.5,
+   "acoustic": "metal"
+  },
+  {
+   "name": "ball",
+   "color": [
+    1,
+    0.45,
+    0.05,
+    1
+   ],
+   "roughness": 0.6,
+   "acoustic": "generic"
+  },
+  {
+   "name": "marble",
+   "color": [
+    0.88,
+    0.87,
+    0.84,
+    1
+   ],
+   "roughness": 0.2,
+   "acoustic": "stone"
+  },
+  {
+   "name": "log",
+   "color": [
+    0.48,
+    0.29,
+    0.15,
+    1
+   ],
+   "roughness": 0.75,
+   "acoustic": "wood"
+  },
+  {
+   "name": "foliage",
+   "color": [
+    0.16,
+    0.38,
+    0.12,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "foliage"
+  },
+  {
+   "name": "paint",
+   "color": [
+    0.3,
+    0.55,
+    0.62,
+    1
+   ],
+   "roughness": 0.7,
+   "acoustic": "metal"
+  },
+  {
+   "name": "sodium",
+   "color": [
+    1,
+    0.7,
+    0.3,
+    1
+   ],
+   "emissive": [
+    6,
+    3.4,
+    1
+   ],
+   "roughness": 1,
+   "acoustic": "glass"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.11,
+   "segments": 16
+  },
+  {
+   "name": "car",
+   "primitive": "box",
+   "size": [
+    1.8,
+    1.3,
+    4.2
+   ]
+  },
+  {
+   "name": "drone",
+   "primitive": "box",
+   "size": [
+    0.9,
+    0.25,
+    0.9
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "name": "Bathroom door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -28.3,
+    1.05,
+    -3.15
+   ],
+   "scale": [
+    0.98,
+    2.09,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 0,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      124.016,
+      1133.858,
+      0
+     ],
+     "OpenAngle": 95
+    }
+   ],
+   "id": 1
+  },
+  {
+   "name": "Closet door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -25.45,
+    1.05,
+    -3.15
+   ],
+   "scale": [
+    0.98,
+    2.09,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 1,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      124.016,
+      1021.654,
+      0
+     ],
+     "OpenAngle": 95
+    }
+   ],
+   "id": 2
+  },
+  {
+   "name": "Bedroom door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -21,
+    1.05,
+    -3.15
+   ],
+   "scale": [
+    0.98,
+    2.09,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 2,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      124.016,
+      846.457,
+      0
+     ],
+     "OpenAngle": 95
+    }
+   ],
+   "id": 3
+  },
+  {
+   "name": "Cabin window",
+   "mesh": "box",
+   "material": "pane",
+   "position": [
+    -15.6,
+    1.55,
+    -3.15
+   ],
+   "scale": [
+    1.58,
+    1.09,
+    0.02
+   ],
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Door",
+     "Index": 3,
+     "Swing": 0.7,
+     "Creaks": 0,
+     "StartOpen": 0,
+     "Slide": [
+      0,
+      0,
+      -40.157
+     ]
+    }
+   ],
+   "id": 4
+  },
+  {
+   "name": "Atrium door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    12.15,
+    1.1,
+    -1.5
+   ],
+   "scale": [
+    0.05,
+    2.19,
+    1.18
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 4,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      82.677,
+      -478.346,
+      0
+     ],
+     "OpenAngle": 95
+    }
+   ],
+   "id": 5
+  },
+  {
+   "name": "Front door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -2,
+    1.1,
+    0.075
+   ],
+   "scale": [
+    1.18,
+    2.19,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 5,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      -2.953,
+      102.362,
+      0
+     ],
+     "OpenAngle": 95
+    }
+   ],
+   "id": 6
+  },
+  {
+   "name": "Atrium garden door",
+   "mesh": "box",
+   "material": "pane",
+   "position": [
+    21,
+    1.2,
+    0.075
+   ],
+   "scale": [
+    1.58,
+    2.39,
+    0.05
+   ],
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Door",
+     "Index": 6,
+     "Swing": 0.7,
+     "Creaks": 0,
+     "StartOpen": 0,
+     "Slide": [
+      0,
+      -59.055,
+      0
+     ]
+    }
+   ],
+   "id": 7
+  },
+  {
+   "name": "Hangar door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    22,
+    1.4,
+    -12.15
+   ],
+   "scale": [
+    1.78,
+    2.79,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 7,
+     "Swing": 0.7,
+     "Creaks": 0,
+     "StartOpen": 0,
+     "Slide": [
+      0,
+      -66.929,
+      0
+     ]
+    }
+   ],
+   "id": 8
+  },
+  {
+   "name": "Tunnel door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -30.15,
+    1.3,
+    -26
+   ],
+   "scale": [
+    0.05,
+    2.59,
+    1.38
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 8,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "StartOpen": 0,
+     "Hinge": [
+      1051.181,
+      1187.008,
+      0
+     ],
+     "OpenAngle": -95
+    }
+   ],
+   "id": 9
+  },
+  {
+   "name": "Closet floor",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -25.45,
+    -0.075,
+    -4.3
+   ],
+   "scale": [
+    2,
+    0.15,
+    2.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 5,
+     "Look": 3
+    }
+   ],
+   "id": 10
+  },
+  {
+   "name": "Closet ceiling",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -25.45,
+    2.475,
+    -4.3
+   ],
+   "scale": [
+    2,
+    0.15,
+    2.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 11
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -26.375,
+    1.2,
+    -4.3
+   ],
+   "scale": [
+    0.15,
+    2.4,
+    2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 12
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -24.525,
+    1.2,
+    -4.3
+   ],
+   "scale": [
+    0.15,
+    2.4,
+    2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 13
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -25.45,
+    1.2,
+    -5.375
+   ],
+   "scale": [
+    2,
+    2.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 14
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -26.2,
+    1.2,
+    -3.225
+   ],
+   "scale": [
+    0.5,
+    2.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 15
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -25.45,
+    2.25,
+    -3.225
+   ],
+   "scale": [
+    1,
+    0.3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 16
+  },
+  {
+   "name": "Closet wall",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -24.7,
+    1.2,
+    -3.225
+   ],
+   "scale": [
+    0.5,
+    2.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 0,
+     "Acoustic": 16,
+     "Look": 7
+    }
+   ],
+   "id": 17
+  },
+  {
+   "name": "Tiled bathroom floor",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -28.3,
+    -0.075,
+    -5.3
+   ],
+   "scale": [
+    3.7,
+    0.15,
+    4.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 18
+  },
+  {
+   "name": "Tiled bathroom ceiling",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -28.3,
+    2.675,
+    -5.3
+   ],
+   "scale": [
+    3.7,
+    0.15,
+    4.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 19
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -30.075,
+    1.3,
+    -5.3
+   ],
+   "scale": [
+    0.15,
+    2.6,
+    4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 20
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -26.525,
+    1.3,
+    -5.3
+   ],
+   "scale": [
+    0.15,
+    2.6,
+    4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 21
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -28.3,
+    1.3,
+    -7.375
+   ],
+   "scale": [
+    3.7,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 22
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -29.475,
+    1.3,
+    -3.225
+   ],
+   "scale": [
+    1.35,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 23
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -28.3,
+    2.35,
+    -3.225
+   ],
+   "scale": [
+    1,
+    0.5,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 24
+  },
+  {
+   "name": "Tiled bathroom wall",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -27.125,
+    1.3,
+    -3.225
+   ],
+   "scale": [
+    1.35,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 1,
+     "Acoustic": 10,
+     "Look": 4
+    }
+   ],
+   "id": 25
+  },
+  {
+   "name": "Bedroom floor",
+   "mesh": "box",
+   "material": "carpet",
+   "position": [
+    -21.8,
+    -0.075,
+    -5.8
+   ],
+   "scale": [
+    5.3,
+    0.15,
+    5.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 8,
+     "Look": 5
+    }
+   ],
+   "id": 26
+  },
+  {
+   "name": "Bedroom ceiling",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -21.8,
+    2.675,
+    -5.8
+   ],
+   "scale": [
+    5.3,
+    0.15,
+    5.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 27
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "curtain",
+   "position": [
+    -24.375,
+    1.3,
+    -5.8
+   ],
+   "scale": [
+    0.15,
+    2.6,
+    5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 9,
+     "Look": 6
+    }
+   ],
+   "id": 28
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -19.225,
+    1.3,
+    -5.8
+   ],
+   "scale": [
+    0.15,
+    2.6,
+    5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 29
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "curtain",
+   "position": [
+    -21.8,
+    1.3,
+    -8.375
+   ],
+   "scale": [
+    5.3,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 9,
+     "Look": 6
+    }
+   ],
+   "id": 30
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -22.975,
+    1.3,
+    -3.225
+   ],
+   "scale": [
+    2.95,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 31
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -21,
+    2.35,
+    -3.225
+   ],
+   "scale": [
+    1,
+    0.5,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 32
+  },
+  {
+   "name": "Bedroom wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -19.825,
+    1.3,
+    -3.225
+   ],
+   "scale": [
+    1.35,
+    2.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 2,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 33
+  },
+  {
+   "name": "Wooden cabin floor",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -15.65,
+    -0.075,
+    -7.3
+   ],
+   "scale": [
+    7,
+    0.15,
+    8.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 3
+    }
+   ],
+   "id": 34
+  },
+  {
+   "name": "Wooden cabin ceiling",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -15.65,
+    3.475,
+    -7.3
+   ],
+   "scale": [
+    7,
+    0.15,
+    8.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 35
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -19.075,
+    1.7,
+    -7.3
+   ],
+   "scale": [
+    0.15,
+    3.4,
+    8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 36
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -12.225,
+    1.7,
+    -9.9
+   ],
+   "scale": [
+    0.15,
+    3.4,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 37
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -12.225,
+    2.75,
+    -8
+   ],
+   "scale": [
+    0.15,
+    1.3,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 38
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -12.225,
+    1.7,
+    -5.4
+   ],
+   "scale": [
+    0.15,
+    3.4,
+    4.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 39
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -15.65,
+    1.7,
+    -11.375
+   ],
+   "scale": [
+    7,
+    3.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 40
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -17.775,
+    1.7,
+    -3.225
+   ],
+   "scale": [
+    2.75,
+    3.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 41
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -15.6,
+    0.5,
+    -3.225
+   ],
+   "scale": [
+    1.6,
+    1,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 42
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -15.6,
+    2.75,
+    -3.225
+   ],
+   "scale": [
+    1.6,
+    1.3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 43
+  },
+  {
+   "name": "Wooden cabin wall",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -13.475,
+    1.7,
+    -3.225
+   ],
+   "scale": [
+    2.65,
+    3.4,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 3,
+     "Acoustic": 5,
+     "Look": 28
+    }
+   ],
+   "id": 44
+  },
+  {
+   "name": "Hallway floor",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -9,
+    -0.075,
+    -1.5
+   ],
+   "scale": [
+    42.3,
+    0.15,
+    3.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 5,
+     "Look": 3
+    }
+   ],
+   "id": 45
+  },
+  {
+   "name": "Hallway ceiling",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -9,
+    3.075,
+    -1.5
+   ],
+   "scale": [
+    42.3,
+    0.15,
+    3.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 46
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -30.075,
+    1.5,
+    -1.5
+   ],
+   "scale": [
+    0.15,
+    3,
+    3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 47
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    12.075,
+    1.5,
+    -2.55
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 48
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    12.075,
+    2.6,
+    -1.5
+   ],
+   "scale": [
+    0.15,
+    0.8,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 49
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    12.075,
+    1.5,
+    -0.45
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 50
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -29.475,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    1.35,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 51
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -28.3,
+    2.55,
+    -3.075
+   ],
+   "scale": [
+    1,
+    0.9,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 52
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -26.875,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    1.85,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 53
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -25.45,
+    2.55,
+    -3.075
+   ],
+   "scale": [
+    1,
+    0.9,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 54
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -23.225,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    3.45,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 55
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -21,
+    2.55,
+    -3.075
+   ],
+   "scale": [
+    1,
+    0.9,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 56
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -18.45,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    4.1,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 57
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -15.6,
+    0.5,
+    -3.075
+   ],
+   "scale": [
+    1.6,
+    1,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 58
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -15.6,
+    2.55,
+    -3.075
+   ],
+   "scale": [
+    1.6,
+    0.9,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 59
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -13.4,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    2.8,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 60
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -10.8,
+    2.7,
+    -3.075
+   ],
+   "scale": [
+    2.4,
+    0.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 61
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    1.275,
+    1.5,
+    -3.075
+   ],
+   "scale": [
+    21.75,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 62
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -16.375,
+    1.5,
+    0.075
+   ],
+   "scale": [
+    27.55,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 63
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    -2,
+    2.6,
+    0.075
+   ],
+   "scale": [
+    1.2,
+    0.8,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 64
+  },
+  {
+   "name": "Hallway wall",
+   "mesh": "box",
+   "material": "plaster",
+   "position": [
+    5.375,
+    1.5,
+    0.075
+   ],
+   "scale": [
+    13.55,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 4,
+     "Acoustic": 4,
+     "Look": 1
+    }
+   ],
+   "id": 65
+  },
+  {
+   "name": "Stairwell floor",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.3,
+    -0.075,
+    -21.3
+   ],
+   "scale": [
+    10.3,
+    0.15,
+    6.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 66
+  },
+  {
+   "name": "Stairwell ceiling",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.3,
+    12.075,
+    -21.3
+   ],
+   "scale": [
+    10.3,
+    0.15,
+    6.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 67
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.225,
+    6,
+    -22.85
+   ],
+   "scale": [
+    0.15,
+    12,
+    2.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 68
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.225,
+    7.05,
+    -20.8
+   ],
+   "scale": [
+    0.15,
+    9.9,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 69
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.225,
+    6,
+    -19.25
+   ],
+   "scale": [
+    0.15,
+    12,
+    1.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 70
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    16.375,
+    6,
+    -21.3
+   ],
+   "scale": [
+    0.15,
+    12,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 71
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.3,
+    6,
+    -24.375
+   ],
+   "scale": [
+    10.3,
+    12,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 72
+  },
+  {
+   "name": "Stairwell wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.3,
+    6,
+    -18.225
+   ],
+   "scale": [
+    10.3,
+    12,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 6,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 73
+  },
+  {
+   "name": "Glass atrium floor",
+   "mesh": "box",
+   "material": "marble",
+   "position": [
+    21.3,
+    -0.075,
+    -6
+   ],
+   "scale": [
+    18.3,
+    0.15,
+    12.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 3,
+     "Look": 27
+    }
+   ],
+   "id": 74
+  },
+  {
+   "name": "Glass atrium ceiling",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    21.3,
+    8.075,
+    -6
+   ],
+   "scale": [
+    18.3,
+    0.15,
+    12.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 75
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    12.225,
+    4,
+    -7.05
+   ],
+   "scale": [
+    0.15,
+    8,
+    9.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 76
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    12.225,
+    5.1,
+    -1.5
+   ],
+   "scale": [
+    0.15,
+    5.8,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 77
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    12.225,
+    4,
+    -0.45
+   ],
+   "scale": [
+    0.15,
+    8,
+    0.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 78
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    30.375,
+    4,
+    -6
+   ],
+   "scale": [
+    0.15,
+    8,
+    12
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 79
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    16.625,
+    4,
+    -12.075
+   ],
+   "scale": [
+    8.95,
+    8,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 80
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    22,
+    5.4,
+    -12.075
+   ],
+   "scale": [
+    1.8,
+    5.2,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 81
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    26.675,
+    4,
+    -12.075
+   ],
+   "scale": [
+    7.55,
+    8,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 82
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    16.175,
+    4,
+    0.075
+   ],
+   "scale": [
+    8.05,
+    8,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 83
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    21,
+    5.2,
+    0.075
+   ],
+   "scale": [
+    1.6,
+    5.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 84
+  },
+  {
+   "name": "Glass atrium wall",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    26.125,
+    4,
+    0.075
+   ],
+   "scale": [
+    8.65,
+    8,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "castShadows": false,
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 7,
+     "Acoustic": 6,
+     "Look": 10
+    }
+   ],
+   "id": 85
+  },
+  {
+   "name": "Steel hangar floor",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    34,
+    -0.075,
+    -28.15
+   ],
+   "scale": [
+    32.3,
+    0.15,
+    32
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 86
+  },
+  {
+   "name": "Steel hangar ceiling",
+   "mesh": "box",
+   "material": "roof",
+   "position": [
+    34,
+    14.075,
+    -28.15
+   ],
+   "scale": [
+    32.3,
+    0.15,
+    32
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 24,
+     "Look": 19
+    }
+   ],
+   "id": 87
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    17.925,
+    7,
+    -28.15
+   ],
+   "scale": [
+    0.15,
+    14,
+    31.7
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 88
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    50.075,
+    7,
+    -28.15
+   ],
+   "scale": [
+    0.15,
+    14,
+    31.7
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 89
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    34,
+    7,
+    -44.075
+   ],
+   "scale": [
+    32.3,
+    14,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 90
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    19.475,
+    7,
+    -12.225
+   ],
+   "scale": [
+    3.25,
+    14,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 91
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    22,
+    8.4,
+    -12.225
+   ],
+   "scale": [
+    1.8,
+    11.2,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 92
+  },
+  {
+   "name": "Steel hangar wall",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    36.525,
+    7,
+    -12.225
+   ],
+   "scale": [
+    27.25,
+    14,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 8,
+     "Acoustic": 7,
+     "Look": 9
+    }
+   ],
+   "id": 93
+  },
+  {
+   "name": "Stone hall floor",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -18,
+    -0.075,
+    -46.15
+   ],
+   "scale": [
+    24.3,
+    0.15,
+    48
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 94
+  },
+  {
+   "name": "Stone hall ceiling",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -18,
+    22.075,
+    -46.15
+   ],
+   "scale": [
+    24.3,
+    0.15,
+    48
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 95
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -30.075,
+    11,
+    -48.35
+   ],
+   "scale": [
+    0.15,
+    22,
+    43.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 96
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -30.075,
+    12.3,
+    -26
+   ],
+   "scale": [
+    0.15,
+    19.4,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 97
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -30.075,
+    11,
+    -23.8
+   ],
+   "scale": [
+    0.15,
+    22,
+    3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 98
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -5.925,
+    11,
+    -46.15
+   ],
+   "scale": [
+    0.15,
+    22,
+    47.7
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 99
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -18,
+    11,
+    -70.075
+   ],
+   "scale": [
+    24.3,
+    22,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 100
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -19.375,
+    11,
+    -22.225
+   ],
+   "scale": [
+    21.55,
+    22,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 101
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -8,
+    12.2,
+    -22.225
+   ],
+   "scale": [
+    1.2,
+    19.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 102
+  },
+  {
+   "name": "Stone hall wall",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -6.625,
+    11,
+    -22.225
+   ],
+   "scale": [
+    1.55,
+    22,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 9,
+     "Acoustic": 3,
+     "Look": 8
+    }
+   ],
+   "id": 103
+  },
+  {
+   "name": "Road tunnel floor",
+   "mesh": "box",
+   "material": "asphalt",
+   "position": [
+    -32.3,
+    -0.075,
+    -12
+   ],
+   "scale": [
+    4.3,
+    0.15,
+    36.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 15,
+     "Look": 14
+    }
+   ],
+   "id": 104
+  },
+  {
+   "name": "Road tunnel ceiling",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -32.3,
+    4.575,
+    -12
+   ],
+   "scale": [
+    4.3,
+    0.15,
+    36.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 105
+  },
+  {
+   "name": "Road tunnel wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -34.375,
+    2.25,
+    -12
+   ],
+   "scale": [
+    0.15,
+    4.5,
+    36
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 106
+  },
+  {
+   "name": "Road tunnel wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -30.225,
+    2.25,
+    -28.35
+   ],
+   "scale": [
+    0.15,
+    4.5,
+    3.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 107
+  },
+  {
+   "name": "Road tunnel wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -30.225,
+    3.55,
+    -26
+   ],
+   "scale": [
+    0.15,
+    1.9,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 108
+  },
+  {
+   "name": "Road tunnel wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -30.225,
+    2.25,
+    -9.65
+   ],
+   "scale": [
+    0.15,
+    4.5,
+    31.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 109
+  },
+  {
+   "name": "Road tunnel wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -32.3,
+    2.25,
+    -30.075
+   ],
+   "scale": [
+    4.3,
+    4.5,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 10,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 110
+  },
+  {
+   "name": "Corridor floor",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -10.8,
+    -0.075,
+    -11.375
+   ],
+   "scale": [
+    2.7,
+    0.15,
+    16.45
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 111
+  },
+  {
+   "name": "Corridor floor",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -3,
+    -0.075,
+    -20.875
+   ],
+   "scale": [
+    18.3,
+    0.15,
+    2.55
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 112
+  },
+  {
+   "name": "Corridor ceiling",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -10.8,
+    3.075,
+    -11.375
+   ],
+   "scale": [
+    2.7,
+    0.15,
+    16.45
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 113
+  },
+  {
+   "name": "Corridor ceiling",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -3,
+    3.075,
+    -20.875
+   ],
+   "scale": [
+    18.3,
+    0.15,
+    2.55
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 114
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -12.075,
+    1.5,
+    -15.25
+   ],
+   "scale": [
+    0.15,
+    3,
+    13.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 115
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -12.075,
+    2.55,
+    -8
+   ],
+   "scale": [
+    0.15,
+    0.9,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 116
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -12.075,
+    1.5,
+    -5.4
+   ],
+   "scale": [
+    0.15,
+    3,
+    4.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 117
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -9.525,
+    1.5,
+    -11.45
+   ],
+   "scale": [
+    0.15,
+    3,
+    16.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 118
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -10.375,
+    1.5,
+    -22.075
+   ],
+   "scale": [
+    3.55,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 119
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -8,
+    2.7,
+    -22.075
+   ],
+   "scale": [
+    1.2,
+    0.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 120
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -0.625,
+    1.5,
+    -22.075
+   ],
+   "scale": [
+    13.55,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 121
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -1.725,
+    1.5,
+    -19.525
+   ],
+   "scale": [
+    15.75,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 122
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -12.075,
+    1.5,
+    -3.225
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 123
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -10.8,
+    2.7,
+    -3.225
+   ],
+   "scale": [
+    2.4,
+    0.6,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 124
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    -9.525,
+    1.5,
+    -3.225
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.15
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 125
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.075,
+    1.5,
+    -21.775
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.75
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 126
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.075,
+    2.55,
+    -20.8
+   ],
+   "scale": [
+    0.15,
+    0.9,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 127
+  },
+  {
+   "name": "Corridor wall",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    6.075,
+    1.5,
+    -19.825
+   ],
+   "scale": [
+    0.15,
+    3,
+    0.75
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "components": [
+    {
+     "type": "Surface",
+     "Room": 5,
+     "Acoustic": 1,
+     "Look": 2
+    }
+   ],
+   "id": 128
+  },
+  {
+   "name": "Cabin door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -12.15,
+    1.045,
+    -8
+   ],
+   "scale": [
+    0.05,
+    2.09,
+    0.98
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 9,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "Hinge": [
+      334.646,
+      478.346,
+      0
+     ],
+     "OpenAngle": -95
+    }
+   ],
+   "id": 129
+  },
+  {
+   "name": "Hall door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    -8,
+    1.195,
+    -22.15
+   ],
+   "scale": [
+    1.18,
+    2.39,
+    0.05
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 10,
+     "Swing": 1.2,
+     "Creaks": 1,
+     "Hinge": [
+      872.047,
+      338.583,
+      0
+     ],
+     "OpenAngle": -95
+    }
+   ],
+   "id": 130
+  },
+  {
+   "name": "Stairwell door",
+   "mesh": "box",
+   "material": "door",
+   "position": [
+    6.15,
+    1.045,
+    -20.8
+   ],
+   "scale": [
+    0.05,
+    2.09,
+    1.18
+   ],
+   "components": [
+    {
+     "type": "Door",
+     "Index": 11,
+     "Swing": 0.9,
+     "Creaks": 1,
+     "Hinge": [
+      842.52,
+      -242.126,
+      0
+     ],
+     "OpenAngle": -95
+    }
+   ],
+   "id": 131
+  },
+  {
+   "name": "Stair 1.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    0.04,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 132
+  },
+  {
+   "name": "Stair 1.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    0.19,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 133
+  },
+  {
+   "name": "Stair 1.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    0.34,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 134
+  },
+  {
+   "name": "Stair 1.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    0.49,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 135
+  },
+  {
+   "name": "Stair 1.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    0.64,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 136
+  },
+  {
+   "name": "Stair 1.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    0.79,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 137
+  },
+  {
+   "name": "Stair 1.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    0.94,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 138
+  },
+  {
+   "name": "Stair 1.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    1.09,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 139
+  },
+  {
+   "name": "Stair 1.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    1.24,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 140
+  },
+  {
+   "name": "Stair 1.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    1.39,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 141
+  },
+  {
+   "name": "Landing 1.5 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    15.3,
+    1.39,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 142
+  },
+  {
+   "name": "Stair 2.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    1.54,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 143
+  },
+  {
+   "name": "Stair 2.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    1.69,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 144
+  },
+  {
+   "name": "Stair 2.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    1.84,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 145
+  },
+  {
+   "name": "Stair 2.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    1.99,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 146
+  },
+  {
+   "name": "Stair 2.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    2.14,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 147
+  },
+  {
+   "name": "Stair 2.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    2.29,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 148
+  },
+  {
+   "name": "Stair 2.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    2.44,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 149
+  },
+  {
+   "name": "Stair 2.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    2.59,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 150
+  },
+  {
+   "name": "Stair 2.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    2.74,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 151
+  },
+  {
+   "name": "Stair 2.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    2.89,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 152
+  },
+  {
+   "name": "Landing 3 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    7.3,
+    2.89,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 153
+  },
+  {
+   "name": "Stair 3.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    3.04,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 154
+  },
+  {
+   "name": "Stair 3.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    3.19,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 155
+  },
+  {
+   "name": "Stair 3.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    3.34,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 156
+  },
+  {
+   "name": "Stair 3.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    3.49,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 157
+  },
+  {
+   "name": "Stair 3.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    3.64,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 158
+  },
+  {
+   "name": "Stair 3.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    3.79,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 159
+  },
+  {
+   "name": "Stair 3.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    3.94,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 160
+  },
+  {
+   "name": "Stair 3.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    4.09,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 161
+  },
+  {
+   "name": "Stair 3.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    4.24,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 162
+  },
+  {
+   "name": "Stair 3.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    4.39,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 163
+  },
+  {
+   "name": "Landing 4.5 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    15.3,
+    4.39,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 164
+  },
+  {
+   "name": "Stair 4.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    4.54,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 165
+  },
+  {
+   "name": "Stair 4.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    4.69,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 166
+  },
+  {
+   "name": "Stair 4.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    4.84,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 167
+  },
+  {
+   "name": "Stair 4.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    4.99,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 168
+  },
+  {
+   "name": "Stair 4.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    5.14,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 169
+  },
+  {
+   "name": "Stair 4.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    5.29,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 170
+  },
+  {
+   "name": "Stair 4.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    5.44,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 171
+  },
+  {
+   "name": "Stair 4.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    5.59,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 172
+  },
+  {
+   "name": "Stair 4.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    5.74,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 173
+  },
+  {
+   "name": "Stair 4.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    5.89,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 174
+  },
+  {
+   "name": "Landing 6 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    7.3,
+    5.89,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 175
+  },
+  {
+   "name": "Stair 5.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    6.04,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 176
+  },
+  {
+   "name": "Stair 5.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    6.19,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 177
+  },
+  {
+   "name": "Stair 5.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    6.34,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 178
+  },
+  {
+   "name": "Stair 5.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    6.49,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 179
+  },
+  {
+   "name": "Stair 5.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    6.64,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 180
+  },
+  {
+   "name": "Stair 5.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    6.79,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 181
+  },
+  {
+   "name": "Stair 5.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    6.94,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 182
+  },
+  {
+   "name": "Stair 5.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    7.09,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 183
+  },
+  {
+   "name": "Stair 5.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    7.24,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 184
+  },
+  {
+   "name": "Stair 5.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    7.39,
+    -22.9
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 185
+  },
+  {
+   "name": "Landing 7.5 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    15.3,
+    7.39,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 186
+  },
+  {
+   "name": "Stair 6.1",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    14,
+    7.54,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 187
+  },
+  {
+   "name": "Stair 6.2",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    13.4,
+    7.69,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 188
+  },
+  {
+   "name": "Stair 6.3",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.8,
+    7.84,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 189
+  },
+  {
+   "name": "Stair 6.4",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    12.2,
+    7.99,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 190
+  },
+  {
+   "name": "Stair 6.5",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11.6,
+    8.14,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 191
+  },
+  {
+   "name": "Stair 6.6",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    11,
+    8.29,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 192
+  },
+  {
+   "name": "Stair 6.7",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    10.4,
+    8.44,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 193
+  },
+  {
+   "name": "Stair 6.8",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.8,
+    8.59,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 194
+  },
+  {
+   "name": "Stair 6.9",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    9.2,
+    8.74,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 195
+  },
+  {
+   "name": "Stair 6.10",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    8.6,
+    8.89,
+    -19.7
+   ],
+   "scale": [
+    0.6,
+    0.22,
+    2.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 196
+  },
+  {
+   "name": "Landing 9 m",
+   "mesh": "box",
+   "material": "concrete",
+   "position": [
+    7.3,
+    8.89,
+    -21.3
+   ],
+   "scale": [
+    2,
+    0.22,
+    6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 197
+  },
+  {
+   "name": "Ground",
+   "mesh": "box",
+   "material": "grass",
+   "position": [
+    0,
+    -1.01,
+    20
+   ],
+   "scale": [
+    320,
+    1.98,
+    360
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 198
+  },
+  {
+   "name": "Courtyard gravel",
+   "mesh": "box",
+   "material": "gravel",
+   "position": [
+    -57,
+    -0.047,
+    26
+   ],
+   "scale": [
+    30,
+    0.105,
+    36
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 199
+  },
+  {
+   "name": "Echo wall",
+   "mesh": "box",
+   "material": "brick",
+   "position": [
+    -75.5,
+    6,
+    26
+   ],
+   "scale": [
+    1,
+    12,
+    44
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 200
+  },
+  {
+   "name": "Road",
+   "mesh": "box",
+   "material": "asphalt",
+   "position": [
+    -32.3,
+    -0.048,
+    38
+   ],
+   "scale": [
+    4,
+    0.104,
+    64
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 201
+  },
+  {
+   "name": "Fountain basin",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -57,
+    0.25,
+    20.15
+   ],
+   "scale": [
+    4,
+    0.5,
+    0.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 202
+  },
+  {
+   "name": "Fountain basin",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -57,
+    0.25,
+    23.85
+   ],
+   "scale": [
+    4,
+    0.5,
+    0.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 203
+  },
+  {
+   "name": "Fountain basin",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -58.85,
+    0.25,
+    22
+   ],
+   "scale": [
+    0.3,
+    0.5,
+    3.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 204
+  },
+  {
+   "name": "Fountain basin",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -55.15,
+    0.25,
+    22
+   ],
+   "scale": [
+    0.3,
+    0.5,
+    3.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 205
+  },
+  {
+   "name": "Fountain water",
+   "mesh": "box",
+   "material": "water",
+   "position": [
+    -57,
+    0.19,
+    22
+   ],
+   "scale": [
+    3.4,
+    0.38,
+    3.4
+   ],
+   "id": 206
+  },
+  {
+   "name": "Fountain column",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -57,
+    0.7,
+    22
+   ],
+   "scale": [
+    0.5,
+    1.4,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 207
+  },
+  {
+   "name": "Tree trunk",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -22,
+    1.6,
+    52
+   ],
+   "scale": [
+    0.5,
+    3.2,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 208
+  },
+  {
+   "name": "Tree crown",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    -22,
+    4.75,
+    52
+   ],
+   "scale": [
+    4,
+    3.5,
+    4
+   ],
+   "id": 209
+  },
+  {
+   "name": "Tree trunk",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    6,
+    1.6,
+    44
+   ],
+   "scale": [
+    0.5,
+    3.2,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 210
+  },
+  {
+   "name": "Tree crown",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    6,
+    4.75,
+    44
+   ],
+   "scale": [
+    4,
+    3.5,
+    4
+   ],
+   "id": 211
+  },
+  {
+   "name": "Tree trunk",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -48,
+    1.6,
+    72
+   ],
+   "scale": [
+    0.5,
+    3.2,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 212
+  },
+  {
+   "name": "Tree crown",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    -48,
+    4.75,
+    72
+   ],
+   "scale": [
+    4,
+    3.5,
+    4
+   ],
+   "id": 213
+  },
+  {
+   "name": "Tree trunk",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    24,
+    1.6,
+    70
+   ],
+   "scale": [
+    0.5,
+    3.2,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 214
+  },
+  {
+   "name": "Tree crown",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    24,
+    4.75,
+    70
+   ],
+   "scale": [
+    4,
+    3.5,
+    4
+   ],
+   "id": 215
+  },
+  {
+   "name": "Tree trunk",
+   "mesh": "box",
+   "material": "log",
+   "position": [
+    -8,
+    1.6,
+    90
+   ],
+   "scale": [
+    0.5,
+    3.2,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 216
+  },
+  {
+   "name": "Tree crown",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    -8,
+    4.75,
+    90
+   ],
+   "scale": [
+    4,
+    3.5,
+    4
+   ],
+   "id": 217
+  },
+  {
+   "name": "Ball rack",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -37,
+    0.3,
+    37.7
+   ],
+   "scale": [
+    1.2,
+    0.6,
+    0.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 218
+  },
+  {
+   "name": "Bath",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -29.2,
+    0.275,
+    -4.45
+   ],
+   "scale": [
+    1.6,
+    0.55,
+    1.9
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 219
+  },
+  {
+   "name": "Sink",
+   "mesh": "box",
+   "material": "tile",
+   "position": [
+    -29.55,
+    0.775,
+    -6.85
+   ],
+   "scale": [
+    0.7,
+    0.15,
+    0.7
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 220
+  },
+  {
+   "name": "Mirror",
+   "mesh": "box",
+   "material": "glass",
+   "position": [
+    -29.98,
+    1.5,
+    -6.85
+   ],
+   "scale": [
+    0.04,
+    0.8,
+    0.7
+   ],
+   "castShadows": false,
+   "id": 221
+  },
+  {
+   "name": "Shower curtain",
+   "mesh": "box",
+   "material": "curtain",
+   "position": [
+    -28.425,
+    1.25,
+    -4.45
+   ],
+   "scale": [
+    0.05,
+    1.9,
+    1.9
+   ],
+   "id": 222
+  },
+  {
+   "name": "Towels",
+   "mesh": "box",
+   "material": "towel",
+   "position": [
+    -26.625,
+    1.25,
+    -6.15
+   ],
+   "scale": [
+    0.05,
+    0.7,
+    1.5
+   ],
+   "id": 223
+  },
+  {
+   "name": "Bath mat",
+   "mesh": "box",
+   "material": "towel",
+   "position": [
+    -27.8,
+    0.01,
+    -4.8
+   ],
+   "scale": [
+    1,
+    0.02,
+    0.8
+   ],
+   "id": 224
+  },
+  {
+   "name": "Clothes",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -25.45,
+    1.1,
+    -5.05
+   ],
+   "scale": [
+    1.7,
+    1.6,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 225
+  },
+  {
+   "name": "Bed",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -23.2,
+    0.275,
+    -7.1
+   ],
+   "scale": [
+    2,
+    0.55,
+    2.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 226
+  },
+  {
+   "name": "Pillow",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -23.2,
+    0.625,
+    -7.85
+   ],
+   "scale": [
+    1.6,
+    0.15,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 227
+  },
+  {
+   "name": "Wardrobe",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -19.675,
+    1.05,
+    -7.4
+   ],
+   "scale": [
+    0.65,
+    2.1,
+    1.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 228
+  },
+  {
+   "name": "Bedside table",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -21.75,
+    0.25,
+    -7.95
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 229
+  },
+  {
+   "name": "Fireplace",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -16.5,
+    0.8,
+    -10.95
+   ],
+   "scale": [
+    2.2,
+    1.6,
+    0.7
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 230
+  },
+  {
+   "name": "Chimney",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -16.5,
+    2.5,
+    -11.05
+   ],
+   "scale": [
+    1.2,
+    1.8,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 231
+  },
+  {
+   "name": "Embers",
+   "mesh": "box",
+   "material": "ember",
+   "position": [
+    -16.5,
+    0.4,
+    -10.6
+   ],
+   "scale": [
+    1.2,
+    0.4,
+    0.04
+   ],
+   "id": 232
+  },
+  {
+   "name": "Jukebox",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -12.85,
+    0.725,
+    -10.975
+   ],
+   "scale": [
+    0.9,
+    1.45,
+    0.55
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 233
+  },
+  {
+   "name": "Jukebox front",
+   "mesh": "box",
+   "material": "glow",
+   "position": [
+    -12.85,
+    0.975,
+    -10.68
+   ],
+   "scale": [
+    0.7,
+    0.75,
+    0.04
+   ],
+   "id": 234
+  },
+  {
+   "name": "Sofa",
+   "mesh": "box",
+   "material": "fabric",
+   "position": [
+    -16,
+    0.4,
+    -5.8
+   ],
+   "scale": [
+    3,
+    0.8,
+    0.8
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 235
+  },
+  {
+   "name": "Table",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -16,
+    0.36,
+    -8.1
+   ],
+   "scale": [
+    1.2,
+    0.72,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 236
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -25,
+    9,
+    -64
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 237
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -11,
+    9,
+    -64
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 238
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -25,
+    9,
+    -55
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 239
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -11,
+    9,
+    -55
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 240
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -25,
+    9,
+    -46
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 241
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -11,
+    9,
+    -46
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 242
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -25,
+    9,
+    -37
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 243
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -11,
+    9,
+    -37
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 244
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -25,
+    9,
+    -28
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 245
+  },
+  {
+   "name": "Pillar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -11,
+    9,
+    -28
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 246
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -20.8,
+    4,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    4,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 247
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -20.1,
+    4.574,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    5.148,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 248
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -19.4,
+    5.061,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    6.121,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 249
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -18.7,
+    5.386,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    6.772,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 250
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -18,
+    5.5,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    7,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 251
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -17.3,
+    5.386,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    6.772,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 252
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -16.6,
+    5.061,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    6.121,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 253
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -15.9,
+    4.574,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    5.148,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 254
+  },
+  {
+   "name": "Organ pipe",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -15.2,
+    4,
+    -69.7
+   ],
+   "scale": [
+    0.4,
+    4,
+    0.4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 255
+  },
+  {
+   "name": "Organ case",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -18,
+    1,
+    -69.25
+   ],
+   "scale": [
+    6.6,
+    2,
+    1.3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 256
+  },
+  {
+   "name": "Altar",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    -18,
+    0.55,
+    -61.25
+   ],
+   "scale": [
+    3,
+    1.1,
+    1.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 257
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -29.94,
+    10.5,
+    -59.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 258
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -6.06,
+    10.5,
+    -59.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 259
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -29.94,
+    10.5,
+    -50.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 260
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -6.06,
+    10.5,
+    -50.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 261
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -29.94,
+    10.5,
+    -41.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 262
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -6.06,
+    10.5,
+    -41.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 263
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -29.94,
+    10.5,
+    -32.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 264
+  },
+  {
+   "name": "Banner",
+   "mesh": "box",
+   "material": "banner",
+   "position": [
+    -6.06,
+    10.5,
+    -32.5
+   ],
+   "scale": [
+    0.08,
+    11,
+    5.2
+   ],
+   "id": 265
+  },
+  {
+   "name": "Aisle runner",
+   "mesh": "box",
+   "material": "carpet",
+   "position": [
+    -18,
+    0.01,
+    -46
+   ],
+   "scale": [
+    4,
+    0.02,
+    40
+   ],
+   "id": 266
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -55.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 267
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -55.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 268
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -55.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 269
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -55.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 270
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -53.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 271
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -53.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 272
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -53.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 273
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -53.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 274
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -51.35
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 275
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -51.14
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 276
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -51.35
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 277
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -51.14
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 278
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -49.15
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 279
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -48.94
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 280
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -49.15
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 281
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -48.94
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 282
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -46.95
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 283
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -46.74
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 284
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -46.95
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 285
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -46.74
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 286
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -44.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 287
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -44.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 288
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -44.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 289
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -44.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 290
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -42.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 291
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -42.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 292
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -42.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 293
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -42.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 294
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -40.35
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 295
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -40.14
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 296
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -40.35
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 297
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -40.14
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 298
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -38.15
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 299
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -37.94
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 300
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -38.15
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 301
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -37.94
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 302
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -35.95
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 303
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -35.74
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 304
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -35.95
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 305
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -35.74
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 306
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -33.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 307
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -33.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 308
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -33.75
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 309
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -33.54
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 310
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.225,
+    -31.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 311
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -22.55,
+    0.7,
+    -31.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 312
+  },
+  {
+   "name": "Pew",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.225,
+    -31.55
+   ],
+   "scale": [
+    3.9,
+    0.45,
+    0.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 313
+  },
+  {
+   "name": "Pew back",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    -13.45,
+    0.7,
+    -31.34
+   ],
+   "scale": [
+    3.9,
+    0.5,
+    0.08
+   ],
+   "id": 314
+  },
+  {
+   "name": "Bell",
+   "mesh": "box",
+   "material": "metal",
+   "position": [
+    -18,
+    18,
+    -68.2
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "id": 315
+  },
+  {
+   "name": "Generator",
+   "mesh": "box",
+   "material": "paint",
+   "position": [
+    34,
+    1.3,
+    -30
+   ],
+   "scale": [
+    6,
+    2.6,
+    4
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 316
+  },
+  {
+   "name": "Generator stack",
+   "mesh": "box",
+   "material": "dark",
+   "position": [
+    36,
+    4.3,
+    -31
+   ],
+   "scale": [
+    1,
+    3.4,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 317
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    22.6,
+    0.6,
+    -39.4
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 318
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    24,
+    0.6,
+    -39.4
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 319
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    23.2,
+    0.6,
+    -38
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 320
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    44.75,
+    0.75,
+    -15.25
+   ],
+   "scale": [
+    1.5,
+    1.5,
+    1.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 321
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    46.75,
+    0.75,
+    -15.25
+   ],
+   "scale": [
+    1.5,
+    1.5,
+    1.5
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 322
+  },
+  {
+   "name": "Crate",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    45.5,
+    0.5,
+    -17.5
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 323
+  },
+  {
+   "name": "Barrel",
+   "mesh": "box",
+   "material": "dark",
+   "position": [
+    40.3,
+    0.45,
+    -39.7
+   ],
+   "scale": [
+    0.6,
+    0.9,
+    0.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 324
+  },
+  {
+   "name": "Barrel",
+   "mesh": "box",
+   "material": "dark",
+   "position": [
+    41.3,
+    0.45,
+    -39.7
+   ],
+   "scale": [
+    0.6,
+    0.9,
+    0.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 325
+  },
+  {
+   "name": "Barrel",
+   "mesh": "box",
+   "material": "dark",
+   "position": [
+    40.8,
+    0.45,
+    -38.7
+   ],
+   "scale": [
+    0.6,
+    0.9,
+    0.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 326
+  },
+  {
+   "name": "Planter",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    16,
+    0.3,
+    -9
+   ],
+   "scale": [
+    1.6,
+    0.6,
+    1.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 327
+  },
+  {
+   "name": "Plant",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    16,
+    1.2,
+    -9
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "id": 328
+  },
+  {
+   "name": "Planter",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    26,
+    0.3,
+    -9
+   ],
+   "scale": [
+    1.6,
+    0.6,
+    1.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 329
+  },
+  {
+   "name": "Plant",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    26,
+    1.2,
+    -9
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "id": 330
+  },
+  {
+   "name": "Planter",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    16,
+    0.3,
+    -3
+   ],
+   "scale": [
+    1.6,
+    0.6,
+    1.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 331
+  },
+  {
+   "name": "Plant",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    16,
+    1.2,
+    -3
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "id": 332
+  },
+  {
+   "name": "Planter",
+   "mesh": "box",
+   "material": "stone",
+   "position": [
+    26,
+    0.3,
+    -3
+   ],
+   "scale": [
+    1.6,
+    0.6,
+    1.6
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 333
+  },
+  {
+   "name": "Plant",
+   "mesh": "box",
+   "material": "foliage",
+   "position": [
+    26,
+    1.2,
+    -3
+   ],
+   "scale": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "id": 334
+  },
+  {
+   "name": "Bench",
+   "mesh": "box",
+   "material": "wood",
+   "position": [
+    13.4,
+    0.225,
+    -6.5
+   ],
+   "scale": [
+    0.8,
+    0.45,
+    3
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box"
+   },
+   "id": 335
+  },
+  {
+   "name": "Tunnel lamp",
+   "mesh": "box",
+   "material": "sodium",
+   "position": [
+    -32.3,
+    4.44,
+    -26
+   ],
+   "scale": [
+    0.6,
+    0.12,
+    0.8
+   ],
+   "id": 336
+  },
+  {
+   "name": "Tunnel lamp",
+   "mesh": "box",
+   "material": "sodium",
+   "position": [
+    -32.3,
+    4.44,
+    -19
+   ],
+   "scale": [
+    0.6,
+    0.12,
+    0.8
+   ],
+   "id": 337
+  },
+  {
+   "name": "Tunnel lamp",
+   "mesh": "box",
+   "material": "sodium",
+   "position": [
+    -32.3,
+    4.44,
+    -12
+   ],
+   "scale": [
+    0.6,
+    0.12,
+    0.8
+   ],
+   "id": 338
+  },
+  {
+   "name": "Tunnel lamp",
+   "mesh": "box",
+   "material": "sodium",
+   "position": [
+    -32.3,
+    4.44,
+    -5
+   ],
+   "scale": [
+    0.6,
+    0.12,
+    0.8
+   ],
+   "id": 339
+  },
+  {
+   "name": "Tunnel lamp",
+   "mesh": "box",
+   "material": "sodium",
+   "position": [
+    -32.3,
+    4.44,
+    2
+   ],
+   "scale": [
+    0.6,
+    0.12,
+    0.8
+   ],
+   "id": 340
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    11.3,
+    2.785,
+    -21.3
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 341
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -28.3,
+    2.435,
+    -5.3
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 342
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -25.45,
+    2.285,
+    -4.3
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 343
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -21.8,
+    2.385,
+    -5.8
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 344
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -15.6,
+    3.085,
+    -7.3
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 345
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -26,
+    2.785,
+    -1.5
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 346
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -17,
+    2.785,
+    -1.5
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 347
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -8,
+    2.785,
+    -1.5
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 348
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    2,
+    2.785,
+    -1.5
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 349
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    9,
+    2.785,
+    -1.5
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 350
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -10.8,
+    2.785,
+    -6
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 351
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -10.8,
+    2.785,
+    -14
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 352
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    -6,
+    2.785,
+    -20.8
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 353
+  },
+  {
+   "name": "Lamp",
+   "mesh": "box",
+   "material": "lamp",
+   "position": [
+    2,
+    2.785,
+    -20.8
+   ],
+   "scale": [
+    0.3,
+    0.07,
+    0.3
+   ],
+   "id": 354
+  },
+  {
+   "name": "Jukebox music",
+   "position": [
+    -12.85,
+    1.1,
+    -10.4
+   ],
+   "rotation": [
+    0,
+    -1,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 0,
+     "Volume": 0.45,
+     "Range": 3000,
+     "Radius": 10,
+     "Directivity": 0.35,
+     "Priority": 250,
+     "Clip": 0
+    }
+   ],
+   "id": 355
+  },
+  {
+   "name": "Fire",
+   "position": [
+    -16.5,
+    0.5,
+    -10.3
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 1,
+     "Volume": 0.55,
+     "Range": 1600,
+     "Radius": 12,
+     "Priority": 150,
+     "Clip": 3
+    }
+   ],
+   "id": 356
+  },
+  {
+   "name": "Extractor fan",
+   "position": [
+    -28.3,
+    2.4,
+    -6.5
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 2,
+     "Volume": 0.22,
+     "Range": 1200,
+     "Priority": 120,
+     "Clip": 2
+    }
+   ],
+   "id": 357
+  },
+  {
+   "name": "Organ",
+   "position": [
+    -18,
+    3.5,
+    -68.2
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 3,
+     "Volume": 0.3,
+     "Range": 6000,
+     "Radius": 60,
+     "Priority": 240,
+     "Clip": 1
+    }
+   ],
+   "id": 358
+  },
+  {
+   "name": "Generator",
+   "position": [
+    34,
+    1.3,
+    -27.4
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 4,
+     "Volume": 0.5,
+     "Range": 4000,
+     "Radius": 40,
+     "Priority": 200,
+     "Clip": 4
+    }
+   ],
+   "id": 359
+  },
+  {
+   "name": "Fountain",
+   "position": [
+    -57,
+    0.6,
+    22
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 5,
+     "Volume": 0.7,
+     "Range": 2400,
+     "Radius": 30,
+     "Priority": 150,
+     "Clip": 5
+    }
+   ],
+   "id": 360
+  },
+  {
+   "name": "Birds",
+   "position": [
+    6,
+    5.2,
+    44
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 6,
+     "Volume": 0.6,
+     "Range": 3600,
+     "Radius": 40,
+     "Priority": 90,
+     "Clip": 6
+    }
+   ],
+   "id": 361
+  },
+  {
+   "name": "Birds",
+   "position": [
+    -48,
+    5.2,
+    72
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 7,
+     "Volume": 0.5,
+     "Range": 3600,
+     "Radius": 40,
+     "Priority": 80,
+     "Pitch": 1.08,
+     "Clip": 6
+    }
+   ],
+   "id": 362
+  },
+  {
+   "name": "Rain on the roof",
+   "position": [
+    21.3,
+    7.4,
+    -6
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 9,
+     "Volume": 0.6,
+     "Range": 2200,
+     "Radius": 250,
+     "Priority": 160,
+     "Clip": 8
+    }
+   ],
+   "id": 363
+  },
+  {
+   "name": "Dripping tap",
+   "position": [
+    -29.55,
+    0.88,
+    -6.85
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": -1,
+     "Variants": 2,
+     "Volume": 0.45,
+     "Range": 1200,
+     "Interval": 1.6,
+     "Jitter": 0.9,
+     "Clip": 11
+    }
+   ],
+   "id": 364
+  },
+  {
+   "name": "Church bell",
+   "position": [
+    -18,
+    17,
+    -68.2
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": -1,
+     "Volume": 0.9,
+     "Range": 8000,
+     "Interval": 20,
+     "Jitter": 0,
+     "Delay": 26,
+     "Clip": 14
+    }
+   ],
+   "id": 365
+  },
+  {
+   "name": "Drone",
+   "mesh": "drone",
+   "material": "dark",
+   "position": [
+    -140,
+    14,
+    35
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 10,
+     "Clip": 9,
+     "Volume": 0.8,
+     "Range": 8000,
+     "Radius": 12,
+     "Priority": 220,
+     "Travel": [
+      0,
+      -9448.819,
+      0
+     ],
+     "Speed": 787.4015748031496
+    }
+   ],
+   "id": 366
+  },
+  {
+   "name": "Car",
+   "mesh": "car",
+   "material": "car",
+   "position": [
+    -31.3,
+    0.7,
+    70
+   ],
+   "components": [
+    {
+     "type": "Emitter",
+     "Slot": 11,
+     "Clip": 10,
+     "Volume": 0.85,
+     "Range": 6000,
+     "Radius": 30,
+     "Priority": 220,
+     "Travel": [
+      3464.567,
+      0,
+      0
+     ],
+     "Speed": 590.5511811023622,
+     "Delay": 2
+    }
+   ],
+   "id": 367
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -37.4,
+    0.72,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 0
+    }
+   ],
+   "id": 368
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -37,
+    0.72,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 1
+    }
+   ],
+   "id": 369
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -36.6,
+    0.72,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 2
+    }
+   ],
+   "id": 370
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -37.4,
+    0.95,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 3
+    }
+   ],
+   "id": 371
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -37,
+    0.95,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 4
+    }
+   ],
+   "id": 372
+  },
+  {
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    -36.6,
+    0.95,
+    37.7
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "sphere",
+    "radius": 0.11,
+    "mass": 0.4,
+    "restitution": 0.72,
+    "friction": 0.5,
+    "linear_damping": 0.05,
+    "angular_damping": 0.3
+   },
+   "components": [
+    {
+     "type": "Ball",
+     "Index": 5
+    }
+   ],
+   "id": 373
+  },
+  {
+   "name": "Player",
+   "position": [
+    -38,
+    0,
+    40
+   ],
+   "components": [
+    {
+     "type": "Showcase",
+     "StartYaw": 59.036,
+     "Balls": 6
+    }
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "capsule",
+    "radius": 0.3,
+    "start": [
+     0,
+     0.7,
+     0
+    ],
+    "end": [
+     0,
+     1,
+     0
+    ],
+    "mass": 80,
+    "friction": 0,
+    "restitution": 0,
+    "gravity_scale": 0,
+    "lock_rotation": true
+   },
+   "id": 374
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    11.3,
+    2.7,
+    -21.3
+   ],
+   "color": [
+    0.9,
+    0.95,
+    1
+   ],
+   "intensity": 0.5,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    11.3,
+    6.2,
+    -21.3
+   ],
+   "color": [
+    0.9,
+    0.95,
+    1
+   ],
+   "intensity": 0.5,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    11.3,
+    9.7,
+    -21.3
+   ],
+   "color": [
+    0.9,
+    0.95,
+    1
+   ],
+   "intensity": 0.5,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    -28.3,
+    2.35,
+    -5.3
+   ],
+   "color": [
+    0.85,
+    0.95,
+    1
+   ],
+   "intensity": 0.45,
+   "range": 5
+  },
+  {
+   "type": "point",
+   "position": [
+    -25.45,
+    2.2,
+    -4.3
+   ],
+   "color": [
+    1,
+    0.85,
+    0.6
+   ],
+   "intensity": 0.2,
+   "range": 3
+  },
+  {
+   "type": "point",
+   "position": [
+    -21.8,
+    2.3,
+    -5.8
+   ],
+   "color": [
+    1,
+    0.8,
+    0.55
+   ],
+   "intensity": 0.35,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -15.6,
+    3,
+    -7.3
+   ],
+   "color": [
+    1,
+    0.8,
+    0.55
+   ],
+   "intensity": 0.5,
+   "range": 8
+  },
+  {
+   "type": "point",
+   "position": [
+    -16.5,
+    0.8,
+    -10.2
+   ],
+   "color": [
+    1,
+    0.5,
+    0.2
+   ],
+   "intensity": 0.5,
+   "range": 5
+  },
+  {
+   "type": "point",
+   "position": [
+    -26,
+    2.7,
+    -1.5
+   ],
+   "color": [
+    1,
+    0.88,
+    0.7
+   ],
+   "intensity": 0.4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -17,
+    2.7,
+    -1.5
+   ],
+   "color": [
+    1,
+    0.88,
+    0.7
+   ],
+   "intensity": 0.4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -8,
+    2.7,
+    -1.5
+   ],
+   "color": [
+    1,
+    0.88,
+    0.7
+   ],
+   "intensity": 0.4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    2,
+    2.7,
+    -1.5
+   ],
+   "color": [
+    1,
+    0.88,
+    0.7
+   ],
+   "intensity": 0.4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    9,
+    2.7,
+    -1.5
+   ],
+   "color": [
+    1,
+    0.88,
+    0.7
+   ],
+   "intensity": 0.4,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -10.8,
+    2.7,
+    -6
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 0.35,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -10.8,
+    2.7,
+    -14
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 0.35,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -6,
+    2.7,
+    -20.8
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 0.35,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    2,
+    2.7,
+    -20.8
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 0.35,
+   "range": 6
+  },
+  {
+   "type": "point",
+   "position": [
+    -18,
+    12,
+    -62
+   ],
+   "color": [
+    1,
+    0.85,
+    0.65
+   ],
+   "intensity": 2.4,
+   "range": 26
+  },
+  {
+   "type": "point",
+   "position": [
+    -18,
+    12,
+    -48
+   ],
+   "color": [
+    1,
+    0.85,
+    0.65
+   ],
+   "intensity": 2.4,
+   "range": 26
+  },
+  {
+   "type": "point",
+   "position": [
+    -18,
+    12,
+    -34
+   ],
+   "color": [
+    1,
+    0.85,
+    0.65
+   ],
+   "intensity": 2.4,
+   "range": 26
+  },
+  {
+   "type": "point",
+   "position": [
+    -18,
+    5,
+    -66
+   ],
+   "color": [
+    1,
+    0.8,
+    0.55
+   ],
+   "intensity": 0.8,
+   "range": 10
+  },
+  {
+   "type": "point",
+   "position": [
+    26,
+    11,
+    -20
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 1.6,
+   "range": 18
+  },
+  {
+   "type": "point",
+   "position": [
+    42,
+    11,
+    -20
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 1.6,
+   "range": 18
+  },
+  {
+   "type": "point",
+   "position": [
+    26,
+    11,
+    -36
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 1.6,
+   "range": 18
+  },
+  {
+   "type": "point",
+   "position": [
+    42,
+    11,
+    -36
+   ],
+   "color": [
+    0.85,
+    0.92,
+    1
+   ],
+   "intensity": 1.6,
+   "range": 18
+  },
+  {
+   "type": "point",
+   "position": [
+    21.3,
+    6,
+    -6
+   ],
+   "color": [
+    0.9,
+    0.95,
+    1
+   ],
+   "intensity": 0.7,
+   "range": 14
+  },
+  {
+   "type": "point",
+   "position": [
+    -32.3,
+    4.1,
+    -26
+   ],
+   "color": [
+    1,
+    0.7,
+    0.35
+   ],
+   "intensity": 0.55,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    -32.3,
+    4.1,
+    -19
+   ],
+   "color": [
+    1,
+    0.7,
+    0.35
+   ],
+   "intensity": 0.55,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    -32.3,
+    4.1,
+    -12
+   ],
+   "color": [
+    1,
+    0.7,
+    0.35
+   ],
+   "intensity": 0.55,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    -32.3,
+    4.1,
+    -5
+   ],
+   "color": [
+    1,
+    0.7,
+    0.35
+   ],
+   "intensity": 0.55,
+   "range": 7
+  },
+  {
+   "type": "point",
+   "position": [
+    -32.3,
+    4.1,
+    2
+   ],
+   "color": [
+    1,
+    0.7,
+    0.35
+   ],
+   "intensity": 0.55,
+   "range": 7
+  }
+ ]
+}

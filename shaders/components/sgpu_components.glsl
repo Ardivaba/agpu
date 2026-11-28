@@ -200,6 +200,9 @@ void sgSetEntityVisible(uint entity, bool v)
     if (s == SG_NONE) return;
     if (v) sg_instances[s].flags |= SG_INSTANCE_VISIBLE; else sg_instances[s].flags &= ~SG_INSTANCE_VISIBLE;
 }
+/* The render material the entity is drawn with: a scene material index (0 = "default", then the scene file's
+   "materials" in order), SG_NONE = the mesh's own. What it looks like only: the acoustic material is Acoustics.SetMaterial. */
+void sgSetEntityMaterial(uint entity, uint material) { uint s = sgSceneFindEntity(entity); if (s != SG_NONE) sg_instances[s].material = material; }
 uint sgEntityBody(uint entity) { uint s = sgSceneFindEntity(entity); return s == SG_NONE ? SG_NONE : sgSceneBody(s); }
 /* The copies of the entity's copied virtual-geometry mesh that are live this frame (flag bits 16..31 = count + 1):
    only those are seeded and drawn (scene_vg_select.glsl sgVgLiveCopies). */

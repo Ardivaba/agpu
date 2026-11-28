@@ -1,0 +1,203 @@
+{
+ "about": "The showcase's sounds, generated with ElevenLabs by tools/make-sounds.mjs (tools/sfx.mjs: newest model, trimmed, normalised, loops made seamless). Every prompt asks for a dry, close sound: the engine's acoustic simulation adds the room. Order matters: Code/Sfx.gs gets each sound's index in this list.",
+ "sounds": [
+  {
+   "name": "music",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 30,
+   "influence": 0.6,
+   "prompt": "upbeat 1950s jazz swing instrumental from a jukebox: walking upright bass, brushed snare drum, bright piano and muted trumpet melody, close-miked studio recording, completely dry, no reverb, no vocals, seamless loop"
+  },
+  {
+   "name": "organ",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 30,
+   "influence": 0.6,
+   "prompt": "slow solemn pipe organ playing sustained minor chords that change every few seconds, close-miked, dry recording with no room reverb and no echo, seamless loop"
+  },
+  {
+   "name": "fan",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 10,
+   "prompt": "small bathroom extractor fan running, steady electric whirr and hum, close, dry, seamless loop"
+  },
+  {
+   "name": "fire",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 15,
+   "prompt": "wood fire crackling and popping in a fireplace, close, dry, no reverb, seamless loop"
+  },
+  {
+   "name": "machine",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 15,
+   "prompt": "large industrial generator machinery running, deep steady mechanical hum with a slow rhythmic metallic clank, close, dry, seamless loop"
+  },
+  {
+   "name": "fountain",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 15,
+   "prompt": "small stone garden fountain, water splashing and trickling into a basin, close, dry, seamless loop"
+  },
+  {
+   "name": "birds",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 20,
+   "prompt": "songbirds chirping and singing in a tree on a spring morning, close, no wind, no traffic, seamless loop"
+  },
+  {
+   "name": "wind",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 20,
+   "prompt": "gentle wind blowing across an open meadow, soft gusts and rustling grass, no birds, seamless loop"
+  },
+  {
+   "name": "rain",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 20,
+   "prompt": "steady rain pattering on a glass roof, close, no thunder, seamless loop"
+  },
+  {
+   "name": "drone",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 8,
+   "prompt": "quadcopter drone hovering, steady high buzzing propellers, close, dry, constant pitch, seamless loop"
+  },
+  {
+   "name": "car",
+   "ext": "ogg",
+   "loop": true,
+   "duration": 8,
+   "prompt": "car engine running at a constant speed, steady revs and tyre hum, close, dry, no passing, no doppler, seamless loop"
+  },
+  {
+   "name": "drip",
+   "variants": 3,
+   "duration": 0.6,
+   "prompt": "a single clear water drop falling from a tap into a ceramic sink, one plink, close, dry, no reverb"
+  },
+  {
+   "name": "bell",
+   "duration": 6,
+   "prompt": "one strike of a large church bell, a single deep bong ringing out, close-miked, dry, no reverb"
+  },
+  {
+   "name": "thunder",
+   "variants": 2,
+   "duration": 7,
+   "prompt": "a distant thunder clap rolling and rumbling away, outdoors"
+  },
+  {
+   "name": "step_hard",
+   "variants": 4,
+   "duration": 0.5,
+   "prompt": "a single footstep, hard leather shoe on a concrete floor, close, dry, no reverb"
+  },
+  {
+   "name": "step_wood",
+   "variants": 4,
+   "duration": 0.5,
+   "prompt": "a single footstep, leather shoe on a wooden floorboard, close, dry, no reverb"
+  },
+  {
+   "name": "step_soft",
+   "variants": 3,
+   "duration": 0.5,
+   "prompt": "a single footstep on thick carpet, a soft muffled thud, close, dry"
+  },
+  {
+   "name": "step_tile",
+   "variants": 3,
+   "duration": 0.5,
+   "prompt": "a single footstep, hard shoe heel on a ceramic tile floor, a sharp click, close, dry, no reverb"
+  },
+  {
+   "name": "step_metal",
+   "variants": 3,
+   "duration": 0.5,
+   "prompt": "a single footstep on a steel plate floor, a dull metallic clank, close, dry, no reverb"
+  },
+  {
+   "name": "step_grass",
+   "variants": 3,
+   "duration": 0.5,
+   "prompt": "a single footstep on grass, a soft rustle, close, dry"
+  },
+  {
+   "name": "step_gravel",
+   "variants": 3,
+   "duration": 0.6,
+   "prompt": "a single footstep on gravel, a crunch, close, dry"
+  },
+  {
+   "name": "door_open",
+   "variants": 2,
+   "duration": 1.5,
+   "prompt": "an old wooden door creaking open slowly, close, dry, no reverb"
+  },
+  {
+   "name": "door_close",
+   "variants": 2,
+   "duration": 1,
+   "prompt": "a wooden door shutting with a solid slam and a latch click, close, dry, no reverb"
+  },
+  {
+   "name": "clap",
+   "variants": 2,
+   "duration": 0.5,
+   "prompt": "a single sharp hand clap, close, completely dry, no reverb, no echo"
+  },
+  {
+   "name": "shout",
+   "variants": 2,
+   "duration": 1.2,
+   "influence": 0.5,
+   "prompt": "a man shouting 'hey!' once, loud, close, completely dry, no reverb, no echo"
+  },
+  {
+   "name": "whistle",
+   "duration": 1.5,
+   "prompt": "a person whistling a short rising two-note whistle, close, completely dry, no reverb"
+  },
+  {
+   "name": "ball_hard",
+   "variants": 3,
+   "duration": 0.5,
+   "prompt": "a rubber ball bouncing once on a hard concrete floor, a single bounce, close, dry, no reverb"
+  },
+  {
+   "name": "ball_wood",
+   "variants": 2,
+   "duration": 0.5,
+   "prompt": "a rubber ball bouncing once on a wooden floor, a single hollow bounce, close, dry, no reverb"
+  },
+  {
+   "name": "ball_metal",
+   "variants": 2,
+   "duration": 0.6,
+   "prompt": "a rubber ball hitting a steel sheet once, a metallic bong, close, dry, no reverb"
+  },
+  {
+   "name": "ball_soft",
+   "variants": 2,
+   "duration": 0.5,
+   "prompt": "a rubber ball landing once on carpet, a soft dull thud, close, dry"
+  },
+  {
+   "name": "ball_glass",
+   "variants": 2,
+   "duration": 0.5,
+   "prompt": "a rubber ball bouncing off a glass window pane once, a glassy knock, close, dry, no reverb"
+  }
+ ]
+}

@@ -17,6 +17,9 @@ namespace Sandbox
 		[Glsl( "sgEntityScale({this})" )] public Vector3 WorldScale => default;
 		[Glsl( "sgEntityTransform({this})" )] public Transform WorldTransform => default;
 		[GlslSet( "sgSetEntityVisible({this}, {value})" )] public bool Visible { set { } }
+		/// <summary>The render material it is drawn with from now on: a scene material index (0 "default", then the scene
+		/// file's "materials" in order; -1 the mesh's own). Looks only: what sound hears is <see cref="Acoustics.SetMaterial(GameObject, int)"/>.</summary>
+		[GlslSet( "sgSetEntityMaterial({this}, uint({value}))" )] public int RenderMaterial { set { } }
 		/// <summary>Project this mesh's culling bounds with Camera.CurvatureRadius. Its vertex shader must apply the same island-centred spherical chart projection.</summary>
 		[GlslSet( "sgSetEntityCurvedBounds({this}, {value})" )] public bool CurvedBounds { set { } }
 		/// <summary>How many copies of this GameObject's copied virtual-geometry mesh ("virtualCopies") are live this frame:

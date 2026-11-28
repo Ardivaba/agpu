@@ -404,6 +404,28 @@ namespace Sandbox.Gpu
 		[Glsl( "sgAcousticMaterial({0}, {1:acoustic})" )] public static void SetMaterial( GameObject gameObject, string material ) { }
 		/// <summary>The same by material index (the built-ins in the order above from 0, then the project's own).</summary>
 		[Glsl( "sgAcousticMaterial({0}, {1})" )] public static void SetMaterial( GameObject gameObject, int material ) { }
+
+		/// <summary>
+		/// A/B while it plays: false keeps the simulation running but renders every positional sound free field (the
+		/// direct sound panned and attenuated by distance: nothing in the way, no openings, echoes or room), true brings
+		/// the simulation back. Takes effect at the next simulation update.
+		/// </summary>
+		[Glsl( "sgAcousticControl(({0}) ? 1 : 0, -1)" )] public static void SetEnabled( bool on ) { }
+		/// <summary>The quality preset while it plays: 0 low, 1 medium, 2 high, 3 ultra (docs/audio.md); the project's own
+		/// overrides of rays, bounces and so on are replaced by the preset's.</summary>
+		[Glsl( "sgAcousticControl(-1, {0})" )] public static void SetQuality( int quality ) { }
+		/// <summary>The simulation is on and not bypassed (a frame or two after <see cref="SetEnabled"/>).</summary>
+		[Glsl( "sgAcousticsOn()" )] public static bool Enabled => false;
+		/// <summary>The quality preset in use (0 low .. 3 ultra).</summary>
+		[Glsl( "sgAcousticsQuality()" )] public static int Quality => 0;
+		/// <summary>The simulation's reverberation time where the listener is, seconds (T60 at 500 Hz - 1 kHz, smoothed); 0 when off.</summary>
+		[Glsl( "sgAcousticsReverbTime()" )] public static float ReverbTime => 0;
+		/// <summary>The same per octave band 0..7 (62.5 Hz .. 8 kHz).</summary>
+		[Glsl( "sgAcousticsT60({0})" )] public static float ReverbTimeBand( int band ) => 0;
+		/// <summary>Sound sources the simulation heard in its last update.</summary>
+		[Glsl( "sgAcousticsSources()" )] public static int ActiveSources => 0;
+		/// <summary>The mean free path of the listener's surroundings, metres (about 4 V / S in a closed room).</summary>
+		[Glsl( "sgAcousticsMeanFreePath()" )] public static float MeanFreePath => 0;
 	}
 
 	/// <summary>The game camera (driven from the GPU).</summary>

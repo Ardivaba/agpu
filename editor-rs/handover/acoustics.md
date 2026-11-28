@@ -1,5 +1,14 @@
 # Handover: acoustics (GPU acoustic simulation)
 
+## 29 Nov: changes by audio-showcase (see audio-showcase.md)
+
+* Event 11 `SG_AUDIO_EVENT_ACOUSTIC_CONTROL` (live A/B bypass, live quality presets: `set_quality`), binding 29
+  `SG_AcousticsInfo` for GPU# read-backs (`Acoustics.ReverbTime` ...), declared only when `ac_project_on`.
+* Stages spread: probes in batch 1, sssp + paths in batch 2 (when an update spans 3+ frames).
+* Toroidal probe slots (`acWrap`, `acProbeCell`, `acProbeIndex`): a grid move re-tests only the new cells and the layer
+  beside them (state 2 + the move in AC_PROBE_STATE+4..6; 1 = all, on the first update or a jump of half the grid).
+  SSSP skips edges that point out of the grid. Worst frame on the showcase 8.8 -> ~3 ms while walking.
+
 ## Top block (28 Nov, end of session)
 
 **Done, and how it was verified**

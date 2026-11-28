@@ -1,0 +1,309 @@
+{
+  "info": {
+    "name": "Audio Showcase",
+    "description": "Walk through rooms of every size and material and hear the ray traced acoustics: a tiled bathroom, a carpeted bedroom, a wooden cabin with a fireplace and a jukebox, an L corridor, a closet, a concrete stairwell, a steel hangar, a stone hall, a glass atrium in the rain, a road tunnel, a courtyard with one echo wall and an open field. A/B the simulation, change quality and what a room is made of, take the guided tour. Sounds: node tools/make-sounds.mjs (ElevenLabs, not in the repository)."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "components": "Code",
+    "scenes": {
+      "showcase": "scenes/showcase.json"
+    },
+    "scene": "showcase",
+    "maxInstances": 4096,
+    "physics": {
+      "maxBodies": 512,
+      "maxQueries": 64,
+      "substeps": 2,
+      "cellSize": 16,
+      "maxRagdolls": 0
+    },
+    "audio": {
+      "acoustics": {
+        "quality": "medium"
+      },
+      "materials": {
+        "concrete": {
+          "transmissionLossDb": [
+            19,
+            20,
+            22,
+            25,
+            29,
+            32.5,
+            35,
+            37.5
+          ]
+        },
+        "brick": {
+          "transmissionLossDb": [
+            15,
+            16,
+            18,
+            21,
+            24,
+            27.5,
+            30,
+            31.5
+          ]
+        },
+        "stone": {
+          "transmissionLossDb": [
+            20,
+            22,
+            24,
+            27.5,
+            31,
+            35,
+            37.5,
+            40
+          ]
+        },
+        "plaster": {
+          "transmissionLossDb": [
+            7,
+            9,
+            13,
+            17,
+            20,
+            21.5,
+            19,
+            22
+          ]
+        },
+        "wood": {
+          "transmissionLossDb": [
+            8,
+            9,
+            10,
+            11.5,
+            13,
+            14.5,
+            13.5,
+            15
+          ]
+        },
+        "glass": {
+          "transmissionLossDb": [
+            6.5,
+            8,
+            10,
+            12,
+            14,
+            15.5,
+            12,
+            14
+          ]
+        },
+        "metal": {
+          "transmissionLossDb": [
+            4,
+            6,
+            9,
+            12,
+            15,
+            18,
+            21,
+            23
+          ]
+        },
+        "carpet": {
+          "transmissionLossDb": [
+            1,
+            1,
+            1.5,
+            1.5,
+            2,
+            2.5,
+            3,
+            3.5
+          ]
+        },
+        "curtain": {
+          "transmissionLossDb": [
+            0.5,
+            0.5,
+            1,
+            1,
+            1.5,
+            2,
+            2.5,
+            3
+          ]
+        },
+        "tile": {
+          "transmissionLossDb": [
+            15,
+            16,
+            18,
+            21,
+            24,
+            27.5,
+            30,
+            31.5
+          ]
+        },
+        "fabric": {
+          "transmissionLossDb": [
+            1,
+            1.5,
+            2,
+            2.5,
+            3,
+            3.5,
+            4,
+            4.5
+          ]
+        },
+        "door": {
+          "absorption": [
+            0.15,
+            0.15,
+            0.11,
+            0.1,
+            0.07,
+            0.06,
+            0.07,
+            0.07
+          ],
+          "scattering": [
+            0.1,
+            0.15,
+            0.2
+          ],
+          "transmissionLossDb": [
+            16,
+            18,
+            20,
+            23,
+            26,
+            29,
+            27,
+            30
+          ]
+        },
+        "pane": {
+          "absorption": [
+            0.35,
+            0.35,
+            0.25,
+            0.18,
+            0.12,
+            0.07,
+            0.04,
+            0.04
+          ],
+          "scattering": [
+            0.02,
+            0.04,
+            0.05
+          ],
+          "transmissionLossDb": [
+            13,
+            16,
+            20,
+            24,
+            28,
+            31,
+            24,
+            28
+          ]
+        },
+        "roof": {
+          "absorption": [
+            0.12,
+            0.12,
+            0.18,
+            0.28,
+            0.35,
+            0.35,
+            0.3,
+            0.3
+          ],
+          "scattering": [
+            0.1,
+            0.2,
+            0.3
+          ],
+          "transmissionLossDb": [
+            4,
+            6,
+            9,
+            12,
+            15,
+            18,
+            21,
+            23
+          ]
+        }
+      }
+    },
+    "events": {
+      "sounds": [
+        "sounds/music.ogg",
+        "sounds/organ.ogg",
+        "sounds/fan.ogg",
+        "sounds/fire.ogg",
+        "sounds/machine.ogg",
+        "sounds/fountain.ogg",
+        "sounds/birds.ogg",
+        "sounds/wind.ogg",
+        "sounds/rain.ogg",
+        "sounds/drone.ogg",
+        "sounds/car.ogg",
+        "sounds/drip-1.wav",
+        "sounds/drip-2.wav",
+        "sounds/drip-3.wav",
+        "sounds/bell.wav",
+        "sounds/thunder-1.wav",
+        "sounds/thunder-2.wav",
+        "sounds/step_hard-1.wav",
+        "sounds/step_hard-2.wav",
+        "sounds/step_hard-3.wav",
+        "sounds/step_hard-4.wav",
+        "sounds/step_wood-1.wav",
+        "sounds/step_wood-2.wav",
+        "sounds/step_wood-3.wav",
+        "sounds/step_wood-4.wav",
+        "sounds/step_soft-1.wav",
+        "sounds/step_soft-2.wav",
+        "sounds/step_soft-3.wav",
+        "sounds/step_tile-1.wav",
+        "sounds/step_tile-2.wav",
+        "sounds/step_tile-3.wav",
+        "sounds/step_metal-1.wav",
+        "sounds/step_metal-2.wav",
+        "sounds/step_metal-3.wav",
+        "sounds/step_grass-1.wav",
+        "sounds/step_grass-2.wav",
+        "sounds/step_grass-3.wav",
+        "sounds/step_gravel-1.wav",
+        "sounds/step_gravel-2.wav",
+        "sounds/step_gravel-3.wav",
+        "sounds/door_open-1.wav",
+        "sounds/door_open-2.wav",
+        "sounds/door_close-1.wav",
+        "sounds/door_close-2.wav",
+        "sounds/clap-1.wav",
+        "sounds/clap-2.wav",
+        "sounds/shout-1.wav",
+        "sounds/shout-2.wav",
+        "sounds/whistle.wav",
+        "sounds/ball_hard-1.wav",
+        "sounds/ball_hard-2.wav",
+        "sounds/ball_hard-3.wav",
+        "sounds/ball_wood-1.wav",
+        "sounds/ball_wood-2.wav",
+        "sounds/ball_metal-1.wav",
+        "sounds/ball_metal-2.wav",
+        "sounds/ball_soft-1.wav",
+        "sounds/ball_soft-2.wav",
+        "sounds/ball_glass-1.wav",
+        "sounds/ball_glass-2.wav"
+      ],
+      "voices": 24,
+      "preload": true
+    }
+  }
+}

@@ -215,6 +215,8 @@ fn main() {
         });
     }
     guard_terminate();
+    // the built-in recorder sees each window frame through GPUI's renderer (recorder.rs; idle until a recording)
+    recorder::install();
     let mut application = gpui_platform::application();
     if background {
         // before the run loop: no Dock icon, never the active application (on macOS "headless" is the accessory

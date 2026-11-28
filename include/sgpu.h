@@ -1092,6 +1092,15 @@ typedef struct sg_acoustics_debug {
 } sg_acoustics_debug;
 SG_API sg_result sg_audio_acoustics_debug(sg_game* game, uint32_t index, sg_acoustics_debug* out);
 
+/* ---------------------------------------------------------------- audio: the final mix for a host's recorder (append-only) */
+/* A process-wide tap of the final mix (after the limiter), the one the built-in video recorder uses: fn gets every
+   mixed block of every audio device of the process, interleaved stereo float at sample_rate (48000), on the thread
+   that mixed it (the device's audio thread, or the game thread for a capture). Keep fn short and non-blocking.
+   fn NULL clears it. Set and clear wait until no call is in flight, so after sg_audio_set_tap(NULL, NULL) returns the
+   old user pointer is no longer used. One tap at a time: sg_view_record_start sets it too. (The function pointer type
+   is spelled out so this declaration matches src/audio/audio.h's sg_audio_tap_fn.) */
+SG_API void sg_audio_set_tap(void (*fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate), void* user);
+
 #ifdef __cplusplus
 }
 #endif
