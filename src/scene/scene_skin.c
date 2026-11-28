@@ -62,7 +62,7 @@ void scene_skin_destroy(sg_scene* s)
     for (uint32_t i = 0; i < s->upload_count; i++) free(s->uploads[i].data);
     free(s->skeletons); free(s->clips); free(s->skin_cpu); free(s->anim_cpu); free(s->palette_free); free(s->uploads);
     sg_buffer* b[] = { &s->skinverts, &s->skins_gpu, &s->anim_gpu, &s->pose_gpu, &s->joints_gpu, &s->skinmats_gpu, &s->skeletons_gpu,
-                       &s->jointinfo_gpu, &s->clips_gpu, &s->frames_gpu, &s->skin_table, &s->motion_gpu };
+                       &s->jointinfo_gpu, &s->clips_gpu, &s->frames_gpu, &s->skin_table, &s->motion_gpu, &s->ragdollpose_gpu, &s->animtarget_gpu };
     for (size_t i = 0; i < sizeof b / sizeof b[0]; i++) sg_buffer_destroy(s->ctx, b[i]);
 }
 
@@ -317,6 +317,11 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
         bool motion_new = !s->motion_gpu.buffer;
         if (!r) r = ensure(s, &s->motion_gpu, &c4, pal, sizeof(gpu_bone_motion), true, cmd);
         if (!r && motion_new) vkCmdFillBuffer(cmd, s->motion_gpu.buffer, 0, VK_WHOLE_SIZE, 0);
+        /* the seam with the ragdoll (sgpu_scene.glsl SgRagdollBone, sg_skin_animTarget): zero = "no simulated part" */
+        uint32_t c5 = s->palette_gpu_cap, c6 = s->palette_gpu_cap;
+        if (!r) r = ensure(s, &s->ragdollpose_gpu, &c5, pal, 32, false, NULL);
+        if (!r) r = ensure(s, &s->animtarget_gpu, &c6, pal, 64, true, cmd);
+        if (!r) vkCmdFillBuffer(cmd, s->ragdollpose_gpu.buffer, 0, VK_WHOLE_SIZE, 0);
         if (r) return r;
         s->palette_gpu_cap = c1;
         VkMemoryBarrier2 mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -397,14 +402,14 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
     s->upload_count = 0;
     if (!s->skinverts.buffer) { r = make(s, &s->skinverts, 64); if (r) return r; }
     /* binding 23: addresses of everything (cheap, rewritten every flush) */
-    if (!s->skin_table.buffer) { r = make(s, &s->skin_table, 160); if (r) return r; }   /* + the ray scene fields (scene_ray.c) */
-    struct { uint64_t a[8]; uint32_t n[4]; float now; uint32_t pad[3]; uint64_t ray[3]; uint32_t ray_flags, ray_meshes; uint64_t motion, pad3; } table = {
+    if (!s->skin_table.buffer) { r = make(s, &s->skin_table, 192); if (r) return r; }   /* + the ray scene fields (scene_ray.c) */
+    struct { uint64_t a[8]; uint32_t n[4]; float now; uint32_t pad[3]; uint64_t ray[3]; uint32_t ray_flags, ray_meshes; uint64_t motion, ragdoll_pose, anim_target, pad3; } table = {
         { s->skins_gpu.address, s->joints_gpu.address, s->pose_gpu.address, s->anim_gpu.address,
           s->skeletons_gpu.address, s->jointinfo_gpu.address, s->clips_gpu.address, s->frames_gpu.address },
         { s->capacity, s->palette_gpu_cap, s->skeleton_count, s->clip_count },
-        s->anim_now, { 0, 0, 0 }, { 0, 0, 0 }, 0, 0, s->motion_gpu.address, 0,
+        s->anim_now, { 0, 0, 0 }, { 0, 0, 0 }, 0, 0, s->motion_gpu.address, s->ragdollpose_gpu.address, s->animtarget_gpu.address, 0,
     };
-    _Static_assert(sizeof table == 144, "sgpu_scene.glsl SgSceneSkinTable");
+    _Static_assert(sizeof table == 160, "sgpu_scene.glsl SgSceneSkinTable");
     scene_ray_table(s, table.ray, &table.ray_flags, &table.ray_meshes);   /* the last built ray scene (scene_ray.c) */
     vkCmdUpdateBuffer(cmd, s->skin_table.buffer, 0, sizeof table, &table);
     return SG_OK;
@@ -448,6 +453,7 @@ void sg_scene_get_skin_gpu(sg_scene* s, sg_scene_skin_gpu* o)
     o->skins = &s->skins_gpu; o->joints = &s->joints_gpu; o->pose = &s->pose_gpu; o->anim = &s->anim_gpu;
     o->skeletons = &s->skeletons_gpu; o->joint_info = &s->jointinfo_gpu; o->clips = &s->clips_gpu; o->table = &s->skin_table;
     o->instance_capacity = s->capacity; o->palette_size = s->palette_gpu_cap; o->skeleton_count = s->skeleton_count;
+    o->motion = &s->motion_gpu; o->ragdoll_pose = &s->ragdollpose_gpu; o->anim_target = &s->animtarget_gpu;
 }
 
 int32_t sg_scene_clip_find(sg_scene* s, uint32_t skeleton, const char* name) { return s && name ? scene_clip_find(s, skeleton, name) : -1; }

@@ -38,7 +38,7 @@
 typedef struct key_action { uint64_t frame; uint32_t key; int down; bool motion; float dx, dy; } key_action;
 
 typedef struct options {
-    char project[1024], assets_root[1024], tools[1024], cache[1024], screenshot[1024], input[65536], dump[1024], record_dir[1024], editor_do[2048], shots[1024], scene[256];
+    char project[1024], assets_root[1024], tools[1024], cache[1024], screenshot[1024], input[65536], dump[1024], anim_debug[1100], record_dir[1024], editor_do[2048], shots[1024], scene[256];
     long long record_start, record_stop;   /* headless: frames, -1 = not asked for */
     struct { long long frame; char target[1024], source[1024]; } edits[8];   /* --edit-at FRAME:TARGET=SOURCE */
     int edit_count;
@@ -82,7 +82,7 @@ static bool parse_args(options* o, int argc, char** argv)
         const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : NULL;
 #define STR(name, field) if (!strcmp(a, name)) { if (!v) return false; snprintf(o->field, sizeof o->field, "%s", v); i++; continue; }
-        STR("--assets-root", assets_root) STR("--tools", tools) STR("--cache", cache) STR("--screenshot", screenshot) STR("--input", input) STR("--dump-components", dump) STR("--record-dir", record_dir) STR("--editor-do", editor_do) STR("--screenshots", shots) STR("--scene", scene)
+        STR("--assets-root", assets_root) STR("--tools", tools) STR("--cache", cache) STR("--screenshot", screenshot) STR("--input", input) STR("--dump-components", dump) STR("--anim-debug", anim_debug) STR("--record-dir", record_dir) STR("--editor-do", editor_do) STR("--screenshots", shots) STR("--scene", scene)
 #undef STR
         if (!strcmp(a, "--width")) { if (!v) return false; o->width = (uint32_t)atoi(v); i++; }
         else if (!strcmp(a, "--height")) { if (!v) return false; o->height = (uint32_t)atoi(v); i++; }
@@ -341,6 +341,30 @@ static int run_headless(options* o)
     if (!code && o->dump[0] && sg_game_dump_components(g_game, o->dump) != SG_OK) {
         fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
         code = 1;
+    }
+    /* --anim-debug ENTITY:FILE : the animation debug data of one entity after the run (sgpu.h sg_game_anim_debug_*),
+       with what each call took: {"json":{...},"skeleton":{...},"bones":[8 floats per joint],"ms":{"json":..,"bones":..}} */
+    if (!code && o->anim_debug[0] && strchr(o->anim_debug, ':')) {
+        uint32_t entity = (uint32_t)strtoul(o->anim_debug, NULL, 10);
+        const char* path = strchr(o->anim_debug, ':') + 1;
+        char *json = NULL, *skeleton = NULL;
+        static float bones[1024 * 8];
+        uint32_t count = 0;
+        CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+        sg_result r1 = sg_game_anim_debug_json(g_game, entity, &json);
+        CFAbsoluteTime t1 = CFAbsoluteTimeGetCurrent();
+        sg_result r2 = sg_game_anim_debug_bones(g_game, entity, bones, 1024, &count);
+        CFAbsoluteTime t2 = CFAbsoluteTimeGetCurrent();
+        sg_game_anim_debug_skeleton_json(g_game, entity, &skeleton);
+        FILE* f = fopen(path, "w");
+        if (f) {
+            fprintf(f, "{\"json\":%s,\"skeleton\":%s,\"bones\":[", r1 == SG_OK && json ? json : "null", skeleton ? skeleton : "null");
+            for (uint32_t i = 0; r2 == SG_OK && i < count * 8; i++) fprintf(f, "%s%.6g", i ? "," : "", bones[i]);
+            fprintf(f, "],\"ms\":{\"json\":%.3f,\"bones\":%.3f}}\n", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0);
+            fclose(f);
+        }
+        sg_free(json);
+        sg_free(skeleton);
     }
     sg_game_stats st = { .size = sizeof st };
     sg_game_get_stats(g_game, &st);

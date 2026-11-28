@@ -32,10 +32,17 @@
 //!
 //! Blocking, not async: no runtime to compile or link, and threads are enough for an editor panel's traffic.
 mod api;
+pub mod assets;
 mod conn;
+pub mod testing;
 pub mod ui;
 
-pub use api::{Api, Commands, Editor, Entity, EntityId, EntitySummary, Log, Scene, Selection};
+pub use api::{
+    Api, AssetChange, AssetEntry, AssetList, AssetQuery, Assets, AssetsChanged, AssetsProgress, Commands, Component, ComponentInfo,
+    ComponentType, DirtyState, Editor, Entity, EntityId, EntitySummary, Field, Log, NewEntity, PluginInfo, SaveResult, Scene,
+    SceneChanged, SceneSaved, Selection, SelectionChanged,
+};
+pub use assets::{Importer, Source};
 pub use serde_json::{json, Value};
 pub use ui::Node;
 
@@ -50,7 +57,17 @@ use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
 /// This SDK's version, reported in `host.init`.
 pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// An error on the bus: one of the protocol's codes (`not-found`, `denied`, `plugin-error`, `timeout`, ...) and a text.
+/// The editor's own topics (`Plugin::subscribe`); plugin topics are anything containing a `/`. Payloads:
+/// [`SceneChanged`], [`SelectionChanged`], [`SceneSaved`], [`AssetsChanged`], [`AssetsProgress`] (`Deserialize`).
+pub const SCENE_CHANGED: &str = "scene.changed";
+pub const SELECTION_CHANGED: &str = "selection.changed";
+pub const SCENE_SAVED: &str = "scene.saved";
+pub const ASSETS_CHANGED: &str = "assets.changed";
+/// From the asset registry: every import, restore, re-import and browse.
+pub const ASSETS_PROGRESS: &str = "assets/progress";
+
+/// An error on the bus: one of the protocol's codes (`unknown-method`, `bad-params`, `not-found`, `denied`,
+/// `plugin-error`, `timeout`, `unavailable`, `cancelled`) and a text.
 /// Returned by calls into the editor; returned from a handler it becomes the error the editor sees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BusError {
@@ -62,12 +79,45 @@ impl BusError {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> BusError {
         BusError { code: code.into(), message: message.into() }
     }
+    pub fn not_found(message: impl Into<String>) -> BusError {
+        BusError::new("not-found", message)
+    }
+    pub fn bad_params(message: impl Into<String>) -> BusError {
+        BusError::new("bad-params", message)
+    }
+    /// The location or service cannot be reached now.
+    pub fn unavailable(message: impl Into<String>) -> BusError {
+        BusError::new("unavailable", message)
+    }
+    /// A capability or a credential is missing: say which.
+    pub fn denied(message: impl Into<String>) -> BusError {
+        BusError::new("denied", message)
+    }
+    /// What a cancelled job answers.
+    pub fn cancelled() -> BusError {
+        BusError::new("cancelled", "the job was cancelled")
+    }
 }
 
-/// So `?` works in handlers on any ordinary error: it becomes a `plugin-error` carrying the error's text.
-impl<E: std::error::Error> From<E> for BusError {
+impl std::fmt::Display for BusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.message.is_empty() {
+            f.write_str(&self.code)
+        } else {
+            write!(f, "{}: {}", self.code, self.message)
+        }
+    }
+}
+
+/// So `?` works in handlers on any ordinary error: it becomes a `plugin-error` carrying the error's text. A
+/// `std::io::Error` for a file that does not exist becomes `not-found`.
+impl<E: std::error::Error + 'static> From<E> for BusError {
     fn from(error: E) -> BusError {
-        BusError::new("plugin-error", error.to_string())
+        let any: &(dyn std::error::Error + 'static) = &error;
+        match any.downcast_ref::<std::io::Error>() {
+            Some(io) if io.kind() == std::io::ErrorKind::NotFound => BusError::new("not-found", error.to_string()),
+            _ => BusError::new("plugin-error", error.to_string()),
+        }
     }
 }
 
@@ -88,7 +138,7 @@ impl Outcome for Result<()> {
     }
 }
 
-/// A widget event: `kind` is `click`, `change`, `select` or `submit`.
+/// A widget event: `kind` is `click`, `change`, `select`, `submit` or `toggle`.
 #[derive(Clone, Debug)]
 pub struct Event {
     pub view: String,
@@ -102,7 +152,7 @@ impl Event {
     pub fn text(&self) -> &str {
         self.value.as_str().unwrap_or("")
     }
-    /// A `toggle`'s value.
+    /// A `toggle`'s value; whether a `section` is now open.
     pub fn bool(&self) -> bool {
         self.value.as_bool().unwrap_or(false)
     }
@@ -110,9 +160,13 @@ impl Event {
     pub fn number(&self) -> f64 {
         self.value.as_f64().unwrap_or(0.0)
     }
-    /// A `list`'s selected row.
+    /// A `list`'s selected row (also of a `multi` list's `{index, mode}`).
     pub fn index(&self) -> usize {
-        self.value.as_u64().unwrap_or(0) as usize
+        self.value.as_u64().or_else(|| self.value.get("index").and_then(Value::as_u64)).unwrap_or(0) as usize
+    }
+    /// A `vector`'s or `color`'s numbers.
+    pub fn numbers(&self) -> Vec<f64> {
+        self.value.as_array().map(|all| all.iter().map(|n| n.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default()
     }
 }
 
@@ -135,9 +189,43 @@ impl<'a, S> Cx<'a, S> {
     pub fn editor(&self) -> Editor {
         Editor { conn: self.conn.clone() }
     }
-    /// The plugin's id (from plugin.json, as the editor passed it).
+    /// The plugin's id on the bus (a library's plugin is `<library>/<plugin.json id>`).
     pub fn plugin_id(&self) -> String {
         self.conn.info().id
+    }
+    /// Who this plugin is and where it lives: id, folder, project, manifest.
+    pub fn plugin(&self) -> PluginInfo {
+        self.conn.plugin()
+    }
+    /// The open project's folder (from `host.init`, else `AGPU_PROJECT`).
+    pub fn project(&self) -> PathBuf {
+        self.conn.plugin().project
+    }
+    /// A project-relative path made absolute (an absolute one is returned as it is).
+    pub fn project_path(&self, relative: impl AsRef<std::path::Path>) -> PathBuf {
+        self.conn.plugin().project_path(relative)
+    }
+    /// A folder of this plugin's own inside the project, `<project>/.sgpu/plugins/<plugin id>/` (made on first use).
+    pub fn cache_dir(&self) -> Result<PathBuf> {
+        self.conn.plugin().cache_dir()
+    }
+    /// The library this plugin came with, or `None` for a plugin of the project itself.
+    pub fn library(&self) -> Option<String> {
+        self.conn.plugin().library().map(str::to_string)
+    }
+    /// The id as plugin.json says it, without the library.
+    pub fn local_id(&self) -> String {
+        self.conn.plugin().local_id().to_string()
+    }
+    /// Runs something slow that is not a call to the editor (a wait, a big computation) the way a call to the
+    /// editor runs: the state's lock and this handler's turn are given up meanwhile, so other calls into the plugin
+    /// are served.
+    pub fn blocking<R>(&mut self, work: impl FnOnce() -> R) -> R {
+        self.guard = None;
+        self.turns.leave();
+        let result = work();
+        self.turns.enter(self.ticket, true);
+        result
     }
     /// The plugin's folder.
     pub fn plugin_dir(&self) -> PathBuf {
@@ -192,7 +280,9 @@ pub struct Plugin<S> {
 struct Definition<S> {
     views: HashMap<String, RenderFn<S>>,
     events: Vec<EventHandler<S>>,
+    prefixes: Vec<(String, EventFn<S>)>,
     any_event: Option<EventFn<S>>,
+    assets: assets::Registry,
     commands: HashMap<String, CommandFn<S>>,
     services: HashMap<String, HashMap<String, ServiceFn<S>>>,
     topics: Vec<(String, NotifyFn<S>)>,
@@ -210,7 +300,9 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Plugin<S> {
             def: Definition {
                 views: HashMap::new(),
                 events: Vec::new(),
+                prefixes: Vec::new(),
                 any_event: None,
+                assets: assets::Registry::new(),
                 commands: HashMap::new(),
                 services: HashMap::new(),
                 topics: Vec::new(),
@@ -247,7 +339,19 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Plugin<S> {
     pub fn on_submit<R: Outcome>(self, id: &str, handler: impl Fn(&mut Cx<S>, &Event) -> R + Send + Sync + 'static) -> Self {
         self.on_kind(id, Some("submit"), handler)
     }
-    /// A handler for events no other handler took (ids made at run time, such as rows of generated widgets).
+    /// A `section` was opened or closed (`event.bool()`: now open).
+    pub fn on_toggle<R: Outcome>(self, id: &str, handler: impl Fn(&mut Cx<S>, &Event) -> R + Send + Sync + 'static) -> Self {
+        self.on_kind(id, Some("toggle"), handler)
+    }
+    /// A handler for the events of every widget whose id starts with `prefix` and has no handler of its own: for
+    /// ids made at run time (`c0.Speed`, `c1.enabled`, ...). The handler reads `event.id` and `event.kind`;
+    /// `ui::indexed(&event.id, "c")` splits `c<index>.<field>`. The longest matching prefix wins.
+    pub fn on_prefix<R: Outcome>(mut self, prefix: &str, handler: impl Fn(&mut Cx<S>, &Event) -> R + Send + Sync + 'static) -> Self {
+        self.def.prefixes.push((prefix.to_string(), Box::new(move |cx, event| handler(cx, event).into_result())));
+        self.def.prefixes.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        self
+    }
+    /// A handler for events no other handler took.
     pub fn on_event<R: Outcome>(mut self, handler: impl Fn(&mut Cx<S>, &Event) -> R + Send + Sync + 'static) -> Self {
         self.def.any_event = Some(Box::new(move |cx, event| handler(cx, event).into_result()));
         self
@@ -287,8 +391,57 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Plugin<S> {
         self
     }
 
-    /// Subscribes to a topic once the editor is connected (`scene.changed`, `selection.changed`, or a plugin topic
-    /// containing a `/`) and runs the handler for each delivery, in order.
+    /// Offers an asset source kind (see [`assets::Source`]): the SDK serves `open list describe thumbnail fetch
+    /// close poll cancel` of its service from it. List the service and the kind in plugin.json ([`Plugin::declarations`]).
+    pub fn source(mut self, source: impl Source) -> Self {
+        let (service, fresh) = self.def.assets.source(Arc::new(source));
+        if fresh {
+            for method in assets::SOURCE_METHODS {
+                let name = service_name(&self.def.assets, &service);
+                let service = service.clone();
+                let run: ServiceFn<S> = Box::new(move |cx, params| {
+                    let editor = cx.editor();
+                    cx.blocking(|| service.call(method, params, Some(editor)))
+                });
+                self.def.services.entry(name).or_default().insert(method.to_string(), run);
+            }
+        }
+        self
+    }
+
+    /// Offers an importer (see [`assets::Importer`]): the SDK serves `probe import poll cancel` of its service.
+    pub fn importer(mut self, importer: impl Importer) -> Self {
+        let name = importer.service();
+        let (service, fresh) = self.def.assets.importer(Arc::new(importer));
+        if fresh {
+            for method in assets::IMPORTER_METHODS {
+                let service = service.clone();
+                let run: ServiceFn<S> = Box::new(move |cx, params| {
+                    let editor = cx.editor();
+                    cx.blocking(|| service.call(method, params, Some(editor)))
+                });
+                self.def.services.entry(name.clone()).or_default().insert(method.to_string(), run);
+            }
+        }
+        self
+    }
+
+    /// What plugin.json must hold for the sources and importers registered so far:
+    /// `{"provides": [...], "assetSources": [...], "importers": [...]}`. The SDK prints what is missing when the
+    /// plugin loads; a built plugin prints all of it when started with `--declarations`.
+    pub fn declarations(&self) -> Value {
+        self.def.assets.declarations()
+    }
+
+    /// How long a source's or importer's call may take before it answers `{pending, job}` (default 1.5 s).
+    pub fn quick(self, quick: std::time::Duration) -> Self {
+        self.def.assets.jobs.set_quick(quick);
+        self
+    }
+
+    /// Subscribes to a topic once the editor is connected ([`SCENE_CHANGED`], [`SELECTION_CHANGED`],
+    /// [`SCENE_SAVED`], [`ASSETS_CHANGED`], or a plugin topic containing a `/`) and runs the handler for each
+    /// delivery, in order.
     pub fn subscribe<R: Outcome>(mut self, topic: &str, handler: impl Fn(&mut Cx<S>, &Value) -> R + Send + Sync + 'static) -> Self {
         self.def.topics.push((topic.to_string(), Box::new(move |cx, data| handler(cx, data).into_result())));
         self
@@ -311,8 +464,13 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Plugin<S> {
         self
     }
 
-    /// Serves the editor until it says `host.shutdown` or closes the pipe. Never returns.
+    /// Serves the editor until it says `host.shutdown` or closes the pipe. Never returns. Started by hand with
+    /// `--declarations`, the program prints [`Plugin::declarations`] and exits instead.
     pub fn run(self) -> ! {
+        if std::env::args().any(|argument| argument == "--declarations") {
+            println!("{}", serde_json::to_string_pretty(&self.declarations()).unwrap_or_default());
+            std::process::exit(0);
+        }
         let (input, output) = conn::take_stdio();
         let conn = Arc::new(Conn::new(output));
         let runtime = Arc::new(Runtime { turns: Turns::new(), def: self.def, state: Mutex::new(self.state), conn });
@@ -358,11 +516,15 @@ impl Turns {
     }
 }
 
-struct Runtime<S> {
+pub(crate) struct Runtime<S> {
     turns: Turns,
     def: Definition<S>,
     state: Mutex<S>,
     conn: Arc<Conn>,
+}
+
+fn service_name(_registry: &assets::Registry, service: &Arc<assets::SourceService>) -> String {
+    service.name().to_string()
 }
 
 fn param<'v>(params: &'v Value, key: &str) -> Result<&'v str> {
@@ -459,8 +621,17 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Runtime<S> {
                 let mut info = self.conn.info.write().unwrap_or_else(|e| e.into_inner());
                 info.id = id.clone();
                 info.dir = plugin.get("dir").and_then(Value::as_str).unwrap_or("").into();
-                info.project = params.get("project").and_then(Value::as_str).unwrap_or("").into();
+                info.project = match params.get("project").and_then(Value::as_str).filter(|project| !project.is_empty()) {
+                    Some(project) => project.into(),
+                    None => std::env::var_os("AGPU_PROJECT").map(PathBuf::from).unwrap_or_default(),
+                };
                 info.manifest = plugin.get("manifest").cloned().unwrap_or(Value::Null);
+                // plugin.json must list what the code offers: say exactly what is missing (the host log).
+                if info.manifest.is_object() {
+                    for line in assets::missing(&self.def.assets.declarations(), &info.manifest) {
+                        eprintln!("[agpu] plugin {id}: plugin.json {line}");
+                    }
+                }
                 answers.push(json!({"id": id, "ok": true}));
             } else {
                 answers.push(json!({"id": id, "ok": false, "error": "a compiled plugin's process serves one plugin"}));
@@ -530,7 +701,9 @@ impl<S: Serialize + DeserializeOwned + Send + 'static> Runtime<S> {
                     }
                 }
                 if !taken {
-                    if let Some(handler) = &self.def.any_event {
+                    if let Some((_, handler)) = self.def.prefixes.iter().find(|(prefix, _)| event.id.starts_with(prefix.as_str())) {
+                        handler(cx, &event)?;
+                    } else if let Some(handler) = &self.def.any_event {
                         handler(cx, &event)?;
                     }
                 }

@@ -1,0 +1,72 @@
+diff --git a/src/physics/physics.c b/src/physics/physics.c
+index 5be689a..fdf8e4e 100644
+--- a/src/physics/physics.c
++++ b/src/physics/physics.c
+@@ -910,6 +952,8 @@ sg_result sg_physics_set_joints(sg_physics* p, const sg_physics_joint_desc* desc
+             j[JO_TWISTMAX] = s->twist_max;
+             j[JO_TWISTON] = s->twist_enable ? 1.0f : 0.0f;
+             j[JO_ACTIVE] = 1.0f;
++            j[JO_DRIVE_SCALE] = 1.0f;
++            j[JO_TARGET + 3] = 1.0f;
+             j[JO_BREAK] = s->break_speed;
+             memcpy(&j[JO_USER], &s->user_id, 4);
+             uint32_t none = SGP_NONE;
+@@ -1562,17 +1606,18 @@ static void gs_colors(sg_physics* p, VkCommandBuffer cmd, int k, uint32_t use_bi
+     dispatch_ind(p, cmd, K_GsOverflowApply, &ps, SGA_OVF_BODIES);
+ }
+ 
+-/* use_bias 1: soft joints with position correction (before IntegratePositions); 0: relax, a rigid velocity
+-   projection after it, so the correction velocity does not stay in the bodies */
+-static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias)
++/* One pass over the joints, before the contacts of the same iteration. use_bias 1: soft joints with position
++   correction (before IntegratePositions); 0: relax, a rigid velocity projection after it, so the correction velocity
++   does not stay in the bodies. warm 1: the first pass of a substep applies the rows' accumulated impulses first. */
++static void record_joints(sg_physics* p, VkCommandBuffer cmd, uint32_t use_bias, uint32_t warm)
+ {
+     if (!p->desc.max_joints) return;
+     sgp_push ps;
+     for (uint32_t c = 0; c < JOINT_COLORS; c++) {
+-        push_u(&ps, use_bias, c, 0, 0);
++        push_u(&ps, use_bias, c, warm, 0);
+         dispatch_ind(p, cmd, K_JointSolveColor, &ps, SGA_JOINT_COLOR + c);
+     }
+-    push_u(&ps, use_bias, 0, 0, 0);
++    push_u(&ps, use_bias, 0, warm, 0);
+     dispatch_ind(p, cmd, K_JointSolveOverflow, &ps, SGA_JOINT_OVF);
+ }
+ 
+@@ -1680,16 +1725,16 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
+             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
+             dispatch_ind(p, cmd, K_JacobiWarm, NULL, SGA_PAIRS);
+             dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+-            push_u(&ps, 1, 0, 0, 0);
+             for (uint32_t it = 0; it < d->iterations; it++) {
++                record_joints(p, cmd, 1, it == 0);
++                push_u(&ps, 1, 0, 0, 0);
+                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
+                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+             }
+-            record_joints(p, cmd, 1);
+             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
+-            record_joints(p, cmd, 0);
+-            push_u(&ps, 0, 0, 0, 0);
+             for (uint32_t it = 0; it < d->relax_iterations; it++) {
++                record_joints(p, cmd, 0, 0);
++                push_u(&ps, 0, 0, 0, 0);
+                 dispatch_ind(p, cmd, K_JacobiSolve, &ps, SGA_PAIRS);
+                 dispatch_ind(p, cmd, K_JacobiApply, NULL, SGA_BODIES);
+             }
+@@ -1758,11 +1803,9 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
+             if (p->substep_fn) { p->substep_fn(p->substep_user, cmd, sub, dt / (float)d->substeps); sg_cmd_barrier(cmd); }
+             dispatch_ind(p, cmd, K_IntegrateVelocitiesK, NULL, SGA_BODIES);
+             gs_colors(p, cmd, K_GsWarm, 0, L, J);
+-            for (uint32_t it = 0; it < d->iterations; it++) gs_colors(p, cmd, K_GsSolve, 1, L, J);
+-            record_joints(p, cmd, 1);
++            for (uint32_t it = 0; it < d->iterations; it++) { record_joints(p, cmd, 1, it == 0); gs_colors(p, cmd, K_GsSolve, 1, L, J); }
+             dispatch_ind(p, cmd, K_IntegratePositionsK, NULL, SGA_BODIES);
+-            record_joints(p, cmd, 0);
+-            for (uint32_t it = 0; it < d->relax_iterations; it++) gs_colors(p, cmd, K_GsSolve, 0, L, J);
++            for (uint32_t it = 0; it < d->relax_iterations; it++) { record_joints(p, cmd, 0, 0); gs_colors(p, cmd, K_GsSolve, 0, L, J); }
+         }
+         gs_colors(p, cmd, K_GsRestitution, 0, L, J);
+         }

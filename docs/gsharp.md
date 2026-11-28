@@ -40,6 +40,14 @@ Derive from `MixedComponent` for both in one class: the usual methods run on the
 GPU's (the CPU reads them a few frames late). `Comet.gs` in that example moves on the CPU and is shaded on the GPU by
 the speed its CPU side writes.
 
+## Animation
+
+A component that overrides `Pose Animate( Skeleton sk, float dt )` builds its GameObject's pose with ordinary calls
+(`sk.Clip( "Walk" ).Sample( t )`, `Pose.Blend`, `pose.Layer( over, sk.Mask( "spine" ), w )`, `IK.TwoBone`,
+`pose.Inertial( state, 0.15f )` ...), every frame before every `OnUpdate`, on the GPU or the CPU from the same source;
+`Bones.World( go, "hand_r" )` reads any skinned GameObject's bones of this frame from any component. See
+[animation.md](animation.md) and `examples/animation-basics`.
+
 ## Scenes
 
 `Scene.Load( "level1" )` loads another scene of the project by its name in project.json `sgpu.scenes` (checked at

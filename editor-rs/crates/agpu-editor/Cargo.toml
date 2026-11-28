@@ -24,6 +24,8 @@ gpui = { package = "gpui-pre", version = "=0.3.14" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25", default-features = false }
 smallvec = "1"
+# grapheme and word boundaries for the text box (text_input.rs); already in the tree through GPUI
+unicode-segmentation = "1"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]

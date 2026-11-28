@@ -217,10 +217,19 @@ def import_prefab(params, job):
         slots = {}
         for entry in files[guid]:
             slots[entry["node"].lower()] = [materials[material(g)] if material(g) is not None else None for g in entry["materials"]]
-        if planned["pieces"]:
-            warnings.append("%d rigid part%s attached to the character (helmets, packs...) left out: attachments to bones are not converted yet"
-                            % (len(planned["pieces"]), "" if len(planned["pieces"]) == 1 else "s"))
-        common = dict(options, meshes=[entry["node"] for entry in files[guid]], slotMaterials=slots)
+        # rigid parts on the character's bones (helmet, shoulder armour, magazines): each rides the nearest bone above it
+        attachments = []
+        for piece in planned["pieces"]:
+            path = deps.raw(piece["guid"])
+            if not path or deps.format(piece["guid"]) != "fbx":
+                continue
+            matrix = piece["matrix"]
+            if piece["node"] and piece["scale"] != 1.0:
+                matrix = [matrix[i] * (piece["scale"] if i < 12 else 1.0) for i in range(16)]
+            attachments.append({"file": path, "node": piece["node"], "matrix": matrix, "bones": piece.get("above") or [],
+                                "label": deps.by_id[piece["guid"]].get("name") or os.path.basename(path),
+                                "materials": [materials[material(g)] if material(g) is not None else None for g in piece["materials"]]})
+        common = dict(options, meshes=[entry["node"] for entry in files[guid]], slotMaterials=slots, attachments=attachments)
         result = call_common("import", {"importer": "model", "file": deps.raw(guid), "format": "fbx", "into": into,
                                         "target": params.get("target"), "options": common,
                                         "item": {"id": (params.get("item") or {}).get("id"), "name": name, "path": "", "type": "model"},

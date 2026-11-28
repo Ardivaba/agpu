@@ -320,17 +320,16 @@ void sgSoundVoice2D(int slot, int id, float volume, float pitch) { sgSoundInSlot
 
 /* ---------------------------------------------------------------- moving GameObjects */
 
-/* Moves a GameObject to pos/rot (s&box space): through its kinematic body when it has one (keeping the body's offset
-   from the GameObject, e.g. a capsule centred above the feet; it arrives at the next physics step), else directly. */
+/* Moves a GameObject to pos/rot (s&box space): through its kinematic body when it has one (it arrives at the next
+   physics step), else directly. The kinematic target is the GameObject's transform: the physics command adds the body's
+   offset from it itself (EntityToBody in physics_cmd.hlsli, e.g. a capsule centred above the feet), so nothing is
+   added here (adding it here as well left the entity one "center" away from where it was sent). */
 void sgMoveEntitySbox(uint entity, vec3 pos, vec4 rot)
 {
 #if defined(SGPU_PHYSICS_GLSL) && !defined(SG_PHYS_NO_BUFFERS)
     uint b = sgEntityBody(entity);
     if (b != SG_NONE) {
-        vec4 inv = sgRotationInverse(sgEntityRotation(entity));
-        vec3 off = sgRotate(inv, sgBodyPositionSbox(b) - sgEntityPosition(entity));
-        vec4 roff = sgRotationMul(inv, sgBodyRotationSbox(b));
-        sgSetKinematicTargetSbox(b, pos + sgRotate(rot, off), sgRotationMul(rot, roff));
+        sgSetKinematicTargetSbox(b, pos, rot);
         return;
     }
 #endif

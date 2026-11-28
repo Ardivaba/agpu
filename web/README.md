@@ -273,6 +273,23 @@ the native player's, bit for bit, and the picture is the same. The bundle: 13.6 
 JSPI and Asyncify builds, glslang 2.4 MB, js + naga 2.4 MB, physics kernels and their WGSL 1.7 MB, the game 0.4 MB),
 plus gsc.web's 14.4 MB (`playground/gsc/_framework`).
 
+## Phones, touch and a staged download
+
+- **Touch** (`js/touch.js`, project.json `sgpu.web.touch`: `{ "stick": [87, 65, 83, 68], "buttons": [{ "label": "ACT",
+  "key": 32, "main": true }], "menu": 27, "pointer": true }`): an on-screen stick and buttons that press the game's keys
+  and taps that are its mouse, through the same entry points as the keyboard and the mouse. They appear with the first
+  touch (at once where the main pointer is a finger). `sgpu.web.minAspect` keeps the picture at least that wide for its
+  height on a phone held upright (letterboxed, with a "turn your phone" line); `sgpu.web.notice` is a line the page
+  shows for nine seconds after the start.
+- **Staged download** (`js/stream.js`): `game/manifest.json` may carry `"pending": [paths]`: files that are not part of
+  the start. The page creates them EMPTY, which the runtime takes as "on its way" (a model shows nothing, a sound plays
+  nothing, a component texture is black; `sg_game_file_changed` in sgpu.h), and after the start downloads the packs of
+  `game/stream.json` in the background, the pack of the level the game is on first (`follow: { component, field }`,
+  read with `game.component(type)` = `sg_game_component_json` every 2.5 s), writes each file and calls
+  `game.filesChanged(paths)` (`sgw_file_changed`, "" ends a batch). A corner note says what is arriving.
+  `tools/web/party-web.mjs` builds such a bundle for examples/party; `tools/web/party-test.mjs <dir> | --url U` checks one
+  in headless Chrome (desktop, a phone with touch, a phone held upright, a browser without WebGPU).
+
 ## Networking
 
 The runtime's transport (`src/net/net.c`: handshake, inputs, delta-compressed snapshots, reliable messages) is
@@ -309,11 +326,16 @@ the export assumes 16, so the page translates most shaders again (150 ms for the
 node tools/fetch-toolchain.mjs --web          # once: emsdk, SPIRV-Headers
 (cd tools/web && npm install)                 # once: naga-wasm, puppeteer-core
 node build.mjs --shaders                      # the engine shader header the runtime embeds
-node tools/web/build.mjs                      # -> web/build/sgpu.js + sgpu.wasm (~1.4 MB)
+node tools/web/build.mjs [--jobs 4]           # -> web/build/sgpu.js + sgpu.wasm (~3.3 MB)
 
 # pack a game (a folder with project.json / scene.json and its .sgpu/cache SPIR-V; --compile fills the cache with
 # the native player first), a native export (--from), or a Shadertoy JSON (--project f.json --assets-root dir)
 node tools/web/export.mjs --game examples/cube --out out/cube --compile
+#   a --game folder ships its EXPORT SET (tools/export-set.mjs: what `agpu-assets export-set` finds the scenes to use,
+#   plus what the runtime reads by itself) and its .sgpu/cache; the export prints what stays out and the credits, and
+#   stops (exit 3) when a shipped asset's source says it is not redistributable (--allow-non-redistributable).
+#   --all ships every file of the folder; --only FILE an explicit list. Needs editor-rs/target/{release,debug}/agpu-assets.
+#   The editor's entry point for every target: node tools/export.mjs <project> --target web|macos|windows --out <dir>
 node tools/web/serve.mjs out/cube              # http://localhost:8090/ in the default browser
 node tools/web/run.mjs out/cube --frames 120 --shot cube.png [--dt 0.0166667 --input "F:KEY:DOWN;F:m:DX:DY;..."]
                                                       #   [--compare native.png] [--query "&profile=1"] [--dump state.json]

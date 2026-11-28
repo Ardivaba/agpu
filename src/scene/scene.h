@@ -433,6 +433,9 @@ uint32_t sg_scene_gameplay_binds(sg_scene* scene, uint32_t base_binding, sg_bind
 typedef struct sg_scene_skin_gpu {
     sg_buffer *skins, *joints, *pose, *anim, *skeletons, *joint_info, *clips, *table;
     uint32_t instance_capacity, palette_size, skeleton_count;
+    /* animation as code and its seam with the ragdoll (sgpu_scene.glsl): SgBoneMotion, SgRagdollBone and mat4 per
+       palette entry; a buffer that does not exist yet has a NULL handle inside */
+    sg_buffer *motion, *ragdoll_pose, *anim_target;
 } sg_scene_skin_gpu;
 void      sg_scene_get_skin_gpu(sg_scene* scene, sg_scene_skin_gpu* out);
 /* CPU copy of a skeleton (one-off use, e.g. building a ragdoll description). joints: joint_count records laid out like
@@ -462,7 +465,7 @@ char* sg_scene_live_joint_defines(sg_game* game);
 int32_t   sg_scene_clip_find(sg_scene* scene, uint32_t skeleton /* UINT32_MAX = any */, const char* name);
 /* ---- animation as code on the CPU (scene_anim.c; shaders/components/sgpu_anim.glsl is the library, sgpu_cpu.hpp its
    CPU back end). All of it is internal units: metres, +Y up. */
-#define SG_SCENE_ANIM_DBG_WORDS 256
+#define SG_SCENE_ANIM_DBG_WORDS 512
 typedef struct sg_scene_anim_inst {
     uint32_t    joint_count, skeleton, rig, clip_count;
     const void* joints;                               /* SgJointInfo[joint_count] (128 bytes each) */

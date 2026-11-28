@@ -3,7 +3,6 @@ use crate::{BusError, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex, RwLock};
 use std::time::Duration;
@@ -36,13 +35,7 @@ pub(crate) fn read_message(input: &mut dyn BufRead) -> Option<Value> {
 }
 
 /// What `host.init` told us.
-#[derive(Clone, Default)]
-pub(crate) struct Info {
-    pub id: String,
-    pub dir: PathBuf,
-    pub project: PathBuf,
-    pub manifest: Value,
-}
+pub(crate) type Info = crate::api::PluginInfo;
 
 pub(crate) struct Conn {
     out: Mutex<Box<dyn Write + Send>>,
@@ -65,6 +58,10 @@ impl Conn {
 
     pub fn info(&self) -> Info {
         self.info.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn plugin(&self) -> Info {
+        self.info()
     }
 
     fn write(&self, message: &Value) {

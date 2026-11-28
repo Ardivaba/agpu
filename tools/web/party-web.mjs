@@ -35,9 +35,10 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "..", "..");
-const SRC = path.join(REPO, "examples", "party");
 const argv = process.argv.slice(2);
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
+// --src DIR: the party project to pack (default examples/party; a copy keeps the native player's caches out of the example)
+const SRC = fs.realpathSync(path.resolve(opt("--src", path.join(REPO, "examples", "party"))));
 const flag = (n) => argv.includes(n);
 const fail = (m) => { console.error("party-web: " + m); process.exit(1); };
 if (!opt("--out")) fail("usage: node tools/web/party-web.mjs --out <dir> [--player <sgpu-player>] [--runtime <dir>] [--work <dir>] [--no-stage]");
@@ -206,6 +207,8 @@ for src, dst in json.load(sys.stdin):
   const web = project.sgpu.web = project.sgpu.web || {};
   if (!web.controls) web.controls = [["W / A / S / D", "move"], ["Space", "act"], ["T", "taunt / second action"], ["Esc", "menu"]];
   // fingers: a stick for the move keys and two buttons (web/js/touch.js)
+  // a phone held upright: the picture stays at least this wide for its height
+  if (!web.minAspect) web.minAspect = 1.5;
   if (!web.touch) web.touch = { stick: [87, 65, 83, 68], buttons: [{ label: "ACT", key: 32, main: true }, { label: "T", key: 84 }], menu: 27, pointer: true };
   // the player's settings and look outlast the page (Profile keeps itself in save slot 1)
   if (!project.sgpu.saves) project.sgpu.saves = [{ slot: 1, component: "Profile", fields: ["SavedA1", "SavedB1", "SavedC1", "SavedX1", "", "", ""] }];
@@ -273,7 +276,7 @@ const chains = {};                                           // texture (rel) ->
 }
 
 // ---------------------------------------------------------------- the export
-const args = [path.join(here, "export.mjs"), "--game", GAME, "--out", OUT, "--title", "Going Down", "--no-physics",
+const args = [path.join(here, "export.mjs"), "--game", GAME, "--out", OUT, "--title", "Going Down", "--no-physics", "--all",
   ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
 const ex = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 1 << 26 });
 const exported = /SGPU_WEB_EXPORT (\{.*\})/.exec(ex.stdout || "");
@@ -368,10 +371,11 @@ if (STAGE) {
     else if (k <= START) startFiles.push(f);
     else packs[k].push(f);
   }
-  const stream = { build: result.build, storeys: STOREYS, film: "/game/textures/tutorial-film.jpg",
+  const sentry = (f) => ({ path: f.path, url: f.url, size: f.size, stored: f.stored });
+  const stream = { build: result.build, storeys: STOREYS, follow: { component: "Party", field: "Floor" }, film: "/game/textures/tutorial-film.jpg",
     films: Object.fromEntries(Object.entries(films).map(([n, f]) => [n, vfs(f.file)])),
-    packs: [{ name: "shared", storey: 0, files: shared.map(entry), bytes: stored(shared) },
-      ...packs.map((files, k) => ({ name: STOREYS[k], storey: k, files: files.map(entry), bytes: stored(files) })).filter((p) => p.files.length)] };
+    packs: [{ name: "shared", storey: 0, files: shared.map(sentry), bytes: stored(shared) },
+      ...packs.map((files, k) => ({ name: STOREYS[k], storey: k, files: files.map(sentry), bytes: stored(files) })).filter((p) => p.files.length)] };
   // what is not there at the start exists as an empty file: the runtime knows a file that will come from one that never will
   const pending = stream.packs.flatMap((p) => p.files.map((f) => f.path));
   fs.writeFileSync(path.join(OUT, "game", "manifest.json"), JSON.stringify({ project: manifest.project, assetsRoot: manifest.assetsRoot, files: startFiles.map(entry), pending }));

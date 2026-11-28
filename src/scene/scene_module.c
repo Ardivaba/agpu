@@ -34,6 +34,12 @@ typedef struct scene_module {
     uint32_t camera_next;
     sg_render_camera last_camera;
     sg_buffer pose_readback;
+    /* sg_game_request_entity_poses: one request in flight, its own command buffer, never waited for */
+    sg_buffer pose_async;
+    uint32_t* pose_async_ids;
+    uint32_t  pose_async_count, pose_async_cap;
+    uint64_t  pose_async_value;
+    VkCommandBuffer pose_async_cmd;
     char* preview_parts;
     uint32_t* preview_ids;
     uint32_t* preview_meshes;
@@ -122,12 +128,27 @@ static sg_result scene_create(sg_game* game, const cJSON* project, void** state)
     return SG_OK;
 }
 
+/* frees the async pose request's command buffer once its submission has finished (wait: block for it) */
+static bool pose_async_release(sg_context* ctx, scene_module* m, bool wait)
+{
+    if (!m->pose_async_cmd) return true;
+    if (wait) sg_timeline_wait(ctx, m->pose_async_value);
+    else if (!sg_timeline_reached(ctx, m->pose_async_value)) return false;
+    sg_cmd_sets_free(ctx, m->pose_async_cmd);
+    vkFreeCommandBuffers(ctx->device, ctx->immediate_pool, 1, &m->pose_async_cmd);
+    m->pose_async_cmd = VK_NULL_HANDLE;
+    return true;
+}
+
 static void scene_destroy(sg_game* game, void* state)
 {
     scene_module* m = state;
     if (!m) return;
     for (int i = 0; i < 3; i++) sg_buffer_destroy(sg_game_context(game), &m->camera_readback[i]);
+    pose_async_release(sg_game_context(game), m, true);
     sg_buffer_destroy(sg_game_context(game), &m->pose_readback);
+    sg_buffer_destroy(sg_game_context(game), &m->pose_async);
+    free(m->pose_async_ids);
     sg_scene_destroy(m->scene);
     free(m->preview_parts); free(m->preview_ids); free(m->preview_meshes);
     free(m);
@@ -347,6 +368,127 @@ SG_API sg_result sg_game_get_entity_poses(sg_game* game, const uint32_t* ids, ui
         }
         memcpy((char*)poses + (size_t)i * stride, &out, stride < sizeof out ? stride : sizeof out);
     }
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_set_selected(sg_game* game, const uint32_t* ids, uint32_t count)
+{
+    if (!game || (count && !ids)) return sg_fail(SG_ERROR_INVALID_ARG, "set_selected: invalid arguments");
+    scene_module* m = sg_game_module_state(game, "scene");
+    if (!m) return sg_fail(SG_ERROR_INVALID_ARG, "set_selected: no scene");
+    sg_scene_set_selection(m->scene, ids, count);
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_get_entity_bounds(sg_game* game, const uint32_t* ids, uint32_t count, sg_entity_bounds* bounds)
+{
+    if (!game || (count && (!ids || !bounds)) || count > (1u << 20)) return sg_fail(SG_ERROR_INVALID_ARG, "entity_bounds: invalid arguments");
+    if (!count) return SG_OK;
+    uint32_t stride = bounds[0].size;
+    if (stride < sizeof(uint32_t)) return sg_fail(SG_ERROR_INVALID_ARG, "entity_bounds: invalid output size");
+    scene_module* m = sg_game_module_state(game, "scene");
+    if (!m) return sg_fail(SG_ERROR_INVALID_ARG, "entity_bounds: no scene");
+    for (uint32_t i = 0; i < count; i++) {
+        sg_entity_bounds out = { .size = stride, .id = ids[i] };
+        const sg_scene_entity* entity = sg_scene_find_entity(m->scene, ids[i]);
+        sg_scene_mesh_data md;
+        if (entity && entity->mesh != UINT32_MAX && sg_scene_mesh_get(m->scene, entity->mesh, &md) == SG_OK) {
+            memcpy(out.min, md.aabb_min, sizeof out.min);
+            memcpy(out.max, md.aabb_max, sizeof out.max);
+            out.valid = out.max[0] >= out.min[0] && out.max[1] >= out.min[1] && out.max[2] >= out.min[2] &&
+                        (out.max[0] > out.min[0] || out.max[1] > out.min[1] || out.max[2] > out.min[2]);
+        }
+        memcpy((char*)bounds + (size_t)i * stride, &out, stride < sizeof out ? stride : sizeof out);
+    }
+    return SG_OK;
+}
+
+SG_API sg_result sg_game_request_entity_poses(sg_game* game, const uint32_t* ids, uint32_t count)
+{
+    if (!game || !ids || !count || count > (1u << 20)) return sg_fail(SG_ERROR_INVALID_ARG, "request_entity_poses: invalid arguments");
+    scene_module* m = sg_game_module_state(game, "scene");
+    if (!m) return sg_fail(SG_ERROR_INVALID_ARG, "request_entity_poses: no scene");
+    sg_scene* s = m->scene;
+    if (!pose_async_release(s->ctx, m, false)) return 1;   /* the earlier request is still on the GPU */
+    VkDeviceSize bytes = (VkDeviceSize)count * sizeof(gpu_instance);
+    if (m->pose_async.size < bytes) {
+        sg_buffer_destroy(s->ctx, &m->pose_async);
+        sg_result r = sg_buffer_create(s->ctx, bytes, 0, SG_MEM_READBACK, &m->pose_async);
+        if (r != SG_OK) return r;
+    }
+    if (m->pose_async_cap < count) {
+        uint32_t* grown = realloc(m->pose_async_ids, (size_t)count * sizeof *grown);
+        if (!grown) return sg_fail(SG_ERROR, "request_entity_poses: out of memory");
+        m->pose_async_ids = grown;
+        m->pose_async_cap = count;
+    }
+    VkBufferCopy* copies = malloc((size_t)count * sizeof *copies);
+    if (!copies) return sg_fail(SG_ERROR, "request_entity_poses: out of memory");
+    uint32_t copy_count = 0;
+    gpu_instance* rows = m->pose_async.mapped;
+    for (uint32_t i = 0; i < count; i++) {
+        const sg_scene_entity* entity = sg_scene_find_entity(s, ids[i]);
+        m->pose_async_ids[i] = ids[i];
+        rows[i].entity_id = 0;   /* an id that is not copied must not match what an earlier request left here */
+        if (entity) copies[copy_count++] = (VkBufferCopy){ (VkDeviceSize)entity->slot * sizeof(gpu_instance), (VkDeviceSize)i * sizeof(gpu_instance), sizeof(gpu_instance) };
+    }
+    m->pose_async_count = count;
+    m->pose_async_value = 0;
+    sg_result result = SG_OK;
+    if (copy_count) {
+        VkCommandBufferAllocateInfo ai = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = s->ctx->immediate_pool,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1,
+        };
+        VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        if (vkAllocateCommandBuffers(s->ctx->device, &ai, &cmd) != VK_SUCCESS || vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) {
+            if (cmd) vkFreeCommandBuffers(s->ctx->device, s->ctx->immediate_pool, 1, &cmd);
+            free(copies);
+            m->pose_async_count = 0;
+            return sg_fail(SG_ERROR, "request_entity_poses: no command buffer");
+        }
+        sg_cmd_sets_begin(s->ctx, cmd);
+        if (s->inst_dirty.lo < s->inst_dirty.hi) result = sg_scene_flush(s, cmd);
+        sg_cmd_barrier(cmd);
+        vkCmdCopyBuffer(cmd, s->instances.buffer, m->pose_async.buffer, copy_count, copies);
+        if (vkEndCommandBuffer(cmd) != VK_SUCCESS && result == SG_OK) result = sg_fail(SG_ERROR, "request_entity_poses: vkEndCommandBuffer failed");
+        if (result == SG_OK) result = sg_submit(s->ctx, cmd, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, &m->pose_async_value);
+        if (result == SG_OK) m->pose_async_cmd = cmd;
+        else {
+            sg_cmd_sets_free(s->ctx, cmd);
+            vkFreeCommandBuffers(s->ctx->device, s->ctx->immediate_pool, 1, &cmd);
+            m->pose_async_count = 0;
+        }
+    }
+    free(copies);
+    return result;
+}
+
+SG_API sg_result sg_game_poll_entity_poses(sg_game* game, sg_entity_pose* poses, uint32_t max, uint32_t* count)
+{
+    if (!game || !count || (max && !poses)) return sg_fail(SG_ERROR_INVALID_ARG, "poll_entity_poses: invalid arguments");
+    *count = 0;
+    scene_module* m = sg_game_module_state(game, "scene");
+    if (!m) return sg_fail(SG_ERROR_INVALID_ARG, "poll_entity_poses: no scene");
+    if (!m->pose_async_count) return 1;   /* nothing asked for (or already taken) */
+    if (!pose_async_release(m->scene->ctx, m, false)) return 1;
+    uint32_t stride = max ? poses[0].size : 0;
+    if (max && stride < sizeof(uint32_t)) return sg_fail(SG_ERROR_INVALID_ARG, "poll_entity_poses: invalid output size");
+    uint32_t n = m->pose_async_count < max ? m->pose_async_count : max;
+    const gpu_instance* rows = m->pose_async.mapped;
+    for (uint32_t i = 0; i < n; i++) {
+        sg_entity_pose out = { .size = stride, .id = m->pose_async_ids[i] };
+        if (out.id && rows[i].entity_id == out.id) {
+            out.valid = 1;
+            memcpy(out.position, rows[i].position, sizeof out.position);
+            memcpy(out.rotation, rows[i].rotation, sizeof out.rotation);
+            memcpy(out.scale, rows[i].scale, sizeof out.scale);
+        }
+        memcpy((char*)poses + (size_t)i * stride, &out, stride < sizeof out ? stride : sizeof out);
+    }
+    *count = n;
+    m->pose_async_count = 0;
     return SG_OK;
 }
 

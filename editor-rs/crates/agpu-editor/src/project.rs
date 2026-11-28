@@ -165,13 +165,13 @@ pub fn resolve_scene(info: &ProjectInfo, arg: &str) -> Result<(usize, Option<Pat
 }
 
 /// Loads the project's game, in the scene asked for (`None`: the one project.json starts in).
-pub fn open(context: &agpu::Context, mut info: ProjectInfo, scene: Option<&str>) -> Result<Opened, String> {
+pub fn open(context: &agpu::Context, mut info: ProjectInfo, scene: Option<&str>, read_only: bool) -> Result<Opened, String> {
     let choice = match scene.filter(|s| !s.is_empty()) {
         Some(arg) => Some(resolve_scene(&info, arg)?),
         None => None,
     };
     // libraries: resolved before the game loads, so the GPU# compiler finds their Code/ (an Err is the error page)
-    let libraries = crate::libraries_panel::Libraries::open(&info.root)?;
+    let libraries = crate::libraries_panel::Libraries::open(&info.root, read_only)?;
     let mut game = agpu::Game::load(context, &info.root, false).map_err(|e| format!("The runtime could not load {}:\n{e}", info.root.display()))?;
     if let Some((index, loose)) = choice {
         match loose {
@@ -363,6 +363,15 @@ pub struct NewProject {
 }
 
 impl NewProject {
+    /// The same request as a command line (`project.new {json}`), for a prompt's buttons.
+    pub fn to_command(&self) -> String {
+        let template = match &self.template {
+            Template::Empty => "empty".to_string(),
+            Template::Example(name) => format!("example:{name}"),
+        };
+        format!("project.new {}", json!({ "name": self.name, "location": self.location, "template": template, "plugins": self.plugins }))
+    }
+
     pub fn folder(&self) -> PathBuf {
         self.location.join(self.name.trim())
     }
@@ -792,6 +801,22 @@ pub fn child_processes() -> Vec<u32> {
 pub fn background() -> bool {
     BACKGROUND.load(Ordering::Relaxed)
 }
+
+/// Nobody is at the window (a `--background` or `--script` run without `--ask`): a question about unsaved edits is
+/// refused with a message instead of being asked. `--ask` makes a test run ask like a person's session would, so a
+/// script can press the prompt's buttons (`prompt:LABEL`, `prompt-key:KEY`).
+pub static UNATTENDED: AtomicBool = AtomicBool::new(false);
+pub fn unattended() -> bool {
+    UNATTENDED.load(Ordering::Relaxed)
+}
+
+/// The open scene has unsaved edits (kept by the shell each frame; false with no project). Read by the
+/// application delegate's `applicationShouldTerminate:` (main.rs), which may run with the app state borrowed.
+pub static DIRTY: AtomicBool = AtomicBool::new(false);
+/// The editor has decided to end (unsaved edits were saved, discarded or there were none): terminate goes through.
+pub static TERMINATE_OK: AtomicBool = AtomicBool::new(false);
+/// Times `applicationShouldTerminate:` held a quit back to ask first (for tests).
+pub static TERMINATE_HELD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 #[cfg(test)]
 mod tests {

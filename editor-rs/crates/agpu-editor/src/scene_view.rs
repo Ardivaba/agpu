@@ -88,6 +88,8 @@ struct Entity {
     /// The mesh's half extents in its own space.
     half: V3,
     body: Option<Value>,
+    /// Where the document has it.
+    pose: Pose,
 }
 
 /// What the left button is doing since it went down.
@@ -125,6 +127,7 @@ struct Counters {
     rect_selects: u32,
     drags: u32,
     pose_ms: Vec<f64>,
+    pose_answers: u32,
     render_ms: Vec<f64>,
     overlay_vertices: usize,
 }
@@ -150,12 +153,27 @@ pub struct SceneView {
     pub game_shown: bool,
     /// The panel the pointer last pressed in, or the one `scene.mode` chose.
     pub front: Panel,
+    /// Drawings other panels want in the Scene view this frame (a skeleton, IK targets): world-space segments
+    /// (from, to, colour 0xRRGGBBAA, width in points) and labels (world position, text, colour 0xRRGGBBAA), drawn on
+    /// top of the scene after the Scene view's own drawings, then cleared. Fill them every frame, any time before
+    /// `Shell::step` (filled later, they show a frame late). Nothing is drawn while the Scene panel is hidden.
+    pub extra_lines: Vec<([f32; 3], [f32; 3], u32, f32)>,
+    pub extra_labels: Vec<([f32; 3], String, u32)>,
 
     document_revision: Option<u64>,
     /// Frames drawn, and how many of the next ones read the poses back whatever the schedule says.
     frame: u64,
     poses_due: u32,
+    selection_revision: u64,
+    /// The ids of the pose request that is out (empty: none).
+    pose_request: Vec<u32>,
     entities: Vec<Entity>,
+    /// id -> its place in `entities`; and the places of the entities that have no mesh (they get a marker).
+    index: HashMap<u64, usize>,
+    markers: Vec<usize>,
+    /// A new size of the panel waits here until it has held for a few frames (a divider being dragged would
+    /// otherwise rebuild the swapchain every frame).
+    pending_size: Option<((u32, u32), u32)>,
     scene_camera: Option<(V3, V3, f32)>,
     sun: Option<V3>,
     poses: HashMap<u64, Pose>,
@@ -199,10 +217,17 @@ impl SceneView {
             scene_shown: false,
             game_shown: false,
             front: Panel::Scene,
+            extra_lines: Vec::new(),
+            extra_labels: Vec::new(),
             document_revision: None,
             frame: 0,
             poses_due: 0,
+            selection_revision: 0,
+            pose_request: Vec::new(),
             entities: Vec::new(),
+            index: HashMap::new(),
+            markers: Vec::new(),
+            pending_size: None,
             scene_camera: None,
             sun: None,
             poses: HashMap::new(),
@@ -284,16 +309,23 @@ impl SceneView {
                     has_mesh: mesh.is_some(),
                     half: mesh.and_then(|m| meshes.get(m).copied()).unwrap_or([0.5; 3]),
                     body: e.get("body").filter(|b| b.is_object()).cloned(),
+                    pose: Pose {
+                        position: v3(&e["position"]).unwrap_or([0.0; 3]),
+                        rotation: e["rotation"].as_array().filter(|a| a.len() == 4).map(|a| [0, 1, 2, 3].map(|i| a[i].as_f64().unwrap_or(0.0) as f32)).unwrap_or(IDENTITY),
+                        scale: v3(&e["scale"]).unwrap_or([1.0; 3]),
+                    },
                 })
             })
             .collect();
+        self.index = self.entities.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
+        self.markers = self.entities.iter().enumerate().filter(|(_, e)| !e.has_mesh).map(|(i, _)| i).collect();
         let camera = &document["camera"];
         self.scene_camera = v3(&camera["position"]).map(|p| (p, v3(&camera["target"]).unwrap_or(mad(p, Z, -1.0)), camera["fov"].as_f64().unwrap_or(60.0) as f32));
         self.sun = v3(&document["environment"]["sun"]["direction"]).map(normalize).filter(|d| length(*d) > 0.5);
     }
 
     fn entity(&self, id: u64) -> Option<&Entity> {
-        self.entities.iter().find(|e| e.id == id)
+        self.index.get(&id).map(|i| &self.entities[*i])
     }
 
     /// The radius of a sphere around an entity's bounds.
@@ -330,7 +362,7 @@ impl Shell {
 
     /// Live pose if the GPU has one, else the document's.
     fn scene_pose(&self, id: u64) -> Option<Pose> {
-        self.scene.poses.get(&id).copied().or_else(|| self.state.transform(id).map(|(position, rotation, scale)| Pose { position, rotation, scale }))
+        self.scene.poses.get(&id).copied().or_else(|| self.scene.entity(id).map(|e| e.pose))
     }
 
     /// The selection's transforms as the document has them: what an edit starts from. (In a running game an entity
@@ -590,7 +622,7 @@ impl Shell {
     /// A click: the marker of an entity without a mesh if one is under it, else the entity the runtime draws there.
     fn click_select(&mut self, at: [f32; 2], additive: bool, scale: f32) {
         let (w, h) = self.scene.size();
-        let marker = self.scene.entities.iter().filter(|e| !e.has_mesh).find(|e| {
+        let marker = self.scene.markers.iter().map(|i| &self.scene.entities[*i]).find(|e| {
             self.scene_pose(e.id).and_then(|p| self.scene.camera.project(p.position, w, h)).is_some_and(|(s, _)| (s[0] - at[0]).abs().max((s[1] - at[1]).abs()) < 12.0)
         });
         if let Some(id) = marker.map(|e| e.id) {
@@ -622,7 +654,7 @@ impl Shell {
         if !small.is_empty() {
             ids = small;
         }
-        for e in self.scene.entities.iter().filter(|e| !e.has_mesh) {
+        for e in self.scene.markers.iter().map(|i| &self.scene.entities[*i]) {
             if let Some((s, _)) = self.scene_pose(e.id).and_then(|p| self.scene.camera.project(p.position, w, h)) {
                 if s[0] >= rect[0] && s[0] <= rect[2] && s[1] >= rect[1] && s[1] <= rect[3] {
                     ids.push(e.id);
@@ -683,8 +715,80 @@ impl Shell {
         if self.scene.scene_shown && self.scene.surface.is_some() && !self.scene.no_scene {
             self.scene_draw(scale, dt);
         }
+        // (not drawn: not kept for a later frame either)
+        self.scene.extra_lines.clear();
+        self.scene.extra_labels.clear();
         self.scene.scene_shown = false;
         self.publish_own_changes(before);
+    }
+
+    /// Before the game renders: the document if it changed, and where the selection is on the GPU right now.
+    ///
+    /// Only the selection's poses are read from the GPU, without waiting (the blocking `sg_game_get_entity_poses`
+    /// drains every frame in flight: 7 ms with 10 skinned characters, 50-80 ms with 1000). Everything that is not
+    /// selected is drawn where the document has it.
+    pub(crate) fn scene_prepare(&mut self) {
+        if !self.scene.scene_shown || self.scene.surface.is_none() || self.scene.no_scene {
+            return;
+        }
+        let lap = Instant::now();
+        let revision = self.state.revisions().0;
+        // a gizmo drag changes the document every frame, but only transforms the drag already knows
+        if self.scene.document_revision != Some(revision) && self.scene.drag.is_none() {
+            self.scene.document_revision = Some(revision);
+            let document = self.state.document();
+            self.scene.read_document(&document);
+            // an edit reaches the GPU a frame or two later: look again then
+            self.scene.poses_due = 3;
+        }
+        self.scene.frame += 1;
+        let lap = self.perf.lap("scene:document", lap);
+
+        let selection = self.state.selection();
+        let selection_revision = self.state.revisions().1;
+        if self.scene.selection_revision != selection_revision {
+            // a new selection: where it is, at once
+            self.scene.selection_revision = selection_revision;
+            self.scene.poses_due = self.scene.poses_due.max(1);
+        }
+        // Where the selection is on the GPU: asked without waiting (sg_game_request_entity_poses), the answer comes a
+        // frame or two later. While the game plays a new request goes out as soon as the last one is answered;
+        // paused, only after an edit or a new selection.
+        if selection.is_empty() && !self.scene.poses.is_empty() {
+            self.scene.poses.clear();
+        }
+        let start = Instant::now();
+        if !self.scene.pose_request.is_empty() {
+            if let Some(poses) = self.game.poll_entity_poses(self.scene.pose_request.len()) {
+                let ids = std::mem::take(&mut self.scene.pose_request);
+                // (the values of a drag in progress are ahead of the GPU's; a selection that changed meanwhile
+                // has its own request coming)
+                if self.scene.drag.is_none() {
+                    self.scene.poses.clear();
+                    for (id, pose) in ids.iter().zip(poses) {
+                        if let (Some(p), true) = (pose, selection.contains(&(*id as u64))) {
+                            self.scene.poses.insert(*id as u64, Pose { position: p.position, rotation: p.rotation, scale: p.scale });
+                        }
+                    }
+                }
+                self.scene.counters.pose_answers += 1;
+            }
+        }
+        // (after an edit: two frames later, when the edit has reached the GPU)
+        let wanted = !selection.is_empty() && (self.playing || self.scene.poses_due == 1);
+        self.scene.poses_due = self.scene.poses_due.saturating_sub(1);
+        if wanted && self.scene.pose_request.is_empty() {
+            let ids: Vec<u32> = selection.iter().take(256).map(|id| *id as u32).collect();
+            if self.game.request_entity_poses(&ids) {
+                self.scene.pose_request = ids;
+            }
+        } else if wanted {
+            // still out: keep the wish for the frame it is answered in
+            self.scene.poses_due = self.scene.poses_due.max(1);
+        }
+        self.scene.counters.pose_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+        self.scene.game_camera = self.game.render_camera();
+        self.perf.lap("scene:poses+camera", lap);
     }
 
     fn scene_draw(&mut self, scale: f32, dt: f64) {
@@ -694,7 +798,18 @@ impl Shell {
         if pw < 8 || ph < 8 {
             return;
         }
-        if self.scene.view.as_ref().map(|v| v.size()) != Some((pw, ph)) {
+        let mut resize = self.scene.view.as_ref().map(|v| v.size()) != Some((pw, ph));
+        if resize && self.scene.view.is_some() {
+            // only once the new size has held for a few frames
+            let held = match self.scene.pending_size {
+                Some((size, frames)) if size == (pw, ph) => frames + 1,
+                _ => 0,
+            };
+            self.scene.pending_size = Some(((pw, ph), held));
+            resize = held >= 4;
+        }
+        if resize {
+            self.scene.pending_size = None;
             let surface = self.scene.surface.as_ref().unwrap();
             surface.set_drawable(pw, ph, scale);
             let result = match self.scene.view.as_mut() {
@@ -713,42 +828,6 @@ impl Shell {
         }
 
         let mut lap = Instant::now();
-        let revision = self.state.revisions().0;
-        if self.scene.document_revision != Some(revision) {
-            self.scene.document_revision = Some(revision);
-            let document = self.state.document();
-            self.scene.read_document(&document);
-            // an edit reaches the GPU a frame or two later: look again then
-            self.scene.poses_due = 3;
-        }
-        self.scene.frame += 1;
-        lap = self.perf.lap("scene:document", lap);
-
-        // where things are on the GPU right now (a running game moves them)
-        // The readback waits for the GPU (about 3 ms): every other frame for a selection in a running game (its box
-        // and gizmo follow it), a few times a second otherwise (markers, colliders), and after every edit.
-        let start = Instant::now();
-        let follow = self.playing && !self.state.selection().is_empty();
-        let due = if follow { self.scene.frame % 2 == 0 } else { self.scene.frame % 30 == 0 } || self.scene.poses_due > 0 || self.scene.poses.is_empty();
-        self.scene.poses_due = self.scene.poses_due.saturating_sub(1);
-        let ids: Vec<u32> = if due { self.scene.entities.iter().take(1024).map(|e| e.id as u32).collect() } else { Vec::new() };
-        let dragged: Vec<u64> = self.scene.drag.as_ref().map(|(_, starts)| starts.iter().map(|(id, _)| *id).collect()).unwrap_or_default();
-        if let Ok(poses) = self.game.entity_poses(&ids) {
-            for (id, pose) in ids.iter().zip(poses) {
-                let id = *id as u64;
-                if dragged.contains(&id) {
-                    continue; // the drag's own value is ahead of the GPU's
-                }
-                match pose {
-                    Some(p) => self.scene.poses.insert(id, Pose { position: p.position, rotation: p.rotation, scale: p.scale }),
-                    None => self.scene.poses.remove(&id),
-                };
-            }
-        }
-        self.scene.game_camera = self.game.render_camera();
-        self.scene.counters.pose_ms.push(start.elapsed().as_secs_f64() * 1000.0);
-        lap = self.perf.lap("scene:poses+camera", lap);
-
         // fly: WASD / QE while the right button is held
         if self.scene.buttons[1] {
             let key = |code: u32| self.scene.keys.contains(&code) as i32 as f32;
@@ -838,12 +917,27 @@ impl Shell {
             }
         }
 
-        // entities: colliders, markers for what has no mesh, boxes and names for the selection
-        for entity in &self.scene.entities {
-            let Some(pose) = self.scene.poses.get(&entity.id).copied().or_else(|| self.state.transform(entity.id).map(|(position, rotation, scale)| Pose { position, rotation, scale })) else { continue };
+        // Entities. Only what helps is drawn, so a scene of thousands costs what a scene of ten does: the selection
+        // (box, name, collider; at most 256 boxes and 12 names), and a marker for the nearest 48 entities that have
+        // no mesh. Nothing here walks every entity.
+        const MAX_BOXES: usize = 256;
+        const MAX_NAMES: usize = 12;
+        const MAX_MARKERS: usize = 48;
+        let mut shown: Vec<(usize, bool)> = selection.iter().take(MAX_BOXES).filter_map(|id| self.scene.index.get(id).map(|i| (*i, true))).collect();
+        let mut markers: Vec<(f32, usize)> = self.scene.markers.iter().filter(|i| !selection.contains(&self.scene.entities[**i].id)).map(|i| (length(sub(self.scene.entities[*i].pose.position, camera.position)), *i)).collect();
+        if markers.len() > MAX_MARKERS {
+            markers.select_nth_unstable_by(MAX_MARKERS, |a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            markers.truncate(MAX_MARKERS);
+        }
+        shown.extend(markers.iter().map(|(_, i)| (*i, false)));
+        let mut names = 0;
+        for (index, selected) in shown {
+            let entity = &self.scene.entities[index];
+            let pose = self.scene.poses.get(&entity.id).copied().unwrap_or(entity.pose);
             let axes = [rotate(pose.rotation, X), rotate(pose.rotation, Y), rotate(pose.rotation, Z)];
-            let selected = selection.contains(&entity.id);
-            if let Some(body) = &entity.body {
+            names += selected as usize;
+            let named = !selected || names <= MAX_NAMES;
+            if let Some(body) = entity.body.as_ref().filter(|_| selected && names <= 32) {
                 let green = rgba(0x30d158, 220);
                 let center = v3(&body["center"]).unwrap_or([0.0; 3]);
                 let at = add(pose.position, add(mul(axes[0], center[0] * pose.scale[0]), add(mul(axes[1], center[1] * pose.scale[1]), mul(axes[2], center[2] * pose.scale[2]))));
@@ -881,7 +975,7 @@ impl Shell {
                     draw.line(tips[i], mad(pose.position, Y, k), color, 2.0, true);
                     draw.line(tips[i], mad(pose.position, Y, -k), color, 2.0, true);
                 }
-                if let Some(at) = label_at(pose.position, 18.0) {
+                if let Some(at) = label_at(pose.position, 18.0).filter(|_| named) {
                     draw.label(&entity.name, at, 12.0 * scale, color, true);
                 }
             } else if selected {
@@ -889,10 +983,13 @@ impl Shell {
                 draw.wire_box(pose.position, half, rgba(SELECTED, 255), 2.0, false);
                 draw.wire_box(pose.position, half, rgba(SELECTED, 70), 1.0, true);
                 let top = mad(pose.position, Y, half.iter().map(|a| a[1].abs()).sum::<f32>());
-                if let Some(at) = label_at(top, 12.0) {
+                if let Some(at) = label_at(top, 12.0).filter(|_| named) {
                     draw.label(&entity.name, at, 12.0 * scale, rgba(SELECTED, 255), true);
                 }
             }
+        }
+        if selection.len() > MAX_NAMES {
+            draw.label(&format!("{} selected: names for the first {MAX_NAMES}{}", selection.len(), if selection.len() > MAX_BOXES { format!(", boxes for the first {MAX_BOXES}") } else { String::new() }), [12.0 * scale, 16.0 * scale], 12.0 * scale, rgba(SELECTED, 255), false);
         }
 
         // the gizmo on the selection's pivot
@@ -919,6 +1016,17 @@ impl Shell {
                 if let Some(at) = label_at(frame.origin, -SIZE_LABEL_DROP) {
                     draw.label(&text, at, 13.0 * scale, rgba(0xffffff, 255), true);
                 }
+            }
+        }
+
+        // what other panels asked for this frame
+        let abgr = |c: u32| rgba(c >> 8, (c & 0xff) as u8);
+        for (a, b, color, width) in self.scene.extra_lines.drain(..) {
+            draw.line(a, b, abgr(color), width.max(1.0), true);
+        }
+        for (at, text, color) in std::mem::take(&mut self.scene.extra_labels) {
+            if let Some(p) = label_at(at, 0.0) {
+                draw.label(&text, p, 12.0 * scale, abgr(color), true);
             }
         }
 
@@ -1237,7 +1345,7 @@ impl Shell {
                 "camera": { "position": self.scene.camera.position, "yaw": self.scene.camera.yaw, "pitch": self.scene.camera.pitch, "focus": self.scene.camera.focus },
                 "selection": selection, "entities": entities, "game_camera": self.scene.game_camera.map(|c| c.position),
                 "events": c.events, "picks": c.picks, "rect_selects": c.rect_selects, "drags": c.drags,
-                "scene_frames": c.render_ms.len(), "scene_render_ms": mean(&c.render_ms), "pose_readback_ms": mean(&c.pose_ms), "overlay_vertices": c.overlay_vertices,
+                "scene_frames": c.render_ms.len(), "scene_render_ms": mean(&c.render_ms), "pose_readback_ms": mean(&c.pose_ms), "pose_answers": c.pose_answers, "overlay_vertices": c.overlay_vertices,
             })
         );
     }

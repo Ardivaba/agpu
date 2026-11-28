@@ -315,6 +315,57 @@ static void test_scene(sg_context* ctx, const char* out_dir)
     for (int i = 0; i < 4 && pr == 1; i++) { sg_game_render_view(g, va, view_a, proj_a, scene_flags); pr = sg_game_pick_view_poll(g, va, &id); }
     LCHECK(pr == SG_OK && id == 5, "async pick = %u", id);
 
+    /* entity poses without waiting: request + poll give what the blocking call gives, a missing id is valid = 0 */
+    {
+        uint32_t pids[4] = { 2, 3, 99, 6 }, got = 0;
+        sg_entity_pose blocking[4], late[4];
+        for (int i = 0; i < 4; i++) { blocking[i] = (sg_entity_pose){ .size = sizeof(sg_entity_pose) }; late[i] = blocking[i]; }
+        sg_result br = sg_game_get_entity_poses(g, pids, 4, blocking);
+        sg_result nothing = sg_game_poll_entity_poses(g, late, 4, &got);
+        LCHECK(nothing == 1 && got == 0, "poll_entity_poses with nothing asked = %d", (int)nothing);
+        double t0 = now_ms();
+        sg_result rq = sg_game_request_entity_poses(g, pids, 4);
+        double request_ms = now_ms() - t0;
+        sg_result pp = 1;
+        int rounds = 0;
+        for (; rounds < 200 && pp == 1; rounds++) { sg_game_render_view(g, va, view_a, proj_a, scene_flags); pp = sg_game_poll_entity_poses(g, late, 4, &got); }
+        bool same = br == SG_OK && pp == SG_OK && got == 4;
+        for (int i = 0; i < 4 && same; i++)
+            same = late[i].id == pids[i] && late[i].valid == blocking[i].valid &&
+                   (!late[i].valid || (memcmp(late[i].position, blocking[i].position, 12) == 0 && memcmp(late[i].rotation, blocking[i].rotation, 16) == 0 &&
+                                       memcmp(late[i].scale, blocking[i].scale, 12) == 0));
+        LCHECK(rq == SG_OK && same && late[0].valid && late[1].valid && !late[2].valid && late[3].valid,
+               "request_entity_poses + poll = the blocking poses (request %.2f ms, ready after %d render(s), %u poses)", request_ms, rounds, got);
+        LCHECK(sg_game_poll_entity_poses(g, late, 4, &got) == 1, "a taken answer is not given twice");
+        /* local mesh boxes: the cube entity's and the floor's differ, the floor's is flat, a missing id is valid = 0 */
+        sg_entity_bounds bb[3];
+        uint32_t bids[3] = { 2, 1, 99 };
+        for (int i = 0; i < 3; i++) bb[i] = (sg_entity_bounds){ .size = sizeof(sg_entity_bounds) };
+        sg_result bbr = sg_game_get_entity_bounds(g, bids, 3, bb);
+        float cube_w = bb[0].max[0] - bb[0].min[0], floor_w = bb[1].max[0] - bb[1].min[0];
+        float floor_thin = fminf(fminf(bb[1].max[0] - bb[1].min[0], bb[1].max[1] - bb[1].min[1]), bb[1].max[2] - bb[1].min[2]);
+        LCHECK(bbr == SG_OK && bb[0].valid && bb[1].valid && !bb[2].valid && bb[0].id == 2 && cube_w > 0.1f && floor_w > 5.0f * cube_w && floor_thin < 0.001f,
+               "entity bounds: cube %.2f m wide, floor %.2f m wide and %.4f m thin, missing id invalid", cube_w, floor_w, floor_thin);
+        /* an outline by id (entity 6 is not flagged SG_ENTITY_SELECTED): the picture changes by more than two renders
+           of the same thing differ, and goes back when the list is cleared */
+        size_t obytes = (size_t)800 * 450 * 4;
+        uint8_t *p0 = malloc(obytes), *p1 = malloc(obytes), *p2 = malloc(obytes), *p3 = malloc(obytes);
+        uint32_t sel6 = 6, noise = 0, outlined = 0, back = 0;
+        sg_game_render_view(g, va, view_a, proj_a, scene_flags); sg_view_read_pixels(va, p0, obytes);
+        sg_game_render_view(g, va, view_a, proj_a, scene_flags); sg_view_read_pixels(va, p1, obytes);
+        sg_result ssr = sg_game_set_selected(g, &sel6, 1);
+        sg_game_render_view(g, va, view_a, proj_a, scene_flags); sg_view_read_pixels(va, p2, obytes);
+        sg_game_set_selected(g, NULL, 0);
+        sg_game_render_view(g, va, view_a, proj_a, scene_flags); sg_view_read_pixels(va, p3, obytes);
+        for (size_t i = 0; i < obytes; i += 4) {
+            noise += abs(p0[i] - p1[i]) + abs(p0[i + 1] - p1[i + 1]) + abs(p0[i + 2] - p1[i + 2]) > 48;
+            outlined += abs(p1[i] - p2[i]) + abs(p1[i + 1] - p2[i + 1]) + abs(p1[i + 2] - p2[i + 2]) > 48;
+            back += abs(p1[i] - p3[i]) + abs(p1[i + 1] - p3[i + 1]) + abs(p1[i + 2] - p3[i + 2]) > 48;
+        }
+        LCHECK(ssr == SG_OK && outlined > noise + 150 && back <= noise + 20, "set_selected outlines entity 6: %u px changed (%u between equal renders, %u after clearing)", outlined, noise, back);
+        free(p0); free(p1); free(p2); free(p3);
+    }
+
     /* remove and re-add */
     uint32_t rm = 3;
     sg_scene_remove_entities(g, &rm, 1);

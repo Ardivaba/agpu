@@ -1,7 +1,7 @@
 { "id": "common-importers", "name": "Common importers", "version": "0.1.0",
   "entry": "main.py",
   "capabilities": [],
-  "provides": [{ "service": "import-common", "methods": ["probe", "import", "assemble", "poll", "cancel"] }],
+  "provides": [{ "service": "import-common", "methods": ["probe", "import", "assemble", "rig", "poll", "cancel"] }],
   "importers": [
     { "id": "model", "title": "Model to GLB (glTF, OBJ, FBX, PLY, STL, OFF)", "service": "import-common", "version": "1",
       "formats": ["gltf", "glb", "obj", "fbx", "ply", "stl", "off"], "produces": "model",

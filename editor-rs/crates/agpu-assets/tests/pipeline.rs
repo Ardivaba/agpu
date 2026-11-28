@@ -374,6 +374,35 @@ fn export_set_ships_only_what_scenes_use() {
     assert!(set.left_out.iter().any(|f| f.path == "Assets/pack/models/duck.glb" && f.why == "excluded"));
     assert!(set.warnings.iter().any(|w| w.contains("duck.glb is referenced")));
 
+    // what the runtime reads without a reference, and what shipped files name outside the index
+    s.write("project/project.json", r#"{ "sgpu": { "components": { "dir": "Game" }, "scene": "scene.json" }, "renderpass": [ { "file": "image.glsl", "inputs": [ { "src": "data:table.bin" } ] } ] }"#);
+    s.write("project/Game/Player.gs", "public class Player : GpuComponent { }\n");
+    s.write("project/Game/ui/hud.css", ".hud { }\n");
+    s.write("project/Game/extra.glsl", "void extra() {}\n");
+    s.write("project/Game/component-ids.json", "{}\n");
+    s.write("project/Game/readme.md", "notes\n");
+    s.write("project/ProjectSettings/Input.config", "{}\n");
+    s.write("project/image.glsl", "#include \"common/noise.glsl\"\n  #  include <sky.glsl>\nvoid main() {}\n");
+    s.write("project/common/noise.glsl", "#include \"hash.glsl\"\n");
+    s.write("project/common/hash.glsl", "// leaf\n");
+    s.write("project/sky.glsl", "// sky\n");
+    s.write("project/table.bin", "bytes");
+    s.write("project/orphan.glsl", "// nobody includes this\n");
+    let set = agpu_assets::export::export_set(&s.0.join("project")).unwrap();
+    let why = |path: &str| set.files.iter().find(|f| f.path == path).unwrap_or_else(|| panic!("{path} does not ship: {:#?}", set.files)).why.clone();
+    for code in ["Game/Player.gs", "Game/ui/hud.css", "Game/extra.glsl"] {
+        assert!(["runtime: code", "root", "referenced"].contains(&why(code).as_str()), "{code}: {}", why(code));
+    }
+    assert_eq!(why("Game/ui/hud.css"), "runtime: code");
+    assert_eq!(why("Game/component-ids.json"), "runtime: component ids");
+    assert_eq!(why("ProjectSettings/Input.config"), "runtime: input bindings");
+    assert!(set.files.iter().any(|f| f.path == "common/noise.glsl") && set.files.iter().any(|f| f.path == "sky.glsl"));
+    assert_eq!(why("common/hash.glsl"), "named by common/noise.glsl", "includes are followed from the including file's folder, transitively");
+    assert!(set.files.iter().any(|f| f.path == "table.bin"), "a data: channel names a file");
+    assert!(set.left_out.iter().any(|f| f.path == "orphan.glsl") && set.left_out.iter().any(|f| f.path == "Game/readme.md"));
+    assert!(set.left_out.iter().any(|f| f.path == "Assets/pack/models/duck.glb" && f.why == "excluded"), "excluded files stay out");
+    assert_eq!(set.bytes, set.files.iter().map(|f| f.size).sum::<u64>());
+
     // a missing imported file is said before the export, not found out in the game
     std::fs::remove_file(s.0.join("project/Assets/pack/tex/wood.png")).unwrap();
     let set = agpu_assets::export::export_set(&s.0.join("project")).unwrap();

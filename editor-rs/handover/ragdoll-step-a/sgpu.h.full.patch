@@ -1,0 +1,93 @@
+diff --git a/include/sgpu.h b/include/sgpu.h
+index 608b171..348d727 100644
+--- a/include/sgpu.h
++++ b/include/sgpu.h
+@@ -260,6 +260,27 @@ typedef struct sg_entity_pose {
+ /* Batched current GPU poses in native metres/Y-up, with one sparse readback.
+    Missing IDs return valid=0. Each output element declares the same struct size. */
+ SG_API sg_result sg_game_get_entity_poses(sg_game* game, const uint32_t* ids, uint32_t count, sg_entity_pose* poses);
++/* The same without waiting for the GPU (sg_game_get_entity_poses drains every frame in flight: milliseconds to tens of
++   milliseconds on a heavy scene). request submits the copy on its own and returns at once: SG_OK, or 1 while an earlier
++   request is still on the GPU (it is kept; ask again later). poll returns 1 until the copy has finished (typically one
++   or two frames), then SG_OK once with the poses in the order of the request's ids (*count = min(requested, max));
++   the poses are the entities' at the time of the request. Each output element declares the struct size. */
++SG_API sg_result sg_game_request_entity_poses(sg_game* game, const uint32_t* ids, uint32_t count);
++SG_API sg_result sg_game_poll_entity_poses(sg_game* game, sg_entity_pose* poses, uint32_t max, uint32_t* count);
++/* The entities drawn with the selection outline (SG_RENDER_OUTLINE of sg_game_render_view, and the main render when
++   the scene's outline overlay is on), by id: for games loaded from a project, whose entities are not sent with
++   sg_scene_set_entities and so cannot carry SG_ENTITY_SELECTED. Replaces the list; count 0 clears it. The first 8 ids
++   are outlined (the list travels in the frame's uniforms); entities flagged SG_ENTITY_SELECTED are outlined as well. */
++SG_API sg_result sg_game_set_selected(sg_game* game, const uint32_t* ids, uint32_t count);
++typedef struct sg_entity_bounds {
++    uint32_t size, id, valid;
++    float min[3], max[3];
++} sg_entity_bounds;
++/* The local box of each entity's mesh, in the mesh's own space (native metres / Y-up, as sg_entity_pose): the world
++   box is its eight corners through the entity's scale, rotation and position. Primitive, glTF and uploaded meshes
++   alike; a skinned mesh's is its bind pose's. CPU only, never waits for the GPU. valid = 0: an unknown id, an entity
++   without a mesh or a mesh without geometry. Each output element declares the struct size. */
++SG_API sg_result sg_game_get_entity_bounds(sg_game* game, const uint32_t* ids, uint32_t count, sg_entity_bounds* bounds);
+ /* Draw authoring handles during a running game without changing the simulation or player camera. */
+ SG_API void sg_game_set_authoring_overlay(sg_game* game, int32_t enabled);
+ /* Runtime-only, bodyless, translucent placement preview. parts_json is an array
+@@ -498,6 +519,31 @@ SG_API sg_result sg_game_dump_components(sg_game* game, const char* path);
+ /* One component type's instances as JSON (malloc'd, sg_free_string), without their [Buffer] fields: two small blocking
+    readbacks, for a host that follows the game's state (which level it is on) a few times a second at most. */
+ SG_API sg_result sg_game_component_json(sg_game* game, const char* type, char** out_json);
++/* ---- Animation as code: what a debugger reads (docs/animation.md, "Debug data"). A component with an Animate function
++   builds its GameObject's pose with ordinary calls (sample, blend, layer, IK, inertial ...); every Animate records those
++   calls for its instance, always (8 words per call: nothing to enable, no cost worth switching off), at most 63.
++   - sg_game_anim_debug_watch: a hint only (recording is always on); a host may say which entity it watches.
++   - sg_game_anim_debug_json: the calls of the entity's LAST Animate as a tree, *out_json freed with sg_free:
++       {"animated":true,"entity":12,"component":"Locomotion","backend":"gpu"|"cpu","joints":88,"truncated":false,"dt":0.0167,
++        "nodes":[{"id":0,"parent":2,"op":"Sample","label":null,"pose":0,"clip":"Walk","time":1.23,"duration":0.73,
++                  "phase":0.68,"weight":0.65,"args":{"loop":true,"clipId":1}}, ...],
++        "ik":[{"bone":17,"op":"TwoBone","node":5,"target":[x,y,z],"pole":[x,y,z]|null,"weight":1}]}
++     nodes are in call order; id is the call's ordinal in this Animate (stable while the code takes the same branches);
++     parent is the call that consumed the node's pose (-1: the root, "Commit"); weight is the node's share in its
++     parent (Blend: 1 - w for the pose it changed, w for the one it read; else 1); op is one of Sample Rest Current Copy
++     Blend Layer Add MakeAdditive Mirror LockRoot Inertial Spring Ragdoll TwoBone LookAt Chain FootPlant Offset Rotate
++     Commit; args holds the rest (amount, mask + inverted, bone + boneIndex, key / halfLife / switched / offsetDegrees,
++     distance, degrees, chain, error, length, lift, stretch, from, of). Positions are world space in the scene's units
++     (metres, +Y up). {"animated":false} for an entity no Animate drives. A GPU component costs one blocking readback
++     of 2 KB per call: poll it for the selected entity, not for a crowd.
++   - sg_game_anim_debug_skeleton_json: {"joints":[{"name":"pelvis","parent":0}, ...]} in joint order (parent -1: a root).
++   - sg_game_anim_debug_bones: the entity's bones as the GPU has them now, 8 floats per joint in that order (position
++     xyz, rotation quaternion xyzw, scale), world space in the scene's units; works for any skinned entity (clip
++     playback, ragdolls too). Three small blocking readbacks. *out_count = joints written (at most max). */
++SG_API sg_result sg_game_anim_debug_watch(sg_game* game, uint32_t entity_id, int on);
++SG_API sg_result sg_game_anim_debug_json(sg_game* game, uint32_t entity_id, char** out_json);
++SG_API sg_result sg_game_anim_debug_skeleton_json(sg_game* game, uint32_t entity_id, char** out_json);
++SG_API sg_result sg_game_anim_debug_bones(sg_game* game, uint32_t entity_id, float* out_world, uint32_t max, uint32_t* out_count);
+ /* Streamed assets. A file that exists but is EMPTY when the game first wants it is "on its way": a model shows
+    nothing, a sound plays nothing, a component texture is black, and none of them is reported as missing. The host
+    writes the real file later and says so here, between two frames (path as the game opens it, or relative to the
+@@ -815,9 +861,16 @@ typedef struct sg_ragdoll_joint {
+     float    frame_a_rotation[4];  /* ball: X = twist axis, swing cone around X; hinge: Z = hinge axis (as s&box); 0,0,0,0 = identity */
+     float    frame_b_position[3];  /* joint frame in part B's frame (Frame2) */
+     float    frame_b_rotation[4];
+-    float    swing;                /* cone half angle (ball), degrees */
+-    float    twist_min, twist_max; /* degrees: ball twist about X / hinge angle about Z */
++    float    swing;                /* cone half angle (ball), degrees: about the frame's Y; with swing_z an ellipse */
++    float    twist_min, twist_max; /* degrees: ball twist about X / hinge angle about Z (of frame B relative to frame A,
++                                      zero where the two frames coincide: the frames set the neutral pose) */
+     uint32_t flags;                /* SG_RAGDOLL_JOINT_* */
++    /* appended (0 = as before) */
++    float    swing_z;              /* ball: cone half angle about the frame's Z, degrees; 0 = swing (a circular cone) */
++    float    friction_torque;      /* N m: the most torque the joint resists any relative rotation with (muscle tone); 0 = none */
++    float    drive_frequency;      /* Hz: angular drive toward the animation's pose of the two bones; 0 = no drive */
++    float    drive_damping;        /* damping ratio of the drive; 0 = 1 (critical) */
++    float    drive_max_torque;     /* N m; 0 = unlimited */
+ } sg_ragdoll_joint;
+ 
+ typedef struct sg_ragdoll_desc {
+@@ -827,6 +880,9 @@ typedef struct sg_ragdoll_desc {
+     const sg_ragdoll_joint* joints; uint32_t joint_count;
+     uint32_t flags;                /* SG_RAGDOLL_* */
+     float    total_mass;           /* kg; 0 = keep the part masses, else they are rescaled to this total */
++    /* appended: with SG_RAGDOLL_SELF_COLLIDE, pairs of part indices (a0, b0, a1, b1, ...) that still never collide.
++       Jointed parts and parts whose shapes overlap in the bind pose are left out automatically. */
++    const uint32_t* no_collide; uint32_t no_collide_count;   /* count = pairs */
+ } sg_ragdoll_desc;
+ 
+ /* Describes the ragdoll of the skeleton this skinned entity uses (shared by every entity with that skeleton; an

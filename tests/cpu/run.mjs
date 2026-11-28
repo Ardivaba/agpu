@@ -8,6 +8,7 @@
 // shared    the GPU Follower read the CPU Spinner's field through the usual accessor
 // same      the CPU and the GPU runs agree: Spinner.Spun and the Bouncer's phase to the bit, the frames but for edges
 // mixed     Comet (a MixedComponent): its CPU side moved it and wrote Speed, which is in the record the GPU shades from
+// both      a CPU and a GPU component on one entity both move it (per-part transform write-back)
 // echo      tests/cpu/echo: a GPU-owned field reaches the CPU side (a few frames late), a [Cpu] field the GPU side (fresh)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -54,13 +55,31 @@ for (const f of fs.readdirSync(path.join(asGpu, "Code"))) {
   fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace(/: CpuComponent\b/g, ": GpuComponent").replace(/^\/\/@ cpu\r?\n/m, ""));
 }
 
+// one entity moved by a CPU component (Spinner: rotation) and a GPU component (Bouncer: position) at once, and a GPU
+// probe on it that records the transform it sees
+const both = path.join(OUT, "both");
+fs.cpSync(path.join(EXAMPLE, "Code"), path.join(both, "Code"), { recursive: true });
+{
+  const scene = JSON.parse(fs.readFileSync(path.join(EXAMPLE, "scene.json"), "utf8"));
+  const spinner = scene.entities.find(e => (e.components || []).some(c => c.type === "Spinner"));
+  spinner.components.push({ type: "Bouncer", Height: 60, Period: 1 }, { type: "Probe" });
+  fs.writeFileSync(path.join(both, "scene.json"), JSON.stringify(scene));
+  fs.writeFileSync(path.join(both, "Code", "Probe.gs"), `public sealed class Probe : GpuComponent
+{
+	[State] public Vector3 Pos;
+	[State] public Rotation Rot;
+	protected override void OnFixedUpdate() { Pos = WorldPosition; Rot = WorldRotation; }
+}
+`);
+}
+
 const failures = [];
 const check = (name, ok, detail) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ": " + detail}`); if (!ok) failures.push(name); };
 try {
   const cpu = run(EXAMPLE, "cpu");
   const gpu = run(asGpu, "gpu");
   const expected = cpu.Spinner.Speed * TICKS / 60;
-  check("state", Math.abs(cpu.Spinner.Spun - expected) < 0.01 && cpu.Spinner.started && cpu.Spinner.sgCpuMoved === 1,
+  check("state", Math.abs(cpu.Spinner.Spun - expected) < 0.01 && cpu.Spinner.started && cpu.Spinner.sgCpuMoved === 2,
     `Spun ${cpu.Spinner.Spun}, expected ${expected}`);
   check("shared", cpu.Follower.Seen === cpu.Spinner.Spun, `Follower.Seen ${cpu.Follower.Seen}, Spinner.Spun ${cpu.Spinner.Spun}`);
   const phase = TICKS / 60 / cpu.Comet.Period, speed = Math.abs(Math.cos(phase * 2 * Math.PI));
@@ -69,6 +88,12 @@ try {
   const echo = run(path.join(HERE, "echo"), "echo", "Echo").Echo;
   check("echo", echo.GpuTicks === TICKS && echo.Seen >= TICKS - 12 && echo.Seen < TICKS && echo.GpuSaw === echo.Seen,
     `GpuTicks ${echo.GpuTicks}, Seen ${echo.Seen}, GpuSaw ${echo.GpuSaw}`);
+  // sgCpuMoved is a mask of the parts the CPU wrote (1 position, 2 rotation, 4 scale): the Spinner's rotation is applied,
+  // the position stays the Bouncer's
+  const b2 = run(both, "both", "Probe");
+  const off = b2.Probe.Pos.map((v, i) => v - b2.Bouncer.Home[i]), dist = Math.hypot(...off);
+  check("both", b2.Spinner.sgCpuMoved === 2 && dist > 5 && Math.abs(b2.Probe.Rot[3]) < 0.999 && Math.abs(b2.Spinner.Spun - expected) < 0.01,
+    `sgCpuMoved ${b2.Spinner.sgCpuMoved}, the entity is ${dist.toFixed(2)} in from the Bouncer's Home, rotation ${JSON.stringify(b2.Probe.Rot)}`);
   check("same", cpu.Spinner.Spun === gpu.Spinner.Spun && cpu.Bouncer.Phase === gpu.Bouncer.Phase,
     `Spun ${cpu.Spinner.Spun} / ${gpu.Spinner.Spun}, Phase ${cpu.Bouncer.Phase} / ${gpu.Bouncer.Phase}`);
 } catch (e) {

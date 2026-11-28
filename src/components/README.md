@@ -52,6 +52,19 @@ void OnFixedUpdate() { Rotation = sgRotationMul(sgRotationAxisAngle(Axis, Speed 
 * The parser blanks the field declarations (keeping newlines), so the rest of the file goes to glslang verbatim and
   every compiler message points at the user's file and line (`Code/Rotator.glsl:12: error: ...`).
 
+## Animate (animation as code)
+
+`SgPoseRef Animate(uint sk, float dt)` in a component file (GPU# `Pose Animate( Skeleton sk, float dt )`) makes the type
+animate its GameObject's skinned mesh ([`docs/animation.md`](../../docs/animation.md)). `comp_parse.c`
+(`text_has_animate`) puts `#define SG_ANIM_JOINTS / SG_ANIM_POSES` and `#include "sgpu_anim.glsl"` in front of the file
+(then `#line 1`), appends three `[Buffer]` fields (`sgAnimScratch`: the scratch poses, `sgAnimKeep`: inertial offsets
+and springs, `sgAnimDbg`: the calls of the last Animate) and `void OnAnimate()`, the event `COMP_EV_ANIMATE`:
+dispatched for every type before the OnUpdates (`comp_pre_frame`), one thread per instance; a CPU component's is
+called per instance before its OnUpdate (`cpu_run`), with the library appended to `game.cpp` (`comp_cpu.c`) and the
+scene as its host (`src/scene/scene_anim.c`, `comp_cpu_set_anim_host`). `//@ anim joints=96 poses=8` sizes the
+scratch. The debugger's calls (`sg_game_anim_debug_*`, sgpu.h) are at the end of `comp_module.c`. Test:
+`node tests/animation/run.mjs`.
+
 ## CPU components
 
 A component with the line `//@ cpu` (what GPU# writes for a class deriving from `CpuComponent`) runs on the CPU: one

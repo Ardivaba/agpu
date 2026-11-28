@@ -2,15 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#07080a">
 <meta name="description" content="{{TITLE}}: a game made with A&amp;GPU, running on WebGPU in your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='2' width='12' height='12' fill='none' stroke='%23ff7a3d' stroke-width='2'/%3E%3C/svg%3E">
 <title>{{TITLE}}</title>
 <style>
   :root { color-scheme: dark; --bg: #07080a; --fg: #e9ece6; --dim: #8b9187; --accent: #ff7a3d; --err: #ff8a7a; --line: rgba(233,236,230,0.14); }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
     font: 14px/1.45 ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; }
-  #canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #000; outline: none; cursor: crosshair; }
+  #canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #000; outline: none; cursor: crosshair; touch-action: none; }
+  /* a screen narrower than the game's picture may be (project.json sgpu.web.minAspect): the picture keeps that shape, in the middle */
+  #rotate { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); text-align: center; font-size: 12px; color: var(--dim); pointer-events: none; display: none; padding: 0 16px; }
+  #rotate.show { display: block; }
+  /* fingers: the key legend is of no use, and the corner notes move clear of the on-screen controls */
+  .sg-touching #controls { display: none; }
+  .sg-touching #build { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 4px); right: 8px; }
+  .sg-touching #busy { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 18px); }
+  #notice { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translateX(-50%); max-width: calc(100vw - 120px); padding: 6px 12px; background: rgba(7,8,10,0.7);
+    border: 1px solid var(--line); font-size: 11px; color: rgba(233,236,230,0.75); pointer-events: none; opacity: 0; transition: opacity 0.6s; text-align: center; }
+  #notice.show { opacity: 1; }
   .layer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   #loading { background: radial-gradient(ellipse at 50% 45%, #13161a 0%, var(--bg) 70%); transition: opacity 0.8s ease; pointer-events: auto; }
   #loading.done { opacity: 0; pointer-events: none; }
@@ -18,7 +31,7 @@
   .mark { width: 54px; height: 54px; margin: 0 auto 22px; border: 2px solid var(--accent); position: relative; animation: breathe 2.4s ease-in-out infinite; }
   .mark::after { content: ""; position: absolute; inset: 14px; border: 1px solid rgba(255,122,61,0.45); }
   @keyframes breathe { 50% { transform: scale(0.92); box-shadow: 0 0 22px rgba(255,122,61,0.35); } }
-  h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; padding-left: 0.32em; }
+  h1 { margin: 0; font-size: clamp(17px, 6.4vw, 30px); font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; padding-left: 0.32em; overflow-wrap: anywhere; }
   .by { color: var(--dim); margin: 8px 0 30px; font-size: 12px; letter-spacing: 0.08em; }
   .bar { height: 3px; background: var(--line); overflow: hidden; }
   .bar { position: relative; }
@@ -75,6 +88,8 @@
 <div id="hint" class="layer"><span>Click to look around</span></div>
 <div id="controls"></div>
 <div id="busy"></div>
+<div id="rotate">Turn your phone sideways for a bigger picture</div>
+<div id="notice"></div>
 <div id="error" class="layer"><div class="card"><h2 id="error-title"></h2><div id="error-text"></div><pre id="error-detail"></pre></div></div>
 <div id="stats"></div>
 <div id="room"></div>
@@ -157,13 +172,28 @@ const showError = (title, text, detail) => {
 };
 const noWebGPU = (why) => showError("This game needs WebGPU",
   "<p>{{TITLE}} runs on your graphics card through WebGPU, and this browser doesn't offer it.</p>" +
-  "<p>Open it in a current <b>Chrome</b> or <b>Edge</b> on desktop (Windows, macOS, ChromeOS). On Linux, Chrome may need WebGPU switched on at <code>chrome://flags/#enable-unsafe-webgpu</code>.</p>", why);
+  "<p>It works in a current <b>Chrome</b> or <b>Edge</b> on a computer (Windows, macOS, ChromeOS), in <b>Chrome on Android</b> (Android 12 or newer) and in <b>Safari 26</b> on iPhone, iPad and Mac.</p>" +
+  "<p>Already there? Update the browser, and check that hardware acceleration is on. On Linux, Chrome may need WebGPU switched on at <code>chrome://flags/#enable-unsafe-webgpu</code>.</p>", why);
 // the page can't run at all: show it before loading anything
 if (!navigator.gpu) noWebGPU("navigator.gpu is missing.");
 
 // controls: [["W A S D", "move"], ...] as a small corner legend
 if (Array.isArray(controls) && controls.length)
   $("controls").innerHTML = controls.map(([k, what]) => k.split(" / ").map(x => `<kbd>${x.replace(/[&<>]/g, "")}</kbd>`).join("") + " " + String(what).replace(/[&<>]/g, "")).join("<br>");
+
+// the picture's shape on a narrow screen (a phone held upright): at least config.minAspect wide for its height
+const fit = () => {
+  const w = window.innerWidth, h = window.innerHeight, min = +config.minAspect || 0;
+  const narrow = min > 0 && w / h < min;
+  const ph = narrow ? Math.round(w / min) : h;
+  canvas.style.height = narrow ? ph + "px" : "";
+  canvas.style.top = narrow ? Math.round((h - ph) / 2) + "px" : "";
+  canvas.style.bottom = narrow ? "auto" : "";
+  $("rotate").classList.toggle("show", narrow && ready);
+};
+window.addEventListener("resize", fit);
+window.addEventListener("orientationchange", fit);
+fit();
 
 const locked = () => document.pointerLockElement === canvas;
 const updateHint = () => {
@@ -254,6 +284,27 @@ const run = async () => {
     $("controls").classList.add("show");
     canvas.focus();
     updateHint();
+    fit();
+    // fingers (project.json sgpu.web.touch): a stick and buttons that press the game's keys, taps that are its mouse
+    if (config.touch) {
+      const { createTouch } = await import("./js/touch.js?v=" + BUILD);
+      window.__sgpu.touch = createTouch({ game, canvas, config: config.touch });
+    }
+    // a line the game's page shows for a while after the start (project.json sgpu.web.notice)
+    if (config.notice && !test) { $("notice").textContent = config.notice; $("notice").classList.add("show"); setTimeout(() => $("notice").classList.remove("show"), 9000); }
+    // a staged download: the later levels arrive while the first is played (js/stream.js); a small corner note
+    let streamNote = "";
+    const stream = await game.startStream((st) => {
+      streamNote = st.finished ? "" : `downloading ${st.current || "…"} · ${(st.loaded / 1048576).toFixed(0)} / ${(st.bytes / 1048576).toFixed(0)} MB`;
+    });
+    if (stream) {
+      window.__sgpu.stream = stream;
+      setInterval(() => {
+        const left = game.Module._sgw_stat(9) - game.Module._sgw_stat(10);
+        if (left > 0 || test) return;
+        $("busy").textContent = streamNote; $("busy").classList.toggle("show", !!streamNote);
+      }, 500);
+    }
   } catch (e) {
     console.error(e);
     if (e instanceof NoWebGPU) noWebGPU(e.message);

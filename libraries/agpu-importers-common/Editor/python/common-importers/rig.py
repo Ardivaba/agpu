@@ -306,7 +306,7 @@ class _Bin:
         return len(self.accessors) - 1
 
 
-def build(meta, vertices, joints, weights, materials, part_materials, name, generator, clips, patterns=None, others=(), skeleton=None):
+def build(meta, vertices, joints, weights, materials, part_materials, name, generator, clips, patterns=None, others=(), skeleton=None, attachments=()):
     """(document, buffers, images, warnings, details) for glb.pack.
 
     meta / vertices / joints / weights: what `fbx_extract --rig` gave (models._fbx_read). materials: glb.build's
@@ -318,7 +318,9 @@ def build(meta, vertices, joints, weights, materials, part_materials, name, gene
     skeleton: {"fold": [name patterns], "drop": [name patterns], "order": "file" | "name"}: bones to fold onto the
     bone above them (their vertices follow it: an outfit's own dangling bones), helper bones to leave out when no
     vertex hangs on them (IK targets), and whether joints are written in the file's order or by depth, then name (so
-    that every character put together from parts of one rig has the same joints in the same order)."""
+    that every character put together from parts of one rig has the same joints in the same order).
+    attachments: rigid things that ride on one bone (a helmet on the head): [{"vertices": (n, 8) in the model's
+    bind space, "bones": [names, the nearest wished first], "material": index or None, "label"}]."""
     warnings = []
     nodes = meta["nodes"]
     parts = meta["parts"]
@@ -445,7 +447,7 @@ def build(meta, vertices, joints, weights, materials, part_materials, name, gene
         return memo[key]
 
     # ---- the mesh: one primitive per material, vertices welded with their weights
-    if parts or others:
+    if parts or others or attachments:
         # when the skeleton comes from a file without a skin (an animation file with every bone of the rig), the
         # parts' skin clusters say where each bone stood when the meshes were bound
         borrowed = {}
@@ -512,6 +514,15 @@ def build(meta, vertices, joints, weights, materials, part_materials, name, gene
             if lost:
                 warnings.append("%s: %d bone%s not in this skeleton (%s%s): their vertices follow the bone above"
                                 % (other["label"], len(lost), "" if len(lost) == 1 else "s", ", ".join(sorted(lost)[:4]), "..." if len(lost) > 4 else ""))
+        for attachment in attachments:
+            joint = next((named[b][0] for b in attachment["bones"] if b in named), None)
+            if joint is None:
+                warnings.append("%s: none of the bones it hangs on (%s) is in the skeleton: bound to the root" % (attachment["label"], ", ".join(attachment["bones"][:3])))
+                joint = 0
+            rows = len(attachment["vertices"]) - len(attachment["vertices"]) % 3
+            skin = numpy.zeros((rows, 8))
+            skin[:, 0], skin[:, 4] = joint, 1.0
+            groups.setdefault(attachment["material"], []).append(numpy.concatenate([attachment["vertices"][:rows], skin], axis=1))
         primitives = []
         for material, chunks in groups.items():
             soup = numpy.concatenate(chunks).astype("f4")

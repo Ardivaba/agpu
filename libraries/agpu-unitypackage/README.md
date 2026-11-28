@@ -62,12 +62,15 @@ mesh reference (`fileID` + GUID) becomes a mesh node of the FBX through the mode
 mirrored (`S * M * S`, `S = diag(-1, 1, 1)`).
 - A static prefab: `import-common.assemble` bakes every piece where the prefab puts it, with the Unity materials.
 - A prefab with skinned renderers (a character): the FBX importer of `agpu-importers-common` with the skeleton, the
-  chosen bodies (a pack's `Characters.fbx` holds dozens: the prefab says which) and the Unity materials; the
-  importer's options go through (`clips`, `parts`, `foldBones`, `clipRename`...: see that library's README).
+  chosen bodies (a pack's `Characters.fbx` holds dozens: the prefab says which), the Unity materials, and the
+  prefab's **rigid parts on bones** (a helmet under `Head`, armour under `Shoulder_R`): each static piece below a
+  bone rides that bone (`attachments`); the importer's options go through (`clips`, `parts`, `foldBones`, `clipRename`...: see that library's README).
 
 Not converted (named in the warnings): scripts, colliders, lights, particle systems, animators, Unity's built-in
-meshes, meshes stored as Unity `.asset` files, rigid parts attached to a character's bones (helmets, packs),
-Unity `.anim` clips and Humanoid retargeting (convert the takes of the FBX files instead), terrain, scenes.
+meshes, meshes stored as Unity `.asset` files (Sidekick's ready characters: use their part FBX files with the
+model importer's `parts` option), Unity `.anim` clips (curves per transform path: not built) and Humanoid muscle
+clips (not convertible without Unity's retargeter): convert the takes of the FBX files instead, which the model
+importer does, retargeting across rigs. Terrain, scenes.
 
 ## Limits
 
@@ -77,7 +80,8 @@ Unity `.anim` clips and Humanoid retargeting (convert the takes of the FBX files
   textures by file name, which the model importer looks for among the item's dependencies; the `.meta`'s material
   remaps are listed as dependencies but only a prefab applies materials. Import the prefab.
 - No thumbnail for an asset without Unity's `preview.png`.
-- The index is rebuilt when the package file changes (size or modification time).
+- The index is rebuilt when the package file changes (size or modification time); each item's `revision` is its
+  size and time inside the package, so a re-exported package marks only the assets that changed.
 
 ## Why Python
 
@@ -119,6 +123,8 @@ static prefab of two crates plus things that must not appear, a skinned prefab, 
     4.1 s (one pass, peak 310 MB resident), later opens 0.6 s; 6362 items have a preview; 199 of the first 200
     drawing prefabs reach a texture through GUIDs. Import of three prefabs with their closure (17 items) 4.0 s.
     Rendered in the engine with their textures: a pan, a vehicle bumper, and the character
-    `SM_Chr_Soldier_Male_01` (the right body of the 31 in `Characters.fbx`, 2932 triangles, 50 joints, 1.79 m, feet on
-    the ground; the custom shader's `_Albedo_Map` and `_Normal_Map` found).
+    `SM_Chr_Soldier_Male_01` (the right body of the 31 in `Characters.fbx`, 50 joints, 1.79 m, feet on the ground;
+    2932 triangles + 842 of its five attachments: helmet, goggles, shoulder and thigh armour, magazines, each on
+    its bone; the custom shader's `_Albedo_Map` and `_Normal_Map` found), idling, running and jumping with clips
+    of the ANIMATION_Base_Locomotion pack given as `--option clips=...` (retargeted: the rigs differ).
   - SIDEKICK SciFi Soldiers (Unity 2021.3, 60 MB): 494 items, open 1.2 s.

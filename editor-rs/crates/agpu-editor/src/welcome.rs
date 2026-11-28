@@ -57,12 +57,19 @@ pub struct Root {
     pending: Option<Pending>,
     page: Page,
     page_was_open: bool,
+    prompt_was_open: bool,
+    /// A project being made on a worker thread (the request, its result, when it started), and the page under it.
+    creating: Option<(NewProject, std::sync::mpsc::Receiver<Result<PathBuf, String>>, Instant)>,
+    page_before_create: Option<Page>,
     focus: FocusHandle,
     /// Lines for the project page (a command that could not run).
     notes: Vec<String>,
     recent: Vec<RecentRow>,
 
-    // the fields of the pages
+    // the fields of the pages: the text boxes (text_input.rs; Path, Name, Location) and what they hold
+    inputs: Vec<gpui::Entity<crate::text_input::TextInput>>,
+    /// The field to give the keyboard to in the next frame (a page just opened, Tab).
+    focus_wanted: Option<Field>,
     field: Field,
     path: String,
     name: String,
@@ -98,9 +105,22 @@ impl Root {
             pending: None,
             page: Page::Projects,
             page_was_open: false,
+            prompt_was_open: false,
+            creating: None,
+            page_before_create: None,
             focus: cx.focus_handle(),
             notes: Vec::new(),
             recent: Vec::new(),
+            inputs: (0..3)
+                .map(|_| {
+                    cx.new(|cx| {
+                        let mut input = crate::text_input::TextInput::new("", cx);
+                        input.height = 30.0;
+                        input
+                    })
+                })
+                .collect(),
+            focus_wanted: Some(Field::Path),
             field: Field::Path,
             path: String::new(),
             name: String::new(),
@@ -138,12 +158,14 @@ impl Root {
         if page == Page::Projects {
             self.refresh_recent();
             self.field = Field::Path;
+            self.focus_wanted = Some(Field::Path);
         }
         if page == Page::New {
             if self.location.is_empty() {
                 self.location = project::new_location().display().to_string();
             }
             self.field = Field::Name;
+            self.focus_wanted = Some(Field::Name);
         }
         self.page = page;
     }
@@ -188,6 +210,7 @@ impl Root {
             Request::Scene(arg) => format!("scene.open {arg}"),
             Request::Close => "project.close".to_string(),
             Request::Quit => "editor.quit".to_string(),
+            Request::Create(new) => new.to_command(),
             _ => "project.new".to_string(),
         };
         match choice {
@@ -206,7 +229,7 @@ impl Root {
                 state.discard_unsaved();
                 true
             }
-            None if project::background() || !self.options.script.is_empty() || matches!(request, Request::Create(_)) => {
+            None if project::unattended() => {
                 self.say(format!("{command}: refused, the scene has {edits} unsaved edit(s): add --save or --discard (or run scene.save / scene.revert --discard first)"), cx);
                 false
             }
@@ -228,6 +251,8 @@ impl Root {
             if let Some(shell) = &self.shell {
                 shell.read(cx).state.discard_unsaved();
             }
+            // the window closes, then the application ends: nothing is left to ask
+            project::TERMINATE_OK.store(true, std::sync::atomic::Ordering::Relaxed);
             return true;
         }
         false
@@ -263,28 +288,14 @@ impl Root {
                 self.create_error = None;
                 self.show(Page::New)
             }
-            Request::Create(new) => match project::create(&new) {
-                Ok(folder) => {
-                    eprintln!("agpu-editor: made the project {}", folder.display());
-                    self.name.clear();
-                    self.create_error = None;
-                    self.handle(Request::Open { path: folder, scene: None }, cx);
-                }
-                Err(why) => {
-                    eprintln!("agpu-editor: project.new: {why}");
-                    self.errors += 1;
-                    // the form, filled in with what was asked for, and why it cannot be made
-                    self.name = new.name.clone();
-                    self.location = new.location.display().to_string();
-                    self.template = match &new.template {
-                        Template::Empty => 0,
-                        Template::Example(name) => project::examples().iter().position(|e| e.root.file_name().is_some_and(|f| f.to_string_lossy() == *name)).map_or(0, |i| i + 1),
-                    };
-                    self.plugins = project::plugin_templates().iter().map(|(eco, _)| new.plugins.contains(eco)).collect();
-                    self.create_error = Some(why);
-                    self.show(Page::New);
-                }
-            },
+            Request::Create(new) => {
+                // the copy of a template or an example can be large: a worker thread makes the project
+                let (send, result) = std::sync::mpsc::channel();
+                let job = new.clone();
+                let _ = std::thread::Builder::new().name("project.new".into()).spawn(move || drop(send.send(project::create(&job))));
+                self.creating = Some((new.clone(), result, Instant::now()));
+                self.page_before_create = Some(std::mem::replace(&mut self.page, Page::Opening(format!("Creating {} ...", new.name.trim()))));
+            }
             Request::Close => {
                 if let Some(shell) = self.shell.take() {
                     eprintln!("agpu-editor: closing {}", self.info.as_ref().map(|i| i.root.display().to_string()).unwrap_or_default());
@@ -329,6 +340,48 @@ impl Root {
         self.pending = Some(Pending { info, scene, frames: 0, children_before: Vec::new(), closed: None });
     }
 
+    /// The project being made on its worker thread: when it is there, it opens; when it failed, the form says why.
+    fn created(&mut self, cx: &mut Context<Self>) {
+        let Some((_, result, started)) = &self.creating else { return };
+        let result = match result.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if let Page::Opening(text) = &mut self.page {
+                    let name = self.creating.as_ref().map(|c| c.0.name.trim().to_string()).unwrap_or_default();
+                    *text = format!("Creating {name} ...  {:.0} s", started.elapsed().as_secs_f64());
+                }
+                return;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("the worker thread ended without an answer".to_string()),
+        };
+        let (new, _, started) = self.creating.take().unwrap();
+        if let Some(page) = self.page_before_create.take() {
+            self.page = page;
+        }
+        match result {
+            Ok(folder) => {
+                eprintln!("agpu-editor: made the project {} in {:.2} s", folder.display(), started.elapsed().as_secs_f64());
+                self.name.clear();
+                self.create_error = None;
+                self.handle(Request::Open { path: folder, scene: None }, cx);
+            }
+            Err(why) => {
+                eprintln!("agpu-editor: project.new: {why}");
+                self.errors += 1;
+                // the form, filled in with what was asked for, and why it cannot be made
+                self.name = new.name.clone();
+                self.location = new.location.display().to_string();
+                self.template = match &new.template {
+                    Template::Empty => 0,
+                    Template::Example(name) => project::examples().iter().position(|e| e.root.file_name().is_some_and(|f| f.to_string_lossy() == *name)).map_or(0, |i| i + 1),
+                };
+                self.plugins = project::plugin_templates().iter().map(|(eco, _)| new.plugins.contains(eco)).collect();
+                self.create_error = Some(why);
+                self.show(Page::New);
+            }
+        }
+    }
+
     /// One step of a switch per frame.
     fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pending) = self.pending.as_mut() else { return };
@@ -366,7 +419,7 @@ impl Root {
         };
         let started = Instant::now();
         let title = format!("Cannot open {}", pending.info.root.display());
-        match project::open(&context, pending.info, pending.scene.as_deref()) {
+        match project::open(&context, pending.info, pending.scene.as_deref(), self.options.read_only) {
             Err(why) => self.fail(title, why, retry),
             Ok(opened) => {
                 let info = opened.info.clone();
@@ -490,6 +543,24 @@ impl Root {
                     self.create_error = None;
                 }
                 "form-submit" => self.submit(),
+                // the window's close button: the same question the real button's handler asks (main.rs)
+                "close-button" => {
+                    if self.should_close(cx) {
+                        eprintln!("agpu-editor: close-button: the window may close");
+                        self.quit(cx);
+                    } else {
+                        eprintln!("agpu-editor: close-button: held back (unsaved edits)");
+                    }
+                }
+                // Cmd+Q / the Quit menu item: the Quit action through GPUI's own dispatch
+                "menu-quit" => window.dispatch_action(Box::new(crate::Quit), cx),
+                // the Dock's Quit, a logout: AppKit's terminate:, answered by applicationShouldTerminate: (main.rs)
+                "terminate" => crate::terminate(),
+                // the editor dies without closing anything (a crash): what the recovery file is for
+                "crash" => {
+                    eprintln!("agpu-editor: crash: exiting without closing");
+                    std::process::exit(9);
+                }
                 "back" => self.back(),
                 _ => match self.shell.clone() {
                     Some(shell) => shell.update(cx, |shell, cx| shell.script_action(&action, window, cx)),
@@ -526,10 +597,19 @@ impl Root {
         }
         self.pending = None;
         self.quitting = true;
+        project::TERMINATE_OK.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let stroke = &event.keystroke;
+        // a question over the window has the keyboard, whatever is under it
+        if let Some(shell) = self.shell.clone() {
+            if shell.update(cx, |shell, _| shell.prompt_key(&stroke.key, stroke.modifiers.shift)) {
+                return;
+            }
+        }
+        // a key that went to a focused text box is typing: the box edits itself and says Enter / Escape as events
+        let typing = crate::text_input::typing();
         let fields: &[Field] = match self.page {
             Page::Projects => &[Field::Path],
             Page::New => &[Field::Name, Field::Location],
@@ -537,75 +617,62 @@ impl Root {
             Page::Error { .. } => &[],
         };
         match stroke.key.as_str() {
-            "escape" => return self.back(),
-            "enter" => return self.submit(),
+            "escape" if !typing => self.back(),
+            "enter" if !typing => self.submit(),
+            "tab" if !fields.is_empty() => {
+                let at = fields.iter().position(|f| *f == self.field).unwrap_or(0);
+                let step = if stroke.modifiers.shift { fields.len() - 1 } else { 1 };
+                self.field = fields[(at + step) % fields.len()];
+                self.focus_wanted = Some(self.field);
+            }
             _ => {}
         }
-        if !fields.contains(&self.field) {
-            return;
-        }
-        let field = self.field;
-        match stroke.key.as_str() {
-            "tab" => {
-                let at = fields.iter().position(|f| *f == field).unwrap_or(0);
-                self.field = fields[(at + 1) % fields.len()];
+    }
+
+    /// Once a frame: the pages' text boxes and the strings they edit follow each other (a script's `form:` writes
+    /// the strings; typing writes the boxes), Enter submits, Escape leaves the page.
+    fn sync_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::text_input::InputEvent;
+        for field in [Field::Path, Field::Name, Field::Location] {
+            let input = self.inputs[field as usize].clone();
+            let focused = input.read(cx).focus().is_focused(window);
+            if focused {
+                self.field = field;
             }
-            "backspace" => {
-                self.field_text(field).pop();
-            }
-            "v" if stroke.modifiers.platform => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.field_text(field).push_str(text.lines().next().unwrap_or(""));
+            let value = self.field_text(field).clone();
+            let events = input.update(cx, |input, _| {
+                input.sync(&value, focused);
+                input.take_events()
+            });
+            for event in events {
+                match event {
+                    InputEvent::Change(text) => {
+                        *self.field_text(field) = text;
+                        self.create_error = None;
+                    }
+                    InputEvent::Submit(_) => self.submit(),
+                    InputEvent::Cancel => self.back(),
                 }
             }
-            _ if stroke.modifiers.platform || stroke.modifiers.control => {}
-            _ => {
-                if let Some(text) = &stroke.key_char {
-                    self.field_text(field).push_str(text);
-                }
+            // what a script or a failed creation wrote into the string shows in the box
+            let value = self.field_text(field).clone();
+            if input.read(cx).text() != value {
+                input.update(cx, |input, _| input.set_text(&value));
             }
         }
-        self.create_error = None;
+        if let Some(field) = self.focus_wanted.take() {
+            if matches!(self.page, Page::Projects | Page::New) {
+                window.focus(&self.inputs[field as usize].read(cx).focus(), cx);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ drawing
 
     fn text_field(&self, field: Field, label: &str, hint: &str, cx: &mut Context<Self>) -> AnyElement {
-        let text = match field {
-            Field::Path => &self.path,
-            Field::Name => &self.name,
-            Field::Location => &self.location,
-        };
-        let focused = self.field == field;
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(div().flex_none().w(px(76.)).text_sm().text_color(rgb(DIM)).child(SharedString::from(label.to_string())))
-            .child(
-                div()
-                    .id(SharedString::from(format!("field-{field:?}")))
-                    .flex_1()
-                    .h(px(30.))
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .overflow_hidden()
-                    .rounded_md()
-                    .bg(rgb(0x0f1114))
-                    .border_1()
-                    .border_color(rgb(if focused { ACCENT } else { LINE }))
-                    .text_sm()
-                    .cursor_text()
-                    .child(if text.is_empty() && !focused { div().text_color(rgb(DIM)).child(SharedString::from(hint.to_string())) } else { div().child(SharedString::from(text.clone())) })
-                    .when(focused, |d| d.child(div().flex_none().w(px(1.)).h(px(15.)).bg(rgb(TEXT))))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.field = field;
-                        window.focus(&this.focus, cx);
-                        cx.notify();
-                    })),
-            )
-            .into_any_element()
+        let input = self.inputs[field as usize].clone();
+        input.update(cx, |input, _| input.set_placeholder(hint));
+        div().flex().items_center().gap_2().child(div().flex_none().w(px(76.)).text_sm().text_color(rgb(DIM)).child(SharedString::from(label.to_string()))).child(div().flex_1().flex().text_sm().child(input)).into_any_element()
     }
 
     fn header(&self, title: &str, cx: &mut Context<Self>) -> AnyElement {
@@ -881,16 +948,35 @@ impl Render for Root {
                 for request in project::take_requests() {
                     self.handle(request, cx);
                 }
+                self.created(cx);
                 self.advance(window, cx);
                 self.take_thumbnail();
             }
         }
+        self.sync_fields(window, cx);
         // the keyboard: the pages' fields while a page is open, the shell otherwise
         let page_open = self.page != Page::None;
+        let prompt_open = self.shell.as_ref().is_some_and(|shell| shell.read(cx).prompt.is_some());
+        if prompt_open != self.prompt_was_open {
+            self.prompt_was_open = prompt_open;
+            if prompt_open {
+                // away from a native viewport or a text box: Enter / Escape answer the question
+                window.focus(&self.focus, cx);
+            } else if !page_open {
+                if let Some(shell) = &self.shell {
+                    let focus = shell.read(cx).focus.clone();
+                    window.focus(&focus, cx);
+                }
+            }
+        }
         if page_open != self.page_was_open {
             self.page_was_open = page_open;
             if page_open {
-                window.focus(&self.focus, cx);
+                match self.page {
+                    Page::Projects => window.focus(&self.inputs[Field::Path as usize].read(cx).focus(), cx),
+                    Page::New => window.focus(&self.inputs[Field::Name as usize].read(cx).focus(), cx),
+                    _ => window.focus(&self.focus, cx),
+                }
             } else if let Some(shell) = &self.shell {
                 let focus = shell.read(cx).focus.clone();
                 window.focus(&focus, cx);

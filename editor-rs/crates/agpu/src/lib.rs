@@ -4,6 +4,7 @@
 //! The runtime is single-threaded: every handle belongs to the thread that made the context. The types here are
 //! `!Send` and `!Sync` (they hold raw pointers and an `Rc`), which is that rule in the type system. A game and a view
 //! keep their context alive, so drop order cannot go wrong.
+mod animation;
 mod components;
 mod scenes;
 pub use components::{components_schema_json, particles_schema_json};
@@ -381,6 +382,24 @@ impl Game {
         let mut out = vec![sys::sg_entity_pose { size: size_of::<sys::sg_entity_pose>() as u32, ..Default::default() }; ids.len()];
         check(unsafe { sys::sg_game_get_entity_poses(self.raw, ids.as_ptr(), ids.len() as u32, out.as_mut_ptr()) })?;
         Ok(out.iter().map(|p| (p.valid != 0).then_some(Pose { position: p.position, rotation: p.rotation, scale: p.scale })).collect())
+    }
+
+    /// Asks where entities are without waiting for the GPU; [`Game::poll_entity_poses`] has the answer a frame or two
+    /// later. False: an earlier request is still out (it is kept; ask again later).
+    pub fn request_entity_poses(&mut self, ids: &[u32]) -> bool {
+        unsafe { sys::sg_game_request_entity_poses(self.raw, ids.as_ptr(), ids.len() as u32) == sys::SG_OK }
+    }
+
+    /// The answer to the last [`Game::request_entity_poses`], once: the poses in the order of its ids (`None` for an
+    /// id the scene does not have), as they were when it was asked. `None` while it is not there yet.
+    pub fn poll_entity_poses(&mut self, max: usize) -> Option<Vec<Option<Pose>>> {
+        let mut out = vec![sys::sg_entity_pose { size: size_of::<sys::sg_entity_pose>() as u32, ..Default::default() }; max.max(1)];
+        let mut count = 0u32;
+        if unsafe { sys::sg_game_poll_entity_poses(self.raw, out.as_mut_ptr(), max as u32, &mut count) } != sys::SG_OK {
+            return None;
+        }
+        out.truncate(count as usize);
+        Some(out.iter().map(|p| (p.valid != 0).then_some(Pose { position: p.position, rotation: p.rotation, scale: p.scale })).collect())
     }
 
     /// The camera the game's own last finished frame was drawn with (the first call starts the capture).

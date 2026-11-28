@@ -58,7 +58,7 @@ if (!pageOnly) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "sgpu-playground-"));
   const game = path.join(scratch, "playground");
   copyDir(project, game);
-  const args = [path.join(here, "export.mjs"), "--game", game, "--out", out, "--compile", "--fresh", "--tools", "--player", player, "--title", "A&GPU playground",
+  const args = [path.join(here, "export.mjs"), "--game", game, "--out", out, "--compile", "--fresh", "--tools", "--all", "--player", player, "--title", "A&GPU playground",
     ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
   console.log("> node " + args.join(" "));
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
@@ -81,7 +81,7 @@ if (!pageOnly && !argv.includes("--no-demolition")) {
   for (const f of fs.readdirSync(src)) if (f.endsWith(".json")) fs.copyFileSync(path.join(src, f), path.join(game, f));
   const dest = path.join(out, "demolition");
   fs.rmSync(dest, { recursive: true, force: true });
-  const args = [path.join(here, "export.mjs"), "--game", game, "--out", dest, "--compile", "--fresh", "--tools", "--player", player, "--title", "A&GPU playground: Demolition",
+  const args = [path.join(here, "export.mjs"), "--game", game, "--out", dest, "--compile", "--fresh", "--tools", "--all", "--player", player, "--title", "A&GPU playground: Demolition",
     ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
   console.log("> node " + args.join(" "));
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });

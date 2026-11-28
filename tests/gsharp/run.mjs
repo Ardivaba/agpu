@@ -204,6 +204,10 @@ const tests = {
     check("player", "[Rpc(Owner)] Flashbang reached this player ([Local] FlashTime set)", me && me.FlashTime > 0, me && me.FlashTime);
     check("player", "... and the other player in range (its owner slot isn't connected: the host)", other && other.FlashTime > 0, other && other.FlashTime);
     check("player", "the player moved", me && me.Velocity[0] > 50, me && JSON.stringify(me.Velocity));
+    // Move on an entity whose capsule is centred 0.9 m above the feet: the entity stays at the height it was sent to
+    // (sgMoveEntitySbox used to add the body's centre offset on top of the one the kinematic target command adds)
+    check("player", "Move keeps a centred body's entity at its feet height", me && other && Math.abs(me.PreviousPosition[2]) < 0.5 && Math.abs(other.PreviousPosition[2]) < 0.5,
+      me && other && `${me.PreviousPosition[2]}, ${other.PreviousPosition[2]}`);
   },
 
   pushover() {

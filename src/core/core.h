@@ -179,6 +179,11 @@ int       sg_run_process(const char* cmdline, char** output);
 /* sg_run_process that also publishes the child's process handle in *process while it runs (NULL before and after),
    so another thread can TerminateProcess it */
 int       sg_run_process_ex(const char* cmdline, char** output, void* volatile* process);
+/* The calling thread's sg_compile_hlsl runs publish their dxc child's process handle in *slot while it runs (NULL
+   otherwise), so the owner of a loader thread can TerminateProcess it when the work is no longer wanted: the compile
+   then fails, its temporary output is deleted and nothing reaches the cache (entries are written to a temporary file
+   and renamed). slot NULL: stop publishing. */
+void      sg_compile_thread_child(void* volatile* slot);
 double    sg_time_seconds(void);   /* monotonic */
 
 /* ------------------------------------------------------------ ABI (sgpu.h structs that start with uint32_t size) */

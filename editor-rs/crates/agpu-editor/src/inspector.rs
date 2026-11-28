@@ -36,10 +36,12 @@ pub struct InspectorState {
     /// The Euler angles last typed per entity, with the quaternion they made: shown again while it still holds
     /// (angles read back from a quaternion jump around at 90 degrees of pitch).
     euler: RefCell<HashMap<u64, ([f64; 3], [f32; 4])>>,
-    cache: RefCell<Option<((u64, u64, u64, bool), Value)>>,
+    cache: RefCell<Option<((u64, u64, u64, bool), std::rc::Rc<Value>)>>,
     /// The hierarchy's filter text and its cached tree.
     pub filter: String,
-    pub(crate) hierarchy_cache: RefCell<Option<((u64, u64, String), Value)>>,
+    pub(crate) hierarchy_cache: RefCell<Option<((u64, u64, String), std::rc::Rc<Value>)>>,
+    /// The entity of each row of the Hierarchy as it is drawn: (scene revision, filter) and the ids.
+    pub(crate) hierarchy_ids: RefCell<Option<((u64, String), std::rc::Rc<Vec<u64>>)>>,
     /// The entity the last Shift-click range starts from.
     pub(crate) anchor: Option<u64>,
     /// (unsaved, read-only) as the window's title last showed them.
@@ -63,6 +65,7 @@ impl Default for InspectorState {
             cache: RefCell::default(),
             filter: String::new(),
             hierarchy_cache: RefCell::default(),
+            hierarchy_ids: RefCell::default(),
             anchor: None,
             shown_saved: None,
         }
@@ -308,7 +311,7 @@ impl Shell {
             "children": rows })
     }
 
-    pub(crate) fn inspector_tree(&self) -> Value {
+    pub(crate) fn inspector_tree(&self) -> std::rc::Rc<Value> {
         let revisions = self.state.revisions();
         let key = (revisions.0, revisions.1, self.inspector.live_revision, self.playing);
         if let Some((cached, tree)) = &*self.inspector.cache.borrow() {
@@ -316,7 +319,7 @@ impl Shell {
                 return tree.clone();
             }
         }
-        let tree = self.build_inspector();
+        let tree = std::rc::Rc::new(self.build_inspector());
         *self.inspector.cache.borrow_mut() = Some((key, tree.clone()));
         tree
     }

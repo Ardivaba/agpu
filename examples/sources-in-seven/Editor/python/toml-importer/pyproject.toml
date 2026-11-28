@@ -1,0 +1,6 @@
+[project]
+name = "toml-importer"
+version = "0.1.0"
+description = "An A&GPU importer in Python: TOML to JSON"
+requires-python = ">=3.9"
+dependencies = ["tomli==2.0.1"]

@@ -1,0 +1,6 @@
+{ "kind": "npm-pack",
+  "location": "fixture/tiny-pack-1.0.0.tgz",
+  "mount": "tiny",
+  "import": "textures/checker.png",
+  "expect": ["textures/checker.png"],
+  "setup": ["npm ci --no-audit --no-fund"] }

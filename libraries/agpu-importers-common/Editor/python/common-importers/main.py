@@ -86,6 +86,19 @@ def assemble(params):
                                                                  params.get("materials") or [], project, job)))
 
 
+def rig(params):
+    """Not part of the importer contract: a character another plugin parsed and wrote as a rig dump
+    (models.read_rig_dump) becomes a skinned .glb, with every option of the FBX importer."""
+    need(params, "dir", "into", "name")
+    os.makedirs(params["into"], exist_ok=True)
+    project = os.environ.get("AGPU_PROJECT")
+    meta = os.path.join(params["dir"], "meta.json")
+    if not os.path.isfile(meta):
+        raise agpu.BusError("not-found", "no rig dump in %s" % params["dir"])
+    return guarded(lambda: running.run(lambda job: models.convert(meta, "rigdump", params["into"], params["name"], params.get("options") or {},
+                                                                 params.get("siblings") or [], params.get("deps") or [], project, job)))
+
+
 def dep_texture(name, deps):
     """The project-relative path of the imported texture an .mtl names, matched by file name without its extension."""
     stem = os.path.splitext(os.path.basename(name.replace("\\", "/")))[0].lower()
@@ -108,6 +121,7 @@ plugin.service("import-common", {
     "probe": lambda params: probe(params or {}),
     "import": lambda params: import_(params or {}),
     "assemble": lambda params: assemble(params or {}),
+    "rig": lambda params: rig(params or {}),
     "poll": lambda params: guarded(lambda: running.poll((params or {}).get("job"))),
     "cancel": lambda params: guarded(lambda: running.cancel((params or {}).get("job"))),
 })

@@ -8,9 +8,16 @@
 //   --from     a native A&GPU export (what the editor's Export writes): uses its game/ and sgpu-shaders/
 //   --project  a Shadertoy-style .json project with --assets-root <dir>: only the files it references ship
 //   --compile  first run the native player headless with the shader compilers to fill <game>/.sgpu/cache
-//   --only FILE  with --game: ship only the game files listed in FILE (project-relative paths, one per line: what
-//              `agpu-assets export-set <game> --files` prints: what the scenes reference, transitively) plus the
-//              game's dot folders (.sgpu/cache); unused assets, editor plugins and notes stay out
+// What ships of a --game folder is its EXPORT SET (tools/export-set.mjs: what `agpu-assets export-set` finds the scenes
+// to use, plus what the runtime reads by itself) and the game's dot folders (.sgpu/cache): unused assets, editor
+// plugins, notes and tools stay out. That is the default for every --game export, with or without an assets.lock: the
+// rule is about what a game ships, and unused files are in projects that never imported anything too. The export
+// prints what it leaves out and the credits of what ships, and stops when a shipped asset's source says it is not
+// redistributable.
+//   --all      ship every file of the folder, as exports did before the export set (a file the game finds by a path
+//              it builds at run time is better named in agpu.json "export": { "include": [...] })
+//   --only FILE  ship exactly the game files listed in FILE (project-relative paths, one per line) plus the dot folders
+//   --allow-non-redistributable  export although a shipped asset's source says it is not redistributable
 //   --fresh    with --compile: empty <game>/.sgpu/cache first, so nothing from earlier versions of the sources ships
 //              (the same sources and runtime then always give the same build id)
 //   --player   the sgpu-player.exe --compile runs (default: build, then build)
@@ -31,6 +38,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { translate } from "../../web/spvweb/translate.js";
+import { exportSet, printExportSet, nonRedistributableMessage } from "../export-set.mjs";
 import * as naga from "naga-wasm";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -97,6 +105,21 @@ if (flag("--compile")) {
   log(`compiled ${path.basename(gameDir)} with the native player`);
 }
 
+// ---- 1b. the export set (after the compile: a first run may write Code/component-ids.json)
+// --only: an explicit list; --all: everything; else, for a --game folder, the export set
+const onlyFile = opt("--only");
+let only = onlyFile ? new Set(fs.readFileSync(onlyFile, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) : null;
+let setReport = null;
+if (!only && !flag("--all") && !projectFile && !from) {
+  let set;
+  try { set = exportSet(gameDir); } catch (e) { console.error(`export: ${e.message}`); process.exit(1); }
+  printExportSet(set, log);
+  if (set.nonRedistributable.length && !flag("--allow-non-redistributable")) { console.error(`export: ${nonRedistributableMessage(set)}`); process.exit(3); }
+  only = new Set(set.files.map((f) => f.path));
+  setReport = { files: set.files.length, bytes: set.bytes, leftOut: set.leftOut.map((f) => ({ path: f.path, why: f.why, size: f.size })), leftOutBytes: set.leftOutBytes,
+    attribution: set.attribution, warnings: set.warnings, nonRedistributable: set.nonRedistributable.map((a) => ({ source: a.source, items: a.items })) };
+}
+
 // ---- 2. files
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -109,12 +132,13 @@ const DOTFILE = /(^|[\\/])\.[^\\/]*$/;
 // What a native run leaves in the cache that the web has no use for, and that differs from machine to machine or run to
 // run (so it must not be in the bundle, whose hash is the build id): the GPU# compiler's stamp (its files' times), the
 // native CPU component library with its header, compile scratch.
-const NATIVE_ONLY = /(^|[\\/])compiler\.stamp$|\.dylib$|\.so$|(^|[\\/])cpu[\\/][0-9a-f]+[\\/]sgpu_cpu\.hpp$|\.(miss|failed)\.glsl$/i;
+// (.sgpu/libraries.json and .sgpu/assets hold this machine's paths: the resolver's library roots, the importers' hash cache)
+const NATIVE_ONLY = /^\.sgpu[\\/](libraries\.json$|assets[\\/])|(^|[\\/])compiler\.stamp$|\.dylib$|\.so$|(^|[\\/])cpu[\\/][0-9a-f]+[\\/]sgpu_cpu\.hpp$|\.(miss|failed)\.glsl$/i;
 const SKIP =/(^|[\\/])physics[\\/](QueryRun|Narrowphase|CcdClamp)\.spv$|(^|[\\/])(\.git|\.sbox|\.vs|\.vscode|node_modules|obj|tmp)([\\/]|$)|\.tmp$|pipelines\.bin$|\.sgpu-play\.json$|\.(pdb|exe|dll)$/i;
 const manifest = { project: "/game", assetsRoot: "", files: [] };
 let totalBytes = 0, storedBytes = 0;
 // sgpu.web overrides (see the top): the project.json the web build gets
-const WEB_OWN = new Set(["pointerLock", "mouseLook", "controls", "arenaMB", "touch", "minAspect"]);
+const WEB_OWN = new Set(["pointerLock", "mouseLook", "controls", "arenaMB", "touch", "minAspect", "notice"]);
 const projectPath = path.resolve(projectFile || path.join(gameDir, "project.json"));
 const webOverrides = [];
 function webProject(data) {
@@ -153,9 +177,6 @@ function addFile(p, root, vfsRoot, urlRoot) {
   manifest.files.push({ path: `${vfsRoot}/${rel}`, url, size: data.length });
   totalBytes += data.length; storedBytes += body.length;
 }
-// --only: the export set (see the top)
-const onlyFile = opt("--only");
-const only = onlyFile ? new Set(fs.readFileSync(onlyFile, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) : null;
 let leftOut = 0;
 function addTree(src, vfsRoot, urlRoot, only = null) {
   const walk = (dir) => {
@@ -208,10 +229,19 @@ if (projectFile) {
   manifest.project = "/game/" + path.relative(assetsRoot, projectFile).split(path.sep).join("/");
   manifest.assetsRoot = "/game";
 } else addTree(gameDir, "/game", "game", only);
-if (only) log(`export set (--only): ${only.size} listed, ${leftOut} game files left out`);
+if (only) log(`${onlyFile ? "--only" : "export set"}: ${only.size} listed, ${leftOut} files of the folder left out`);
+// the credits go with the game
+if (setReport && setReport.attribution.length) {
+  const text = "This game includes assets from:\n\n" + setReport.attribution.map((a) => { const l = a.license || {}; return `${a.source}: ${l.name || l.id || "licence not stated"}${l.url ? ` <${l.url}>` : ""}\n${l.attribution ? `  ${l.attribution}\n` : ""}  ${a.items.join(", ")}\n`; }).join("\n");
+  fs.writeFileSync(path.join(out, "CREDITS.txt"), text);
+}
 if (webOverrides.length) log(`web overrides (project.json sgpu.web): ${webOverrides.join(", ")}`);
 if (webOverrides.length && !flag("--tools") && !projectFile && hasGpuSharp(gameDir))
   console.warn("export: WARNING: sgpu.web overrides change project.json, which the GPU# cache key covers: this bundle will not find its generated GLSL. Put the overrides into the project.json the native player compiles (a copy of the project for the web), or ship the compilers (--tools).");
+try {
+  const libs = (JSON.parse(fs.readFileSync(path.join(gameDir, ".sgpu", "libraries.json"), "utf8")).libraries || []).filter((l) => l && l.code);
+  if (libs.length && !projectFile) console.warn(`export: WARNING: the project uses libraries with game code (${libs.map((l) => l.name).join(", ")}). The runtime finds that code through absolute paths on this machine (.sgpu/libraries.json), which a web bundle does not have: their components will be missing in the page.`);
+} catch { }
 if (kernels) addTree(kernels, "/sgpu-shaders", "sgpu-shaders");   // physics looks in <module dir>/sgpu-shaders; the module dir is "" on the web
 fs.writeFileSync(path.join(out, "game", "manifest.json"), JSON.stringify(manifest));
 
@@ -280,7 +310,7 @@ if (opt("--loading")) {
   const from = page.indexOf("<div class=\"card\">", page.indexOf("<div id=\"loading\"")), to = page.indexOf("<div id=\"hint\"");
   page = page.slice(0, from) + own + "\n</div>\n" + page.slice(to);
 }
-page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock, ...(web.touch ? { touch: web.touch } : {}), ...(web.minAspect ? { minAspect: +web.minAspect } : {}) }).replace(/</g, "\\u003c"));
+page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock, ...(web.touch ? { touch: web.touch } : {}), ...(web.minAspect ? { minAspect: +web.minAspect } : {}), ...(web.notice ? { notice: String(web.notice) } : {}) }).replace(/</g, "\\u003c"));
 
 // ---- 5. build id: a hash of every file of the bundle (and the page), the same for the same contents
 const files = (dir, rel = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(dir, e.name), rel + e.name + "/") : [rel + e.name]);
@@ -301,6 +331,7 @@ log(`build ${build}`);
 
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
 const size = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
-const result = { out, title, build, files: count(out), bytes: size(out), gameBytes: totalBytes, gameStored: storedBytes, shaders: Object.keys(wgsl).length, shaderFailures: failures };
+const result = { out, title, build, files: count(out), bytes: size(out), gameBytes: totalBytes, gameStored: storedBytes, shaders: Object.keys(wgsl).length, shaderFailures: failures,
+  ...(setReport ? { exportSet: setReport } : {}) };
 log(`-> ${out}: ${result.files} files, ${(result.bytes / 1048576).toFixed(1)} MB`);
 console.log("SGPU_WEB_EXPORT " + JSON.stringify(result));

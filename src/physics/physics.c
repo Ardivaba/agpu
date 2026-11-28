@@ -6,6 +6,10 @@
  * Port of the s&box GPU Box3D solver; Box3D (c) 2026 Erin Catto, MIT License (shaders/physics/LICENSE-Box3D.txt).
  */
 #include "physics.h"
+#if defined(__APPLE__) || defined(__linux__)
+#include <dlfcn.h>
+#include <limits.h>
+#endif
 #include "physics_internal.h"
 #include "core/core.h"   /* sg_time_seconds */
 
@@ -77,6 +81,10 @@ struct sg_physics {
     volatile LONG k_state, k_next, k_active, k_fail, k_precompiled, k_compiled;
     HANDLE        k_threads[4];
     uint32_t      k_thread_count;
+    /* sg_physics_destroy while the loaders work: k_cancel stops them taking kernels, and the dxc child each one is
+       waiting for (published in k_child, core.h sg_compile_thread_child) is killed */
+    volatile LONG  k_cancel, k_thread_slot;
+    void* volatile k_child[4];
     char          k_error[600];
     char          k_spv_dir[1100], k_hlsl[1100];
     bool          k_have_hlsl, k_prefer_source;
@@ -191,6 +199,16 @@ static void module_dir(char* out, size_t cap)
             if (slash) *slash = 0;
             snprintf(out, cap, "%s", p);
         }
+    }
+#elif defined(__APPLE__) || defined(__linux__)
+    /* the folder of libsgpu (a shipped game's precompiled kernels are in sgpu-shaders/physics next to it) */
+    Dl_info info;
+    if (dladdr((void*)&module_dir, &info) && info.dli_fname) {
+        char p[PATH_MAX];
+        if (!realpath(info.dli_fname, p)) snprintf(p, sizeof p, "%s", info.dli_fname);
+        char* slash = strrchr(p, '/');
+        if (slash) *slash = 0;
+        snprintf(out, cap, "%s", p);
     }
 #endif
 }
@@ -339,7 +357,10 @@ static DWORD WINAPI kernels_thread(void* arg)
 {
     sg_physics* p = arg;
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    LONG slot = InterlockedIncrement(&p->k_thread_slot) - 1;
+    if (slot >= 0 && slot < 4) sg_compile_thread_child(&p->k_child[slot]);
     for (;;) {
+        if (p->k_cancel) break;
         LONG k = InterlockedIncrement(&p->k_next) - 1;
         if (k >= (LONG)K_COUNT) break;
         if (!kernel_wanted((uint32_t)k)) continue;
@@ -348,6 +369,7 @@ static DWORD WINAPI kernels_thread(void* arg)
             if (InterlockedCompareExchange(&p->k_fail, 1, 0) == 0) snprintf(p->k_error, sizeof p->k_error, "%s", err);
         }
     }
+    sg_compile_thread_child(NULL);
     if (InterlockedDecrement(&p->k_active) == 0) InterlockedExchange(&p->k_state, p->k_fail ? 3 : 2);
     return 0;
 }
@@ -357,6 +379,7 @@ static sg_result load_kernels_async(sg_physics* p)
     kernels_prepare(p);
     p->k_t0 = sg_time_seconds();
     p->k_next = 0; p->k_fail = 0; p->k_active = 0;
+    p->k_cancel = 0; p->k_thread_slot = 0;
     InterlockedExchange(&p->k_state, 1);
     uint32_t n = 4;
     for (uint32_t i = 0; i < n; i++) {
@@ -372,6 +395,25 @@ static sg_result load_kernels_async(sg_physics* p)
 static void kernels_join(sg_physics* p)
 {
     for (uint32_t i = 0; i < p->k_thread_count; i++) { WaitForSingleObject(p->k_threads[i], INFINITE); CloseHandle(p->k_threads[i]); }
+    p->k_thread_count = 0;
+}
+
+/* the world is going away while its kernels are still being compiled: the loaders take no further kernel, and the
+   compiler each one waits for is killed (a kernel can be seconds of dxc; joining them all used to hold
+   sg_game_destroy for 7 to 12 s). A killed compile fails like any other: its temporary file is deleted, the SPIR-V
+   cache only ever receives finished files by rename. */
+static void kernels_cancel(sg_physics* p)
+{
+    if (!p->k_thread_count) return;
+    InterlockedExchange(&p->k_cancel, 1);
+    for (uint32_t i = 0; i < p->k_thread_count; i++) {
+        while (WaitForSingleObject(p->k_threads[i], 5) == WAIT_TIMEOUT)
+            for (uint32_t c = 0; c < 4; c++) {
+                void* proc = p->k_child[c];
+                if (proc) TerminateProcess((HANDLE)proc, 1);
+            }
+        CloseHandle(p->k_threads[i]);
+    }
     p->k_thread_count = 0;
 }
 
@@ -705,7 +747,7 @@ void sg_physics_destroy(sg_physics* p)
 {
     if (!p) return;
     sg_context* ctx = p->ctx;
-    kernels_join(p);   /* loader threads still creating pipelines: wait, then drop what they made */
+    kernels_cancel(p);   /* loader threads still compiling / creating pipelines: stop them, then drop what they made */
     vkDeviceWaitIdle(ctx->device);
     for (uint32_t k = 0; k < K_COUNT; k++) if (p->k[k].pipeline) sg_pipeline_destroy(ctx, &p->k[k]);
     for (uint32_t k = 0; k < K_COUNT; k++) if (p->k_staged[k].pipeline) sg_pipeline_destroy(ctx, &p->k_staged[k]);

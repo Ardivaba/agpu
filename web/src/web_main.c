@@ -267,6 +267,26 @@ EMSCRIPTEN_KEEPALIVE int sgw_reset(void)
 }
 EMSCRIPTEN_KEEPALIVE void sgw_pause(int paused) { if (g_game) sg_game_set_paused(g_game, paused); }
 
+/* streamed assets (js/stream.js): the page wrote a file that was empty ("on its way") when the game started; "" ends a
+   batch of them. Called between two frames. */
+EMSCRIPTEN_KEEPALIVE int sgw_file_changed(const char* path)
+{
+    if (!g_game) return -1;
+    sg_result r = sg_game_file_changed(g_game, path && path[0] ? path : NULL);
+    if (r != SG_OK) snprintf(g_err, sizeof g_err, "%s", sg_last_error());
+    return r;
+}
+/* one component type's instances as JSON, for a page that follows the game's state (which level it is on); NULL when
+   it fails. The text is the runtime's until the next call. */
+EMSCRIPTEN_KEEPALIVE const char* sgw_component_json(const char* type)
+{
+    static char* last;
+    if (last) { sg_free(last); last = NULL; }
+    if (!g_game || !type) return NULL;
+    if (sg_game_component_json(g_game, type, &last) != SG_OK) { snprintf(g_err, sizeof g_err, "%s", sg_last_error()); last = NULL; }
+    return last;
+}
+
 /* debugging: every component instance's values into a file of the virtual file system (as sgpu-player --dump-components) */
 EMSCRIPTEN_KEEPALIVE int sgw_dump_components(const char* path) { return g_game ? sg_game_dump_components(g_game, path) : -1; }
 

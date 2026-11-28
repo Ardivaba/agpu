@@ -366,6 +366,22 @@ class Characters(Base):
         positions, posed, _ = self.skinned(document, array)
         self.assertTrue(numpy.allclose(positions, posed, atol=1e-4))
 
+    def test_a_rigid_attachment_rides_its_bone(self):
+        # a cube put on top of the worm, hanging on its last bone: it must follow that bone, rigidly
+        on_top = [0.2, 0, 0, 0, 0, 0.2, 0, 0, 0, 0, 0.2, 0, 0, 1.6, 0, 1]             # 0.2 m cube centred 1.6 m up
+        result = models.convert(fx("worm.fbx"), "fbx", self.into, "hat", {"attachments": [
+            {"file": fx("cube.fbx"), "node": "Cube", "matrix": on_top, "bones": ["Tip", "Mid"], "materials": [{"name": "Hat", "color": [0, 0, 1, 1]}]},
+            {"file": fx("cube.fbx"), "node": "Cube", "matrix": on_top, "bones": ["NoSuchBone"]}]})
+        self.assertEqual(result["details"]["triangles"], 52 + 12 + 12)
+        self.assertTrue(any("bound to the root" in w for w in result["warnings"]))
+        document, array = self.read("hat.glb")
+        self.assertEqual([m["name"] for m in document["materials"]], ["Skin", "Hat", "Crate"])
+        tip = [n.get("name") for n in document["nodes"]].index("Tip")
+        hat = next(p for p in document["meshes"][0]["primitives"] if document["materials"][p["material"]]["name"] == "Hat")["attributes"]
+        positions, joints, weights = array(hat["POSITION"]), array(hat["JOINTS_0"]), array(hat["WEIGHTS_0"])
+        self.assertTrue((joints[:, 0] == document["skins"][0]["joints"].index(tip)).all() and (weights[:, 0] == 1).all())
+        self.assertTrue(numpy.allclose(positions.min(axis=0), [-0.1, 1.5, -0.1], atol=1e-4) and numpy.allclose(positions.max(axis=0), [0.1, 1.7, 0.1], atol=1e-4))
+
     def test_skeleton_options(self):
         # fold the tip onto the bone below it; joints by depth then name; clips renamed
         result = models.convert(fx("worm.fbx"), "fbx", self.into, "folded",

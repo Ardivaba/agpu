@@ -18,7 +18,7 @@
 use crate::ext::CommandInfo;
 use crate::inspector::quaternion_of;
 use crate::schema::Schema;
-use crate::shell::Shell;
+use crate::shell::{Prompt, Shell};
 use crate::state::{Edit, EditError, GameEdit, TransformEdit, components_of, slot_index, type_of};
 use serde_json::{Value, json};
 use gpui::{AnyElement, Context, SharedString, Window, deferred, div, prelude::*, px, rgb};
@@ -130,7 +130,7 @@ impl Shell {
                 let edits = self.state.unsaved_edits();
                 if edits > 0 && rest != "--discard" {
                     // a person is asked; a script or an agent has to say --discard
-                    if self.options.background || !self.options.script.is_empty() {
+                    if crate::project::unattended() {
                         return refuse(format!("refused, {edits} unsaved edit(s) would be lost: scene.revert --discard"));
                     }
                     self.ask(format!("Revert to the saved file? {edits} unsaved edit{} will be lost.", if edits == 1 { "" } else { "s" }), vec![("Revert".into(), "scene.revert --discard".into()), ("Cancel".into(), String::new())]);
@@ -337,42 +337,158 @@ impl Shell {
         ok
     }
 
-    /// A question over the window: `buttons` are (label, the command the button runs; empty = just close).
+    /// The game's own values of what is selected, a few times a second while it plays: [State] fields and where the
+    /// game has the entities. Called BEFORE the frame's render is submitted (a readback after it waits for the GPU's
+    /// queue). The component values come from the runtime's dump of every instance, so a round costs more the bigger
+    /// the scene: the next round waits at least twenty times as long as the last one took.
+    pub(crate) fn inspector_live(&mut self) {
+        let now = Instant::now();
+        let selection = self.state.selection();
+        let shown = self.docks.layout.dock_of(&Shell::inspector_key()).is_some();
+        if !self.playing || selection.is_empty() {
+            if !self.inspector.live.is_empty() || !self.inspector.live_transforms.is_empty() {
+                self.inspector.live.clear();
+                self.inspector.live_transforms.clear();
+                self.inspector.live_revision += 1;
+            }
+            return;
+        }
+        let wait = LIVE_EVERY.max(Duration::from_secs_f64(self.inspector.live_ms * 20.0 / 1000.0)).min(Duration::from_secs(5));
+        if !shown || now.duration_since(self.inspector.last_poll) < wait {
+            return;
+        }
+        self.inspector.last_poll = now;
+        // component values: only when a selected entity has a component of the project's types
+        let schema = self.state.schema();
+        let wanted = selection.iter().filter_map(|id| self.state.entity_raw(*id)).any(|e| components_of(&e).iter().any(|c| schema.get(type_of(c)).is_some()));
+        let mut live = std::collections::HashMap::new();
+        if wanted {
+            let scratch = std::env::temp_dir().join(format!("agpu-editor-{}-components.json", std::process::id()));
+            if let Ok(Value::Array(list)) = self.game.components_json(&scratch).map(|text| serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)) {
+                let mut seen: std::collections::HashMap<(u64, String), u32> = std::collections::HashMap::new();
+                for instance in list {
+                    let (Some(entity), Some(ty)) = (instance.get("entity").and_then(Value::as_u64), instance.get("type").and_then(Value::as_str).map(str::to_string)) else { continue };
+                    let ordinal = *seen.entry((entity, ty.clone())).and_modify(|n| *n += 1).or_insert(0);
+                    if selection.contains(&entity) {
+                        live.insert((entity, ty, ordinal), instance);
+                    }
+                }
+            }
+        }
+        // transforms: the poses of the selected entities only
+        let mut transforms = std::collections::HashMap::new();
+        let ids: Vec<u32> = selection.iter().take(64).map(|id| *id as u32).collect();
+        if let Ok(poses) = self.game.entity_poses(&ids) {
+            for (id, pose) in ids.iter().zip(poses) {
+                if let Some(pose) = pose {
+                    transforms.insert(*id as u64, (pose.position, pose.rotation, pose.scale));
+                }
+            }
+        }
+        if live != self.inspector.live || transforms != self.inspector.live_transforms {
+            self.inspector.live = live;
+            self.inspector.live_transforms = transforms;
+            self.inspector.live_revision += 1;
+        }
+        self.inspector.live_ms = now.elapsed().as_secs_f64() * 1000.0;
+        self.inspector.live_reads += 1;
+    }
+
+    /// The tree of one of the editor's own views, shared: the Hierarchy's and the Inspector's are cached and handed
+    /// out without a copy.
+    pub(crate) fn builtin_tree_shared(&self, view: &str) -> std::rc::Rc<Value> {
+        match view {
+            "hierarchy" => self.hierarchy_tree(),
+            "inspector" => self.inspector_tree(),
+            other => std::rc::Rc::new(self.builtin_tree(other)),
+        }
+    }
+
+    /// A question over the window: `buttons` are (label, the command the button runs; empty = just close). The
+    /// first button is the default (Enter); the one without a command is Cancel (Escape).
     pub(crate) fn ask(&mut self, text: String, buttons: Vec<(String, String)>) {
         eprintln!("agpu-editor: asking: {text} {:?}", buttons.iter().map(|b| b.0.as_str()).collect::<Vec<_>>());
-        self.prompt = Some((text, buttons));
+        self.prompt = Some(Prompt { text, buttons, focused: 0 });
+        // nothing else stays open under a question
+        self.palette = None;
+    }
+
+    /// A button of the open question, pressed (the pointer, Enter / Escape, a script's `prompt:`).
+    pub(crate) fn prompt_pick(&mut self, index: usize) {
+        let Some(prompt) = self.prompt.take() else { return };
+        let Some((label, command)) = prompt.buttons.get(index).cloned() else {
+            self.prompt = Some(prompt);
+            return;
+        };
+        eprintln!("agpu-editor: answered: {label}");
+        if !command.is_empty() {
+            self.run_command(&command);
+        }
+    }
+
+    /// A key while a question is open: Enter presses the lit button, Escape the one that cancels, Tab and the
+    /// arrows move the light, a button's first letter presses it. True: a question was open (the key is used up).
+    pub(crate) fn prompt_key(&mut self, key: &str, shift: bool) -> bool {
+        let Some(prompt) = self.prompt.as_mut() else { return false };
+        let count = prompt.buttons.len().max(1);
+        match key {
+            "enter" | "space" => {
+                let at = prompt.focused;
+                self.prompt_pick(at);
+            }
+            "escape" => {
+                if let Some(at) = prompt.buttons.iter().position(|b| b.1.is_empty()) {
+                    self.prompt_pick(at);
+                }
+            }
+            "tab" if shift => prompt.focused = (prompt.focused + count - 1) % count,
+            "left" => prompt.focused = (prompt.focused + count - 1) % count,
+            "tab" | "right" => prompt.focused = (prompt.focused + 1) % count,
+            letter if letter.chars().count() == 1 => {
+                let hits: Vec<usize> = prompt.buttons.iter().enumerate().filter(|(_, b)| b.0.to_lowercase().starts_with(letter)).map(|(i, _)| i).collect();
+                if let [at] = hits[..] {
+                    self.prompt_pick(at);
+                }
+            }
+            _ => {}
+        }
+        true
     }
 
     pub(crate) fn render_prompt(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (text, buttons) = self.prompt.clone()?;
+        let Prompt { text, buttons, focused } = self.prompt.clone()?;
+        let (title, detail) = text.split_once('\n').map(|(t, d)| (t.to_string(), d.to_string())).unwrap_or((text.clone(), String::new()));
         let mut row = div().flex().flex_row().justify_end().gap_2();
-        for (index, (label, command)) in buttons.into_iter().enumerate() {
+        for (index, (label, _)) in buttons.into_iter().enumerate() {
             row = row.child(
                 div()
                     .id(SharedString::from(format!("prompt-{index}")))
                     .px_3()
                     .py_1()
                     .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if index == focused { crate::shell::TEXT } else { crate::shell::LINE }))
                     .bg(rgb(if index == 0 { crate::shell::ACCENT } else { crate::shell::RAISED }))
+                    .hover(|d| d.opacity(0.85))
                     .cursor_pointer()
                     .child(SharedString::from(label))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.prompt = None;
-                        if !command.is_empty() {
-                            this.run_command(&command);
-                        }
+                        this.prompt_pick(index);
                         cx.notify();
                     })),
             );
         }
+        let mut card = div().occlude().w(px(480.)).p_4().flex().flex_col().gap_2().rounded_lg().shadow_xl().bg(rgb(crate::shell::PANEL)).border_1().border_color(rgb(crate::shell::ACCENT)).text_sm();
+        card = card.child(div().font_weight(gpui::FontWeight::BOLD).child(SharedString::from(title)));
+        if !detail.is_empty() {
+            card = card.child(div().text_color(rgb(crate::shell::DIM)).child(SharedString::from(detail)));
+        }
+        card = card.child(div().mt_2().flex().items_center().child(div().flex_1().text_xs().text_color(rgb(crate::shell::DIM)).child("Enter: the lit button    Esc: cancel")).child(row));
+        // the whole window is behind the question: nothing under it takes the pointer, the game's native views included
         Some(
-            deferred(
-                div().absolute().top(px(120.)).left_0().w_full().flex().justify_center().child(
-                    div().occlude().w(px(460.)).p_4().flex().flex_col().gap_3().rounded_lg().shadow_xl().bg(rgb(crate::shell::PANEL)).border_1().border_color(rgb(crate::shell::ACCENT)).text_sm().child(SharedString::from(text)).child(row),
-                ),
-            )
-            .with_priority(3)
-            .into_any_element(),
+            deferred(div().id("prompt-backdrop").occlude().absolute().top_0().left_0().size_full().bg(gpui::rgba(0x00000088)).flex().flex_col().items_center().child(div().h(px(120.)).flex_none()).child(card))
+                .with_priority(10)
+                .into_any_element(),
         )
     }
 
@@ -417,6 +533,7 @@ impl Shell {
     /// The window says whether the scene is saved: its title, and the dot in the close button on macOS.
     fn show_saved_state(&mut self, window: &mut Window) {
         let now = (self.state.is_dirty(), self.state.read_only());
+        crate::project::DIRTY.store(now.0, std::sync::atomic::Ordering::Relaxed);
         if self.inspector.shown_saved == Some(now) {
             return;
         }
@@ -455,8 +572,11 @@ impl Shell {
                 let when = if ago < 120 { format!("{ago} seconds ago") } else if ago < 7200 { format!("{} minutes ago", ago / 60) } else { format!("{} hours ago", ago / 3600) };
                 eprintln!("agpu-editor: unsaved edits of an earlier session were found (written {when}): scene.recover takes them, scene.recover --ignore drops them");
                 self.log("editor", "warn", format!("unsaved edits of an earlier session were found (written {when}): scene.recover / scene.recover --ignore"));
-                if !self.options.background && self.options.script.is_empty() {
-                    self.ask(format!("Recover unsaved edits from {when}? The editor did not close properly last time."), vec![("Recover".into(), "scene.recover".into()), ("Discard them".into(), "scene.recover --ignore".into())]);
+                if !crate::project::unattended() {
+                    self.ask(
+                        format!("Recover unsaved edits from {when}?\nThe editor did not close properly last time. Recovered edits stay unsaved until you save."),
+                        vec![("Recover".into(), "scene.recover".into()), ("Discard them".into(), "scene.recover --ignore".into()), ("Later".into(), String::new())],
+                    );
                 }
             }
         }
@@ -483,51 +603,6 @@ impl Shell {
         }
         if self.inspector.schema_due.is_some_and(|due| now >= due) {
             self.inspector.schema_due = if self.load_schema() { None } else { Some(now + Duration::from_secs(2)) };
-        }
-
-        // ---- the game's own values of what is selected, a few times a second while it plays
-        let selection = self.state.selection();
-        let shown = self.docks.layout.dock_of(&Shell::inspector_key()).is_some();
-        if self.playing && shown && !selection.is_empty() && now.duration_since(self.inspector.last_poll) >= LIVE_EVERY {
-            self.inspector.last_poll = now;
-            let start = Instant::now();
-            let scratch = std::env::temp_dir().join(format!("agpu-editor-{}-components.json", std::process::id()));
-            let mut live = std::collections::HashMap::new();
-            if let Ok(Value::Array(list)) = self.game.components_json(&scratch).map(|text| serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)) {
-                let mut seen: std::collections::HashMap<(u64, String), u32> = std::collections::HashMap::new();
-                for instance in list {
-                    let (Some(entity), Some(ty)) = (instance.get("entity").and_then(Value::as_u64), instance.get("type").and_then(Value::as_str).map(str::to_string)) else { continue };
-                    let ordinal = *seen.entry((entity, ty.clone())).and_modify(|n| *n += 1).or_insert(0);
-                    if selection.contains(&entity) {
-                        live.insert((entity, ty, ordinal), instance);
-                    }
-                }
-            }
-            let mut transforms = std::collections::HashMap::new();
-            if let Ok(scene) = self.game.scene_json().map(|text| serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)) {
-                for entity in scene["entities"].as_array().into_iter().flatten() {
-                    let Some(id) = entity.get("id").and_then(Value::as_u64).filter(|id| selection.contains(id)) else { continue };
-                    let f = |key: &str, default: f32, n: usize| -> Vec<f32> {
-                        let mut v: Vec<f32> = entity[key].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(default as f64) as f32).collect()).unwrap_or_default();
-                        v.resize(n, default);
-                        v
-                    };
-                    let (p, s) = (f("position", 0.0, 3), f("scale", 1.0, 3));
-                    let r = entity["rotation"].as_array().filter(|a| a.len() == 4).map(|a| [0, 1, 2, 3].map(|i| a[i].as_f64().unwrap_or(0.0) as f32)).unwrap_or([0.0, 0.0, 0.0, 1.0]);
-                    transforms.insert(id, ([p[0], p[1], p[2]], r, [s[0], s[1], s[2]]));
-                }
-            }
-            if live != self.inspector.live || transforms != self.inspector.live_transforms {
-                self.inspector.live = live;
-                self.inspector.live_transforms = transforms;
-                self.inspector.live_revision += 1;
-            }
-            self.inspector.live_ms = start.elapsed().as_secs_f64() * 1000.0;
-            self.inspector.live_reads += 1;
-        } else if (!self.playing || selection.is_empty()) && !self.inspector.live.is_empty() {
-            self.inspector.live.clear();
-            self.inspector.live_transforms.clear();
-            self.inspector.live_revision += 1;
         }
 
         // ---- unsaved edits are mirrored into the recovery file (the scene file is only written by scene.save)

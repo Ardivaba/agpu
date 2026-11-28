@@ -8,6 +8,7 @@
 
 use std::ffi::{c_char, c_void};
 
+pub mod animation;
 pub mod components;
 
 pub type sg_result = i32;
@@ -221,6 +222,10 @@ unsafe extern "C" {
     pub fn sg_game_get_render_camera(game: *mut sg_game, camera: *mut sg_render_camera) -> sg_result;
     pub fn sg_game_get_entity_poses(game: *mut sg_game, ids: *const u32, count: u32, poses: *mut sg_entity_pose) -> sg_result;
     pub fn sg_game_set_authoring_overlay(game: *mut sg_game, enabled: i32);
+    /// Poses without waiting for the GPU: SG_OK, or 1 while an earlier request is still out (it is kept).
+    pub fn sg_game_request_entity_poses(game: *mut sg_game, ids: *const u32, count: u32) -> sg_result;
+    /// 1 until the answer is there, then SG_OK once with the poses in the order of the request's ids.
+    pub fn sg_game_poll_entity_poses(game: *mut sg_game, poses: *mut sg_entity_pose, max: u32, count: *mut u32) -> sg_result;
 
     /// The scene from any camera into a view of its own, without a simulation step. flags: SG_RENDER_*.
     pub fn sg_game_render_view(game: *mut sg_game, view: *mut sg_view, view16: *const f32, proj16: *const f32, flags: u32) -> sg_result;

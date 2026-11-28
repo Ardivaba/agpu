@@ -45,7 +45,7 @@ public sealed class PoseProbe : GpuComponent
 		}
 		if ( Mode == 6 ) pose = IK.TwoBone( pose, foot, target, 1f );
 		if ( Mode == 7 ) pose = IK.LookAt( pose, head, target, 60f, 1f, 3 );
-		if ( Mode == 8 ) pose = IK.Chain( pose, tail, 3, target, 8, 1f );
+		if ( Mode == 8 ) pose = IK.Chain( pose, tail, 2, target, 8, 1f );
 		if ( Mode == 9 )
 		{
 			pose = pose.Spring( sk.Bone( "b_Tail01_012" ), 120f, 8f, 0f, 1f );

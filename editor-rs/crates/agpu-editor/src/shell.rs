@@ -88,6 +88,17 @@ struct Numbers {
     gpu_ms: Vec<f64>,
 }
 
+/// A question over the window (ops.rs: `ask`, `prompt_pick`, `prompt_key`, `render_prompt`).
+#[derive(Clone)]
+pub(crate) struct Prompt {
+    /// The question; after a line break, the smaller print under it.
+    pub(crate) text: String,
+    /// (label, the command the button runs; empty = just close).
+    pub(crate) buttons: Vec<(String, String)>,
+    /// The button Enter presses.
+    pub(crate) focused: usize,
+}
+
 pub struct Shell {
     pub(crate) options: Options,
     /// The open project: its root, name and scenes (crate::project).
@@ -129,12 +140,14 @@ pub struct Shell {
     /// The inspector and hierarchy panels' own state (inspector.rs).
     pub(crate) inspector: crate::inspector::InspectorState,
     /// A question over the window (ops.rs): its text and its buttons as (label, the command it runs).
-    pub(crate) prompt: Option<(String, Vec<(String, String)>)>,
+    pub(crate) prompt: Option<Prompt>,
     /// The asset browser (assets/): the project's index, thumbnails, the panel's state. Its threads stop on drop.
     pub(crate) assets: crate::assets::Browser,
     /// The project's libraries: the Libraries panel and the library.* commands (libraries_panel.rs).
     pub(crate) libraries: crate::libraries_panel::Libraries,
-    palette: Option<String>,
+    /// The Animation panel: the watched character's Animate calls and bones (anim_panel.rs).
+    pub(crate) anim: crate::anim_panel::AnimState,
+    pub(crate) palette: Option<String>,
     ui_events: u32,
     reloads: u32,
     /// The recording in progress: when it started and its file.
@@ -227,6 +240,7 @@ impl Shell {
             ViewInfo { key: ViewKey::new(EDITOR, "assets"), title: "Assets".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "hosts"), title: "Hosts".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "libraries"), title: "Libraries".into(), dock: "bottom".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "animation"), title: "Animation".into(), dock: "bottom".into(), host: String::new() },
         ];
         let docks = crate::docks::Docks::open(&options.project);
         // the asset browser; plugins read it through the bus (assets.list / assets.get)
@@ -269,6 +283,7 @@ impl Shell {
             prompt: None,
             assets,
             libraries,
+            anim: Default::default(),
             palette: None,
             ui_events: 0,
             reloads: 0,
@@ -307,6 +322,12 @@ impl Shell {
         self.place_views();
     }
 
+    /// The bus is being started again (libraries_panel.rs): its views and commands go until the new one names them.
+    pub(crate) fn forget_plugin_views(&mut self) {
+        self.set_views("plugins", Vec::new());
+        self.plugin_commands.clear();
+    }
+
     fn set_playing(&mut self, playing: bool) {
         self.playing = playing;
         self.game.set_paused(!playing);
@@ -328,6 +349,7 @@ impl Shell {
         all.extend(self.scene_commands());
         all.extend(self.asset_commands());
         all.extend(self.library_commands());
+        all.extend(self.anim_commands());
         all.extend(self.layout_commands());
         all.extend(self.plugin_commands.iter().cloned());
         all
@@ -365,6 +387,7 @@ impl Shell {
             _ if self.scene_command(id) => {}
             _ if self.asset_command(id) => {}
             _ if self.library_command(id) => {}
+            _ if self.anim_command(id) => {}
             _ if self.layout_command(id) => {}
             _ => match id.strip_prefix("editor.restart-host.") {
                 Some(host) => self.extensions.restart_host(host),
@@ -538,6 +561,7 @@ impl Shell {
             ("hierarchy", id) => self.hierarchy_event(id, kind, value),
             ("inspector", id) => self.inspector_event(id, kind, value),
             ("libraries", id) => self.libraries_event(id, kind, value),
+            ("animation", id) => self.anim_event(id, kind, value),
             ("hosts", id) => {
                 if let Some(host) = id.strip_prefix("restart.") {
                     self.extensions.restart_host(host);
@@ -550,9 +574,10 @@ impl Shell {
     /// The tree of one of the editor's own views, built from the same services plugins use.
     pub(crate) fn builtin_tree(&self, view: &str) -> Value {
         match view {
-            "hierarchy" => self.hierarchy_tree(),
-            "inspector" => self.inspector_tree(),
+            "hierarchy" => (*self.hierarchy_tree()).clone(),
+            "inspector" => (*self.inspector_tree()).clone(),
             "libraries" => self.libraries_tree(),
+            "animation" => self.anim_tree(),
             "hosts" => {
                 let mut rows = Vec::new();
                 for host in &self.hosts {
@@ -629,6 +654,8 @@ impl Shell {
         }
         let (w, h) = self.view.size();
 
+        // (before this frame's GPU work is queued: the Scene view's readback waits for the queue)
+        self.scene_prepare();
         let start = Instant::now();
         let result = self.game.update(dt.min(0.25)).and_then(|_| if game_size.is_some() { self.game.render(&mut self.view) } else { self.render_sim() });
         if let Err(e) = result {
@@ -689,6 +716,21 @@ impl Shell {
                 "command" => self.run_command(rest),
                 "palette" => self.palette = if self.palette.is_some() { None } else { Some(String::new()) },
                 "palette-type" => self.palette = Some(rest.to_string()),
+                // prompt:INDEX or prompt:LABEL presses a button of the open question; prompt-key:NAME[:shift] is a key
+                "prompt" => {
+                    let at = rest.parse::<usize>().ok().or_else(|| self.prompt.as_ref().and_then(|p| p.buttons.iter().position(|b| b.0.eq_ignore_ascii_case(rest))));
+                    match (at, self.prompt.is_some()) {
+                        (Some(at), true) => self.prompt_pick(at),
+                        (_, false) => eprintln!("agpu-editor: prompt: no question is open"),
+                        _ => eprintln!("agpu-editor: prompt: no button {rest}"),
+                    }
+                }
+                "prompt-key" => {
+                    let (key, shift) = rest.split_once(':').map_or((rest, false), |(k, m)| (k, m == "shift"));
+                    if !self.prompt_key(key, shift) {
+                        eprintln!("agpu-editor: prompt-key: no question is open");
+                    }
+                }
                 "palette-run" => {
                     if let Some(typed) = self.typed_command() {
                         self.palette = None;
@@ -715,7 +757,37 @@ impl Shell {
                     if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
                         let key = ViewKey::new(plugin, view);
                         for c in text.chars() {
-                            self.field_key(&key, id, "", Some(&c.to_string()));
+                            self.field_key(&key, id, "", Some(&c.to_string()), cx);
+                        }
+                    }
+                }
+                "field-key" => {
+                    // field-key:PLUGIN/VIEW/ID:KEY: a key by name into a text box (left, shift-left, cmd-a, cmd-z, backspace, enter, ...)
+                    let (target, name) = rest.rsplit_once(':').unwrap_or((rest, ""));
+                    let path = crate::libraries_panel::split_target(&self.views, target);
+                    if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
+                        self.field_key(&ViewKey::new(plugin, view), id, name, None, cx);
+                    }
+                }
+                "popup-key" => {
+                    // popup-key:NAME: a key while a popup is open (up, down, enter, escape, backspace)
+                    if !self.popup_key(rest, None) {
+                        eprintln!("agpu-editor: popup-key: no popup is open");
+                    }
+                }
+                "color" => {
+                    // color:PLUGIN/VIEW/ID:sv:S,V | hue:H | alpha:A | hex:#rrggbb: the colour picker's pointer and hex box
+                    let mut parts = rest.splitn(3, ':');
+                    let (target, part, value) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                    let path = crate::libraries_panel::split_target(&self.views, target);
+                    if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
+                        let key = ViewKey::new(plugin, view);
+                        let numbers: Vec<f64> = value.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+                        match part {
+                            "hex" => self.color_hex(&key, id, value),
+                            "sv" if numbers.len() == 2 => self.color_drag(&key, id, "sv", numbers[0], 1.0 - numbers[1]),
+                            "hue" | "alpha" if numbers.len() == 1 => self.color_drag(&key, id, part, numbers[0], 0.0),
+                            _ => eprintln!("agpu-editor: color: sv:S,V | hue:H | alpha:A | hex:#rrggbb"),
                         }
                     }
                 }
@@ -807,6 +879,8 @@ impl Shell {
     pub fn report(&self) {
         self.assets_report();
         self.scene_report();
+        self.anim_report();
+        println!("AGPU_LIBRARIES {}", json!({ "libraries": self.libraries.listing.rows.iter().map(|r| r.library.name.clone()).collect::<Vec<_>>(), "operations": self.libraries.finished, "rescans": self.libraries.rescans, "busy": self.libraries.busy().is_some(), "views": self.views.iter().filter(|v| v.key.plugin != EDITOR).map(|v| format!("{}/{}", v.key.plugin, v.key.view)).collect::<Vec<_>>() }));
         println!("AGPU_PERF {}", self.perf.report());
         let n = &self.numbers;
         let wall = self.started.elapsed().as_secs_f64();
@@ -919,13 +993,20 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // one frame: the test script, what the extensions said, the game, then the window's elements
         let frame_start = Instant::now();
+        if self.flush_field_events() {
+            // Escape in a text box: the keyboard goes back to the window
+            window.focus(&self.focus, cx);
+        }
         self.poll_extensions();
         let t = self.perf.lap("extensions+edits", frame_start);
         self.poll_libraries();
         self.poll_recorder();
         let t = self.perf.lap("libraries+recorder", t);
+        self.inspector_live(); // readbacks before this frame's renders are submitted (ops.rs)
+        self.perf.lap("inspector_live", t);
         self.step(window);
         let t = Instant::now().max(t);
+        self.anim_tick();
         self.inspector_tick(window);
         let t = self.perf.lap("inspector_tick", t);
         self.assets_tick(window);
@@ -1016,6 +1097,19 @@ impl Render for Shell {
             };
             status = status.child(div().flex().items_center().gap_1().child(div().size(px(8.)).rounded_full().bg(rgb(color))).child(SharedString::from(format!("{} {word}", host.name))));
         }
+        // work in the background: what it is, how far, and a way to stop it
+        let jobs = [(self.libraries.busy(), "library.cancel"), (self.import_busy(), "asset.cancel")];
+        for (job, cancel) in jobs {
+            let Some((command, progress, seconds)) = job else { continue };
+            status = status.child(
+                div().flex().items_center().gap_2().child(div().size(px(8.)).rounded_full().bg(rgb(WARN))).child(SharedString::from(format!("{command}   {progress}   {seconds:.0} s"))).child(
+                    div().id(SharedString::from(format!("status-{cancel}"))).px_2().rounded_sm().bg(rgb(RAISED)).text_color(rgb(TEXT)).cursor_pointer().child("Cancel").on_click(cx.listener(move |this, _, _, cx| {
+                        this.run_command(cancel);
+                        cx.notify();
+                    })),
+                ),
+            );
+        }
         status = status.child(div().flex_1()).children(self.unsaved_status()).child(SharedString::from(match self.state.selection().first() {
             Some(id) => format!("selected: entity {id}"),
             None => "nothing selected".to_string(),
@@ -1038,6 +1132,10 @@ impl Render for Shell {
         let asset_layers = self.render_asset_overlays(window, cx);
 
         self.perf.lap("build:all", build_start);
+        let work_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
+        let gap_ms = self.numbers.intervals_ms.last().copied().unwrap_or(0.0);
+        let note = format!("window active: {}, panels: scene {} game {}, selected {}, playing {}", window.is_window_active(), self.scene.scene_shown, self.scene.game_shown, self.state.selection().len(), self.playing);
+        self.perf.frame_end(work_ms, gap_ms, self.started.elapsed().as_secs_f64(), &note);
         self.render_end = Some(self.perf.lap("render_fn", frame_start));
         div()
             .size_full()
@@ -1048,7 +1146,14 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let stroke = &event.keystroke;
-                if stroke.modifiers.platform && stroke.modifiers.shift && stroke.key == "p" {
+                // a key that went to a focused text box is typing: only the window's Command shortcuts look at it
+                let typing = crate::text_input::typing();
+                if this.prompt_key(&stroke.key, stroke.modifiers.shift) {
+                    // a question is open: it has the keyboard (ops.rs)
+                } else if typing && !stroke.modifiers.platform {
+                } else if !stroke.modifiers.platform && this.popup_key(&stroke.key, stroke.key_char.as_deref()) {
+                    // a popup is open: typing filters it, the arrows move, Enter picks, Escape closes (ui.rs)
+                } else if stroke.modifiers.platform && stroke.modifiers.shift && stroke.key == "p" {
                     this.palette = if this.palette.is_some() { None } else { Some(String::new()) };
                 } else if this.palette.is_none() && this.assets_keystroke(stroke) {
                     // the asset browser had the last click, or one of its text boxes is open (assets/mod.rs)
@@ -1088,6 +1193,9 @@ impl Render for Shell {
                 cx.notify();
             }))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, _| {
+                if event.keystroke.modifiers.platform {
+                    return;
+                }
                 if let Some(key) = js_key(&event.keystroke.key) {
                     this.game.key(key, false);
                 }
@@ -1110,6 +1218,7 @@ impl Drop for Shell {
         // quit) has asked about unsaved edits first (welcome::Root::may_leave)
         self.docks.dirty = true;
         self.save_layout();
+        crate::project::DIRTY.store(false, std::sync::atomic::Ordering::Relaxed);
         // fields drop after this, in declaration order: the views before the game, the hub (its hosts are shut down
         // and killed in Hub::drop) with `extensions`
     }

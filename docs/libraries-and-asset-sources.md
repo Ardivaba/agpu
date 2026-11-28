@@ -147,7 +147,9 @@ States of an imported item: `ok`, `missing`, `edited`, `source-missing`, `source
 
 Export ships only what scenes reference: `agpu-assets export-set <project>` follows the asset browser's reference
 index (one index: `crates/agpu-editor/src/assets/index.rs`, compiled into both crates) forward from project.json,
-the start scene and the GPU# sources, lists what ships and what is left out (`unused`, `not-game`, `excluded`),
+the start scene and the GPU# sources, adds what the runtime reads by itself (every input of the GPU# cache key in
+the components folder, `component-ids.json`, `ProjectSettings/Input.config`) and what shipped files name outside
+the index (`#include`, strings of JSON files, a `.glb`'s external files), lists what ships and what is left out (`unused`, `not-game`, `excluded`),
 prints the credits (per source and licence) and warns on shipped assets whose source says not redistributable. The
 web export takes the list: `node tools/web/export.mjs --game <dir> --only <list>` (opt-in; without it the export is
 as before). The native packaging is not wired yet.

@@ -162,6 +162,63 @@ panels' real bounds, but the handlers themselves (mouse down on a tab, the move 
 the tiles toggle, the Views button) were not driven, and dragging a divider was not exercised at all (GPUI has no
 public way to inject mouse events into a live window, and the test window must not take the pointer).
 
+## Polish pass (teammate **polish**, 28 Nov): prompts, quitting, background work, menus, animation debugger, smoke tour
+
+### 1. Never lose work: every way out asks (ops.rs `ask` / `prompt_pick` / `prompt_key` / `render_prompt`, main.rs, welcome.rs)
+
+- Cmd+Q is a GPUI action (`Quit`, bound to cmd-q, also the application menu's "Quit A&GPU") that queues
+  `Request::Quit`, the same request the close button makes: Save / Discard / Cancel with unsaved edits.
+- The Dock's Quit, a logout, anything that sends AppKit's `terminate:`: GPUI's application delegate has no
+  `applicationShouldTerminate:`, so main.rs adds one to its class (`guard_terminate`): with unsaved edits it answers
+  NSTerminateCancel and queues the same request; the editor's own quit sets `project::TERMINATE_OK` first.
+- The prompt is a modal: a backdrop over the whole window (nothing under it takes the pointer, the native viewports
+  included: GPUI paints elements over native views), the keyboard is taken from whatever had it (a viewport's NSView
+  too): Enter / Space = the lit button, Escape = the button without a command (Cancel / Later), Tab / arrows move
+  the light, a button's first letter presses it. A second line of the text is the small print.
+- New project with unsaved edits in the open one now asks too (it was refused with a note nobody saw).
+  Recover has a third button, "Later".
+- For tests: `--ask` makes a `--background` / `--script` run ask like a person's session (without it such runs
+  still refuse and want `--save` / `--discard`); script verbs `prompt:LABEL|INDEX`, `prompt-key:NAME[:shift]`,
+  `close-button` (the handler of the real button), `menu-quit` (dispatches the Quit action through GPUI),
+  `terminate` (AppKit's real `terminate:`), `crash` (exit without closing).
+- Verified by script on a scratch copy of examples/scenes, screenshots read (scratchpad polish/p1-*.png, r2-*.png):
+  revert (Escape keeps the edit, Revert drops it), scene switch (Cancel stays; Enter = Save writes red.json, blue
+  opens), Close project from the project page (the prompt draws over the page; Discard closes), close button held
+  back, Cmd+Q action held back, `terminate:` held back by the delegate method then Discard ends the process (exit 0),
+  crash -> next start asks Recover / Discard them / Later -> Tab, Left, Enter recovers -> `quit:--save` writes it.
+  Not driven by a real pointer or a real Cmd+Q keystroke: the action dispatch and the button handler are the same
+  functions, the key equivalent itself (menu bar, key window) needs one hand check.
+
+### 2. Nothing blocks the window (libraries_panel.rs, crates/agpu-project resolve.rs, assets/mod.rs, welcome.rs)
+
+- `library.add / remove / update / resolve` run on a worker thread (`Job`); `poll_libraries` applies the result when
+  it arrives. While one runs, the Libraries panel shows a "working" row and the status bar an entry, both with the
+  command, git's own progress line ("Receiving objects: 45% ...") and a Cancel button (`library.cancel`); a second
+  operation is refused with a message. `agpu_project::Task` + `with_task` (new, in resolve.rs): the git processes
+  of the thread report progress and are killed on cancel; without a task git runs as before (the `agpu` CLI).
+- A library added or removed while the project is open takes effect at once: the resolver has run, the runtime
+  reloads the code (`components: reloaded 3 type(s)` in the test), and when the set of library plugins changed the
+  bus is started again on the new set (`rescan_plugins`: the old hub is shut down on its own thread, every host
+  restarts, mounted sources are attached again), so the library's views appear / disappear. The same happens when
+  agpu.json is edited by hand. Cost: every plugin host restarts, plugin state is lost (the hub has no "add one
+  plugin" call: a request for **bus** if that matters).
+- `library.list` never fetches or writes now. Read-only sessions resolve in memory
+  (`agpu_project::set_read_only`: no agpu.lock, .sgpu/libraries.json or Code/_libraries.gs from any resolve of the
+  process, the bus's discovery and the code watcher included); when .sgpu/libraries.json is missing or stale the
+  log says that library game code compiles from what the file says.
+- New project: `project::create` (the template / example copy) runs on a worker thread under a "Creating NAME ..."
+  page. Asset import (`asset.import`, a Finder drop): the copy runs on a worker with "n of m: file" progress in the
+  status bar and `asset.cancel` (a cancelled or failed import removes what it had copied).
+- Verified (scratchpad polish/l1-*.png, l1.log): `library.add git:http://10.255.255.1/none.git` (a host that never
+  answers) ran 2 s with the editor at its usual frame rate, a second command was refused, Cancel in the panel ended
+  it; `library.add git:file://.../hello.git` cloned in 0.85 s, the Python library plugin's view "Library Notes"
+  appeared and its host ran, without reopening; `library.remove` took it away again (AGPU_LIBRARIES line: 3
+  operations, 2 rescans). The one 395 ms frame in that run is the runtime compiling physics kernels.
+- Not moved off the UI thread: loading the game itself (`sg_game_load`, seconds, under the "Opening ..." page: the
+  context is bound to the UI thread), a `git:` library missing from the cache when a project OPENS (resolve in
+  `project::open`), asset duplicate / rename (same-volume operations), `pgrep` at a project switch (about 10 ms).
+  Threaded creation and import compile and are wired but were not yet run in a GUI test of their own.
+
 ## The inspector, the hierarchy, components and entities, undo / redo (teammate **inspector**, 28 Nov)
 
 Files: `src/inspector.rs` (the Inspector's tree and events), `src/hierarchy.rs` (the Hierarchy's), `src/ops.rs` (the

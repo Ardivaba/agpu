@@ -33,7 +33,20 @@ impl Shell {
         rows
     }
 
-    pub(crate) fn hierarchy_tree(&self) -> Value {
+    /// The entity of each row, in the order drawn (kept from the last time the rows were built).
+    fn hierarchy_row_ids(&self) -> std::rc::Rc<Vec<u64>> {
+        let key = (self.state.revisions().0, self.inspector.filter.clone());
+        if let Some((cached, ids)) = &*self.inspector.hierarchy_ids.borrow() {
+            if *cached == key {
+                return ids.clone();
+            }
+        }
+        let ids = std::rc::Rc::new(self.hierarchy_rows().into_iter().map(|(id, _)| id).collect::<Vec<u64>>());
+        *self.inspector.hierarchy_ids.borrow_mut() = Some((key, ids.clone()));
+        ids
+    }
+
+    pub(crate) fn hierarchy_tree(&self) -> std::rc::Rc<Value> {
         let revisions = self.state.revisions();
         let key = (revisions.0, revisions.1, self.inspector.filter.clone());
         if let Some((cached, tree)) = &*self.inspector.hierarchy_cache.borrow() {
@@ -42,13 +55,14 @@ impl Shell {
             }
         }
         let rows = self.hierarchy_rows();
+        *self.inspector.hierarchy_ids.borrow_mut() = Some(((revisions.0, self.inspector.filter.clone()), std::rc::Rc::new(rows.iter().map(|(id, _)| *id).collect())));
         let total = self.state.entities()["entities"].as_array().map_or(0, Vec::len);
         let selection = self.state.selection();
         let selected: Vec<usize> = rows.iter().enumerate().filter(|(_, (id, _))| selection.contains(id)).map(|(i, _)| i).collect();
         let items: Vec<&Value> = rows.iter().map(|(_, row)| row).collect();
         let count = if rows.len() == total { format!("{total} entities") } else { format!("{} of {total} entities", rows.len()) };
         let create = ["Empty", "Box", "Sphere", "Capsule", "Cylinder", "Plane"].map(|what| json!({ "value": what.to_lowercase(), "text": what, "detail": if what == "Empty" { "no mesh" } else { "a primitive mesh" } }));
-        let tree = json!({ "t": "column", "gap": 6, "children": [
+        let tree = std::rc::Rc::new(json!({ "t": "column", "gap": 6, "children": [
             { "t": "field", "id": "filter", "value": self.inspector.filter, "placeholder": "Filter by name or component" },
             { "t": "row", "children": [
                 { "t": "picker", "id": "create", "text": "+ Create", "search": false, "options": create },
@@ -58,7 +72,7 @@ impl Shell {
                 { "t": "text", "text": count, "style": "dim" }
             ] },
             { "t": "list", "id": "entities", "multi": true, "items": items, "selected": selected }
-        ] });
+        ] }));
         *self.inspector.hierarchy_cache.borrow_mut() = Some((key, tree.clone()));
         tree
     }
@@ -67,7 +81,7 @@ impl Shell {
         match id {
             "filter" => self.inspector.filter = value.as_str().unwrap_or("").to_string(),
             "entities" => {
-                let ids: Vec<u64> = self.hierarchy_rows().into_iter().map(|(id, _)| id).collect();
+                let ids = self.hierarchy_row_ids();
                 // a plain click: an index; with `multi`, Cmd-click and Shift-click say what they mean
                 let (index, mode) = match &value {
                     Value::Object(o) => (o.get("index").and_then(Value::as_u64), o.get("mode").and_then(Value::as_str).unwrap_or("")),
