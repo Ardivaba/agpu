@@ -1,0 +1,6 @@
+[project]
+name = "unitypackage"
+version = "0.1.0"
+description = "A&GPU asset source and importers for Unity packages"
+requires-python = ">=3.9"
+dependencies = ["pyyaml==6.0.2"]

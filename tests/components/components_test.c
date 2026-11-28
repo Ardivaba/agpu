@@ -16,6 +16,9 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#ifdef __APPLE__
+#include "mac_shim.h"   /* CopyFileA, MoveFileA, SetFileTime ...: not in mac/compat */
+#endif
 
 static int g_fail = 0;
 static char g_native[1024], g_out[1024];

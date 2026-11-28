@@ -20,7 +20,7 @@ for (;;) {
   await new Promise(r => setTimeout(r, 250));
 }
 const files = await page.evaluate(() => {
-  const M = window.__runner && window.__runner.Module;
+  const M = (window.__runner && window.__runner.Module) || window.__sgpuModule;
   if (!M) return [];
   const found = [];
   const walk = (d) => { for (const n of M.FS.readdir(d)) { if (n === "." || n === "..") continue; const p = d + "/" + n; const st = M.FS.stat(p);

@@ -244,6 +244,13 @@ namespace Sandbox.Gpu
 		/// <summary>The tick after the instance was removed.</summary>
 		protected virtual void OnDestroy() { }
 		/// <summary>
+		/// Animation as code (docs/animation.md): every frame, before every OnUpdate, for each instance whose GameObject has
+		/// a skinned mesh. Build a pose from clips, blends, layers, IK... and return it: the mesh is skinned with it and
+		/// its bones are what <see cref="Bones"/> gives every other component this frame. <paramref name="dt"/> is the
+		/// frame's length. The same code runs in a GpuComponent, a CpuComponent and (on the GPU) a MixedComponent.
+		/// </summary>
+		protected virtual Pose Animate( Skeleton sk, float dt ) => default;
+		/// <summary>
 		/// Inside the GPU physics solver, at the start of every substep, for instances whose GameObject has a body:
 		/// read and change its velocity, add forces (<see cref="PhysicsStep"/>).
 		/// </summary>

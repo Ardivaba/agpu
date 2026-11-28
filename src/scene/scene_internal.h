@@ -41,12 +41,22 @@ typedef struct gpu_light { float position[4], color[4], direction[4], spot[4]; }
 typedef struct gpu_gizmo { float model[16]; float color[4]; } gpu_gizmo;
 /* skinning / animation (must match shaders/scene/sgpu_scene.glsl) */
 typedef struct gpu_skin { uint32_t skeleton, palette, joint_count, flags; } gpu_skin;
-typedef struct gpu_skeleton { uint32_t joint_first, joint_count, pad0, pad1; float root[16]; } gpu_skeleton;
-typedef struct gpu_joint_info { int32_t parent; uint32_t pad[3]; float inverse_bind[16]; float rest_t[4], rest_r[4], rest_s[4]; } gpu_joint_info;
+/* rig: the first live skeleton with the same joints (names and parents in order): clips of one play on all of them */
+typedef struct gpu_skeleton { uint32_t joint_first, joint_count, rig, pad1; float root[16]; } gpu_skeleton;
+/* name_hash: FNV-1a 32 of the joint name. span = tin | tout << 16, the joint's interval in a depth-first walk: joint j
+   is in the subtree of joint r exactly when tin[r] <= tin[j] < tout[r] (bone masks, sgpu_anim.glsl). mirror: the
+   joint on the other side by name (hand_l <-> hand_r), itself for a centre joint. */
+typedef struct gpu_joint_info { int32_t parent; uint32_t name_hash, span, mirror; float inverse_bind[16]; float rest_t[4], rest_r[4], rest_s[4]; } gpu_joint_info;
 typedef struct gpu_pose { float t[4], r[4], s[4]; } gpu_pose;
 typedef struct gpu_anim { uint32_t clip_a; float time_a, start_a, speed_a; uint32_t flags_a, clip_b; float time_b, start_b;
                           float speed_b; uint32_t flags_b; float fade_start, fade_duration; float layer; uint32_t pad[3]; } gpu_anim;
-typedef struct gpu_clip { uint32_t frame_first, frame_count, joint_count, flags; float fps, duration; uint32_t skeleton, pad; } gpu_clip;
+/* flags: 2 = step (no interpolation), 4 = open loop (SCENE_CLIP_OPEN: the last frame is not the first again, a loop's
+   period is frame_count / fps); name_hash: FNV-1a 32 of the clip name */
+typedef struct gpu_clip { uint32_t frame_first, frame_count, joint_count, flags; float fps, duration; uint32_t skeleton, name_hash; } gpu_clip;
+#define SCENE_CLIP_STEP 2u
+#define SCENE_CLIP_OPEN 4u
+/* per palette entry: where the joint was in the world at the last animation commit and its velocity (sgpu_anim.glsl) */
+typedef struct gpu_bone_motion { float position[4], velocity[4]; } gpu_bone_motion;
 #define SCENE_SKIN_SKINNED  1u
 #define SCENE_SKIN_EXTERNAL 2u
 #define SCENE_SKIN_ANIMATED 4u
@@ -63,6 +73,7 @@ typedef struct scene_skeleton {
     uint32_t* to_caller;
     float     root[16];
     uint32_t  joint_first;         /* in the GPU joint-info table (assigned on upload) */
+    uint32_t  rig_hash;            /* of the joint names and parents in internal order */
 } scene_skeleton;
 
 typedef struct scene_clip {
@@ -78,7 +89,8 @@ typedef struct scene_clip {
 } scene_clip;
 
 typedef struct scene_upload { uint32_t buffer; VkDeviceSize offset; uint32_t bytes; uint8_t* data; } scene_upload;   /* one-off GPU writes */
-enum { SCENE_UP_POSE = 0, SCENE_UP_JOINTS = 1 };
+enum { SCENE_UP_POSE = 0, SCENE_UP_JOINTS = 1, SCENE_UP_MOTION = 2 };
+typedef struct scene_anim_cpu scene_anim_cpu;   /* scene_anim.c: an entity animated by a CPU component */
 
 typedef struct gpu_overlay_vertex { float position[3]; uint32_t color; } gpu_overlay_vertex;
 typedef struct scene_overlay_batch { uint32_t primitive, first, count, flags; float width, bias; int32_t texture; float sprite_size; } scene_overlay_batch;
@@ -203,7 +215,11 @@ typedef struct scene_mesh {
     uint32_t  virtual_published_asset; /* complete descriptor currently visible to the GPU */
     struct scene_mesh* legacy_fallback; /* retained ordinary render mesh while first virtual roots upload */
     uint32_t  virtual_grid_tile, virtual_grid_levels, virtual_grid_roots; /* "virtualGrid": procedural, no file */
+    bool      pending;       /* its file was there but empty at load: on its way (sg_scene_file_changed), empty until then */
 } scene_mesh;
+
+void scene_mesh_gltf_path(sg_scene* s, const cJSON* d, char* out, size_t cap);
+bool scene_mesh_file_pending(sg_scene* s, const cJSON* d);
 
 static inline scene_mesh* scene_mesh_render_source(scene_mesh* mesh)
 {
@@ -342,6 +358,8 @@ struct sg_scene {
     scene_material* materials; uint32_t material_count, material_cap;
     scene_tex_set   tex[SCENE_TEX_KINDS];   /* material maps by kind; gpu_material indexes each kind's own array */
     char*           mesh_signature;    /* printed "meshes" JSON + base dir */
+    uint32_t        pending_meshes;    /* meshes whose file is on its way (scene_mesh.pending) */
+    bool            late_textures;     /* a late mesh brought textures: encode and upload them when the batch ends */
     uint32_t        gizmo_mesh[4];     /* built-in gizmo shapes */
 
     /* skinning / animation */
@@ -353,6 +371,9 @@ struct sg_scene {
     uint32_t        palette_used, palette_cap;              /* bump allocator + free list */
     uint32_t*       palette_free; uint32_t palette_free_count, palette_free_cap;   /* (first, count) pairs */
     scene_upload*   uploads; uint32_t upload_count, upload_cap;
+    sg_buffer       motion_gpu;    /* gpu_bone_motion per palette entry (animation commits write it) */
+    scene_anim_cpu* anim_cpus;     /* scene_anim.c */
+    uint32_t        anim_cpu_count, anim_cpu_cap, anim_cpu_last;
     sg_buffer       skinverts, skins_gpu, anim_gpu, pose_gpu, joints_gpu, skinmats_gpu, skeletons_gpu, jointinfo_gpu,
                     clips_gpu, frames_gpu, skin_table;
     uint32_t        skins_gpu_cap, palette_gpu_cap, skeletons_gpu_cap, jointinfo_gpu_cap, clips_gpu_cap, frames_gpu_cap;
@@ -525,6 +546,8 @@ sg_result scene_skin_geo_upload(sg_scene* s, uint32_t mesh_id);   /* skin vertex
 void      scene_skin_bounds(scene_mesh* m);
 void      scene_skin_queue_upload(sg_scene* s, uint32_t buffer, VkDeviceSize offset, const void* data, uint32_t bytes);
 /* builds the internal (parents-first) skeleton from caller arrays; live = convert from the live world space */
+uint32_t scene_name_hash(const char* name);
+void     scene_anim_destroy(sg_scene* s);   /* scene_anim.c */
 sg_result scene_skeleton_build(sg_scene* s, const char* key, uint32_t n, const int32_t* parents, const float* rest10,
                                const float* inv_bind16, const char* const* names, bool live, scene_skeleton* out);
 

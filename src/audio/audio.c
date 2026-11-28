@@ -50,6 +50,7 @@ typedef struct sound_def {
     int       ui;              /* "UI": true → always flat */
     unsigned char cached[SG_AUDIO_MAX_FILES];   /* registered with the resource manager: decoded once, kept */
     unsigned char stream[SG_AUDIO_MAX_FILES];   /* too long to keep decoded (SG_AUDIO_STREAM_BYTES): read as it plays */
+    unsigned char sized[SG_AUDIO_MAX_FILES];    /* stream[] is known: the file was there (not empty) when first wanted */
 } sound_def;
 
 /* A strip: what a voice slot, or a class of one-shots, sounds through (audio.h). Two one-pole low-passes in a row
@@ -407,7 +408,6 @@ static void load_def(sg_audio* a, sound_def* d, const char* rel)
         if (resolve_audio_file(a, rel, d->files[0], SG_AUDIO_PATH)) d->file_count = 1;
         else fprintf(stderr, "[sgpu audio] sound %s wasn't found\n", rel);
     }
-    for (int i = 0; i < d->file_count; i++) d->stream[i] = file_bytes(d->files[i]) > (long)SG_AUDIO_STREAM_BYTES;
     d->valid = d->file_count > 0;
 }
 
@@ -458,14 +458,50 @@ static void cache_file(sg_audio* a, sound_def* d, int i)
         fprintf(stderr, "[sgpu audio] can't decode %s\n", d->files[i]);
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/* the page hears which sound files the game asks for and whether they are there yet (web/js/stream.js fetches a
+   sound that is on its way ahead of its turn): Module.sgpuSoundWanted(path, pending) */
+EM_JS(void, js_sound_wanted, (const char* path, int pending), {
+    if (Module.sgpuSoundWanted) { try { Module.sgpuSoundWanted(UTF8ToString(path), pending); } catch (e) { console.error(e); } }
+});
+#endif
+
+/* A file larger than this is streamed as it plays, not kept decoded: SG_AUDIO_STREAM_BYTES of PCM or FLAC, an eighth
+   of it of MP3 or Ogg (a minute of music is under a megabyte there, and 20 MB decoded). */
+static long stream_bytes(const char* file)
+{
+    const char* ext = strrchr(file, '.');
+    int lossy = ext && (!strcmp(ext, ".mp3") || !strcmp(ext, ".ogg") || !strcmp(ext, ".MP3") || !strcmp(ext, ".OGG"));
+    return (long)(lossy ? SG_AUDIO_STREAM_BYTES / 8 : SG_AUDIO_STREAM_BYTES);
+}
+
+/* 1: file i of d is there, and whether it streams is known; 0: it is on its way (empty) or gone */
+static int file_ready(sound_def* d, int i)
+{
+    if (d->sized[i]) return 1;
+    long bytes = file_bytes(d->files[i]);
+    if (bytes <= 0) return 0;
+    d->sized[i] = 1;
+    d->stream[i] = bytes > stream_bytes(d->files[i]);
+    return 1;
+}
+
 /* The file of d to play now, and how a voice is to open it: decoded and shared (kept by the resource manager), or, a
-   long one (music), streamed from the disk as it plays. */
+   long one (music), streamed from the disk as it plays. NULL: the file is on its way (empty: sgpu.h
+   sg_game_file_changed), nothing plays and nothing is remembered about it. */
 static const char* pick_file(sg_audio* a, sound_def* d, ma_uint32* how)
 {
     int i;
     if (d->file_count == 1) i = 0;
     else if (d->random) { a->rng = a->rng * 1664525u + 1013904223u; i = (int)((a->rng >> 8) % (uint32_t)d->file_count); }
     else { i = d->next++ % d->file_count; }
+    if (!file_ready(d, i)) {
+#ifdef __EMSCRIPTEN__
+        js_sound_wanted(d->files[i], 1);
+#endif
+        return NULL;
+    }
     cache_file(a, d, i);
     *how = (d->stream[i] ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE) | MA_SOUND_FLAG_NO_SPATIALIZATION;
     return d->files[i];
@@ -776,7 +812,7 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
     shot_voice* v = &a->shots[i];
     ma_uint32 flags = 0;
     const char* file = pick_file(a, d, &flags);
-    if (ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->sound) != MA_SUCCESS) return -1;
+    if (!file || ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->sound) != MA_SUCCESS) return -1;
     v->used = 1;
     v->cut_at = 0;
     v->free_at = 0;
@@ -830,7 +866,7 @@ static void loop_follow(sg_audio* a, slot_voice* v, int sound, sound_def* def, i
         loop_release(v);
         ma_uint32 flags = 0;
         const char* file = pick_file(a, def, &flags);
-        if (ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->loop) == MA_SUCCESS) {
+        if (file && ma_sound_init_from_file(&a->engine, file, flags, NULL, NULL, &v->loop) == MA_SUCCESS) {
             ma_sound_set_looping(&v->loop, MA_TRUE);
             ma_sound_set_pan_mode(&v->loop, ma_pan_mode_pan);
             ma_sound_set_fade_in_milliseconds(&v->loop, 0.0f, 1.0f, 100);
@@ -1050,7 +1086,7 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
     for (uint32_t i = 0; i < SG_AUDIO_CHANNELS; i++) a->channel_shot[i] = -1;
     if (desc->preload)
         for (uint32_t i = 0; i < a->def_count; i++)
-            for (int f = 0; f < a->defs[i].file_count; f++) cache_file(a, &a->defs[i], f);
+            for (int f = 0; f < a->defs[i].file_count; f++) if (file_ready(&a->defs[i], f)) cache_file(a, &a->defs[i], f);
     *out = a;
     return SG_OK;
 }

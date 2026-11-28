@@ -1,0 +1,13 @@
+[package]
+name = "agpu-project"
+description = "agpu.json, libraries (path: and git:), the resolver, agpu.lock, and the `agpu` command line. No GUI dependencies."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agpu"
+path = "src/bin/agpu.rs"
+
+[dependencies]
+serde_json = "1"

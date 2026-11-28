@@ -1,0 +1,7 @@
+# Written by deps.py lock from pyproject.toml. Installed by deps.py sync.
+cffi==2.0.0
+numpy==1.26.4
+pillow==10.4.0
+pycparser==2.23
+soundfile==0.12.1
+trimesh==4.4.9

@@ -495,6 +495,16 @@ SG_API sg_result sg_component_schema_json(const char* glsl_path, char** out_json
 SG_API sg_result sg_components_schema_json(const char* dir, char** out_json);
 /* Every component instance's values as JSON (blocking GPU readback; tests and tools), written to path. */
 SG_API sg_result sg_game_dump_components(sg_game* game, const char* path);
+/* One component type's instances as JSON (malloc'd, sg_free_string), without their [Buffer] fields: two small blocking
+   readbacks, for a host that follows the game's state (which level it is on) a few times a second at most. */
+SG_API sg_result sg_game_component_json(sg_game* game, const char* type, char** out_json);
+/* Streamed assets. A file that exists but is EMPTY when the game first wants it is "on its way": a model shows
+   nothing, a sound plays nothing, a component texture is black, and none of them is reported as missing. The host
+   writes the real file later and says so here, between two frames (path as the game opens it, or relative to the
+   project folder); the game then takes it: the model appears, the texture is read again (also one that was already
+   loaded: its new contents replace the old). path NULL: a batch is complete (textures that arrived are uploaded).
+   The web player downloads a game's later levels this way while the first is played (web/js/stream.js). */
+SG_API sg_result sg_game_file_changed(sg_game* game, const char* path);
 
 /* ================================================================ GPU physics (src/physics), append-only
    Editor scene mirror + player: bodies keyed by entity id, CPU raycasts. ABI rules as above.

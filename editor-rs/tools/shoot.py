@@ -7,6 +7,9 @@ Each screenshot is OUT_PREFIX-<seconds>.png, taken with `screencapture -l <windo
 window appeared. The editor's own --script must quit it; this script kills it if it is still there 8 s after the last
 shot. Prints the editor's AGPU_RESULT line and whether the frontmost application changed while it ran.
 
+A project under the repository's examples/ (or none: the default project) is opened with --read-only unless the
+editor's arguments say --writable.
+
 AGPU_SHOOT_EDITS="SECONDS|FILE|FROM|TO;;..." edits files while the editor runs (hot reload evidence): at SECONDS the
 first FROM in FILE becomes TO.
 """
@@ -17,6 +20,29 @@ exe = os.path.join(here, "..", "target", "debug", "agpu-editor")
 split = sys.argv.index("--")
 prefix, times = sys.argv[1], [float(t) for t in sys.argv[2].split(",")]
 args = sys.argv[split + 1:]
+
+# A project under the repository's examples/ is opened read-only (a stray pointer event on the test window must not
+# end up in a shipped example; edits still apply in memory). The editor's default project is one of them. Pass
+# --writable among the editor's arguments, or run on a copy, to let scene.save write.
+def shipped(arguments):
+    examples = os.path.realpath(os.path.join(here, "..", "..", "examples"))
+    project, skip = None, False
+    for i, a in enumerate(arguments):
+        if skip:
+            skip = False
+        elif a == "--project":
+            project = arguments[i + 1] if i + 1 < len(arguments) else None
+            break
+        elif a in ("--mode", "--size", "--origin", "--script", "--scene"):
+            skip = True
+        elif not a.startswith("-"):
+            project = a
+            break
+    return project is None or os.path.realpath(project).startswith(examples + os.sep)
+
+if "--writable" not in args and "--read-only" not in args and shipped(args):
+    args = ["--read-only"] + args
+    print("shoot: the project is a shipped example: opened --read-only")
 
 def front():
     r = subprocess.run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'], capture_output=True, text=True)

@@ -524,6 +524,23 @@ static void sample_channel(const cgltf_animation_sampler* smp, float t, int comp
     }
 }
 
+/* A clip whose last frame is not its first again loops over frame_count / fps with the last frame blending into
+   the first (SCENE_CLIP_OPEN); one that ends where it starts loops over its duration, as exporters usually write. */
+static void clip_mark_open(scene_clip* c, uint32_t nj)
+{
+    if (c->frame_count < 3 || !c->frames) return;
+    const gpu_pose* a = c->frames;
+    const gpu_pose* b = c->frames + (size_t)(c->frame_count - 1) * nj;
+    float worst = 0;
+    for (uint32_t j = 0; j < nj; j++) {
+        float d = fabsf(a[j].r[0] * b[j].r[0] + a[j].r[1] * b[j].r[1] + a[j].r[2] * b[j].r[2] + a[j].r[3] * b[j].r[3]);
+        if (1.0f - d > worst) worst = 1.0f - d;
+        /* the root's translation is root motion: it does not say whether the pose loops */
+        if (j > 0) for (int k = 0; k < 3; k++) { float e = fabsf(a[j].t[k] - b[j].t[k]); if (e > 0.002f && e * 0.05f > worst) worst = e * 0.05f; }
+    }
+    if (worst > 2e-6f) c->flags |= SCENE_CLIP_OPEN;   /* (1 - |dot|) of 2e-6 is about a quarter of a degree) */
+}
+
 /* Every animation that targets this skin's joints, resampled at GLTF_ANIM_FPS into a clip. */
 static void gltf_clips(cgltf_data* data, const cgltf_skin* skin, const scene_skeleton* sk, scene_mesh* m)
 {
@@ -572,11 +589,99 @@ static void gltf_clips(cgltf_data* data, const cgltf_skin* skin, const scene_ske
                 else if (ch->target_path == cgltf_animation_path_type_scale) sample_channel(ch->sampler, t, 3, p->s);
             }
         }
+        clip_mark_open(&c, nj);
         scene_clip* arr = realloc(m->import_clips, (m->import_clip_count + 1) * sizeof *arr);
         if (!arr) { free(c.frames); return; }
         m->import_clips = arr;
         arr[m->import_clip_count++] = c;
     }
+}
+
+/* Clips from other files ("clips": ["walks.glb", ...] of a mesh descriptor): every animation of the file, bound to
+   this mesh's skeleton by joint NAME. The file needs the joints' nodes only (no mesh, no skin). A joint the animation
+   does not target keeps this skeleton's rest pose; a channel whose node name is no joint here is skipped. Returns how
+   many clips were added. */
+static uint32_t gltf_clips_from_file(sg_scene* s, const char* rel, const scene_skeleton* sk, scene_mesh* m)
+{
+    char path[1024];
+    resolve_path(s, rel, path, sizeof path);
+    cgltf_options opt = { 0 };
+    cgltf_data* data = NULL;
+    cgltf_result res = cgltf_parse_file(&opt, path, &data);
+    if (res == cgltf_result_success) res = cgltf_load_buffers(&opt, data, path);
+    if (res != cgltf_result_success) {
+        sg_log(s->ctx, SG_LOG_WARN, "scene: mesh '%s': can't read the clips of '%s' (cgltf error %d)", m->key, path, (int)res);
+        if (data) cgltf_free(data);
+        return 0;
+    }
+    uint32_t nj = sk->joint_count, added = 0, unknown = 0;
+    /* node -> joint of this skeleton (internal index), by name */
+    int32_t* joint_of = malloc((data->nodes_count ? data->nodes_count : 1) * sizeof *joint_of);
+    if (!joint_of) { cgltf_free(data); return 0; }
+    for (cgltf_size ni = 0; ni < data->nodes_count; ni++) {
+        joint_of[ni] = -1;
+        const char* name = data->nodes[ni].name;
+        if (!name || !name[0]) continue;
+        for (uint32_t j = 0; j < nj; j++) if (strcmp(sk->names[j], name) == 0) { joint_of[ni] = (int32_t)j; break; }
+    }
+    for (cgltf_size ai = 0; ai < data->animations_count; ai++) {
+        const cgltf_animation* an = &data->animations[ai];
+        float dur = 0;
+        bool hits = false;
+        for (cgltf_size c = 0; c < an->channels_count; c++) {
+            const cgltf_animation_channel* ch = &an->channels[c];
+            if (!ch->target_node) continue;
+            if (joint_of[ch->target_node - data->nodes] < 0) { unknown++; continue; }
+            hits = true;
+            float t1 = 0;
+            if (ch->sampler->input->count) cgltf_accessor_read_float(ch->sampler->input, ch->sampler->input->count - 1, &t1, 1);
+            if (t1 > dur) dur = t1;
+        }
+        if (!hits) continue;
+        uint32_t frames = (uint32_t)floorf(dur * GLTF_ANIM_FPS + 0.5f) + 1;
+        if (frames < 2) frames = 2;
+        if (frames > 100000) frames = 100000;
+        scene_clip c;
+        memset(&c, 0, sizeof c);
+        if (an->name && an->name[0]) snprintf(c.name, sizeof c.name, "%s", an->name); else snprintf(c.name, sizeof c.name, "anim%u", (unsigned)ai);
+        snprintf(c.key, sizeof c.key, "%.60s/%.60s", m->key, c.name);
+        c.frame_count = frames;
+        c.fps = GLTF_ANIM_FPS;
+        c.frames = calloc((size_t)frames * nj, sizeof *c.frames);
+        if (!c.frames) break;
+        for (uint32_t f = 0; f < frames; f++) {
+            gpu_pose* row = c.frames + (size_t)f * nj;
+            for (uint32_t j = 0; j < nj; j++) {
+                memcpy(row[j].t, sk->joints[j].rest_t, 16);
+                memcpy(row[j].r, sk->joints[j].rest_r, 16);
+                memcpy(row[j].s, sk->joints[j].rest_s, 16);
+            }
+            float t = (float)f / GLTF_ANIM_FPS;
+            if (t > dur) t = dur;
+            for (cgltf_size ci = 0; ci < an->channels_count; ci++) {
+                const cgltf_animation_channel* ch = &an->channels[ci];
+                int32_t j = ch->target_node ? joint_of[ch->target_node - data->nodes] : -1;
+                if (j < 0) continue;
+                gpu_pose* p = &row[j];
+                if (ch->target_path == cgltf_animation_path_type_translation) sample_channel(ch->sampler, t, 3, p->t);
+                else if (ch->target_path == cgltf_animation_path_type_rotation) sample_channel(ch->sampler, t, 4, p->r);
+                else if (ch->target_path == cgltf_animation_path_type_scale) sample_channel(ch->sampler, t, 3, p->s);
+            }
+        }
+        clip_mark_open(&c, nj);
+        /* a clip of the model's own file with this name stays: the first one wins */
+        bool dup = false;
+        for (uint32_t k = 0; k < m->import_clip_count && !dup; k++) dup = strcmp(m->import_clips[k].name, c.name) == 0;
+        scene_clip* arr = dup ? NULL : realloc(m->import_clips, (m->import_clip_count + 1) * sizeof *arr);
+        if (!arr) { free(c.frames); if (dup) continue; break; }
+        m->import_clips = arr;
+        arr[m->import_clip_count++] = c;
+        added++;
+    }
+    if (unknown) sg_log(s->ctx, SG_LOG_INFO, "scene: mesh '%s': '%s' has %u animation channel(s) on nodes that are no joint of this skeleton (skipped)", m->key, rel, unknown);
+    free(joint_of);
+    cgltf_free(data);
+    return added;
 }
 
 static sg_result build_gltf(sg_scene* s, const char* rel, const char* node_name, mesh_builder* b, scene_mesh* m)
@@ -893,6 +998,23 @@ static int jfv(const cJSON* o, const char* k, float* out, int n)
     return i;
 }
 
+/* the full path of a mesh descriptor's glTF file ("" when it has none) */
+void scene_mesh_gltf_path(sg_scene* s, const cJSON* d, char* out, size_t cap)
+{
+    const cJSON* gltf = cJSON_GetObjectItemCaseSensitive(d, "gltf");
+    out[0] = 0;
+    if (cJSON_IsString(gltf) && gltf->valuestring[0]) resolve_path(s, gltf->valuestring, out, cap);
+    for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
+}
+
+/* a mesh whose glTF file is there but empty: it is on its way (sgpu.h sg_game_file_changed) */
+bool scene_mesh_file_pending(sg_scene* s, const cJSON* d)
+{
+    char path[1024];
+    scene_mesh_gltf_path(s, d, path, sizeof path);
+    return path[0] && sg_file_pending(path);
+}
+
 sg_result scene_mesh_build(sg_scene* s, const cJSON* d, scene_mesh* m)
 {
     mesh_builder b = { 0 };
@@ -967,6 +1089,15 @@ sg_result scene_mesh_build(sg_scene* s, const cJSON* d, scene_mesh* m)
     } else if (cJSON_IsString(gltf)) {
         const cJSON* node = cJSON_GetObjectItemCaseSensitive(d, "node");
         r = build_gltf(s, gltf->valuestring, cJSON_IsString(node) ? node->valuestring : NULL, &b, m);
+        /* "clips": more glTF files whose animations play on this mesh's skeleton, bound by joint name */
+        const cJSON* clips = cJSON_GetObjectItemCaseSensitive(d, "clips");
+        const cJSON* cf;
+        if (!r && m->import_skeleton) cJSON_ArrayForEach(cf, clips) {
+            if (!cJSON_IsString(cf) || !cf->valuestring[0]) continue;
+            double t0 = sg_time_seconds();
+            uint32_t n = gltf_clips_from_file(s, cf->valuestring, m->import_skeleton, m);
+            sg_log(s->ctx, SG_LOG_INFO, "scene: mesh '%s': %u clip(s) from '%s' (%.0f ms)", m->key, n, cf->valuestring, (sg_time_seconds() - t0) * 1000.0);
+        }
     } else if (cJSON_IsString(obj)) {
         r = build_obj(s, obj->valuestring, &b);
     } else if (!cJSON_IsString(virtual_file)) {

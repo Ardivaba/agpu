@@ -1,0 +1,523 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0,
+   3.2,
+   7.5
+  ],
+  "target": [
+   0,
+   0.5,
+   -1
+  ],
+  "fov": 50
+ },
+ "environment": {
+  "sky_top": [
+   0.2,
+   0.38,
+   0.75
+  ],
+  "sky_horizon": [
+   0.68,
+   0.78,
+   0.9
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "intensity": 3
+  },
+  "ambient": [
+   0.25,
+   0.28,
+   0.33
+  ]
+ },
+ "materials": [
+  {
+   "name": "ground",
+   "color": [
+    0.35,
+    0.37,
+    0.34,
+    1
+   ],
+   "roughness": 0.9
+  },
+  {
+   "name": "marker",
+   "color": [
+    1,
+    0.3,
+    0.1,
+    1
+   ],
+   "emissive": [
+    1,
+    0.3,
+    0.1
+   ]
+  }
+ ],
+ "meshes": [
+  {
+   "name": "ground",
+   "primitive": "plane",
+   "size": [
+    30,
+    30
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.05
+  },
+  {
+   "name": "fox",
+   "gltf": "../../../examples/skinning/Fox.glb"
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Ground",
+   "mesh": "ground",
+   "material": "ground"
+  },
+  {
+   "id": 100,
+   "name": "Target 0",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -4.550000000000001,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Fox 0",
+   "mesh": "fox",
+   "position": [
+    -4.800000000000001,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 0,
+     "Target": 100
+    }
+   ]
+  },
+  {
+   "id": 101,
+   "name": "Target 1",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -2.95,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Fox 1",
+   "mesh": "fox",
+   "position": [
+    -3.2,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 1,
+     "Target": 101
+    }
+   ]
+  },
+  {
+   "id": 102,
+   "name": "Target 2",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -1.35,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Fox 2",
+   "mesh": "fox",
+   "position": [
+    -1.6,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 2,
+     "Target": 102
+    }
+   ]
+  },
+  {
+   "id": 103,
+   "name": "Target 3",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    0.25,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Fox 3",
+   "mesh": "fox",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 3,
+     "Target": 103
+    }
+   ]
+  },
+  {
+   "id": 104,
+   "name": "Target 4",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    1.85,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Fox 4",
+   "mesh": "fox",
+   "position": [
+    1.6,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 4,
+     "Target": 104
+    }
+   ]
+  },
+  {
+   "id": 105,
+   "name": "Target 5",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    3.45,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 15,
+   "name": "Fox 5",
+   "mesh": "fox",
+   "position": [
+    3.2,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 5,
+     "Target": 105
+    }
+   ]
+  },
+  {
+   "id": 106,
+   "name": "Target 6",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    5.050000000000001,
+    0.35,
+    0.55
+   ]
+  },
+  {
+   "id": 16,
+   "name": "Fox 6",
+   "mesh": "fox",
+   "position": [
+    4.800000000000001,
+    0,
+    0
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 6,
+     "Target": 106
+    }
+   ]
+  },
+  {
+   "id": 107,
+   "name": "Target 7",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -4.550000000000001,
+    0.35,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 17,
+   "name": "Fox 7",
+   "mesh": "fox",
+   "position": [
+    -4.800000000000001,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 7,
+     "Target": 107
+    }
+   ]
+  },
+  {
+   "id": 108,
+   "name": "Target 8",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -2.95,
+    0.35,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 18,
+   "name": "Fox 8",
+   "mesh": "fox",
+   "position": [
+    -3.2,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 8,
+     "Target": 108
+    }
+   ]
+  },
+  {
+   "id": 109,
+   "name": "Target 9",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    -1.35,
+    0.35,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 19,
+   "name": "Fox 9",
+   "mesh": "fox",
+   "position": [
+    -1.6,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 9,
+     "Target": 109
+    }
+   ]
+  },
+  {
+   "id": 110,
+   "name": "Target 10",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    0.25,
+    0.35,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 20,
+   "name": "Fox 10",
+   "mesh": "fox",
+   "position": [
+    0,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 10,
+     "Target": 110
+    }
+   ]
+  },
+  {
+   "id": 111,
+   "name": "Target 11",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    1.85,
+    0.35,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 21,
+   "name": "Fox 11",
+   "mesh": "fox",
+   "position": [
+    1.6,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 11,
+     "Target": 111
+    }
+   ]
+  },
+  {
+   "id": 112,
+   "name": "Target 12",
+   "mesh": "marker",
+   "material": "marker",
+   "position": [
+    3.45,
+    0.09999999999999998,
+    -1.6500000000000001
+   ]
+  },
+  {
+   "id": 22,
+   "name": "Fox 12",
+   "mesh": "fox",
+   "position": [
+    3.2,
+    0,
+    -2.2
+   ],
+   "scale": [
+    0.012,
+    0.012,
+    0.012
+   ],
+   "components": [
+    {
+     "type": "PoseProbe",
+     "Mode": 12,
+     "Target": 112
+    }
+   ]
+  }
+ ]
+}

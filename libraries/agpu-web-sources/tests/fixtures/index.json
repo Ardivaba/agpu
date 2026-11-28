@@ -1,0 +1,62 @@
+{
+ "https://api.polyhaven.com/assets?t=models": {
+  "file": "2663140ac8490c0f-assets.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ },
+ "https://api.polyhaven.com/assets?t=textures": {
+  "file": "e69970e4df23c819-assets.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ },
+ "https://api.polyhaven.com/assets?t=hdris": {
+  "file": "24cff793685b7e3f-assets.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ },
+ "https://api.polyhaven.com/files/CheeseBox_01?h=2bbc42bb8b45c087b98a46d205691999e440daaa": {
+  "file": "7bc52c2c900282f9-CheeseBox_01.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ },
+ "https://cdn.polyhaven.com/asset_img/thumbs/CheeseBox_01.png?width=256&height=256": {
+  "file": "71412fb1d8eb6075-CheeseBox_01.png",
+  "status": 200,
+  "type": "image/png"
+ },
+ "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/CheeseBox_01/CheeseBox_01_1k.gltf": {
+  "file": "26f655c07cab649d-CheeseBox_01_1k.gltf",
+  "status": 200,
+  "type": "application/octet-stream"
+ },
+ "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_diff_1k.jpg": {
+  "file": "98ea8ee60800757b-CheeseBox_01_diff_1k.jpg",
+  "status": 200,
+  "type": "image/jpeg"
+ },
+ "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/CheeseBox_01/CheeseBox_01.bin": {
+  "file": "70b377b00f03c5a2-CheeseBox_01.bin",
+  "status": 200,
+  "type": "application/octet-stream"
+ },
+ "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_arm_1k.jpg": {
+  "file": "97486afb3d441020-CheeseBox_01_arm_1k.jpg",
+  "status": 200,
+  "type": "image/jpeg"
+ },
+ "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/CheeseBox_01/CheeseBox_01_nor_gl_1k.jpg": {
+  "file": "be6ac9745d6bc5d5-CheeseBox_01_nor_gl_1k.jpg",
+  "status": 200,
+  "type": "image/jpeg"
+ },
+ "https://api.polyhaven.com/files/aerial_asphalt_01?h=cdf3c8f091b3589407bdf0697a2deb2c6b40650d": {
+  "file": "11722e0d6dd77cc4-aerial_asphalt_01.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ },
+ "https://api.polyhaven.com/files/aarfontein_dawn_2?h=fd2742fa2eb5c6c7b1ba9062b35a836c5b3b636b": {
+  "file": "373437c430659244-aarfontein_dawn_2.json",
+  "status": 200,
+  "type": "application/json; charset=utf-8"
+ }
+}

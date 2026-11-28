@@ -1,0 +1,129 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &100
+GameObject:
+  m_Component:
+  - component: {fileID: 400}
+  m_Name: CratePair
+  m_IsActive: 1
+--- !u!4 &400
+Transform:
+  m_GameObject: {fileID: 100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children:
+  - {fileID: 401}
+  - {fileID: 402}
+  - {fileID: 403}
+  - {fileID: 404}
+  m_Father: {fileID: 0}
+--- !u!1 &101
+GameObject:
+  m_Component:
+  - component: {fileID: 401}
+  - component: {fileID: 3301}
+  - component: {fileID: 2301}
+  m_Name: Cube
+  m_IsActive: 1
+--- !u!4 &401
+Transform:
+  m_GameObject: {fileID: 101}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 400}
+--- !u!33 &3301
+MeshFilter:
+  m_GameObject: {fileID: 101}
+  m_Mesh: {fileID: 4300000, guid: 698b63b800bb059850412c48785d0cde, type: 3}
+--- !u!23 &2301
+MeshRenderer:
+  m_GameObject: {fileID: 101}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 2100000, guid: 92e749b78a509ec332eebd987b4de2a8, type: 2}
+--- !u!1 &102
+GameObject:
+  m_Component:
+  - component: {fileID: 402}
+  - component: {fileID: 3302}
+  - component: {fileID: 2302}
+  m_Name: Cube (1)
+  m_IsActive: 1
+--- !u!4 &402
+Transform:
+  m_GameObject: {fileID: 102}
+  m_LocalRotation: {x: 0, y: 0.707107, z: 0, w: 0.707107}
+  m_LocalPosition: {x: 2, y: 0.25, z: 0}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_Children: []
+  m_Father: {fileID: 400}
+--- !u!33 &3302
+MeshFilter:
+  m_GameObject: {fileID: 102}
+  m_Mesh: {fileID: 4300000, guid: 698b63b800bb059850412c48785d0cde, type: 3}
+--- !u!23 &2302
+MeshRenderer:
+  m_GameObject: {fileID: 102}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 2100000, guid: adac674e57d1dc4a6d7a6f49cb0eb4e8, type: 2}
+--- !u!1 &103
+GameObject:
+  m_Component:
+  - component: {fileID: 403}
+  - component: {fileID: 3303}
+  - component: {fileID: 2303}
+  m_Name: Hidden
+  m_IsActive: 0
+--- !u!4 &403
+Transform:
+  m_GameObject: {fileID: 103}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 5, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 400}
+--- !u!33 &3303
+MeshFilter:
+  m_GameObject: {fileID: 103}
+  m_Mesh: {fileID: 4300000, guid: 698b63b800bb059850412c48785d0cde, type: 3}
+--- !u!23 &2303
+MeshRenderer:
+  m_GameObject: {fileID: 103}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 2100000, guid: 92e749b78a509ec332eebd987b4de2a8, type: 2}
+--- !u!1 &104
+GameObject:
+  m_Component:
+  - component: {fileID: 404}
+  - component: {fileID: 3304}
+  - component: {fileID: 2304}
+  - component: {fileID: 6504}
+  m_Name: Builtin
+  m_IsActive: 1
+--- !u!4 &404
+Transform:
+  m_GameObject: {fileID: 104}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 9, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 400}
+--- !u!33 &3304
+MeshFilter:
+  m_GameObject: {fileID: 104}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &2304
+MeshRenderer:
+  m_GameObject: {fileID: 104}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 2100000, guid: 92e749b78a509ec332eebd987b4de2a8, type: 2}
+--- !u!65 &6504
+BoxCollider:
+  m_GameObject: {fileID: 104}
+  m_Size: {x: 1, y: 1, z: 1}

@@ -1,0 +1,6 @@
+{
+  "name": "agpu-sources-folder",
+  "version": "0.1.0",
+  "description": "A directory on disk as an asset source. The reference implementation of the asset source contract.",
+  "license": "MIT"
+}

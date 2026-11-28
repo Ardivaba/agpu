@@ -792,6 +792,8 @@ namespace Sandbox.Gpu
 		/// </summary>
 		[Glsl( "uint[8]({0:hash:_n}, {0:hash:_ne}, {0:hash:_e}, {0:hash:_se}, {0:hash:_s}, {0:hash:_sw}, {0:hash:_w}, {0:hash:_nw})[int(mod(round(degrees(atan(-({1}).y, ({1}).x)) / 45.0), 8.0))]" )]
 		public static ClipName EightWay( string prefix, Vector3 localDirection ) => default;
+		/// <summary>A cross-fade weight moved towards 1 (on) or 0 (off) over <paramref name="seconds"/>: keep it in a [State] float.</summary>
+		[Glsl( "saFade({0}, {1}, {2}, {3})" )] public static float Fade( float weight, bool on, float seconds, float dt ) => 0;
 		/// <summary>The 8-way sector (0 n, 1 ne, 2 e, ... 7 nw) of a local move direction (X forward, Y left).</summary>
 		[Glsl( "int(mod(round(degrees(atan(-({0}).y, ({0}).x)) / 45.0), 8.0))" )] public static int Sector8( Vector3 localDirection ) => 0;
 		/// <summary>

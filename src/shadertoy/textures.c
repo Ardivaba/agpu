@@ -293,6 +293,21 @@ sg_image* st_texture_get(sg_context* ctx, st_texture_cache* c, const st_project*
     return &t->image;
 }
 
+bool st_texture_forget(st_texture_cache* c, const st_channel* ch, sg_image* out)
+{
+    char key[ST_PATH + 16];
+    bool flip = ch->vflip && !st_texture_never_flipped(ch->path);
+    snprintf(key, sizeof key, "%s|%d", ch->path, flip ? 1 : 0);
+    for (uint32_t i = 0; i < c->count; i++) {
+        if (strcmp(c->items[i]->key, key) != 0) continue;
+        *out = c->items[i]->image;
+        free(c->items[i]);
+        c->items[i] = c->items[--c->count];
+        return true;
+    }
+    return false;
+}
+
 void st_texture_cache_clear(sg_context* ctx, st_texture_cache* c, bool keep_blacks)
 {
     for (uint32_t i = 0; i < c->count; i++) { sg_image_destroy(ctx, &c->items[i]->image); free(c->items[i]); }

@@ -1,12 +1,12 @@
 //! The editor's window: the game's viewport, the docks, the top bar, the palette, and the frame loop that ties the
 //! game, the extensions and the UI together.
 use crate::ext::{CommandInfo, ExtEvent, Extensions, Gallery, HostStatus, ViewInfo, ViewKey};
-use crate::state::{EditorState, GameEdit};
+use crate::state::EditorState;
 use crate::ui::WidgetStates;
 use crate::{Mode, Options};
 use gpui::{
-    AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, KeyUpEvent, MouseButton, MouseMoveEvent, NativeView, Pixels, RenderImage, SharedString, Window, canvas,
-    deferred, div, img, prelude::*, px, rgb, size,
+    AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, KeyUpEvent, NativeView, Pixels, RenderImage, SharedString, Window,
+    deferred, div, prelude::*, px, rgb, size,
 };
 use objc2::encode::{Encode, Encoding};
 use objc2::rc::{Allocated, Retained};
@@ -65,28 +65,8 @@ pub const GOOD: u32 = 0x2da44e;
 pub const BAD: u32 = 0xff7b72;
 pub const WARN: u32 = 0xd29922;
 
-/// The game's surface in native mode: an NSView that hosts a CAMetalLayer.
-struct Surface {
-    view: Retained<AnyObject>,
-    layer: Retained<AnyObject>,
-    element: NativeView,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Side {
-    Left,
-    Right,
-    Bottom,
-}
-
-struct Dock {
-    tabs: Vec<ViewKey>,
-    active: usize,
-    /// width (left, right) or height (bottom) in points
-    size: f32,
-    /// Every view at once, side by side (bottom) or stacked (left, right), instead of one behind tabs.
-    tiled: bool,
-}
+/// The Game panel's surface in native mode (scene_view.rs: an NSView that hosts a CAMetalLayer and queues its events).
+pub(crate) use crate::scene_view::Surface;
 
 struct LogLine {
     source: String,
@@ -94,10 +74,10 @@ struct LogLine {
     text: String,
 }
 
-struct HostRow {
-    name: String,
-    status: HostStatus,
-    runtime: String,
+pub(crate) struct HostRow {
+    pub(crate) name: String,
+    pub(crate) status: HostStatus,
+    pub(crate) runtime: String,
 }
 
 #[derive(Default)]
@@ -109,21 +89,28 @@ struct Numbers {
 }
 
 pub struct Shell {
-    options: Options,
+    pub(crate) options: Options,
+    /// The open project: its root, name and scenes (crate::project).
+    pub project: crate::project::ProjectInfo,
     name: SharedString,
+    /// The Scene view (scene_view.rs): its surface, the editor camera, gizmos. Above `game`: its views drop first.
+    pub(crate) scene: crate::scene_view::SceneView,
+    /// Where each frame's time goes (perf.rs): the `perf` script action and the AGPU_PERF line.
+    pub(crate) perf: crate::perf::Perf,
     // view, game: dropped in this order, each keeps the context alive
-    view: agpu::View,
-    game: agpu::Game,
-    surface: Option<Surface>,
+    pub(crate) view: agpu::View,
+    pub(crate) game: agpu::Game,
+    pub(crate) surface: Option<Surface>,
     /// texture mode: the viewport element's bounds as of the last paint, and the frame shown
-    viewport: Rc<Cell<Option<Bounds<Pixels>>>>,
-    frame: Option<Arc<RenderImage>>,
+    pub(crate) viewport: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(crate) frame: Option<Arc<RenderImage>>,
     pixels: Vec<u8>,
-    playing: bool,
+    pub(crate) playing: bool,
     pub focus: FocusHandle,
-    started: Instant,
+    pub(crate) started: Instant,
     last_frame: Option<Instant>,
-    next_action: usize,
+    /// When the last render() returned its elements.
+    render_end: Option<Instant>,
     numbers: Numbers,
     shown: String,
     shown_at: Instant,
@@ -132,16 +119,21 @@ pub struct Shell {
 
     pub state: Arc<EditorState>,
     pub extensions: Box<dyn Extensions>,
-    views: Vec<ViewInfo>,
+    pub(crate) views: Vec<ViewInfo>,
     plugin_commands: Vec<CommandInfo>,
     pub trees: HashMap<ViewKey, Value>,
-    docks: HashMap<Side, Dock>,
-    dragging: Option<Side>,
-    /// Views the user put in another dock than their plugin asked for.
-    moved: HashMap<ViewKey, String>,
+    pub docks: crate::docks::Docks,
     console: Vec<LogLine>,
-    hosts: Vec<HostRow>,
+    pub(crate) hosts: Vec<HostRow>,
     pub widgets: WidgetStates,
+    /// The inspector and hierarchy panels' own state (inspector.rs).
+    pub(crate) inspector: crate::inspector::InspectorState,
+    /// A question over the window (ops.rs): its text and its buttons as (label, the command it runs).
+    pub(crate) prompt: Option<(String, Vec<(String, String)>)>,
+    /// The asset browser (assets/): the project's index, thumbnails, the panel's state. Its threads stop on drop.
+    pub(crate) assets: crate::assets::Browser,
+    /// The project's libraries: the Libraries panel and the library.* commands (libraries_panel.rs).
+    pub(crate) libraries: crate::libraries_panel::Libraries,
     palette: Option<String>,
     ui_events: u32,
     reloads: u32,
@@ -201,56 +193,53 @@ const EDITOR: &str = "editor";
 pub static WINDOW_NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 impl Shell {
-    pub fn new(options: Options, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().expect("the repository");
-        let context = agpu::Context::new(&agpu::ContextOptions { headless: options.mode == Mode::Texture, tool_dir: Some(repo.join(".toolchain")), log: true, ..Default::default() })
-            .unwrap_or_else(|e| panic!("{e}"));
-        let game = agpu::Game::load(&context, &options.project, false).unwrap_or_else(|e| panic!("{e}"));
+    /// The shell of one open project. `opened` comes from `welcome::Root`, which makes the runtime's context once per
+    /// process and loads the game before the shell exists (a project that does not load is an error page there).
+    /// A project or scene switch drops this entity and makes a new one: everything project-bound is a field here.
+    pub fn new(options: Options, opened: crate::project::Opened, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let crate::project::Opened { info: project, context, game, libraries } = opened;
         // the toolbar carries the editor's name, not the project's
         let name: SharedString = "A&GPU".into();
 
         let (view, surface) = match options.mode {
             Mode::Native => {
-                // SAFETY: plain AppKit / QuartzCore calls on the main thread; the view is new and in no hierarchy.
-                let (ns_view, layer) = unsafe {
-                    let layer: Retained<AnyObject> = msg_send![class!(CAMetalLayer), layer];
-                    let _: () = msg_send![&*layer, setOpaque: true];
-                    let ns_view: Allocated<AnyObject> = msg_send![class!(NSView), alloc];
-                    let ns_view: Retained<AnyObject> = msg_send![ns_view, init];
-                    // a layer-hosting view: the layer is set before wantsLayer, and AppKit sizes it with the view
-                    let _: () = msg_send![&*ns_view, setLayer: &*layer];
-                    let _: () = msg_send![&*ns_view, setWantsLayer: true];
-                    (ns_view, layer)
-                };
-                let element = unsafe { NativeView::new(NonNull::from(&*ns_view).cast(), window, cx) }.expect("GPUI composites native views on macOS");
-                element.set_background(rgb(0x101216), cx);
+                let surface = Surface::new(crate::native_input::Panel::Game, window, cx);
                 // the drawable gets its real size on the first frame, when GPUI has laid the view out
-                let mut view = unsafe { agpu::View::for_surface(&context, Retained::as_ptr(&layer) as *mut c_void, 64, 64) }.unwrap_or_else(|e| panic!("{e}"));
+                let mut view = unsafe { agpu::View::for_surface(&context, surface.layer_ptr(), 64, 64) }.unwrap_or_else(|e| panic!("{e}"));
                 // GPUI's frame callback paces the loop; a present that waits for the display would hold the UI thread
                 view.set_vsync(false).unwrap_or_else(|e| eprintln!("agpu-editor: vsync off: {e}"));
-                (view, Some(Surface { view: ns_view, layer, element }))
+                (view, Some(surface))
             }
             Mode::Texture => (agpu::View::offscreen(&context, 64, 64).unwrap_or_else(|e| panic!("{e}")), None),
         };
 
-        let state = Arc::new(EditorState::load(&options.project));
+        let scene = crate::scene_view::SceneView::new(&context, (options.mode == Mode::Native).then(|| Surface::new(crate::native_input::Panel::Scene, window, cx)));
+        let state = Arc::new(EditorState::load_file(project.scene_file()));
         let extensions: Box<dyn Extensions> = if options.gallery { Box::new(Gallery::new()) } else { crate::ext::connect(&options.project, state.clone()).unwrap_or_else(|| Box::new(crate::ext::NoExtensions)) };
 
         // the editor's own views
         let views = vec![
+            ViewInfo { key: ViewKey::new(EDITOR, "viewport"), title: "Game".into(), dock: "center".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "scene"), title: "Scene".into(), dock: "center".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "hierarchy"), title: "Hierarchy".into(), dock: "left".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "inspector"), title: "Inspector".into(), dock: "right".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "console"), title: "Console".into(), dock: "bottom".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "assets"), title: "Assets".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "hosts"), title: "Hosts".into(), dock: "bottom".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "libraries"), title: "Libraries".into(), dock: "bottom".into(), host: String::new() },
         ];
-        let mut docks = HashMap::new();
-        docks.insert(Side::Left, Dock { tabs: Vec::new(), active: 0, size: 280.0, tiled: false });
-        docks.insert(Side::Right, Dock { tabs: Vec::new(), active: 0, size: 300.0, tiled: false });
-        docks.insert(Side::Bottom, Dock { tabs: Vec::new(), active: 0, size: 190.0, tiled: false });
+        let docks = crate::docks::Docks::open(&options.project);
+        // the asset browser; plugins read it through the bus (assets.list / assets.get)
+        let assets = crate::assets::Browser::new(&project.root, options.background);
+        let service = assets.service();
+        state.set_asset_source(Arc::new(move |method: &str, params: &Value| if method == "list" { service.list(params) } else { service.get(params) }));
 
         let mut shell = Shell {
             options,
+            project,
             name,
+            scene,
+            perf: Default::default(),
             view,
             game,
             surface,
@@ -261,7 +250,7 @@ impl Shell {
             focus: cx.focus_handle(),
             started: Instant::now(),
             last_frame: None,
-            next_action: 0,
+            render_end: None,
             numbers: Numbers::default(),
             shown: String::new(),
             shown_at: Instant::now(),
@@ -273,11 +262,13 @@ impl Shell {
             plugin_commands: Vec::new(),
             trees: HashMap::new(),
             docks,
-            dragging: None,
-            moved: HashMap::new(),
             console: Vec::new(),
             hosts: Vec::new(),
             widgets: WidgetStates::default(),
+            inspector: Default::default(),
+            prompt: None,
+            assets,
+            libraries,
             palette: None,
             ui_events: 0,
             reloads: 0,
@@ -288,6 +279,9 @@ impl Shell {
             recording_from: 0,
         };
         shell.set_views(EDITOR, views);
+        // the project's mounted asset sources, over the bus's hub (assets/sources.rs)
+        #[cfg(feature = "bus")]
+        shell.attach_sources();
         shell.log(EDITOR, "info", format!("opened {}", shell.options.project.display()));
         if !crate::recorder::permitted() {
             shell.log(EDITOR, "warn", "no Screen Recording permission: the record and screenshot buttons will not work".into());
@@ -304,33 +298,13 @@ impl Shell {
         self.console.drain(..extra);
     }
 
-    /// Replaces the views that come from one source (the editor itself, or the plugins) and files them into docks.
+    /// Replaces the views that come from one source (the editor itself, or the plugins); new ones get a place in
+    /// the layout.
     fn set_views(&mut self, source: &str, views: Vec<ViewInfo>) {
         let builtin = source == EDITOR;
         self.views.retain(|v| (v.key.plugin == EDITOR) != builtin);
         self.views.extend(views);
-        for view in &mut self.views {
-            if let Some(dock) = self.moved.get(&view.key) {
-                view.dock = dock.clone();
-            }
-        }
-        for (side, name) in [(Side::Left, "left"), (Side::Right, "right"), (Side::Bottom, "bottom")] {
-            let dock = self.docks.get_mut(&side).unwrap();
-            let active = dock.tabs.get(dock.active).cloned();
-            let wanted: Vec<ViewKey> = self.views.iter().filter(|v| v.dock == name || (side == Side::Left && !["left", "right", "bottom"].contains(&v.dock.as_str()))).map(|v| v.key.clone()).collect();
-            // tabs keep their order; new views go to the end
-            dock.tabs.retain(|t| wanted.contains(t));
-            for key in wanted {
-                if !dock.tabs.contains(&key) {
-                    dock.tabs.push(key);
-                }
-            }
-            dock.active = active.and_then(|a| dock.tabs.iter().position(|t| *t == a)).unwrap_or(0);
-        }
-        let open: Vec<ViewKey> = self.views.iter().filter(|v| v.key.plugin != EDITOR).map(|v| v.key.clone()).collect();
-        for key in open {
-            self.extensions.open_view(&key);
-        }
+        self.place_views();
     }
 
     fn set_playing(&mut self, playing: bool) {
@@ -343,22 +317,34 @@ impl Shell {
         let mut all = vec![
             CommandInfo { id: "editor.play".into(), title: "Editor: Play / Pause".into() },
             CommandInfo { id: "editor.stop".into(), title: "Editor: Stop (start the scene over, paused)".into() },
-            CommandInfo { id: "editor.undo".into(), title: "Editor: Undo the last scene edit".into() },
             CommandInfo { id: "editor.record".into(), title: "Editor: Record the window to a video (start / stop)".into() },
             CommandInfo { id: "editor.screenshot".into(), title: "Editor: Screenshot of the window".into() },
         ];
         for host in &self.hosts {
             all.push(CommandInfo { id: format!("editor.restart-host.{}", host.name), title: format!("Editor: Restart the {} host", host.name) });
         }
+        all.extend(crate::project::commands(&self.project));
+        all.extend(self.entity_commands());
+        all.extend(self.scene_commands());
+        all.extend(self.asset_commands());
+        all.extend(self.library_commands());
+        all.extend(self.layout_commands());
         all.extend(self.plugin_commands.iter().cloned());
         all
     }
 
     pub fn run_command(&mut self, id: &str) {
         self.log(EDITOR, "info", format!("command {id}"));
+        if crate::project::command(id, &self.project) {
+            return;
+        }
         match id {
             "editor.play" => self.set_playing(!self.playing),
             "editor.stop" => {
+                // from the document: the game starts over where the scene file has things, not where they moved to
+                if self.state.has_file() {
+                    let _ = self.game.set_scene_json(&self.state.document_text());
+                }
                 if let Err(e) = self.game.reset() {
                     self.log(EDITOR, "error", e.to_string());
                 }
@@ -374,13 +360,12 @@ impl Shell {
                     self.shot = Some(path);
                 }
             }
-            "editor.undo" => {
-                let before = self.state.revisions();
-                if !self.state.undo() {
-                    self.log(EDITOR, "warn", "nothing to undo".into());
-                }
-                self.publish_own_changes(before);
-            }
+            // editor.undo / editor.redo, entity.*, component.* (ops.rs)
+            _ if self.entity_command(id) => {}
+            _ if self.scene_command(id) => {}
+            _ if self.asset_command(id) => {}
+            _ if self.library_command(id) => {}
+            _ if self.layout_command(id) => {}
             _ => match id.strip_prefix("editor.restart-host.") {
                 Some(host) => self.extensions.restart_host(host),
                 None => self.extensions.run_command(id),
@@ -455,9 +440,19 @@ impl Shell {
         }
     }
 
+    /// A command typed into the palette with its arguments ("scene.move 0 1 0"): the first word is a command's
+    /// name and more follows. It runs as typed instead of the first match.
+    fn typed_command(&self) -> Option<String> {
+        let query = self.palette.as_deref()?.trim();
+        let (name, rest) = query.split_once(char::is_whitespace)?;
+        (!rest.trim().is_empty() && self.commands().iter().any(|c| c.id.split_whitespace().next() == Some(name))).then(|| query.to_string())
+    }
+
     fn filtered_commands(&self) -> Vec<CommandInfo> {
         let query = self.palette.clone().unwrap_or_default().to_lowercase();
-        self.commands().into_iter().filter(|c| query.split_whitespace().all(|word| c.title.to_lowercase().contains(word) || c.id.contains(word))).collect()
+        // a command with an argument, typed out ("project.open /path/to/folder"), is offered as it is
+        let typed = crate::project::typed_command(self.palette.as_deref().unwrap_or(""));
+        typed.into_iter().chain(self.commands().into_iter().filter(|c| query.split_whitespace().all(|word| c.title.to_lowercase().contains(word) || c.id.contains(word)))).collect()
     }
 
     /// What the extensions said since the last frame.
@@ -504,15 +499,7 @@ impl Shell {
             self.log("engine", level, line);
         }
         // edits made through the services (the inspector, a plugin's scene.set) reach the running game here
-        for edit in self.state.take_game_edits() {
-            let result = match &edit {
-                GameEdit::Field { entity, component, field, json } => self.game.set_component_property(*entity, component, field, json),
-                GameEdit::Position { entity, position } => self.game.set_entity_position(*entity, *position),
-            };
-            if let Err(e) = result {
-                self.log("engine", "warn", format!("{edit:?}: {}", e.message));
-            }
-        }
+        self.apply_game_edits();
         for command in self.state.take_commands() {
             self.run_command(&command);
         }
@@ -520,7 +507,7 @@ impl Shell {
 
     /// After the editor itself changed the scene or the selection (its panels, undo): the plugins that subscribed
     /// hear of it. What a plugin changes through the bus, the bus announces.
-    fn publish_own_changes(&mut self, before: (u64, u64)) {
+    pub(crate) fn publish_own_changes(&mut self, before: (u64, u64)) {
         let now = self.state.revisions();
         if now.0 != before.0 {
             self.extensions.publish("scene.changed", json!({}));
@@ -537,6 +524,10 @@ impl Shell {
             self.extensions.ui_event(key, id, kind, value);
             return;
         }
+        // a section opening, a picker opening: the renderer's own state (ui.rs)
+        if self.widget_event(key, id, kind, &value) {
+            return;
+        }
         let before = self.state.revisions();
         self.editor_view_event(key, id, kind, value);
         self.publish_own_changes(before);
@@ -544,40 +535,9 @@ impl Shell {
 
     fn editor_view_event(&mut self, key: &ViewKey, id: &str, kind: &str, value: Value) {
         match (key.view.as_str(), id) {
-            ("hierarchy", "entities") => {
-                let ids: Vec<u64> = self.state.entities()["entities"].as_array().map(|a| a.iter().filter_map(|e| e["id"].as_u64()).collect()).unwrap_or_default();
-                if let Some(id) = value.as_u64().and_then(|i| ids.get(i as usize)) {
-                    self.state.select(vec![*id]);
-                }
-            }
-            ("inspector", id) => {
-                let Some(entity) = self.state.selection().first().copied() else { return };
-                let params = if id == "name" {
-                    if kind != "submit" {
-                        return;
-                    }
-                    json!({ "entity": entity, "name": value })
-                } else if let Some(axis) = id.strip_prefix("position.").and_then(|a| a.parse::<usize>().ok()) {
-                    let mut position = self.state.entity(entity).map(|e| e["position"].clone()).unwrap_or(json!([0, 0, 0]));
-                    position[axis] = value;
-                    json!({ "entity": entity, "position": position })
-                } else if let Some((component, field)) = id.strip_prefix("c.").and_then(|rest| rest.split_once('.')) {
-                    // "c.Spinner.Speed", or "c.Spinner.Axis.1" for one number of an array
-                    match field.rsplit_once('.').and_then(|(f, i)| i.parse::<usize>().ok().map(|i| (f, i))) {
-                        Some((field, index)) => {
-                            let mut array = self.state.entity(entity).map(|e| e["components"][component][field].clone()).unwrap_or(Value::Null);
-                            array[index] = value;
-                            json!({ "entity": entity, "component": component, "field": field, "value": array })
-                        }
-                        None => json!({ "entity": entity, "component": component, "field": field, "value": value }),
-                    }
-                } else {
-                    return;
-                };
-                if let Err(why) = self.state.set(&params) {
-                    self.log(EDITOR, "error", format!("inspector: {why}"));
-                }
-            }
+            ("hierarchy", id) => self.hierarchy_event(id, kind, value),
+            ("inspector", id) => self.inspector_event(id, kind, value),
+            ("libraries", id) => self.libraries_event(id, kind, value),
             ("hosts", id) => {
                 if let Some(host) = id.strip_prefix("restart.") {
                     self.extensions.restart_host(host);
@@ -588,51 +548,11 @@ impl Shell {
     }
 
     /// The tree of one of the editor's own views, built from the same services plugins use.
-    fn builtin_tree(&self, view: &str) -> Value {
+    pub(crate) fn builtin_tree(&self, view: &str) -> Value {
         match view {
-            "hierarchy" => {
-                let entities = self.state.entities();
-                let list = entities["entities"].as_array().cloned().unwrap_or_default();
-                let selected = self.state.selection().first().and_then(|id| list.iter().position(|e| e["id"].as_u64() == Some(*id)));
-                let items: Vec<String> = list.iter().map(|e| e["name"].as_str().unwrap_or("").to_string()).collect();
-                json!({ "t": "column", "children": [
-                    { "t": "text", "text": format!("{} entities", items.len()), "style": "dim" },
-                    { "t": "list", "id": "entities", "items": items, "selected": selected }
-                ] })
-            }
-            "inspector" => {
-                let Some(entity) = self.state.selection().first().and_then(|id| self.state.entity(*id)) else {
-                    return json!({ "t": "text", "text": "Nothing selected. Pick an entity in the Hierarchy.", "style": "dim" });
-                };
-                let mut rows = vec![
-                    json!({ "t": "text", "text": format!("Entity {}", entity["id"]), "style": "dim" }),
-                    json!({ "t": "field", "id": "name", "label": "Name", "value": entity["name"] }),
-                    json!({ "t": "text", "text": "Position", "style": "title" }),
-                ];
-                for (axis, label) in ["X", "Y", "Z"].iter().enumerate() {
-                    rows.push(json!({ "t": "number", "id": format!("position.{axis}"), "label": label, "value": entity["position"][axis], "step": 0.25 }));
-                }
-                for (component, fields) in entity["components"].as_object().into_iter().flatten() {
-                    rows.push(json!({ "t": "separator" }));
-                    rows.push(json!({ "t": "text", "text": component, "style": "title" }));
-                    for (field, value) in fields.as_object().into_iter().flatten() {
-                        let id = format!("c.{component}.{field}");
-                        match value {
-                            Value::Bool(_) => rows.push(json!({ "t": "toggle", "id": id, "text": field, "value": value })),
-                            Value::Number(n) => rows.push(json!({ "t": "number", "id": id, "label": field, "value": value, "step": if n.as_f64().unwrap_or(0.0).abs() >= 10.0 { 5.0 } else { 0.1 } })),
-                            Value::String(_) => rows.push(json!({ "t": "field", "id": id, "label": field, "value": value })),
-                            Value::Array(items) if items.iter().all(Value::is_number) => {
-                                rows.push(json!({ "t": "text", "text": field, "style": "dim" }));
-                                for (i, item) in items.iter().enumerate() {
-                                    rows.push(json!({ "t": "number", "id": format!("{id}.{i}"), "label": format!("[{i}]"), "value": item, "step": 0.1 }));
-                                }
-                            }
-                            other => rows.push(json!({ "t": "text", "text": format!("{field}: {other}"), "style": "mono" })),
-                        }
-                    }
-                }
-                json!({ "t": "column", "gap": 4, "children": rows })
-            }
+            "hierarchy" => self.hierarchy_tree(),
+            "inspector" => self.inspector_tree(),
+            "libraries" => self.libraries_tree(),
             "hosts" => {
                 let mut rows = Vec::new();
                 for host in &self.hosts {
@@ -668,8 +588,7 @@ impl Shell {
         let scale = if self.options.points { 1.0 } else { window.scale_factor() };
         let (w, h) = match &self.surface {
             Some(surface) => {
-                let bounds: CGRect = unsafe { msg_send![&*surface.view, bounds] };
-                (bounds.size.width as f32, bounds.size.height as f32)
+                surface.size()
             }
             None => {
                 let bounds = self.viewport.get()?;
@@ -686,32 +605,44 @@ impl Shell {
         let dt = self.last_frame.map_or(1.0 / 60.0, |last| (now - last).as_secs_f64());
         if let Some(last) = self.last_frame {
             self.numbers.intervals_ms.push((now - last).as_secs_f64() * 1000.0);
+            self.perf.add("interval", (now - last).as_secs_f64() * 1000.0);
+            // from the end of the last render() to the start of this one: GPUI's layout and paint, then the wait
+            if let Some(end) = self.render_end {
+                self.perf.add("gpui+wait", (now - end).as_secs_f64() * 1000.0);
+            }
         }
         self.last_frame = Some(now);
 
-        let Some((w, h, scale)) = self.target_size(window) else { return };
-        if self.view.size() != (w, h) {
-            if let Some(surface) = &self.surface {
-                unsafe {
-                    let _: () = msg_send![&*surface.layer, setContentsScale: scale as f64];
-                    let _: () = msg_send![&*surface.layer, setDrawableSize: CGSize { width: w as f64, height: h as f64 }];
+        // the Game panel is rendered only while it is on screen (painted in the frame before this one); the Scene
+        // panel likewise, in scene_frame. Hidden, the game still advances: its ticks run in a small offscreen render.
+        let game_size = if std::mem::take(&mut self.scene.game_shown) { self.target_size(window) } else { None };
+        if let Some((w, h, scale)) = game_size {
+            if self.view.size() != (w, h) {
+                if let Some(surface) = &self.surface {
+                    surface.set_drawable(w, h, scale);
+                }
+                if let Err(e) = self.view.resize(w, h) {
+                    eprintln!("agpu-editor: resize: {e}");
+                    return;
                 }
             }
-            if let Err(e) = self.view.resize(w, h) {
-                eprintln!("agpu-editor: resize: {e}");
-                return;
-            }
         }
+        let (w, h) = self.view.size();
 
         let start = Instant::now();
-        let result = self.game.update(dt.min(0.25)).and_then(|_| self.game.render(&mut self.view));
+        let result = self.game.update(dt.min(0.25)).and_then(|_| if game_size.is_some() { self.game.render(&mut self.view) } else { self.render_sim() });
         if let Err(e) = result {
             eprintln!("agpu-editor: {e}");
             return;
         }
+        self.perf.lap("game update+render", start);
+        // the viewports' input, and the Scene view's own render of the scene
+        let scene_start = Instant::now();
+        self.scene_frame(window, dt);
+        self.perf.lap("scene_frame", scene_start);
         self.numbers.step_ms.push(start.elapsed().as_secs_f64() * 1000.0);
 
-        if self.surface.is_none() {
+        if self.surface.is_none() && game_size.is_some() {
             // the fallback path: a blocking readback into CPU memory, then an upload into GPUI's atlas at paint
             let start = Instant::now();
             self.pixels.resize(w as usize * h as usize * 4, 0);
@@ -744,14 +675,13 @@ impl Shell {
         }
     }
 
-    fn run_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let t = self.started.elapsed().as_secs_f64();
-        while self.next_action < self.options.script.len() && self.options.script[self.next_action].0 <= t {
-            let action = self.options.script[self.next_action].1.clone();
-            self.next_action += 1;
-            eprintln!("agpu-editor: {t:.2} s: {action}");
-            let (verb, rest) = action.split_once(':').unwrap_or((&action, ""));
-            let view_key = |text: &str| text.split_once('/').map(|(p, v)| ViewKey::new(p, v));
+    /// One action of the test script (`--script`). The script's clock and loop are `welcome::Root`'s, so a script
+    /// goes on across a project switch; `quit` and the project actions are handled there.
+    pub fn script_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = &cx;
+        {
+            let (verb, rest) = action.split_once(':').unwrap_or((action, ""));
+            let view_key = |text: &str| text.rsplit_once('/').map(|(p, v)| ViewKey::new(p, v));
             match verb {
                 "pause" => self.set_playing(false),
                 "play" => self.set_playing(true),
@@ -760,7 +690,10 @@ impl Shell {
                 "palette" => self.palette = if self.palette.is_some() { None } else { Some(String::new()) },
                 "palette-type" => self.palette = Some(rest.to_string()),
                 "palette-run" => {
-                    if let Some(command) = self.filtered_commands().first().cloned() {
+                    if let Some(typed) = self.typed_command() {
+                        self.palette = None;
+                        self.run_command(&typed);
+                    } else if let Some(command) = self.filtered_commands().first().cloned() {
                         self.palette = None;
                         self.run_command(&command.id);
                     }
@@ -769,8 +702,8 @@ impl Shell {
                     // ui:PLUGIN/VIEW/ID:KIND[:VALUE]
                     let mut parts = rest.splitn(3, ':');
                     let (target, kind, value) = (parts.next().unwrap_or(""), parts.next().unwrap_or("click"), parts.next());
-                    let mut path = target.splitn(3, '/');
-                    if let (Some(plugin), Some(view), Some(id)) = (path.next(), path.next(), path.next()) {
+                    let path = crate::libraries_panel::split_target(&self.views, target);   // a library plugin's id has a `/`
+                    if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
                         let value = value.map(|v| serde_json::from_str(v).unwrap_or(Value::String(v.to_string()))).unwrap_or(Value::Null);
                         self.ui_event(&ViewKey::new(plugin, view), id, kind, value);
                     }
@@ -778,8 +711,8 @@ impl Shell {
                 "type" => {
                     // type:PLUGIN/VIEW/ID:TEXT: the keys go through the field's own editing code
                     let (target, text) = rest.split_once(':').unwrap_or((rest, ""));
-                    let mut path = target.splitn(3, '/');
-                    if let (Some(plugin), Some(view), Some(id)) = (path.next(), path.next(), path.next()) {
+                    let path = crate::libraries_panel::split_target(&self.views, target);   // a library plugin's id has a `/`
+                    if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
                         let key = ViewKey::new(plugin, view);
                         for c in text.chars() {
                             self.field_key(&key, id, "", Some(&c.to_string()));
@@ -788,40 +721,36 @@ impl Shell {
                 }
                 "tab" => {
                     if let Some(key) = view_key(rest) {
-                        for dock in self.docks.values_mut() {
-                            if let Some(index) = dock.tabs.iter().position(|t| *t == key) {
-                                dock.active = index;
-                            }
-                        }
-                    }
-                }
-                "dock" => {
-                    if let Some((side, pixels)) = rest.split_once(':') {
-                        let side = match side {
-                            "left" => Side::Left,
-                            "right" => Side::Right,
-                            _ => Side::Bottom,
-                        };
-                        self.docks.get_mut(&side).unwrap().size = pixels.parse().unwrap_or(240.0);
-                    }
-                }
-                "move" => {
-                    if let Some((target, dock)) = rest.rsplit_once(':') {
-                        if let (Some(key), true) = (view_key(target), ["left", "right", "bottom"].contains(&dock)) {
-                            self.moved.insert(key, dock.to_string());
-                            let plugins: Vec<ViewInfo> = self.views.iter().filter(|v| v.key.plugin != EDITOR).cloned().collect();
-                            self.set_views("plugins", plugins);
+                        if let Some(dock) = self.docks.layout.dock_of(&key).and_then(|d| self.docks.layout.dock_mut(d)) {
+                            dock.active = dock.tabs.iter().position(|t| *t == key).unwrap_or(0);
                         }
                     }
                 }
                 "tile" => {
-                    let side = match rest {
-                        "left" => Side::Left,
-                        "right" => Side::Right,
-                        _ => Side::Bottom,
+                    if let Some(dock) = view_key(rest).and_then(|key| self.docks.layout.dock_of(&key)).and_then(|d| self.docks.layout.dock_mut(d)) {
+                        dock.tiled = !dock.tiled;
+                    }
+                }
+                "drag" => {
+                    // drag:PLUGIN/VIEW:TARGET:ZONE  (TARGET: window, or a view: the dock that holds it)
+                    let mut parts = rest.splitn(3, ':');
+                    let (view, target, zone) = (parts.next().and_then(view_key), parts.next().unwrap_or(""), parts.next().unwrap_or("center"));
+                    let zone = match zone {
+                        "left" => crate::layout::Zone::Left,
+                        "right" => crate::layout::Zone::Right,
+                        "top" => crate::layout::Zone::Top,
+                        "bottom" => crate::layout::Zone::Bottom,
+                        other => match other.strip_prefix("tab:").and_then(|n| n.parse().ok()) {
+                            Some(n) => crate::layout::Zone::Tab(n),
+                            None => crate::layout::Zone::Center,
+                        },
                     };
-                    let dock = self.docks.get_mut(&side).unwrap();
-                    dock.tiled = !dock.tiled;
+                    let target = view_key(target);
+                    if let Some(view) = view {
+                        if !self.script_drag(&view, target.as_ref(), zone) {
+                            eprintln!("agpu-editor: drag: no such target");
+                        }
+                    }
                 }
                 "select" => {
                     let before = self.state.revisions();
@@ -847,16 +776,38 @@ impl Shell {
                     }
                     window.resize(size(px(w), px(h)));
                 }
-                "quit" => {
-                    self.report();
-                    cx.quit();
+                other if self.scene_script(other, rest) => {}
+                other if self.assets_script(other, rest) => {}
+                "scrub" => {
+                    // scrub:PLUGIN/VIEW/ID[#INDEX]:PIXELS: a number's label dragged sideways (ui.rs), in a few moves
+                    let (target, pixels) = rest.split_once(':').unwrap_or((rest, "0"));
+                    let path = crate::libraries_panel::split_target(&self.views, target);   // a library plugin's id has a `/`
+                    if let Some((plugin, view, id)) = path.as_ref().map(|(p, v, i)| (p.as_str(), v.as_str(), i.as_str())) {
+                        let (key, pixels) = (ViewKey::new(plugin, view), pixels.parse::<f32>().unwrap_or(0.0));
+                        if self.scrub_begin(&key, id, 100.0) {
+                            for step in 1..=4 {
+                                self.scrub_move(100.0 + pixels * step as f32 / 4.0);
+                            }
+                            self.scrub_end();
+                        } else {
+                            eprintln!("agpu-editor: scrub: no number {target} on screen");
+                        }
+                    }
                 }
                 other => eprintln!("agpu-editor: unknown script action {other}"),
             }
         }
     }
 
-    fn report(&self) {
+    /// Opens the palette with a command already typed ("asset.import "): the developer adds the arguments.
+    pub(crate) fn open_palette_with(&mut self, text: &str) {
+        self.palette = Some(text.to_string());
+    }
+
+    pub fn report(&self) {
+        self.assets_report();
+        self.scene_report();
+        println!("AGPU_PERF {}", self.perf.report());
         let n = &self.numbers;
         let wall = self.started.elapsed().as_secs_f64();
         // the first frames include the first resize and pipeline warm-up: leave them out of the frame numbers
@@ -891,7 +842,7 @@ impl Shell {
 
     // ------------------------------------------------------------------ drawing
 
-    fn render_console(&self) -> AnyElement {
+    pub(crate) fn render_console(&self) -> AnyElement {
         // the newest lines, anchored to the bottom (scrolling back through the rest is not built yet)
         let lines = self.console.iter().rev().take(60).collect::<Vec<_>>();
         div()
@@ -913,94 +864,6 @@ impl Shell {
                 div().flex().flex_row().gap_2().child(div().flex_none().w(px(110.)).text_color(rgb(DIM)).child(SharedString::from(line.source.clone()))).child(div().text_color(rgb(color)).child(SharedString::from(line.text.clone())))
             }))
             .into_any_element()
-    }
-
-    fn render_dock(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
-        let dock = &self.docks[&side];
-        let (tabs, active, dock_size) = (dock.tabs.clone(), dock.active.min(dock.tabs.len().saturating_sub(1)), dock.size);
-        let titles: HashMap<ViewKey, String> = self.views.iter().map(|v| (v.key.clone(), v.title.clone())).collect();
-        let tiled = self.docks[&side].tiled && tabs.len() > 1;
-        // more tabs than fit in one row go on to the next
-        let mut strip = div().flex_none().min_h(px(28.)).flex().flex_row().flex_wrap().items_center().bg(rgb(PANEL)).border_b_1().border_color(rgb(LINE));
-        for (index, key) in tabs.iter().enumerate() {
-            let title = titles.get(key).cloned().unwrap_or_else(|| key.view.clone());
-            strip = strip.child(
-                div()
-                    .id(SharedString::from(format!("tab-{}-{}", key.plugin, key.view)))
-                    .flex_none()
-                    .h(px(28.))
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .text_xs()
-                    .cursor_pointer()
-                    .when(index == active, |d| d.bg(rgb(BG)).border_b_2().border_color(rgb(ACCENT)))
-                    .when(index != active, |d| d.text_color(rgb(DIM)))
-                    .child(SharedString::from(title))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.docks.get_mut(&side).unwrap().active = index;
-                        cx.notify();
-                    })),
-            );
-        }
-        let one = |shell: &mut Shell, key: Option<&ViewKey>, window: &mut Window, cx: &mut Context<Self>| -> AnyElement {
-            match key {
-                None => div().p_3().text_color(rgb(DIM)).text_sm().child("(empty)").into_any_element(),
-                Some(key) if key.plugin == EDITOR && key.view == "console" => shell.render_console(),
-                Some(key) => {
-                    let tree = if key.plugin == EDITOR { Some(shell.builtin_tree(&key.view)) } else { shell.trees.get(key).cloned() };
-                    let content = match tree {
-                        Some(tree) => shell.render_tree(key, &tree, window, cx),
-                        None => div().text_color(rgb(DIM)).child("waiting for the plugin...").into_any_element(),
-                    };
-                    // a view whose host is down shows its last tree, marked: nothing answers its buttons
-                    let host = shell.views.iter().find(|v| v.key == *key).map(|v| v.host.clone()).unwrap_or_default();
-                    let down = shell.hosts.iter().find(|h| h.name == host).and_then(|h| match &h.status {
-                        HostStatus::Disabled(why) => Some(format!("The {host} host is not running: {} (Restart it in Hosts.)", why.lines().next().unwrap_or(""))),
-                        HostStatus::Restarting | HostStatus::Starting => Some(format!("The {host} host is starting...")),
-                        HostStatus::Running => None,
-                    });
-                    let content = match down {
-                        Some(message) => div().flex().flex_col().gap_2().child(div().p_2().rounded_sm().bg(rgb(0x3d1f1f)).text_color(rgb(BAD)).child(SharedString::from(message))).child(div().opacity(0.45).child(content)).into_any_element(),
-                        None => content,
-                    };
-                    div().id(SharedString::from(format!("body-{}-{}", key.plugin, key.view))).size_full().overflow_y_scroll().p_3().text_sm().child(content).into_any_element()
-                }
-            }
-        };
-        let body: AnyElement = if tiled {
-            // every view of the dock at once, each under its title
-            let mut all = div().size_full().flex().when(side == Side::Bottom, |d| d.flex_row()).when(side != Side::Bottom, |d| d.flex_col());
-            for key in &tabs {
-                let title = titles.get(key).cloned().unwrap_or_else(|| key.view.clone());
-                let content = one(self, Some(key), window, cx);
-                all = all.child(
-                    div().flex_1().min_w_0().min_h_0().flex().flex_col().border_r_1().border_color(rgb(LINE)).child(div().flex_none().px_3().py_1().text_xs().text_color(rgb(DIM)).bg(rgb(PANEL)).child(SharedString::from(title))).child(div().flex_1().min_h_0().child(content)),
-                );
-            }
-            all.into_any_element()
-        } else {
-            one(self, tabs.get(active), window, cx)
-        };
-        let panel = div().flex().flex_col().bg(rgb(BG)).overflow_hidden().when(!tiled, |d| d.child(strip)).child(div().flex_1().min_h_0().child(body));
-        match side {
-            Side::Left | Side::Right => panel.flex_none().w(px(dock_size)).h_full(),
-            Side::Bottom => panel.flex_none().h(px(dock_size)).w_full(),
-        }
-    }
-
-    fn splitter(&self, side: Side, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let bar = div().id(SharedString::from(format!("split-{side:?}"))).flex_none().bg(rgb(LINE)).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _, _, cx| {
-                this.dragging = Some(side);
-                cx.notify();
-            }),
-        );
-        match side {
-            Side::Left | Side::Right => bar.w(px(4.)).h_full().cursor_col_resize(),
-            Side::Bottom => bar.h(px(4.)).w_full().cursor_row_resize(),
-        }
     }
 
     fn render_palette(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -1055,27 +918,22 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // one frame: the test script, what the extensions said, the game, then the window's elements
-        self.run_script(window, cx);
+        let frame_start = Instant::now();
         self.poll_extensions();
+        let t = self.perf.lap("extensions+edits", frame_start);
+        self.poll_libraries();
         self.poll_recorder();
+        let t = self.perf.lap("libraries+recorder", t);
         self.step(window);
+        let t = Instant::now().max(t);
+        self.inspector_tick(window);
+        let t = self.perf.lap("inspector_tick", t);
+        self.assets_tick(window);
+        let build_start = self.perf.lap("assets_tick", t);
         window.request_animation_frame();
 
-        let viewport = match &self.surface {
-            Some(surface) => div().flex_1().min_w_0().h_full().child(surface.element.clone()),
-            None => {
-                let bounds = self.viewport.clone();
-                let mut area = div().flex_1().min_w_0().h_full().relative().bg(rgb(0x101216));
-                // the element's bounds, for the next frame's render size
-                area = area.child(canvas(move |b, _, _| bounds.set(Some(b)), |_, _, _, _| {}).absolute().size_full());
-                if let Some(frame) = &self.frame {
-                    area = area.child(img(frame.clone()).absolute().size_full());
-                }
-                area
-            }
-        };
-
         let button = |id: &'static str, label: &'static str, color: u32| div().id(id).px_3().py_1().rounded_md().bg(rgb(color)).cursor_pointer().text_sm().child(label);
+        let scene_tools = self.scene_tools("top", false, cx);
         let top = div()
             .flex_none()
             .h(px(40.))
@@ -1087,6 +945,8 @@ impl Render for Shell {
             .border_b_1()
             .border_color(rgb(LINE))
             .child(div().font_weight(gpui::FontWeight::BOLD).mr_2().child(self.name.clone()))
+            .children(crate::welcome::toolbar_buttons(&self.project))
+            .child(self.render_save_button(cx))
             .child(button("play", if self.playing { "Pause" } else { "Play" }, if self.playing { ACCENT } else { GOOD }).on_click(cx.listener(|this, _, _, cx| {
                 this.run_command("editor.play");
                 cx.notify();
@@ -1095,6 +955,7 @@ impl Render for Shell {
                 this.run_command("editor.stop");
                 cx.notify();
             })))
+            .child(scene_tools)
             .child({
                 // record: a red dot; while recording, a stop square and the elapsed time
                 let elapsed = self.recording.as_ref().map(|(since, _)| since.elapsed().as_secs());
@@ -1135,6 +996,11 @@ impl Render for Shell {
             )
             .child(div().ml_2().text_sm().text_color(rgb(DIM)).child(SharedString::from(self.shown.clone())))
             .child(div().flex_1())
+            .child(button("views", "Views", RAISED).on_click(cx.listener(|this, _, _, cx| {
+                // the palette, on the commands that show, close and reset panels
+                this.palette = Some("view".into());
+                cx.notify();
+            })))
             .child(button("palette", "Commands  Cmd+Shift+P", RAISED).on_click(cx.listener(|this, _, _, cx| {
                 this.palette = if this.palette.is_some() { None } else { Some(String::new()) };
                 cx.notify();
@@ -1150,17 +1016,29 @@ impl Render for Shell {
             };
             status = status.child(div().flex().items_center().gap_1().child(div().size(px(8.)).rounded_full().bg(rgb(color))).child(SharedString::from(format!("{} {word}", host.name))));
         }
-        status = status.child(div().flex_1()).child(SharedString::from(match self.state.selection().first() {
+        status = status.child(div().flex_1()).children(self.unsaved_status()).child(SharedString::from(match self.state.selection().first() {
             Some(id) => format!("selected: entity {id}"),
             None => "nothing selected".to_string(),
         }));
 
-        let left = self.render_dock(Side::Left, window, cx);
-        let right = self.render_dock(Side::Right, window, cx);
-        let bottom = self.render_dock(Side::Bottom, window, cx);
+        // a script's drag is released when its time has come
+        if let Some((due, at)) = self.docks.scripted_drop {
+            if Instant::now() >= due {
+                self.drag_end(at);
+            }
+        }
+        self.save_layout();
+        let layout_start = Instant::now();
+        let layout = self.render_layout(window, cx);
+        self.perf.lap("build:panels", layout_start);
         let palette = self.palette.is_some().then(|| self.render_palette(cx));
-        let dragging = self.dragging;
+        let pointer_layer = self.render_pointer_layer(cx);
+        let scrub_layer = self.render_scrub_layer(cx);
+        let prompt = self.render_prompt(cx);
+        let asset_layers = self.render_asset_overlays(window, cx);
 
+        self.perf.lap("build:all", build_start);
+        self.render_end = Some(self.perf.lap("render_fn", frame_start));
         div()
             .size_full()
             .flex()
@@ -1172,6 +1050,16 @@ impl Render for Shell {
                 let stroke = &event.keystroke;
                 if stroke.modifiers.platform && stroke.modifiers.shift && stroke.key == "p" {
                     this.palette = if this.palette.is_some() { None } else { Some(String::new()) };
+                } else if this.palette.is_none() && this.assets_keystroke(stroke) {
+                    // the asset browser had the last click, or one of its text boxes is open (assets/mod.rs)
+                } else if stroke.modifiers.platform && this.palette.is_none() && matches!(stroke.key.as_str(), "z" | "d" | "s") {
+                    // Cmd+Z undo, Shift+Cmd+Z redo, Cmd+D duplicate, Cmd+S save the scene (ops.rs)
+                    this.run_command(match (stroke.key.as_str(), stroke.modifiers.shift) {
+                        ("z", false) => "editor.undo",
+                        ("z", true) => "editor.redo",
+                        ("s", _) => "scene.save",
+                        _ => "entity.duplicate",
+                    });
                 } else if let Some(query) = this.palette.as_mut() {
                     // the palette has the keyboard while it is open
                     match stroke.key.as_str() {
@@ -1180,7 +1068,10 @@ impl Render for Shell {
                             query.pop();
                         }
                         "enter" => {
-                            if let Some(command) = this.filtered_commands().first().cloned() {
+                            if let Some(typed) = this.typed_command() {
+                                this.palette = None;
+                                this.run_command(&typed);
+                            } else if let Some(command) = this.filtered_commands().first().cloned() {
                                 this.palette = None;
                                 this.run_command(&command.id);
                             }
@@ -1202,37 +1093,24 @@ impl Render for Shell {
                 }
             }))
             .child(top)
-            .child(div().flex_1().min_h_0().flex().flex_row().child(left).child(self.splitter(Side::Left, cx)).child(viewport).child(self.splitter(Side::Right, cx)).child(right))
-            .child(self.splitter(Side::Bottom, cx))
-            .child(bottom)
+            .child(layout)
             .child(status)
             .children(palette)
-            // a drag of a split is followed by an element over everything: the native viewport takes the mouse otherwise
-            .when_some(dragging, |root, side| {
-                root.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .occlude()
-                        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                            let area = window.viewport_size();
-                            let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
-                            let new = match side {
-                                Side::Left => x,
-                                Side::Right => f32::from(area.width) - x,
-                                Side::Bottom => f32::from(area.height) - y - 24.0,
-                            };
-                            this.docks.get_mut(&side).unwrap().size = new.clamp(120.0, 700.0);
-                            cx.notify();
-                        }))
-                        .on_mouse_up(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.dragging = None;
-                                cx.notify();
-                            }),
-                        ),
-                )
-            })
+            .children(pointer_layer)
+            .children(scrub_layer)
+            .children(prompt)
+            .children(asset_layers)
+    }
+}
+
+impl Drop for Shell {
+    /// A project switch, a scene switch or closing the project drops the shell: nothing may be lost or left behind.
+    fn drop(&mut self) {
+        // the scene document is NOT written here: saving is explicit, and whoever drops the shell (a switch, a close,
+        // quit) has asked about unsaved edits first (welcome::Root::may_leave)
+        self.docks.dirty = true;
+        self.save_layout();
+        // fields drop after this, in declaration order: the views before the game, the hub (its hosts are shut down
+        // and killed in Hub::drop) with `extensions`
     }
 }

@@ -217,6 +217,8 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),
   });
+  // ?dumpmisses (tools/web/misses.mjs): the runtime stays reachable when the start fails, which is when its misses matter
+  if (new URLSearchParams(location.search).has("dumpmisses")) window.__sgpuModule = Module;
 
   phase("runtime");
   onStatus("Downloading", 0.03, "download");

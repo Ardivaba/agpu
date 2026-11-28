@@ -58,6 +58,8 @@ char*       sg_scene_to_json(sg_scene* scene);
 /* Increments on every JSON load/update (modules that mirror scene data rebuild when it changes). */
 /* Changes whenever the scene is (re)loaded or a live entity's components change (sg_game_set_entity_components). */
 uint32_t    sg_scene_generation(sg_scene* scene);
+/* sgpu.h sg_game_file_changed: a model that was on its way at load is there now (path NULL: the batch is complete) */
+sg_result   sg_scene_file_changed(sg_scene* scene, const char* path);
 /* Warnings of the last load ("scene: ..." lines), never NULL. */
 const char* sg_scene_diagnostics(sg_scene* scene);
 
@@ -458,6 +460,37 @@ char*     sg_scene_clip_defines(const cJSON* project, const char* project_dir);
    name the scene exporter gives the model's mesh. NULL when there are none. Free with free(). */
 char* sg_scene_live_joint_defines(sg_game* game);
 int32_t   sg_scene_clip_find(sg_scene* scene, uint32_t skeleton /* UINT32_MAX = any */, const char* name);
+/* ---- animation as code on the CPU (scene_anim.c; shaders/components/sgpu_anim.glsl is the library, sgpu_cpu.hpp its
+   CPU back end). All of it is internal units: metres, +Y up. */
+#define SG_SCENE_ANIM_DBG_WORDS 256
+typedef struct sg_scene_anim_inst {
+    uint32_t    joint_count, skeleton, rig, clip_count;
+    const void* joints;                               /* SgJointInfo[joint_count] (128 bytes each) */
+    float       root_t[3], root_r[4], root_s[3];      /* the transform above the root joints */
+    float*      keep;                                 /* kept state: (4 + joints * 10) vec4, zero at first */
+    const float* current;                             /* the last committed local pose: joints * 12 floats (t4 r4 s4) */
+    uint32_t*   dbg;                                  /* SG_SCENE_ANIM_DBG_WORDS words of the last Animate */
+} sg_scene_anim_inst;
+typedef struct sg_scene_anim_clip {
+    uint32_t     frame_count, joint_count, flags;
+    float        fps, duration;
+    uint32_t     skeleton, name_hash;
+    const float* frames;                              /* [frame][joint] 12 floats (t4 r4 s4) */
+    const char*  name;
+} sg_scene_anim_clip;
+/* false: the entity has no skin. Creates the entity's CPU animation state on first use. */
+bool      sg_scene_anim_begin(sg_scene* scene, uint32_t entity_id, sg_scene_anim_inst* out);
+bool      sg_scene_anim_clip_info(sg_scene* scene, uint32_t clip, sg_scene_anim_clip* out);
+uint32_t  sg_scene_anim_rig(sg_scene* scene, uint32_t skeleton);   /* the first skeleton with the same joints */
+/* The finished local pose (joints * 12 floats): builds the joints, queues pose / joints / bone motion for the GPU.
+   entity_trs10: the entity's transform now (position 3, rotation 4, scale 3; NULL: the scene's CPU copy). */
+void      sg_scene_anim_commit(sg_scene* scene, uint32_t entity_id, const float* local12, uint32_t joints, const float* entity_trs10, float dt);
+/* A bone of an entity a CPU component animated, from the CPU's own copy (no readback): world position (m), rotation,
+   velocity (m/s); any of them NULL. false: not animated on the CPU, or no such bone (name_hash: FNV-1a 32). */
+bool      sg_scene_anim_bone(sg_scene* scene, uint32_t entity_id, uint32_t name_hash, float* position3, float* rotation4, float* velocity3);
+/* The debug words and model-space joint matrices of a CPU-animated entity (NULL: none). */
+const uint32_t* sg_scene_anim_cpu_debug(sg_scene* scene, uint32_t entity_id, const float** model16, uint32_t* joints);
+
 /* Event-style playback command (CPU): crossfade to clip over fade seconds. flags: 1 loop, 2 keep time if same clip. */
 sg_result sg_scene_play(sg_scene* scene, uint32_t entity_id, uint32_t clip, float time, float speed, uint32_t flags, float fade, float weight);
 

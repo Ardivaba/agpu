@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_Name: Glow
+  m_Shader: {fileID: -6465566751694194690, guid: ed46fc1d67491a967d0aef7cdca29a46, type: 3}
+  m_ShaderKeywords: 
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Albedo_Map:
+        m_Texture: {fileID: 2800000, guid: 473c2f7217fc9a2bae2273c4c3b4d8dc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Emission_Map:
+        m_Texture: {fileID: 2800000, guid: 4e3a23fce5603c8cf5cb0d9bf70dedc4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Normal_Map:
+        m_Texture: {fileID: 2800000, guid: 5337726b5f389db751214ea37afc7e11, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Wind_Noise:
+        m_Texture: {fileID: 2800000, guid: 4e3a23fce5603c8cf5cb0d9bf70dedc4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Floats:
+    - _Smoothness: 0.2
+    - _Metallic: 0
+    - _Enable_Emission: 1
+    - _AlphaClip: 1
+    - _Alpha_Clip_Threshold: 0.3
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _EmissionColor: {r: 2, g: 1, b: 0, a: 1}

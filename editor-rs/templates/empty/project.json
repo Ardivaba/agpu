@@ -1,0 +1,13 @@
+{
+  "info": {
+    "name": "{{name}}",
+    "description": "A new A&GPU project: a floor, a sun, a camera and one spinning box."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 256 }
+  }
+}

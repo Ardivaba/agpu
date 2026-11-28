@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/agpu-bus", "crates/agpu-busd", "crates/agpu-sys", "crates/agpu", "crates/agpu-plugin-host", "crates/agpu-plugin-runner", "crates/agpu-editor", "sdk/agpu-plugin-sdk"]
+members = ["crates/agpu-bus", "crates/agpu-project", "crates/agpu-busd", "crates/agpu-sys", "crates/agpu", "crates/agpu-plugin-host", "crates/agpu-plugin-runner", "crates/agpu-editor", "crates/agpu-assets", "sdk/agpu-plugin-sdk"]
 # plugins are their own workspaces: they build for wasm32-wasip2 into their own target folders
 exclude = ["plugins"]
 

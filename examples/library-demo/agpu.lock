@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "libraries": [
+    {
+      "name": "hello-library",
+      "source": "path:../../libraries/hello-library",
+      "version": "0.1.0",
+      "requiredBy": [
+        "library-demo"
+      ]
+    }
+  ]
+}

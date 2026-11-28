@@ -21,7 +21,9 @@
 
 /* OnPhysicsStep: inside the physics solver, every substep before velocity integration (sg_physics_set_substep_hook),
    for enabled instances whose GameObject has a body; push constants COMP_STEP_PUSH_BYTES (bodies address, h, substep) */
-enum { COMP_EV_START = 0, COMP_EV_FIXED = 1, COMP_EV_UPDATE = 2, COMP_EV_DESTROY = 3, COMP_EV_PHYSICS = 4, COMP_EV_COUNT = 5 };
+/* COMP_EV_ANIMATE: "SgPoseRef Animate(uint sk, float dt)" (animation as code, shaders/components/sgpu_anim.glsl): the
+   parser wraps it in an OnAnimate the frame runs for every instance before the OnUpdates */
+enum { COMP_EV_START = 0, COMP_EV_FIXED = 1, COMP_EV_UPDATE = 2, COMP_EV_DESTROY = 3, COMP_EV_PHYSICS = 4, COMP_EV_ANIMATE = 5, COMP_EV_COUNT = 6 };
 #define COMP_STEP_PUSH_BYTES 16
 extern const char* const comp_event_names[COMP_EV_COUNT];   /* "OnStart", ... */
 
@@ -180,6 +182,9 @@ typedef struct comp_file {
        them through the usual accessors) whose only code applies the transform the CPU set (comp_parse.c cpu_split). */
     bool     cpu;
     bool     cpu_event[COMP_EV_COUNT];
+    /* animation as code: the file has an Animate function; the scratch its instances get ("//@ anim joints=96 poses=8") */
+    bool     has_anim;
+    uint32_t anim_joints, anim_poses;
     char*    cpu_code;
     /* A mixed component ("//@ mixed": a GPU# class deriving from MixedComponent): cpu is set too. The whole file is
        both codes: the C++ build defines SGPU_CPU and calls OnCpuStart / OnCpuFixedUpdate / OnCpuUpdate, the shaders

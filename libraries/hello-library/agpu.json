@@ -1,0 +1,7 @@
+{
+  "name": "hello-library",
+  "version": "0.1.0",
+  "description": "The example library: a GPU# component, a Python and a Go editor plugin, and an asset.",
+  "license": "MIT",
+  "libraries": {}
+}

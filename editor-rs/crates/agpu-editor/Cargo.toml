@@ -8,12 +8,17 @@ build = "build.rs"
 [features]
 default = ["bus"]
 # The extension bus (crates/agpu-bus): the project's Editor/ plugins. Without it the editor runs alone.
-bus = ["dep:agpu-bus"]
+bus = ["dep:agpu-bus", "dep:agpu-assets"]
 
 [dependencies]
 agpu-bus = { path = "../agpu-bus", optional = true }
+# mounted asset sources in the asset browser (the registry talks to source plugins over the bus)
+agpu-assets = { path = "../agpu-assets", optional = true }
+agpu-project = { path = "../agpu-project" }
 agpu = { path = "../agpu" }
-serde_json = "1"
+# preserve_order: scene.json is written back with its keys in the order they were read
+serde_json = { version = "1", features = ["preserve_order"] }
+serde = { version = "1", features = ["derive"] }
 # GPUI from crates.io: `gpui-pre` is the snapshot of zed-industries/zed that gpui-component 0.11 pins (=0.3.14).
 gpui = { package = "gpui-pre", version = "=0.3.14" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", default-features = false, features = ["font-kit", "runtime_shaders"] }

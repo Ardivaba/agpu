@@ -39,6 +39,17 @@ typedef struct comp_cpu_lib comp_cpu_lib;
 /* The GPU side of that: a function the type's OnFixedUpdate / OnUpdate programs call before the event (comp_codegen.c
    comp_program_code), in the type's code so the programs write the transform back. */
 #define COMP_CPU_APPLY "void sgCpuApply() { if (sgCpuMoved != 0) { Position = sgCpuPosition; Rotation = sgCpuRotation; Scale = sgCpuScale; } }\n"
+/* Animation as code on the CPU: the functions shaders/components/sgpu_anim.glsl's CPU back end calls (SgAnimHost
+   there; src/scene/scene_anim.c serves them). Set once per loaded library; a library without animation ignores it. */
+typedef struct comp_cpu_anim_host {
+    void* ctx;
+    bool     (*begin)(void* ctx, uint32_t entity, void* inst);
+    bool     (*clip)(void* ctx, uint32_t clip, void* info);
+    uint32_t (*rig)(void* ctx, uint32_t skeleton);
+    void     (*commit)(void* ctx, uint32_t entity, const float* local12, uint32_t joints, const float* entity_trs10, float dt);
+    bool     (*bone)(void* ctx, uint32_t entity, uint32_t name_hash, float* position3, float* rotation4, float* velocity3);
+} comp_cpu_anim_host;
+void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host);
 /* The CPU functions of event ev: the lifecycle names, or a mixed component's OnCpu* ones (NULL: it has none). */
 const char* comp_cpu_event_name(const comp_file* f, int ev);
 

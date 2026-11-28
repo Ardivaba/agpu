@@ -80,15 +80,28 @@ public static class GsCompiler
 
 		var sources = new List<GsSource>( project.Sources );
 #if !GSHARP_ANALYZER
+		result.Diagnostics.AddRange( project.LoadDiagnostics );
 		sources.AddRange( Gsx.GsxFrontend.Lower( project, result.Diagnostics ) );
 		if ( !result.Success ) return result;
 #endif
+		// the code root of every file (a lowered .gsx keeps the name of its .gsx file)
+		var rootOf = new Dictionary<string, string>();
+		foreach ( var src in project.GsxSources.Concat( project.Sources ) ) rootOf[src.Shown] = src.Root;
+		var declared = new Dictionary<string, (string Root, string Where)>();
+		foreach ( var glsl in project.GlslComponents )
+		{
+			var name = Path.GetFileNameWithoutExtension( glsl.Path );
+			if ( !declared.ContainsKey( name ) ) declared[name] = (null, glsl.Shown);
+		}
 		foreach ( var src in sources )
 		{
 			var tree = CSharpSyntaxTree.ParseText( src.Text, parse, path: src.Shown, encoding: Encoding.UTF8 );
 			trees.Add( tree );
 			shownOf[tree] = src.Shown;
+			rootOf.TryGetValue( src.Shown, out var root );
+			RootClashes( tree, src.Root ?? root, declared, result.Diagnostics );
 		}
+		if ( !result.Success ) return result;
 
 		var interop = InteropDeclarations( project );
 		if ( interop.Length > 0 ) trees.Add( CSharpSyntaxTree.ParseText( interop, parse, path: "<glsl components>" ) );
@@ -114,6 +127,31 @@ public static class GsCompiler
 			return c != 0 ? c : a.Column.CompareTo( b.Column );
 		} );
 		return result;
+	}
+
+	/// <summary>
+	/// A project's Code folder and the Code folders of its libraries are one compilation, so a type name can be declared
+	/// in one of them only. A second declaration in another root is reported here, naming both files (C# itself would
+	/// say CS0101 about one of them).
+	/// </summary>
+	static void RootClashes( SyntaxTree tree, string root, Dictionary<string, (string Root, string Where)> declared, List<GsDiagnostic> diagnostics )
+	{
+		static string Owner( string r ) => r is null ? "the project's Code" : $"library '{r}'";
+		foreach ( var node in tree.GetRoot().DescendantNodes( n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax ) )
+		{
+			SyntaxToken id;
+			if ( node is BaseTypeDeclarationSyntax type ) id = type.Identifier;
+			else if ( node is DelegateDeclarationSyntax del ) id = del.Identifier;
+			else continue;
+			var space = string.Join( ".", node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select( n => n.Name.ToString() ) );
+			var name = space.Length > 0 ? space + "." + id.Text : id.Text;
+			var span = id.GetLocation().GetMappedLineSpan();
+			var where = $"{span.Path}:{span.StartLinePosition.Line + 1}";
+			if ( !declared.TryGetValue( name, out var first ) ) { declared[name] = (root, where); continue; }
+			if ( first.Root == root ) continue;   // within one root: C#'s own rules (partial types, CS0101)
+			diagnostics.Add( new GsDiagnostic( span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1, Severity.Error,
+				$"'{name}' is declared in two code roots: here ({Owner( root )}) and in {first.Where} ({Owner( first.Root )}). A project and its libraries compile together, so a type name can be used once: rename one of them", id.Span.Length ) );
+		}
 	}
 
 	// Random: the deterministic Sandbox.Gpu.Random, not System.Random (which GPU code can't use anyway)

@@ -360,6 +360,62 @@ void sgAnimPlayNamed(uint slot, uint nameHash, float speed, bool loop, float fad
     uint clip = sgAnimFindClip(slot, nameHash);
     if (clip != SG_NONE && sgAnimClip(slot) != clip) sgAnimPlay(slot, clip, speed, loop, fadeSeconds);
 }
+/* ---- bones for everyone (docs/animation.md, "Reading bones"): a bone of any skinned entity by name hash (FNV-1a 32
+   of the joint name; GPU# writes it for Bones.World(entity, "hand_r")). The joints are the ones the entity's Animate
+   committed this frame (Animate runs before every OnUpdate), or the engine's pose pass built at the last render. */
+#ifndef SG_BONE_XF
+#define SG_BONE_XF
+struct SgBoneXf { vec3 position; vec4 rotation; };   /* world, s&box units */
+#endif
+vec4 _sgMatQuat(mat3 r)
+{
+    float tr = r[0][0] + r[1][1] + r[2][2];
+    vec4 q;
+    if (tr > 0.0) { float s = sqrt(tr + 1.0) * 2.0; q = vec4((r[1][2] - r[2][1]) / s, (r[2][0] - r[0][2]) / s, (r[0][1] - r[1][0]) / s, 0.25 * s); }
+    else if (r[0][0] > r[1][1] && r[0][0] > r[2][2]) { float s = sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2.0; q = vec4(0.25 * s, (r[1][0] + r[0][1]) / s, (r[2][0] + r[0][2]) / s, (r[1][2] - r[2][1]) / s); }
+    else if (r[1][1] > r[2][2]) { float s = sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2.0; q = vec4((r[1][0] + r[0][1]) / s, 0.25 * s, (r[2][1] + r[1][2]) / s, (r[2][0] - r[0][2]) / s); }
+    else { float s = sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2.0; q = vec4((r[2][0] + r[0][2]) / s, (r[2][1] + r[1][2]) / s, 0.25 * s, (r[0][1] - r[1][0]) / s); }
+    return normalize(q);
+}
+/* the joint of the skinned instance in slot whose name hashes to nameHash, or SG_NONE */
+uint saSlotBone(uint sgSlot_, uint nameHash)
+{
+    if (sgSlot_ >= sg_skin_capacity) return SG_NONE;
+    SgSkin k = sgSkinOf(sgSlot_);
+    if ((k.flags & SG_SKIN_SKINNED) == 0u || k.skeleton >= sg_skin_skeletonCount) return SG_NONE;
+    uint first = SgSkeletonBuf(sg_skin_skeletons).d[k.skeleton].jointFirst;
+    SgJointInfoBuf jb = SgJointInfoBuf(sg_skin_jointInfo);
+    for (uint j = 0u; j < k.jointCount; j++) if (jb.d[first + j].nameHash == nameHash) return j;
+    return SG_NONE;
+}
+bool saBoneExists(uint entity, uint nameHash) { return saSlotBone(sgEntitySlot(entity), nameHash) != SG_NONE; }
+/* where the bone is in the world: position and rotation (the entity's own transform for an unknown bone) */
+SgBoneXf saBoneWorldAt(uint sgSlot_, uint sgJoint_)
+{
+    if (sgSlot_ >= uint(sg_instances.length())) return SgBoneXf(vec3(0.0), vec4(0.0, 0.0, 0.0, 1.0));
+    SgInstance inst = sg_instances[sgSlot_];
+    if (sgJoint_ >= sgJointCount(sgSlot_)) return SgBoneXf(sgToSbox(inst.position.xyz), sgQuatToSbox(inst.rotation));
+    mat4 m = sgJointModel(sgSlot_, sgJoint_);
+    mat3 r = mat3(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz));
+    return SgBoneXf(sgToSbox(sgInstancePoint(inst, m[3].xyz)), sgQuatToSbox(sgQuatMul(inst.rotation, _sgMatQuat(r))));
+}
+SgBoneXf saBoneWorld(uint entity, uint nameHash)
+{
+    uint slot = sgEntitySlot(entity);
+    return saBoneWorldAt(slot, saSlotBone(slot, nameHash));
+}
+/* how fast the bone moves in the world (inches per second), entity motion included: from the last two Animate
+   commits of the entity (zero for an entity no Animate drives) */
+vec3 saBoneVelocityAt(uint sgSlot_, uint sgJoint_)
+{
+    if (sgSlot_ >= sg_skin_capacity || sgJoint_ >= sgJointCount(sgSlot_)) return vec3(0.0);
+    return sgDirToSbox(SgBoneMotionBuf(sg_skin_motion).d[sgSkinOf(sgSlot_).palette + sgJoint_].velocity.xyz) / SG_INCH;
+}
+vec3 saBoneVelocity(uint entity, uint nameHash)
+{
+    uint slot = sgEntitySlot(entity);
+    return saBoneVelocityAt(slot, saSlotBone(slot, nameHash));
+}
 /* World position (s&box space) of joint j (SG_JOINT_<mesh>_<joint>) of the skinned instance in slot, in the pose of
    the last render. */
 vec3 sgJointPositionSbox(uint sgSlot_, uint sgJoint_)

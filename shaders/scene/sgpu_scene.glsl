@@ -344,15 +344,19 @@ uint sgSceneFindEntity(uint entityId) {
 #define SG_ANIM_LOOP      1u
 
 struct SgSkin      { uint skeleton; uint palette; uint jointCount; uint flags; };
-struct SgSkeleton  { uint jointFirst; uint jointCount; uint pad0; uint pad1; mat4 root; };
-struct SgJointInfo { int parent; uint pad0; uint pad1; uint pad2; mat4 inverseBind; vec4 restT; vec4 restR; vec4 restS; };
+struct SgSkeleton  { uint jointFirst; uint jointCount; uint rig; uint pad1; mat4 root; };   /* rig: the first skeleton with the same joints (clips are shared) */
+/* nameHash: FNV-1a 32 of the joint name. span = tin | tout << 16: joint j is in the subtree of joint r when
+   tin[r] <= tin[j] < tout[r]. mirror: the joint on the other side by name (hand_l <-> hand_r), itself in the centre. */
+struct SgJointInfo { int parent; uint nameHash; uint span; uint mirror; mat4 inverseBind; vec4 restT; vec4 restR; vec4 restS; };
 struct SgPose      { vec4 t; vec4 r; vec4 s; };
 /* clip time = time + (now - start) * speed (stateless: every render of a frame samples the same pose) */
 struct SgAnim      { uint clipA; float timeA; float startA; float speedA;
                      uint flagsA; uint clipB; float timeB; float startB;
                      float speedB; uint flagsB; float fadeStart; float fadeDuration;
                      float layer; uint pad0; uint pad1; uint pad2; };
-struct SgClip      { uint frameFirst; uint frameCount; uint jointCount; uint flags; float fps; float duration; uint skeleton; uint pad; };
+/* flags: 2 step, 4 open loop (the last frame is not the first again: a loop's period is frameCount / fps) */
+struct SgClip      { uint frameFirst; uint frameCount; uint jointCount; uint flags; float fps; float duration; uint skeleton; uint nameHash; };
+struct SgBoneMotion { vec4 position; vec4 velocity; };   /* world space (m, m/s), written when an animation commits (sgpu_anim.glsl) */
 
 #if !defined(SG_SCENE_NO_BUFFERS) && !defined(SG_SCENE_NO_SKIN)
 #  extension GL_EXT_buffer_reference : require
@@ -367,6 +371,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgAnimBuf  
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgSkeletonBuf  { SgSkeleton d[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgJointInfoBuf { SgJointInfo d[]; };
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgClipBuf      { SgClip d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgBoneMotionBuf { SgBoneMotion d[]; };
 layout(std430, set = 0, binding = SG_SCENE_BINDING_SKIN) readonly buffer SgSceneSkinTable {
     uvec2 sg_skin_skins, sg_skin_joints, sg_skin_pose, sg_skin_anim;
     uvec2 sg_skin_skeletons, sg_skin_jointInfo, sg_skin_clips, sg_skin_frames;
@@ -379,6 +384,8 @@ layout(std430, set = 0, binding = SG_SCENE_BINDING_SKIN) readonly buffer SgScene
     uvec2 sg_ray_geoms;      /* SgRayGeom per BLAS geometry */
     uint  sg_ray_flags;      /* 1 = the TLAS is built (0: no ray tracing; traces miss) */
     uint  sg_ray_meshCount;
+    uvec2 sg_skin_motion;    /* SgBoneMotion per palette entry */
+    uvec2 sg_skin_pad3;
 };
 
 SgSkin sgSkinOf(uint slot) { return slot < sg_skin_capacity ? SgSkinBuf(sg_skin_skins).d[slot] : SgSkin(SG_NONE, 0u, 0u, 0u); }

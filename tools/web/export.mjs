@@ -8,6 +8,9 @@
 //   --from     a native A&GPU export (what the editor's Export writes): uses its game/ and sgpu-shaders/
 //   --project  a Shadertoy-style .json project with --assets-root <dir>: only the files it references ship
 //   --compile  first run the native player headless with the shader compilers to fill <game>/.sgpu/cache
+//   --only FILE  with --game: ship only the game files listed in FILE (project-relative paths, one per line: what
+//              `agpu-assets export-set <game> --files` prints: what the scenes reference, transitively) plus the
+//              game's dot folders (.sgpu/cache); unused assets, editor plugins and notes stay out
 //   --fresh    with --compile: empty <game>/.sgpu/cache first, so nothing from earlier versions of the sources ships
 //              (the same sources and runtime then always give the same build id)
 //   --player   the sgpu-player.exe --compile runs (default: build, then build)
@@ -111,7 +114,7 @@ const SKIP =/(^|[\\/])physics[\\/](QueryRun|Narrowphase|CcdClamp)\.spv$|(^|[\\/]
 const manifest = { project: "/game", assetsRoot: "", files: [] };
 let totalBytes = 0, storedBytes = 0;
 // sgpu.web overrides (see the top): the project.json the web build gets
-const WEB_OWN = new Set(["pointerLock", "mouseLook", "controls", "arenaMB"]);
+const WEB_OWN = new Set(["pointerLock", "mouseLook", "controls", "arenaMB", "touch", "minAspect"]);
 const projectPath = path.resolve(projectFile || path.join(gameDir, "project.json"));
 const webOverrides = [];
 function webProject(data) {
@@ -133,6 +136,9 @@ function webProject(data) {
   }
   return webOverrides.length ? Buffer.from(JSON.stringify(j, null, 2)) : data;
 }
+// GPU# output is cached under a hash that covers project.json (src/components/comp_gsharp.c prepare): a project.json
+// the overrides rewrite no longer names what the native player generated, and the page has no compiler
+const hasGpuSharp = (dir) => fs.readdirSync(dir, { withFileTypes: true }).some((e) => !e.name.startsWith(".") && (e.isDirectory() ? hasGpuSharp(path.join(dir, e.name)) : /\.gsx?$/.test(e.name)));
 const readGameFile = (p) => path.resolve(p) === projectPath ? webProject(fs.readFileSync(p)) : fs.readFileSync(p);
 function addFile(p, root, vfsRoot, urlRoot) {
   if (DOTFILE.test(p)) return;
@@ -147,7 +153,11 @@ function addFile(p, root, vfsRoot, urlRoot) {
   manifest.files.push({ path: `${vfsRoot}/${rel}`, url, size: data.length });
   totalBytes += data.length; storedBytes += body.length;
 }
-function addTree(src, vfsRoot, urlRoot) {
+// --only: the export set (see the top)
+const onlyFile = opt("--only");
+const only = onlyFile ? new Set(fs.readFileSync(onlyFile, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) : null;
+let leftOut = 0;
+function addTree(src, vfsRoot, urlRoot, only = null) {
   const walk = (dir) => {
     // (sorted: the manifest, and with it the build id, must not depend on the order a file system lists in)
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -156,6 +166,7 @@ function addTree(src, vfsRoot, urlRoot) {
       if (SKIP.test(rel) || NATIVE_ONLY.test(rel)) continue;
       if (e.isDirectory()) { walk(p); continue; }
       if (DOTFILE.test(rel)) continue;
+      if (only && !rel.startsWith(".") && !only.has(rel)) { leftOut++; continue; }
       const data = readGameFile(p);
       const gz = data.length > 1024 && !NO_GZ.test(p);
       const body = gz ? zlib.gzipSync(data, { level: 9 }) : data;
@@ -196,8 +207,11 @@ if (projectFile) {
   for (const f of refs) addFile(f, assetsRoot, "/game", "game");
   manifest.project = "/game/" + path.relative(assetsRoot, projectFile).split(path.sep).join("/");
   manifest.assetsRoot = "/game";
-} else addTree(gameDir, "/game", "game");
+} else addTree(gameDir, "/game", "game", only);
+if (only) log(`export set (--only): ${only.size} listed, ${leftOut} game files left out`);
 if (webOverrides.length) log(`web overrides (project.json sgpu.web): ${webOverrides.join(", ")}`);
+if (webOverrides.length && !flag("--tools") && !projectFile && hasGpuSharp(gameDir))
+  console.warn("export: WARNING: sgpu.web overrides change project.json, which the GPU# cache key covers: this bundle will not find its generated GLSL. Put the overrides into the project.json the native player compiles (a copy of the project for the web), or ship the compilers (--tools).");
 if (kernels) addTree(kernels, "/sgpu-shaders", "sgpu-shaders");   // physics looks in <module dir>/sgpu-shaders; the module dir is "" on the web
 fs.writeFileSync(path.join(out, "game", "manifest.json"), JSON.stringify(manifest));
 
@@ -266,7 +280,7 @@ if (opt("--loading")) {
   const from = page.indexOf("<div class=\"card\">", page.indexOf("<div id=\"loading\"")), to = page.indexOf("<div id=\"hint\"");
   page = page.slice(0, from) + own + "\n</div>\n" + page.slice(to);
 }
-page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock }));
+page = page.replaceAll("{{TITLE}}", esc(title)).replace("{{CONTROLS}}", JSON.stringify(controls).replace(/</g, "\u003c")).replace("{{CONFIG}}", JSON.stringify({ pointerLock, ...(web.touch ? { touch: web.touch } : {}), ...(web.minAspect ? { minAspect: +web.minAspect } : {}) }).replace(/</g, "\\u003c"));
 
 // ---- 5. build id: a hash of every file of the bundle (and the page), the same for the same contents
 const files = (dir, rel = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(dir, e.name), rel + e.name + "/") : [rel + e.name]);

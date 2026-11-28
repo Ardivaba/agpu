@@ -94,9 +94,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "agpu-assets"
+version = "0.1.0"
+dependencies = [
+ "agpu-bus",
+ "agpu-project",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "agpu-bus"
 version = "0.1.0"
 dependencies = [
+ "agpu-project",
  "libc",
  "serde",
  "serde_json",
@@ -116,13 +129,16 @@ name = "agpu-editor"
 version = "0.1.0"
 dependencies = [
  "agpu",
+ "agpu-assets",
  "agpu-bus",
+ "agpu-project",
  "gpui-pre",
  "gpui-pre-platform",
  "image",
  "libc",
  "objc2 0.6.5",
  "raw-window-handle",
+ "serde",
  "serde_json",
  "smallvec",
 ]
@@ -153,6 +169,13 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "wit-bindgen 0.63.0",
+]
+
+[[package]]
+name = "agpu-project"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

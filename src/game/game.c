@@ -577,6 +577,22 @@ uint32_t     sg_game_max_players(sg_game* g) { return g->players_n ? g->players_
 void         sg_game_push_event(sg_game* g, const sg_event* ev) { if (g && ev) game_push_event(g, ev); }
 void         sg_game_set_body_count(sg_game* g, uint32_t bodies) { g->body_count = bodies; }
 
+SG_API sg_result sg_game_file_changed(sg_game* g, const char* path)
+{
+    if (!g) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_file_changed: null game");
+    char full[2048];
+    if (path && path[0]) {
+        /* as the game opens it: an absolute path, else under the project folder */
+        bool abs = path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':');
+        if (abs) snprintf(full, sizeof full, "%s", path);
+        else snprintf(full, sizeof full, "%s/%s", sg_game_project_dir(g), path);
+        for (char* p = full; *p; p++) if (*p == '\\') *p = '/';
+    }
+    for (uint32_t i = 0; i < g->module_count; i++)
+        if (g->modules[i].state && g->modules[i].m->file_changed) g->modules[i].m->file_changed(g, g->modules[i].state, path && path[0] ? full : NULL);
+    return SG_OK;
+}
+
 void* sg_game_module_state(sg_game* g, const char* name)
 {
     for (uint32_t i = 0; i < g->module_count; i++)

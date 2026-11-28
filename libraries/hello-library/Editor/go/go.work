@@ -1,0 +1,6 @@
+// Where the Go editor plugins of this library find the SDK until it is published.
+go 1.22
+
+use ./hello-stamp
+
+replace agpu.dev/editor => ../../../../editor-rs/sdk/go

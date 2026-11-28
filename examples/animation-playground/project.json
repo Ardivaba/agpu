@@ -1,0 +1,15 @@
+{
+  "info": {
+    "name": "Animation Playground",
+    "description": "Animation as code: Sidekick soldiers driven by one GPU# component each (locomotion, a crowd that notices you, emotes that ripple, physics reactions, particles off bones). Needs the developer's Synty packs converted: node tools/build-assets.mjs."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scenes": { "scene.json": "scene.json", "crowd": "crowd.json" },
+    "scene": "scene.json",
+    "components": "Code",
+    "maxInstances": 8192,
+    "physics": { "maxBodies": 2048, "maxRagdolls": 96, "ragdollParts": 24, "substeps": 2 }
+  }
+}

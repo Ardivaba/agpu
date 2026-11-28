@@ -5,7 +5,7 @@
 //! test, and what the editor shows when a project has no plugins yet. The bus adapter implements the same trait.
 use serde_json::{Value, json};
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ViewKey {
     pub plugin: String,
     pub view: String,
@@ -63,11 +63,18 @@ pub trait Extensions {
     fn kill_host(&mut self, host: &str);
     /// The scene or the selection changed in the editor: tell the subscribers.
     fn publish(&mut self, _topic: &str, _data: Value) {}
+    /// The bus's hub, when the project's plugins run through one.
+    #[cfg(feature = "bus")]
+    fn hub(&self) -> Option<std::sync::Arc<agpu_bus::Hub>> {
+        None
+    }
 }
 
 /// The extensions of a project: its `Editor/` plugins through the bus. `None` when the project has no plugins.
 pub fn connect(project: &std::path::Path, state: std::sync::Arc<crate::state::EditorState>) -> Option<Box<dyn Extensions>> {
     let has_plugins = std::fs::read_dir(project.join("Editor")).into_iter().flatten().flatten().any(|eco| std::fs::read_dir(eco.path()).into_iter().flatten().flatten().any(|p| p.path().join("plugin.json").exists()));
+    // a library the project uses may bring plugins too (the bus scans each resolved library's Editor/)
+    let has_plugins = has_plugins || !agpu_project::resolve_with(project, &agpu_project::Options { offline: true, write: false, ..Default::default() }).editor_roots().is_empty();
     if !has_plugins {
         return None;
     }
@@ -135,6 +142,13 @@ impl Gallery {
             { "t": "separator" },
             { "t": "list", "id": "items", "items": ["First", "Second", "Third"], "selected": self.picked },
             { "t": "text", "text": "mono: 0xC0FFEE", "style": "mono" },
+            { "t": "section", "id": "v01", "title": "UI v0.1", "header": [{ "t": "badge", "text": "GPU", "color": "green" }, { "t": "badge", "text": "CPU", "color": "blue" }, { "t": "badge", "text": "Mixed", "color": "purple" }], "children": [
+                { "t": "vector", "id": "vec", "label": "Position", "value": [1, 2.5, -3] },
+                { "t": "color", "id": "tint", "label": "Tint", "value": [0.9, 0.5, 0.1] },
+                { "t": "number", "id": "ranged", "label": "Ranged", "value": 40, "min": 0, "max": 100, "slider": true },
+                { "t": "picker", "id": "pick", "label": "Pick", "text": "Bouncer", "options": [{ "value": "Bouncer", "text": "Bouncer", "detail": "bounces", "badge": "GPU", "color": "green" }, { "value": "Spinner", "text": "Spinner", "detail": "turns", "badge": "CPU", "color": "blue" }] },
+                { "t": "value", "label": "Live", "text": "1954", "style": "live", "badge": "live", "color": "green" }
+            ] },
             { "t": "sparkline", "id": "future", "values": [1, 2, 3] }
         ] })
     }

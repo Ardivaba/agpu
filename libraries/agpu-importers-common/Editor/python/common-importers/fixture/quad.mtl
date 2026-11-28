@@ -1,0 +1,7 @@
+newmtl wood
+Kd 0.8 0.6 0.4
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+map_Kd wood.png
+map_Bump -bm 0.5 wood.png

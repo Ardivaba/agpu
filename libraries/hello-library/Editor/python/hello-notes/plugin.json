@@ -1,0 +1,7 @@
+{ "id": "hello-notes", "name": "Hello Notes (library, Python)", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": ["scene.read"],
+  "views":    [{ "id": "main", "title": "Library Notes", "dock": "right" }],
+  "commands": [{ "id": "hello-notes.clear", "title": "Library Notes: Clear" }],
+  "provides": [{ "service": "hello-notes", "methods": ["add", "all"] }],
+  "uses":     ["hello-stamp"] }
