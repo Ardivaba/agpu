@@ -1,0 +1,264 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Shoebox",
+  "what": "A plain rectangular room that LabRoom resizes live: the decay time grows with the volume."
+ },
+ "camera": {
+  "position": [
+   -0.8999999999999999,
+   1.6,
+   2
+  ],
+  "target": [
+   1.2000000000000002,
+   1.5,
+   -2
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 0,
+   "shadows": false
+  },
+  "ambient": [
+   0.06,
+   0.06,
+   0.065
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "plaster",
+   "color": [
+    0.86,
+    0.84,
+    0.8,
+    1
+   ],
+   "roughness": 0.9,
+   "acoustic": "plaster"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "position": [
+    0,
+    -0.15,
+    0
+   ],
+   "scale": [
+    64,
+    0.3,
+    64
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 2,
+   "name": "Ceiling",
+   "position": [
+    0,
+    3.15,
+    0
+   ],
+   "scale": [
+    64,
+    0.3,
+    64
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 3,
+   "name": "Wall Left",
+   "position": [
+    -3.15,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.3,
+    32,
+    64
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 4,
+   "name": "Wall Right",
+   "position": [
+    3.15,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.3,
+    32,
+    64
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 5,
+   "name": "Wall Front",
+   "position": [
+    0,
+    1.5,
+    -4.15
+   ],
+   "scale": [
+    64,
+    32,
+    0.3
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 6,
+   "name": "Wall Back",
+   "position": [
+    0,
+    1.5,
+    4.15
+   ],
+   "scale": [
+    64,
+    32,
+    0.3
+   ],
+   "mesh": "box",
+   "material": "plaster"
+  },
+  {
+   "id": 7,
+   "name": "Room",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "LabRoom",
+     "Width": 6,
+     "Depth": 8,
+     "Height": 3,
+     "Thickness": 0.3,
+     "GrowTo": 0,
+     "GrowSeconds": 10,
+     "Floor": 1,
+     "Ceiling": 2,
+     "Left": 3,
+     "Right": 4,
+     "Front": 5,
+     "Back": 6
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Source",
+   "position": [
+    1.2000000000000002,
+    1.5,
+    -2
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 0,
+     "Interval": 3,
+     "Slot": 0
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.6,
+    0
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.8,
+   "range": 12
+  }
+ ]
+}

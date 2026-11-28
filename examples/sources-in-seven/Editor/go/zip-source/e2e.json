@@ -1,0 +1,6 @@
+{ "kind": "zip",
+  "location": "fixture/pack.zip",
+  "mount": "zip-pack",
+  "import": "models/crate.obj",
+  "expect": ["models/crate.obj", "models/crate.mtl"],
+  "setup": ["go mod download"] }

@@ -30,17 +30,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"agpu.dev/editor/ui"
 )
 
 // Version is this SDK's version, reported in host.init.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
-// Event is a widget event: Kind is click, change, select or submit.
+// Event is a widget event: Kind is click, change, select, submit or toggle (a section opened or closed).
 type Event struct {
 	View  string
 	ID    string
@@ -69,9 +72,38 @@ func (e Event) Number() float64 {
 	return v
 }
 
-// Index is a list's selected row.
+// Index is a list's selected row (also from {index, mode} of a Multi list).
 func (e Event) Index() int {
 	var v int
+	if json.Unmarshal(e.Value, &v) != nil {
+		var picked struct {
+			Index int `json:"index"`
+		}
+		json.Unmarshal(e.Value, &picked)
+		v = picked.Index
+	}
+	return v
+}
+
+// Mode is how a Multi list's row was clicked: "toggle" (Cmd), "range" (Shift), or "" for a plain click.
+func (e Event) Mode() string {
+	var picked struct {
+		Mode string `json:"mode"`
+	}
+	json.Unmarshal(e.Value, &picked)
+	return picked.Mode
+}
+
+// Numbers is a vector's or colour's value.
+func (e Event) Numbers() []float64 {
+	var v []float64
+	json.Unmarshal(e.Value, &v)
+	return v
+}
+
+// Any is the value decoded as encoding/json does (bool, float64, string, []any, map[string]any or nil).
+func (e Event) Any() any {
+	var v any
 	json.Unmarshal(e.Value, &v)
 	return v
 }
@@ -126,9 +158,83 @@ func (cx *Cx[S]) ProjectDir() string { return cx.p.conn.getInfo().project }
 // Manifest is the plugin's plugin.json.
 func (cx *Cx[S]) Manifest() json.RawMessage { return cx.p.conn.getInfo().manifest }
 
+// Project is the open project's folder (absolute): host.init's project, else AGPU_PROJECT.
+func (cx *Cx[S]) Project() string { return cx.p.conn.getInfo().projectDir() }
+
+// ProjectPath makes a project-relative path absolute (an absolute one is returned as it is).
+func (cx *Cx[S]) ProjectPath(parts ...string) string {
+	return cx.p.conn.getInfo().projectPath(parts...)
+}
+
+// CacheDir is a folder of this plugin's own inside the project, <project>/.sgpu/plugins/<plugin id>/ (made on first
+// use, ignored by version control, safe to delete): for files too big for a message, downloads, indexes.
+func (cx *Cx[S]) CacheDir() (string, error) { return cx.p.conn.getInfo().cacheDir() }
+
+// Library is the library this plugin came with (its id on the bus is <library>/<plugin.json id>), or "" for a
+// plugin of the project itself.
+func (cx *Cx[S]) Library() string { return libraryOf(cx.PluginID()) }
+
+// LocalID is the id as plugin.json says it, without the library.
+func (cx *Cx[S]) LocalID() string { return localOf(cx.PluginID()) }
+
+func libraryOf(id string) string {
+	if cut := strings.LastIndex(id, "/"); cut >= 0 {
+		return id[:cut]
+	}
+	return ""
+}
+
+func localOf(id string) string { return id[strings.LastIndex(id, "/")+1:] }
+
+func (i info) projectDir() string {
+	if i.project != "" {
+		return i.project
+	}
+	return os.Getenv("AGPU_PROJECT")
+}
+
+func (i info) projectPath(parts ...string) string {
+	path := filepath.Join(parts...)
+	if filepath.IsAbs(path) || i.projectDir() == "" {
+		return path
+	}
+	return filepath.Join(i.projectDir(), path)
+}
+
+var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+
+func (i info) cacheDir() (string, error) {
+	base := i.projectDir()
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".cache", "agpu", "detached")
+	}
+	path := filepath.Join(base, ".sgpu", "plugins")
+	for _, part := range strings.Split(i.id, "/") {
+		safe := unsafeChars.ReplaceAllString(part, "_")
+		if safe == "" {
+			safe = "_"
+		}
+		path = filepath.Join(path, safe)
+	}
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// blocking runs work without holding the plugin's turn: other calls into the plugin (a poll of the job this work
+// started) are served meanwhile. The work must not touch the state.
+func (cx *Cx[S]) blocking(work func()) {
+	cx.unlock()
+	defer cx.lock(true)
+	work()
+}
+
 type eventHandler[S any] struct {
 	id, kind string // kind "" = every kind
 	run      func(*Cx[S], Event) error
+	prefix   bool // id is a prefix (ids made at run time)
 }
 
 type topicHandler[S any] struct {
@@ -150,6 +256,7 @@ type Plugin[S any] struct {
 	init     func(*Cx[S]) error
 	save     func(*Cx[S]) (any, error)
 	restore  func(*Cx[S], json.RawMessage) error
+	assets   *registry
 }
 
 // New makes a plugin whose state is *state. The state's exported fields are saved and restored across hot reloads
@@ -161,6 +268,7 @@ func New[S any](state *S) *Plugin[S] {
 		views:    map[string]func(*Cx[S]) ui.Node{},
 		commands: map[string]func(*Cx[S]) error{},
 		services: map[string]map[string]func(*Cx[S], json.RawMessage) (any, error){},
+		assets:   newRegistry(),
 	}
 }
 
@@ -172,31 +280,45 @@ func (p *Plugin[S]) View(id string, render func(cx *Cx[S]) ui.Node) *Plugin[S] {
 
 // On handles every event of the widget with this id.
 func (p *Plugin[S]) On(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
-	p.events = append(p.events, eventHandler[S]{id, "", handler})
+	p.events = append(p.events, eventHandler[S]{id: id, run: handler})
 	return p
 }
 
 // OnClick: a button was clicked.
 func (p *Plugin[S]) OnClick(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
-	p.events = append(p.events, eventHandler[S]{id, "click", handler})
+	p.events = append(p.events, eventHandler[S]{id: id, kind: "click", run: handler})
 	return p
 }
 
 // OnChange: a toggle, field, number, slider or dropdown changed.
 func (p *Plugin[S]) OnChange(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
-	p.events = append(p.events, eventHandler[S]{id, "change", handler})
+	p.events = append(p.events, eventHandler[S]{id: id, kind: "change", run: handler})
 	return p
 }
 
 // OnSelect: a list row was selected.
 func (p *Plugin[S]) OnSelect(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
-	p.events = append(p.events, eventHandler[S]{id, "select", handler})
+	p.events = append(p.events, eventHandler[S]{id: id, kind: "select", run: handler})
 	return p
 }
 
 // OnSubmit: Enter in a field.
 func (p *Plugin[S]) OnSubmit(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
-	p.events = append(p.events, eventHandler[S]{id, "submit", handler})
+	p.events = append(p.events, eventHandler[S]{id: id, kind: "submit", run: handler})
+	return p
+}
+
+// OnToggle: a section was opened or closed (the value is true when it is now open).
+func (p *Plugin[S]) OnToggle(id string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
+	p.events = append(p.events, eventHandler[S]{id: id, kind: "toggle", run: handler})
+	return p
+}
+
+// OnPrefix handles the events of every widget whose id starts with prefix and has no handler of its own: for ids
+// made at run time (c0.Speed, c1.enabled, ...). ui.Indexed(event.ID, "c") splits c<index>.<field>. The longest
+// matching prefix wins.
+func (p *Plugin[S]) OnPrefix(prefix string, handler func(cx *Cx[S], event Event) error) *Plugin[S] {
+	p.events = append(p.events, eventHandler[S]{id: prefix, run: handler, prefix: true})
 	return p
 }
 
@@ -260,8 +382,57 @@ func (p *Plugin[S]) RestoreState(restore func(cx *Cx[S], state json.RawMessage) 
 	return p
 }
 
-// Run serves the editor until it says host.shutdown or closes the pipe. It does not return.
+// Source offers an asset source kind (see Source): the SDK serves open list describe thumbnail fetch close poll cancel
+// of its service from it. List the service and the kind in plugin.json (Declarations).
+func (p *Plugin[S]) Source(source Source) *Plugin[S] {
+	service, fresh := p.assets.addSource(source)
+	if fresh {
+		p.serveAssets(service.name, sourceMethods, service.call)
+	}
+	return p
+}
+
+// Importer offers an importer (see Importer): the SDK serves probe import poll cancel of its service.
+func (p *Plugin[S]) Importer(importer Importer) *Plugin[S] {
+	service, fresh := p.assets.addImporter(importer)
+	if fresh {
+		p.serveAssets(service.name, importerMethods, service.call)
+	}
+	return p
+}
+
+func (p *Plugin[S]) serveAssets(name string, methods []string, call func(method string, params json.RawMessage, editor *Editor) (any, error)) {
+	for _, method := range methods {
+		method := method
+		p.Service(name, method, func(cx *Cx[S], params json.RawMessage) (result any, err error) {
+			editor := cx.Background()
+			cx.blocking(func() { result, err = call(method, params, editor) })
+			return result, err
+		})
+	}
+}
+
+// Quick sets how long a source's or importer's call may take before it answers {pending, job} (default 1.5 s).
+func (p *Plugin[S]) Quick(quick time.Duration) *Plugin[S] {
+	p.assets.jobs.Quick = quick
+	return p
+}
+
+// Declarations is what plugin.json must hold for the sources and importers registered so far:
+// {"provides": [...], "assetSources": [...], "importers": [...]}. The SDK prints what is missing when the plugin
+// loads; a built plugin started with --declarations prints all of it.
+func (p *Plugin[S]) Declarations() map[string][]map[string]any { return p.assets.declarations() }
+
+// Run serves the editor until it says host.shutdown or closes the pipe. It does not return. Started by hand with
+// --declarations, the program prints Declarations and exits instead.
 func (p *Plugin[S]) Run() {
+	for _, argument := range os.Args[1:] {
+		if argument == "--declarations" {
+			encoded, _ := json.MarshalIndent(p.Declarations(), "", "  ")
+			fmt.Println(string(encoded))
+			os.Exit(0)
+		}
+	}
 	// The protocol keeps the real stdout; anything the plugin or its packages print goes to stderr, which the
 	// editor shows in its console.
 	in := bufio.NewReaderSize(os.Stdin, 64<<10)
@@ -361,6 +532,11 @@ func (p *Plugin[S]) hostInit(raw json.RawMessage) (any, error) {
 			answers = append(answers, map[string]any{"id": plugin.ID, "ok": false, "error": "a compiled plugin's process serves one plugin"})
 		}
 	}
+	if len(params.Plugins) > 0 && len(params.Plugins[0].Manifest) > 0 && string(params.Plugins[0].Manifest) != "null" {
+		for _, line := range missing(p.assets.declarations(), params.Plugins[0].Manifest) {
+			fmt.Fprintf(os.Stderr, "[agpu] plugin %s: plugin.json %s\n", params.Plugins[0].ID, line)
+		}
+	}
 	return map[string]any{
 		"runtime": "go " + strings.TrimPrefix(runtime.Version(), "go"),
 		"sdk":     Version,
@@ -442,9 +618,24 @@ func (p *Plugin[S]) dispatch(cx *Cx[S], method string, raw json.RawMessage) (any
 		event := Event{View: params.View, ID: *params.ID, Kind: params.Kind, Value: params.Value}
 		taken := false
 		for _, h := range p.events {
-			if h.id == event.ID && (h.kind == "" || h.kind == event.Kind) {
+			if !h.prefix && h.id == event.ID && (h.kind == "" || h.kind == event.Kind) {
 				taken = true
 				if err := h.run(cx, event); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !taken {
+			var best *eventHandler[S]
+			for i := range p.events {
+				h := &p.events[i]
+				if h.prefix && strings.HasPrefix(event.ID, h.id) && (best == nil || len(h.id) > len(best.id)) {
+					best = h
+				}
+			}
+			if best != nil {
+				taken = true
+				if err := best.run(cx, event); err != nil {
 					return nil, err
 				}
 			}

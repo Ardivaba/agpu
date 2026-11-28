@@ -180,6 +180,8 @@ uint32_t     sg_game_local_slot(sg_game* game);
 int32_t      sg_game_net_role(sg_game* game);
 /* Size the passes render at this frame (view size x resolutionScale). */
 void         sg_game_render_size(sg_game* game, uint32_t* w, uint32_t* h);
+/* 0 inside sg_game_simulate (the frame runs, nothing is drawn: modules skip their scene render), else 1. */
+int          sg_game_draws(sg_game* game);
 /* 1 while iEditor = 1 (SG_GAME_EDITOR and not playing). */
 int          sg_game_is_editing(sg_game* game);
 /* How far the current frame is between the last tick and the next (0..1): what frame passes see as iTickAlpha, and

@@ -102,9 +102,10 @@ export function number(id: string, value: number, options: NumberOptions = {}): 
   return make("number", { id, value, ...props }, { change: onChange });
 }
 
-export interface SliderOptions { label?: string; onChange?: Handler<number> }
+/** `width` in points (v0.2): without it a slider inside a `row` gets no room. */
+export interface SliderOptions { label?: string; width?: number; onChange?: Handler<number> }
 export function slider(id: string, value: number, min: number, max: number, options: SliderOptions = {}): UiNode {
-  return make("slider", { id, label: options.label, value, min, max }, { change: options.onChange });
+  return make("slider", { id, label: options.label, value, min, max, width: options.width }, { change: options.onChange });
 }
 
 export interface DropdownOptions { label?: string; onChange?: Handler<string> }
@@ -137,7 +138,7 @@ function compact<T extends Record<string, unknown>>(made: T): T {
 }
 
 /** A `list` item: `ui.item("Crate", { detail: "model", badge: "GPU", color: "green", badges: [ui.badge("new", "blue")] })` */
-export function item(text: unknown, more: { detail?: string; badge?: string; color?: BadgeColor; badges?: readonly { text?: unknown; color?: unknown }[] } = {}): ListItem {
+export function item(text: unknown, more: { detail?: string; badge?: string; color?: BadgeColor; badges?: readonly (UiNode | { text?: unknown; color?: unknown })[] } = {}): ListItem {
   return compact({
     text: String(text), detail: more.detail, badge: more.badge, color: more.color,
     badges: more.badges?.length ? more.badges.map((b) => compact({ text: String(b.text), color: b.color as BadgeColor | undefined })) : undefined,

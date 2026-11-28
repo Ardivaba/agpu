@@ -1,0 +1,180 @@
+#version 450
+/* acoustics_gather.comp — reflections, pass 2 of 2: one thread per (segment record of acoustics_reflect.comp, source
+ * pick q < K), K = min(live sources, pc.rain).
+ *   diffuse rain (records that end on a surface): a shadow ray from the hit to the q-th pick; if clear, energy
+ *     w T (1-a) s cos / (pi d^2) D air into that source's histogram at (path + d) / c, in order-1 SH of the ray's first
+ *     direction (where it arrives from at the listener);
+ *   detection (records that began with a specular reflection): the segment against the detection spheres of the live
+ *     sources q, q + K, q + 2K, ...: w T / (pi r^2) D air; when every reflection before it was specular and there
+ *     were at most three, an early specular path instead: its planes key the source's tap table and the exact
+ *     image-source path is written there.
+ * Energies are stored relative to the source's free-field direct energy (x |S - L|^2), fixed point. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_common.glsl"
+
+layout(local_size_x = 64) in;
+
+uint planeKey(vec4 p)
+{
+    ivec3 qn = ivec3(round(p.xyz * 64.0));
+    int qd = int(round(p.w * 20.0));
+    return acHash(uint(qn.x) * 73856093u ^ uint(qn.y) * 19349663u ^ uint(qn.z) * 83492791u ^ uint(qd) * 2654435761u);
+}
+
+/* the exact image-source path through the planes of `ray` (listener side first): every reflection point must be
+   where a trace from the previous point first meets a surface, and the last leg must reach the source */
+bool tapValid(uint ray, uint order, vec3 L, vec3 S)
+{
+    vec3 imgs[4];
+    imgs[order] = S;
+    for (int k = int(order) - 1; k >= 0; k--) {
+        vec4 pl = rayRecs[ray].plane[k];
+        imgs[k] = imgs[k + 1] - 2.0 * (dot(pl.xyz, imgs[k + 1]) - pl.w) * pl.xyz;
+    }
+    vec3 Q = L;
+    for (uint k = 0u; k < order; k++) {
+        vec4 pl = rayRecs[ray].plane[k];
+        vec3 v = imgs[k] - Q;
+        float den = dot(pl.xyz, v);
+        if (abs(den) < 1e-6) return false;
+        float t = (pl.w - dot(pl.xyz, Q)) / den;
+        if (t <= 1e-4 || t >= 1.0) return false;
+        vec3 P = Q + v * t;
+        vec3 seg = P - Q;
+        float l = length(seg);
+        AcHit h;
+        if (!acTrace(Q, seg / l, l + 0.05, false, h)) return false;
+        if (abs(h.t - l) > 0.03) return false;
+        Q = P + pl.xyz * 1e-3 * sign(dot(pl.xyz, L - P) + 1e-9);
+    }
+    vec3 last = S - Q;
+    float l = length(last);
+    if (l <= AC_SHELL) return true;
+    AcHit h;
+    return !acTrace(Q, last / l, l - AC_SHELL, true, h);
+}
+
+void tapInsert(uint j, uint ray, uint order, vec3 L, vec4 glo, vec4 ghi, float D)
+{
+    uint key = 0x9E3779B9u ^ order;
+    for (uint k = 0u; k < order; k++) key = acHash(key ^ planeKey(rayRecs[ray].plane[k]));
+    key |= 1u;
+    /* per order its own part of the table (order 1: 0..7, order 2: 8..23, order 3: 24..31), so the many higher-order
+       paths never crowd out the first-order ones */
+    uint lo = order == 1u ? 0u : order == 2u ? 8u : 24u, size = order == 2u ? 16u : 8u;
+    for (uint t = 0u; t < size; t++) {
+        uint e = lo + (key + t) % size;
+        uint prev = atomicCompSwap(outs[j].taps[e].key.x, 0u, key);
+        if (prev == 0u) {
+            /* the first to find it checks it once and writes the exact path (or marks it false: length 0) */
+            vec3 S = sources[j].pos.xyz;
+            bool ok = tapValid(ray, order, L, S);
+            vec3 img = S;
+            for (int k = int(order) - 1; k >= 0; k--) {
+                vec4 pl = rayRecs[ray].plane[k];
+                img -= 2.0 * (dot(pl.xyz, img) - pl.w) * pl.xyz;
+            }
+            vec3 v = img - L;
+            float len = length(v);
+            outs[j].taps[e].geo = vec4(ok ? len : 0.0, len > 1e-4 ? v / len : vec3(0.0));
+            outs[j].taps[e].g0 = sqrt(glo * D);
+            outs[j].taps[e].g1 = sqrt(ghi * D);
+            outs[j].taps[e].key.z = order;
+            outs[j].taps[e].key.w = ok ? 1u : 0u;
+            atomicAdd(outs[j].taps[e].key.y, 1u);
+            return;
+        }
+        if (prev == key) { atomicAdd(outs[j].taps[e].key.y, 1u); return; }
+    }
+}
+
+float relScale(uint j, vec3 L)
+{
+    if (j == AC_LISTENER) return 1.0;
+    vec3 v = sources[j].pos.xyz - L;
+    return max(dot(v, v), 0.25);
+}
+
+void deposit(uint j, float pathLen, vec4 elo, vec4 ehi, vec3 dir0, vec3 L)
+{
+    uint bin = uint(pathLen / AC_SPEED / pc.binS);
+    if (bin >= pc.bins) return;
+    float sc = relScale(j, L);
+    for (int b = 0; b < 8; b++) {
+        float e = (b < 4 ? elo[b] : ehi[b - 4]) * acAir(b, pathLen) * sc;
+        if (e > 1e-9) acHistAdd(j, bin, b, e, dir0);
+    }
+}
+
+void main()
+{
+    uint A = scratch[AC_LIVE];
+    uint K = min(A, max(pc.rain, 1u));
+    uint B = pc.bounces + 1u;
+    uint id = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * gl_NumWorkGroups.x * 64u;
+    uint r = id / K + pc.rayBase * B, q = id % K;
+    if (r >= min(pc.rays, pc.rayBase + pc.flags) * B) return;   /* pc.flags = rays in this batch */
+    AcRec rec = recs[r];
+    uint flags = floatBitsToUint(rec.o.w);
+    if ((flags & AC_REC_VALID) == 0u) return;
+    uint ray = r / B;
+    vec3 L = sources[AC_LISTENER].pos.xyz;
+    vec3 dir0 = rayRecs[ray].dir0.xyz;
+    float detK = sqrt(4.0 / float(pc.rays));
+    vec3 o = rec.o.xyz;
+    vec3 seg = rec.p.xyz - o;
+    float segEnd = length(seg);
+    vec3 d = segEnd > 1e-6 ? seg / segEnd : rec.n.xyz;
+    float len0 = rec.p.w - segEnd;   /* path length where the segment begins */
+
+    /* diffuse rain from the hit at the end of this record */
+    if ((flags & AC_REC_HIT) != 0u) {
+        uint j;
+        float pickW = float(A) / float(K);
+        if (K == A) j = scratch[AC_LIVE + 1u + q];
+        else {
+            uint rng = acHash(pc.seed ^ acHash(r * 7919u + q * 104729u + 3u));
+            j = scratch[AC_LIVE + 1u + min(uint(acRand(rng) * float(A)), A - 1u)];
+        }
+        vec3 P = rec.p.xyz, n = rec.n.xyz;
+        vec3 toS = sources[j].pos.xyz - P;
+        float dS = length(toS);
+        vec3 wd = dS > 1e-3 ? toS / dS : n;
+        float cosv = dot(n, wd);
+        if (dS > 1e-3 && cosv > 0.0) {
+            float stop = j == AC_LISTENER ? 0.05 : max(sources[j].pos.w, AC_SHELL);
+            AcHit sh;
+            if (dS <= stop + 2e-3 || !acTrace(P + n * 1e-3, wd, dS - stop, true, sh)) {
+                AcMaterial m = mats[floatBitsToUint(rec.n.w)];
+                float k = cosv / (AC_PI * dS * dS) * acDirectivity(j, -wd) * pickW;
+                deposit(j, rec.p.w + dS, rec.t0 * (vec4(1.0) - m.a0) * m.s0 * k, rec.t1 * (vec4(1.0) - m.a1) * m.s1 * k, dir0, L);
+            }
+        }
+    }
+    /* detection spheres along a segment that began with a specular reflection */
+    if ((flags & AC_REC_SPEC) != 0u) {
+        uint order = (flags >> 8) & 0xFFu;
+        bool specOnly = (flags & AC_REC_SPECONLY) != 0u;
+        for (uint jj = q; jj < A; jj += K) {
+            uint j = scratch[AC_LIVE + 1u + jj];
+            vec3 v = sources[j].pos.xyz - o;
+            float tc = dot(v, d);
+            if (tc <= 0.0 || tc >= segEnd) continue;
+            float lc = len0 + tc;
+            float rad = clamp(lc * detK, 0.3, 1.0);   /* a sphere wider than the room would miss rays it never sees */
+            float dist2 = dot(v, v) - tc * tc;
+            bool tap = specOnly && order <= 3u && j != AC_LISTENER;
+            /* an early specular path only has to be found: its energy comes from the exact image source, so it is
+               looked for in a wide sphere (and checked once, tapValid) */
+            float radTap = clamp(lc * 0.15, 1.0, 12.0);
+            if (dist2 >= (tap ? radTap * radTap : rad * rad)) continue;
+            float D = acDirectivity(j, -d);
+            if (tap) {
+                tapInsert(j, ray, order, L, rec.g0, rec.g1, D);
+            } else {
+                float k = D / (AC_PI * rad * rad);
+                deposit(j, lc, rec.t0 * k, rec.t1 * k, dir0, L);
+            }
+        }
+    }
+}

@@ -3,8 +3,12 @@
 // into an .mp4. A screenshot of the same window goes through SCScreenshotManager into a PNG.
 //
 // Everything here is asynchronous: the calls return at once, the work happens on ScreenCaptureKit's queues, and the
-// editor polls agpu_rec_state() each frame. Screen Recording permission is only ever checked (never asked for):
-// asking would put up a system dialog.
+// editor polls agpu_rec_state() each frame. Screen Recording permission is checked by agpu_rec_permission() and asked
+// for only by agpu_rec_request_permission(), which the editor calls on a person's click, never in a test run (it
+// puts up the system's dialog and adds the launching app to the list in System Settings).
+//
+// The .mp4 is created when the first frame arrives (the writer is made then), and removed again when writing fails:
+// a recording that never got a frame leaves no file behind.
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
@@ -29,6 +33,10 @@ static void set_error(NSString* text)
 @property(strong) SCStream* stream;
 @property(strong) AVAssetWriter* writer;
 @property(strong) AVAssetWriterInput* video;
+@property(strong) NSURL* url;
+@property size_t width;
+@property size_t height;
+@property int fps;
 @property(strong) dispatch_queue_t queue;
 @property BOOL sessionStarted;
 @end
@@ -46,10 +54,42 @@ static AgpuRecorder* g_recorder;
     if ([info[SCStreamFrameInfoStatus] integerValue] != SCFrameStatusComplete) return;
     if (!CMSampleBufferGetImageBuffer(sample)) return;
     if (!self.sessionStarted) {
+        // the first frame: only now is the file made
+        if (![self openWriter]) {
+            [self.stream stopCaptureWithCompletionHandler:^(NSError* e) { (void)e; }];
+            [self finish];
+            return;
+        }
         [self.writer startSessionAtSourceTime:CMSampleBufferGetPresentationTimeStamp(sample)];
         self.sessionStarted = YES;
     }
     if (self.video.readyForMoreMediaData && [self.video appendSampleBuffer:sample]) atomic_fetch_add(&g_frames, 1);
+}
+
+- (BOOL)openWriter
+{
+    NSError* e = nil;
+    [[NSFileManager defaultManager] removeItemAtURL:self.url error:nil];
+    self.writer = [[AVAssetWriter alloc] initWithURL:self.url fileType:AVFileTypeMPEG4 error:&e];
+    if (!self.writer) { set_error(e.localizedDescription ?: @"the video file could not be made"); return NO; }
+    size_t width = self.width, height = self.height;
+    int fps = self.fps;
+    NSDictionary* settings = @{
+        AVVideoCodecKey : AVVideoCodecTypeH264,
+        AVVideoWidthKey : @(width),
+        AVVideoHeightKey : @(height),
+        AVVideoCompressionPropertiesKey : @{ AVVideoAverageBitRateKey : @((NSInteger)(width * height * 4)), AVVideoExpectedSourceFrameRateKey : @(fps), AVVideoMaxKeyFrameIntervalKey : @(fps * 2) },
+    };
+    self.video = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];
+    self.video.expectsMediaDataInRealTime = YES;   // no transform: the file is upright
+    [self.writer addInput:self.video];
+    if (![self.writer startWriting]) {
+        set_error(self.writer.error.localizedDescription ?: @"the video file could not be started");
+        self.writer = nil;
+        [[NSFileManager defaultManager] removeItemAtURL:self.url error:nil];
+        return NO;
+    }
+    return YES;
 }
 
 - (void)stream:(SCStream*)stream didStopWithError:(NSError*)error
@@ -62,16 +102,20 @@ static AgpuRecorder* g_recorder;
 {
     if (atomic_exchange(&g_state, REC_FINISHING) == REC_FINISHING) return;
     dispatch_async(self.queue, ^{
-        [self.video markAsFinished];
-        if (self.sessionStarted) {
+        if (self.sessionStarted && self.writer) {
+            [self.video markAsFinished];
             [self.writer finishWritingWithCompletionHandler:^{
-                if (self.writer.status == AVAssetWriterStatusFailed) set_error(self.writer.error.localizedDescription);
+                if (self.writer.status == AVAssetWriterStatusFailed || atomic_load(&g_frames) == 0) {
+                    set_error(self.writer.error.localizedDescription ?: @"no frame was written");
+                    [[NSFileManager defaultManager] removeItemAtURL:self.url error:nil];
+                }
                 g_recorder = nil;
                 atomic_store(&g_state, REC_IDLE);
             }];
         } else {
-            [self.writer cancelWriting];
-            set_error(@"no frame was captured");
+            if (self.writer) [self.writer cancelWriting];
+            [[NSFileManager defaultManager] removeItemAtURL:self.url error:nil];
+            if (!g_error[0]) set_error(@"no frame was captured");
             g_recorder = nil;
             atomic_store(&g_state, REC_IDLE);
         }
@@ -91,6 +135,9 @@ static void with_window(uint32_t window_id, void (^then)(SCWindow* window, NSStr
 
 /* 1 when this process may capture the screen. Never prompts. */
 int agpu_rec_permission(void) { return CGPreflightScreenCaptureAccess() ? 1 : 0; }
+/* Asks macOS for the permission: its own dialog, and the launching app appears in System Settings' list. Only for a
+   person's click. 1 when granted already (a grant made now counts after the editor restarts). */
+int agpu_rec_request_permission(void) { return CGRequestScreenCaptureAccess() ? 1 : 0; }
 int agpu_rec_state(void) { return atomic_load(&g_state); }
 unsigned long long agpu_rec_frames(void) { return atomic_load(&g_frames); }
 const char* agpu_rec_error(void) { return g_error; }
@@ -124,30 +171,20 @@ int agpu_rec_start(uint32_t window_id, const char* path, int fps)
         snprintf(g_info, sizeof g_info, "%zux%zu @ %d fps", width, height, fps);
 
         NSError* e = nil;
-        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         AgpuRecorder* r = [AgpuRecorder new];
         r.queue = dispatch_queue_create("agpu.recorder", DISPATCH_QUEUE_SERIAL);
-        r.writer = [[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&e];
-        if (!r.writer) { set_error(e.localizedDescription); atomic_store(&g_state, REC_IDLE); return; }
-        NSDictionary* settings = @{
-            AVVideoCodecKey : AVVideoCodecTypeH264,
-            AVVideoWidthKey : @(width),
-            AVVideoHeightKey : @(height),
-            AVVideoCompressionPropertiesKey : @{ AVVideoAverageBitRateKey : @((NSInteger)(width * height * 4)), AVVideoExpectedSourceFrameRateKey : @(fps), AVVideoMaxKeyFrameIntervalKey : @(fps * 2) },
-        };
-        r.video = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];
-        r.video.expectsMediaDataInRealTime = YES;   // no transform: the file is upright
-        [r.writer addInput:r.video];
-        if (![r.writer startWriting]) { set_error(r.writer.error.localizedDescription); atomic_store(&g_state, REC_IDLE); return; }
+        r.url = url;
+        r.width = width;
+        r.height = height;
+        r.fps = fps;
         r.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:r];
         if (![r.stream addStreamOutput:r type:SCStreamOutputTypeScreen sampleHandlerQueue:r.queue error:&e]) {
-            set_error(e.localizedDescription); [r.writer cancelWriting]; atomic_store(&g_state, REC_IDLE); return;
+            set_error(e.localizedDescription); atomic_store(&g_state, REC_IDLE); return;
         }
         g_recorder = r;
         [r.stream startCaptureWithCompletionHandler:^(NSError* start_error) {
             if (start_error) {
                 set_error(start_error.localizedDescription);
-                [r.writer cancelWriting];
                 g_recorder = nil;
                 atomic_store(&g_state, REC_IDLE);
             } else {

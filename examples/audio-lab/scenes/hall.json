@@ -1,0 +1,537 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Stone hall",
+  "what": "A 24 m x 22 m x 60 m stone nave with two rows of pillars; the source 15 m ahead."
+ },
+ "camera": {
+  "position": [
+   0,
+   1.6,
+   10
+  ],
+  "target": [
+   0,
+   1.8,
+   -5
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 0,
+   "shadows": false
+  },
+  "ambient": [
+   0.06,
+   0.06,
+   0.065
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "stone",
+   "color": [
+    0.72,
+    0.66,
+    0.55,
+    1
+   ],
+   "roughness": 0.8,
+   "acoustic": "stone"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "position": [
+    0,
+    -0.5,
+    -10
+   ],
+   "scale": [
+    26,
+    1,
+    62
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 2,
+   "name": "Ceiling",
+   "position": [
+    0,
+    22.5,
+    -10
+   ],
+   "scale": [
+    26,
+    1,
+    62
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 3,
+   "name": "Wall Left",
+   "position": [
+    -12.5,
+    11,
+    -10
+   ],
+   "scale": [
+    1,
+    22,
+    62
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 4,
+   "name": "Wall Right",
+   "position": [
+    12.5,
+    11,
+    -10
+   ],
+   "scale": [
+    1,
+    22,
+    62
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 5,
+   "name": "Wall Front",
+   "position": [
+    0,
+    11,
+    -40.5
+   ],
+   "scale": [
+    24,
+    22,
+    1
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 6,
+   "name": "Wall Back",
+   "position": [
+    0,
+    11,
+    20.5
+   ],
+   "scale": [
+    24,
+    22,
+    1
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 7,
+   "name": "Pillar L-34",
+   "position": [
+    -7,
+    9,
+    -34
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 8,
+   "name": "Pillar R-34",
+   "position": [
+    7,
+    9,
+    -34
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 9,
+   "name": "Pillar L-26",
+   "position": [
+    -7,
+    9,
+    -26
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 10,
+   "name": "Pillar R-26",
+   "position": [
+    7,
+    9,
+    -26
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 11,
+   "name": "Pillar L-18",
+   "position": [
+    -7,
+    9,
+    -18
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 12,
+   "name": "Pillar R-18",
+   "position": [
+    7,
+    9,
+    -18
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 13,
+   "name": "Pillar L-10",
+   "position": [
+    -7,
+    9,
+    -10
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 14,
+   "name": "Pillar R-10",
+   "position": [
+    7,
+    9,
+    -10
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 15,
+   "name": "Pillar L-2",
+   "position": [
+    -7,
+    9,
+    -2
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 16,
+   "name": "Pillar R-2",
+   "position": [
+    7,
+    9,
+    -2
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 17,
+   "name": "Pillar L6",
+   "position": [
+    -7,
+    9,
+    6
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 18,
+   "name": "Pillar R6",
+   "position": [
+    7,
+    9,
+    6
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 19,
+   "name": "Pillar L14",
+   "position": [
+    -7,
+    9,
+    14
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 20,
+   "name": "Pillar R14",
+   "position": [
+    7,
+    9,
+    14
+   ],
+   "scale": [
+    1.4,
+    18,
+    1.4
+   ],
+   "mesh": "box",
+   "material": "stone"
+  },
+  {
+   "id": 21,
+   "name": "Source",
+   "position": [
+    0,
+    1.8,
+    -5
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 0,
+     "Interval": 8,
+     "Slot": 0
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    -35
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    -25
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    -15
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    -5
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    5
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    16,
+    15
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 4,
+   "range": 30
+  }
+ ]
+}

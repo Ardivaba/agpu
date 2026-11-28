@@ -41,7 +41,13 @@ const fail = (m) => { console.error("frontier-web: " + m); process.exit(1); };
 if (!opt("--out")) fail("usage: node tools/web/frontier-web.mjs --out <dir> [--player <sgpu-player>] [--runtime <dir>] [--keep]");
 const OUT = path.resolve(opt("--out"));
 const exe = process.platform === "win32" ? ".exe" : "";
-const PLAYER = opt("--player") || [path.join(REPO, "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player" + exe)].find((p) => fs.existsSync(p));
+// the engine of the current sources (tools/engine-runtime.mjs); --player / --runtime override
+let PLAYER = opt("--player"), RUNTIME = opt("--runtime") ? path.resolve(opt("--runtime")) : null;
+if (!PLAYER && !RUNTIME) {
+  try { const rt = await (await import("../engine-runtime.mjs")).engineRuntime({ web: true, kernels: false, log: (m) => console.log("frontier-web: engine: " + m) }); PLAYER = rt.player; RUNTIME = rt.runtime; }
+  catch (e) { fail(String(e.message || e)); }
+}
+if (!PLAYER) PLAYER = [path.join(REPO, "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player" + exe)].find((p) => fs.existsSync(p));
 if (!PLAYER) fail("no native sgpu-player found (node build.mjs, or --player)");
 const NAMES = { camp: "Camp", outpost: "Outpost", harvest: "Harvest", compound: "Compound", town: "Town" };
 // the key art each scene recreates (the page's Reference toggle)
@@ -155,7 +161,7 @@ for (const t of allTextures) {
 console.log(`frontier-web: ${allTextures.size} textures -> ${chainCount} block chains from the original images`);
 
 // ---------------------------------------------------------------- 3. the export
-const args = [path.join(here, "export.mjs"), "--game", WEB, "--out", OUT, "--tools", "--all", "--title", "Frontier", ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
+const args = [path.join(here, "export.mjs"), "--game", WEB, "--out", OUT, "--tools", "--all", "--title", "Frontier", ...(RUNTIME ? ["--runtime", RUNTIME] : [])];
 const ex = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 1 << 26 });
 const exported = /SGPU_WEB_EXPORT (\{.*\})/.exec(ex.stdout || "");
 if (ex.status !== 0 || !exported) fail(`the export failed:\n${ex.stdout}\n${ex.stderr}`);

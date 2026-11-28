@@ -543,6 +543,8 @@ impl Root {
                     self.create_error = None;
                 }
                 "form-submit" => self.submit(),
+                // pointer-check:PATH (native_input.rs): also with no project open (after project.close)
+                _ if action.starts_with("pointer-check:") => crate::native_input::pointer_check(&action["pointer-check:".len()..]),
                 // the window's close button: the same question the real button's handler asks (main.rs)
                 "close-button" => {
                     if self.should_close(cx) {
@@ -921,16 +923,7 @@ pub fn toolbar_buttons(info: &ProjectInfo) -> Vec<AnyElement> {
             })
             .into_any_element(),
     ];
-    if info.scenes.len() > 1 || info.loose_scene.is_some() {
-        all.push(
-            button("scene", format!("scene: {}  v", info.scene_name()), RAISED)
-                .on_click(|_, window, _| {
-                    project::request(Request::Projects);
-                    window.refresh();
-                })
-                .into_any_element(),
-        );
-    }
+    // the scene button is a picker of the project's scenes: Shell::toolbar_scene_picker (ui.rs)
     all
 }
 
@@ -940,6 +933,10 @@ impl Render for Root {
             // the shell was dropped a frame ago: its hosts are gone when the process ends
             if !self.closing.as_ref().is_some_and(|old| old.upgrade().is_some()) {
                 eprintln!("agpu-editor: quitting, child processes left: {:?}", project::child_processes());
+                crate::native_input::release_because("quit");
+                if crate::recorder::state() != crate::recorder::State::Idle && crate::recorder::finish_before_quit(std::time::Duration::from_secs(4)) {
+                    eprintln!("agpu-editor: the running recording was finished before quitting");
+                }
                 cx.quit();
             }
         } else {

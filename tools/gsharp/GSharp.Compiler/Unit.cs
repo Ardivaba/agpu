@@ -206,12 +206,16 @@ sealed class Unit
 		if ( animAttr is not null )
 		{
 			int joints = 96, poses = 8;
+			bool rootMotion = false;
 			foreach ( var na in animAttr.NamedArguments )
 			{
+				if ( na.Key == "RootMotion" ) rootMotion = na.Value.Value is true;
 				if ( na.Key == "Joints" ) joints = Convert.ToInt32( na.Value.Value, CultureInfo.InvariantCulture );
 				if ( na.Key == "Poses" ) poses = Convert.ToInt32( na.Value.Value, CultureInfo.InvariantCulture );
 			}
-			sb.Append( "//@ anim joints=" ).Append( joints ).Append( " poses=" ).Append( poses ).Append( '\n' );
+			sb.Append( "//@ anim joints=" ).Append( joints ).Append( " poses=" ).Append( poses );
+			if ( rootMotion ) sb.Append( " rootmotion=1" );
+			sb.Append( '\n' );
 		}
 	}
 
@@ -396,6 +400,20 @@ sealed class Unit
 			}
 		}
 		if ( type.ToDisplayString() == "Sandbox.Color" && !f.Attrs.Contains( "Color" ) ) f.Attrs.Add( "Color" );
+		// an enum field: its members for the inspector's drop-down (schema "options"), in chunks the runtime's attribute
+		// arguments hold (comp_parse.c: 160 characters each)
+		if ( type.TypeKind == TypeKind.Enum )
+		{
+			var chunk = new StringBuilder();
+			foreach ( var e in type.GetMembers().OfType<IFieldSymbol>().Where( x => x.HasConstantValue ) )
+			{
+				var item = $"{e.Name}={Convert.ToInt64( e.ConstantValue, CultureInfo.InvariantCulture )}";
+				if ( chunk.Length > 0 && chunk.Length + 1 + item.Length > 150 ) { f.Attrs.Add( $"Options({Translator.Quote( chunk.ToString() )})" ); chunk.Clear(); }
+				if ( chunk.Length > 0 ) chunk.Append( ';' );
+				chunk.Append( item );
+			}
+			if ( chunk.Length > 0 ) f.Attrs.Add( $"Options({Translator.Quote( chunk.ToString() )})" );
+		}
 		if ( !m.Has( "Description" ) && Translator.DocSummary( m ) is string doc ) f.Attrs.Add( $"Description({Translator.Quote( doc )})" );
 	}
 
@@ -811,9 +829,11 @@ sealed class Unit
 		var eval = f.Name + "_sgeval";
 		void Memo()
 		{
-			w.Write( new GLine( "", 0, 0, $"bool {f.Name}_sgdone = false;" ) );
+			// per instance: one invocation can visit several instances (OnRenderPixel loops over every sphere of a type
+			// for its pixel), and a value cached for the first must not answer for the next (tests/gsharp traced)
+			w.Write( new GLine( "", 0, 0, $"uint {f.Name}_sgfor = 0xFFFFFFFFu;" ) );
 			w.Write( new GLine( "", 0, 0, $"{type} {f.Name}_sgvalue;" ) );
-			w.Write( new GLine( "", 0, 0, $"{type} {f.Name}() {{ if (!{f.Name}_sgdone) {{ {f.Name}_sgvalue = {eval}(); {f.Name}_sgdone = true; }} return {f.Name}_sgvalue; }}" ) );
+			w.Write( new GLine( "", 0, 0, $"{type} {f.Name}() {{ if ({f.Name}_sgfor != _sgIndex) {{ {f.Name}_sgvalue = {eval}(); {f.Name}_sgfor = _sgIndex; }} return {f.Name}_sgvalue; }}" ) );
 		}
 		w.Write( new GLine( "", 0, 0, "#ifdef SGPU_COMPUTE" ) );
 		if ( _frame.TryGetValue( f, out var cslot ) && _frameCompute.Contains( f ) )

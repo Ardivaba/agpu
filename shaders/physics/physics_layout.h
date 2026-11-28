@@ -42,6 +42,8 @@
 #define BO_KTPOS          52  /* xyz kinematic target position (SGP_BODY_KTARGET) */
 #define BO_ENTITY         55  /* uint scene / editor entity id (0 = none, e.g. GPU-spawned bodies) */
 #define BO_KTROT          56  /* kinematic target rotation */
+#define BO_RAGMASK        56  /* ragdoll parts (BO_GROUP has SGP_GROUP_RAGDOLL; they never have a kinematic target): 2 uints, bit q =
+                                 never collides with part q of its own ragdoll (jointed, overlapping in the bind pose, listed) */
 #define BO_GEN            60  /* uint generation, incremented on spawn/destroy */
 #define BO_MESH           61  /* uint mesh id (shape mesh) */
 #define BO_GROUP          62  /* uint collision group: bodies with the same nonzero group never collide */
@@ -94,7 +96,7 @@
 #define BODY_LIST_CAP   32    /* Jacobi: max contacts per body (adjacency list) */
 #define COLOR_SLOTS     16    /* graph-colour Gauss-Seidel: contact colours */
 #define JOINT_COLORS    8     /* joint colours (rest go to a serial overflow pass) */
-#define JOINT_FLOATS    32
+#define JOINT_FLOATS    64
 #define SGP_PAIR_SUB    0x80000000u   /* set on the A index of the 2nd mesh manifold of a pair */
 #define SGP_SH_BODY_MASK      0x000FFFFFu  /* shape handle: body index */
 #define SGP_SH_CHILD_SHIFT    20           /* | child index << 20 (compound children) */
@@ -102,14 +104,14 @@
 #define SGP_SH_CHILD          0x04000000u  /* handle refers to a compound child */
 #define SGP_COMPOUND_MAX_CHILDREN 64
 
-/* joint record (32 floats) */
+/* joint record (64 floats) */
 #define JO_BODYA    0   /* uint */
 #define JO_BODYB    1   /* uint */
 #define JO_LOCALA   2   /* xyz anchor in A's local frame */
 #define JO_LOCALB   5   /* xyz anchor in B's local frame */
 #define JO_FRAMEA   8   /* quat: joint frame in A (x axis = twist axis) */
 #define JO_FRAMEB   12  /* quat: joint frame in B */
-#define JO_SWING    16  /* swing cone half angle (rad), 0 = free */
+#define JO_SWING    16  /* swing cone half angle about the frame's Y (rad), 0 = free; with JO_SWINGZ an ellipse */
 #define JO_TWISTMIN 17
 #define JO_TWISTMAX 18
 #define JO_TWISTON  19  /* > 0.5 enables the twist limit */
@@ -120,6 +122,26 @@
 #define JO_COLOR    24  /* uint colour (internal) */
 #define JO_USER     25  /* uint user id */
 #define JO_IMPULSE  26  /* |linear impulse| of the last substep (read by gameplay for damage/sounds) */
+#define JO_FLAGS    27  /* uint SGP_JOINT_* */
+#define JO_SWINGZ   28  /* swing half angle about the frame's Z (rad); 0 = JO_SWING (a circular cone) */
+#define JO_FRICTION 29  /* max friction torque (N m) against any relative rotation; 0 = none */
+#define JO_DRIVE_HZ 30  /* angular drive toward JO_TARGET: frequency (Hz), 0 = no drive */
+#define JO_DRIVE_ZETA 31 /* damping ratio */
+#define JO_DRIVE_MAX 32 /* max drive torque (N m), 0 = unlimited */
+#define JO_DRIVE_SCALE 33 /* runtime strength 0..1 (scales the max torque; 0 = off) */
+#define JO_TARGET   34  /* quat: target rotation of frame B relative to frame A */
+#define JO_ACC_LIN  38  /* xyz accumulated linear impulse of the substep (world; warm start) */
+#define JO_ACC_SWING 41 /* accumulated swing impulses: (cone limit, 0) or, SGP_JOINT_HINGE, the two locked axes (Y, Z) */
+#define JO_ACC_TWIST 43 /* accumulated twist limit impulses: lower, upper */
+#define JO_ACC_FRICTION 45 /* xyz accumulated friction impulse (world) */
+#define JO_ACC_DRIVE 48 /* xyz accumulated drive impulse (world) */
+#define JO_BIAS_CAP 51  /* rad/s: how fast a violated angular limit is pushed back, growing to JOINT_MAX_BIAS (0 = that) */
+#define SGP_JOINT_HINGE 1u     /* the swing is locked (two rows): the joint only turns about its X axis, within the twist limits */
+/* SGP_CMD_JOINT_PARAMS arg bits: which groups the command sets */
+#define SGP_JOINT_SET_LIMITS 1u /* a = (asfloat flags, swing Z, friction torque, unused), d.y = start bias cap (JO_BIAS_CAP) */
+#define SGP_JOINT_SET_DRIVE  2u /* b = (hertz, damping ratio, max torque, unused) */
+#define SGP_JOINT_SET_TARGET 4u /* c = target quaternion */
+#define SGP_JOINT_SET_SCALE  8u /* d.x = drive strength */
 
 /* ------------------------------------------------------------------ counters (uint, binding SGP_B_COUNTERS) */
 #define SGC_PAIRS           0
@@ -254,13 +276,14 @@
 #define SGP_CMD_RAGDOLL          17  /* body = scene instance slot, arg = SGP_RAGDOLL_*; a = impulse (a.w > 0.5: present),
                                         b = world point (b.w > 0.5: present), c.x = fade seconds (stop) / weight (blend).
                                         Consumed by the ragdoll kernels; CmdApply ignores it. */
+#define SGP_CMD_JOINT_PARAMS     18  /* body = joint slot, arg = SGP_JOINT_SET_* bits; applied after the joints are created */
 #define SGP_RAGDOLL_START  1u
 #define SGP_RAGDOLL_STOP   2u
 #define SGP_RAGDOLL_BLEND  3u
 #define SGP_DESTROY_KEEP_SLOT 1u /* SGP_CMD_DESTROY arg: the slot is not returned to the free stack (ragdoll pool) */
 
 /* ragdoll part collision group (BO_GROUP): RAGDOLL | SELF? | id << 14 | part << 7 | parent part (127 = none). Parts of
-   one ragdoll never collide unless SELF is set; with SELF, parent/child and sibling parts still do not. */
+   one ragdoll never collide unless SELF is set; with SELF, the pairs in the parts' BO_RAGMASK still do not. */
 #define SGP_GROUP_RAGDOLL  0x80000000u
 #define SGP_GROUP_SELF     0x40000000u
 #define SGP_GROUP_ID_MASK  0x3FFFC000u
@@ -272,19 +295,28 @@
 #define RGH_ADDR2     2   /* (skeletons lo, hi, jointInfo lo, hi) */
 #define RGH_INFO      3   /* (slot capacity, scene instance capacity, skeleton count, asfloat frame time) */
 #define RGH_POOL      4   /* (body base, joint base, block size, block count) */
+#define RGH_ADDR3     5   /* (ragdollPose lo, hi, animTarget lo, hi): animation as code (SG_SKIN_CODE); 0 = none */
+#define RGH_ADDR4     6   /* (motion lo, hi, 0, 0): SgBoneMotion per palette entry (velocity.w = ragdoll weight,
+                             position.w = drive strength); 0 = none */
 #define RGH_WORDS4    8
 #define RGS_WORDS4    6   /* (desc, block, state, 0) (reqStart, reqStop, reqBlend, reqImpulse) (impulse) (point, has)
                              (weight, fade rate, req fade, req weight) (follow offset) */
 #define RGS_ACTIVE    1u
 #define RGS_FADING    2u
-#define RGT_WORDS4    2   /* tracking per slot part: previous, current (world position, frame time) */
+#define RGT_WORDS4    4   /* tracking per slot part: (world position, tick time) (velocity, 0) (rotation) (angular velocity, 0) */
 /* asset buffer, uint4 units: [0] (desc count, part base, joint base, map base); desc d at 1 + 2d:
    (part first, part count, joint first, joint count) (map first (uint words from map base * 4), map count, flags, skeleton);
    part = RGP_WORDS4 x uint4: (joint, parent part, shape, mass) (dims, friction) (joint->body position, linear damping)
-   (joint->body rotation) (angular damping, restitution, gravity scale, flags);
-   joint = RGJ_WORDS4 x uint4: (part a, part b, mode, swing) (anchor in a, twist min) (anchor in b, twist max) (frame a) (frame b) */
-#define RGP_WORDS4    5
-#define RGJ_WORDS4    5
+   (joint->body rotation) (angular damping, restitution, gravity scale, flags) (no-collide mask lo, hi, inertia scale, 0);
+   joint = RGJ_WORDS4 x uint4: (part a, part b, mode, swing) (anchor in a, twist min) (anchor in b, twist max) (frame a) (frame b)
+   (SGP_JOINT_* flags, swing Z, friction torque, drive strength) (drive hertz, damping ratio, max torque, 0) (drive target) */
+#define RGP_WORDS4    6
+#define RGJ_WORDS4    8
+#define RG_LOCAL_KICK 12.0 /* m/s: the most a hit's impulse changes the velocity of the part it lands on; the rest of the
+                              impulse goes to the whole body by mass (a 137 N s hit on a 2 kg forearm is not 68 m/s) */
+#define RG_MAX_PARTS 32    /* parts of a ragdoll whose start pose is projected onto the joint limits (RgSpawn) */
+#define RG_SETTLE_BIAS 0.0 /* rad/s: > 0 = a starting ragdoll pushes violated limits back this slowly at first (x1.15 a substep); off: the start pose is projected onto the limits instead (RgSpawn), and a hard hit in the first ticks needs the full rate */
+#define RG_MAX_ANGULAR 36.0 /* rad/s: ragdoll parts never spin faster (a limb at more than six turns a second is a solver error; docs/ragdolls.md: under 40) */
 #define RGP_FIXED_SIZE 1u  /* part flag: hull / compound dims hold an id and do not scale */
 #define RGD_SELF      1u   /* desc flag: self collision */
 

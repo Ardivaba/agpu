@@ -835,6 +835,10 @@ its GLSL as a `[Glsl( "template" )]`, so the API is data and `gsc --api` prints 
   tracing off (nothing hidden, no reverb). Slots are 0 ..
   `sgpu.events.voices` - 1 (default 32). Each listed sound is decoded once, on its first play, and kept
   (`sgpu.events.preload: true` decodes them all when the game starts).
+* Acoustics ([`audio.md`](audio.md)): `Sound.SetSource( slot, radius, directivity, sharpness, simulate, priority )` (a
+  slot's size in inches, 0 omni .. 0.5 cardioid .. 1 dipole, its power, reflections on / off, budget priority 0..255;
+  sticky), `Sound.Orient( slot, rotation )` (the way it faces), `Acoustics.SetMaterial( gameObject, "carpet" )` (or an
+  index: the built-ins, then project.json `sgpu.audio.materials`; the name is checked at compile time).
 * Raw GLSL: `Glsl.mix`, `Glsl.mod`, `Glsl.sgPlayerKey`, `Glsl.iTime`... (`using static Sandbox.Gpu.Glsl;`).
 
 The s&box-style helpers that GLSL lacks are engine GLSL too, in `shaders/components/sgpu_gsharp.glsl`

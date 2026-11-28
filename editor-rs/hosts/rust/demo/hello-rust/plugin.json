@@ -1,7 +1,8 @@
 { "id": "hello-rust", "name": "Hello (Rust)", "version": "0.1.0",
   "entry": "src/main.rs",
-  "capabilities": ["scene.read"],
-  "views":    [{ "id": "main", "title": "Hello Rust", "dock": "left" }],
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Hello Rust", "dock": "left" },
+               { "id": "components", "title": "Components (Rust)", "dock": "right" }],
   "commands": [{ "id": "hello-rust.reset", "title": "Hello Rust: Reset counter" }],
   "provides": [{ "service": "echo-rust", "methods": ["shout"] }],
   "uses":     ["echo-go"] }

@@ -12,7 +12,7 @@ pub type Result<T> = std::result::Result<T, BusError>;
 pub const CANCELLED: &str = "cancelled";
 
 /// Raw formats the engine reads as they are: the built-in `copy` importer warns on anything else.
-pub const NATIVE_FORMATS: &[&str] = &["glb", "gltf", "obj", "png", "jpg", "jpeg", "tga", "bmp", "psd", "gif", "hdr", "wav", "mp3", "flac", "sound", "glsl", "gs", "json"];
+pub const NATIVE_FORMATS: &[&str] = &["glb", "gltf", "obj", "png", "jpg", "jpeg", "tga", "bmp", "psd", "gif", "hdr", "wav", "mp3", "flac", "ogg", "sound", "glsl", "gs", "json"];
 
 /// The name of the built-in importer that copies a raw file unchanged.
 pub const COPY: &str = "copy";

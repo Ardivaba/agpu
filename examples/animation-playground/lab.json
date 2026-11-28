@@ -1,0 +1,1591 @@
+{
+	"schema": 1,
+	"camera": {
+		"position": [0, 2.2, 8],
+		"target": [0, 1, 0],
+		"fov": 50
+	},
+	"environment": {
+		"sky_top": [0.16, 0.3, 0.62],
+		"sky_horizon": [0.7, 0.78, 0.88],
+		"sun": {
+			"direction": [-0.45, -0.75, 0.5],
+			"color": [1, 0.93, 0.82],
+			"intensity": 3.2,
+			"shadows": true
+		},
+		"ambient": [0.3, 0.33, 0.38],
+		"shadows": {
+			"distance": 70,
+			"bias": 0.05,
+			"normalBias": 0.04,
+			"softness": 1,
+			"strength": 1
+		}
+	},
+	"materials": [
+		{
+			"name": "ground",
+			"color": [
+				0.33,
+				0.35,
+				0.33,
+				1
+			],
+			"roughness": 0.92
+		},
+		{
+			"name": "crate",
+			"color": [
+				0.78,
+				0.52,
+				0.2,
+				1
+			],
+			"roughness": 0.7
+		},
+		{
+			"name": "step",
+			"color": [
+				0.5,
+				0.48,
+				0.45,
+				1
+			],
+			"roughness": 0.8
+		}
+	],
+	"meshes": [
+		{
+			"name": "ground",
+			"primitive": "box",
+			"size": [400, 2, 400]
+		},
+		{
+			"name": "crate",
+			"primitive": "box",
+			"size": [0.42, 0.42, 0.42]
+		},
+		{
+			"name": "block",
+			"primitive": "box",
+			"size": [1, 1, 1]
+		},
+		{
+			"name": "soldier0",
+			"gltf": "models/soldiers/ScifiSoldier_01.glb",
+			"clips": [
+				"models/clips/locomotion.glb",
+				"models/clips/idles.glb",
+				"models/clips/emotes.glb"
+			]
+		},
+		{
+			"name": "soldier1",
+			"gltf": "models/soldiers/ScifiSoldier_02.glb"
+		},
+		{
+			"name": "soldier2",
+			"gltf": "models/soldiers/ScifiSoldier_03.glb"
+		},
+		{
+			"name": "soldier3",
+			"gltf": "models/soldiers/ScifiSoldier_04.glb"
+		},
+		{
+			"name": "soldier4",
+			"gltf": "models/soldiers/ScifiSoldier_05.glb"
+		},
+		{
+			"name": "soldier5",
+			"gltf": "models/soldiers/ScifiSoldier_06.glb"
+		},
+		{
+			"name": "soldier6",
+			"gltf": "models/soldiers/Mix_01.glb"
+		},
+		{
+			"name": "soldier7",
+			"gltf": "models/soldiers/Mix_02.glb"
+		},
+		{
+			"name": "soldier8",
+			"gltf": "models/soldiers/Mix_03.glb"
+		},
+		{
+			"name": "soldier9",
+			"gltf": "models/soldiers/Mix_04.glb"
+		},
+		{
+			"name": "soldier10",
+			"gltf": "models/soldiers/Mix_05.glb"
+		},
+		{
+			"name": "soldier11",
+			"gltf": "models/soldiers/Mix_06.glb"
+		},
+		{
+			"name": "soldier12",
+			"gltf": "models/soldiers/Mix_07.glb"
+		},
+		{
+			"name": "soldier13",
+			"gltf": "models/soldiers/Mix_08.glb"
+		},
+		{
+			"name": "soldier14",
+			"gltf": "models/soldiers/Mix_09.glb"
+		},
+		{
+			"name": "soldier15",
+			"gltf": "models/soldiers/Mix_10.glb"
+		}
+	],
+	"ragdolls": {
+		"sidekick": {
+			"space": "sgpu",
+			"selfCollision": true,
+			"mass": 80,
+			"parts": [
+				{
+					"bone": "pelvis",
+					"position": [0, 0.9102, -0.0282],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 11.09,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0841,
+							"start": [-0.1449, -0.0464, 0.0716],
+							"end": [0.1449, -0.0464, 0.0716]
+						}
+					]
+				},
+				{
+					"bone": "spine_01",
+					"position": [0, 0.9497, -0.0253],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 10.86,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.106,
+							"start": [-0.0617, 0.0966, 0.0162],
+							"end": [0.0617, 0.0966, 0.0162]
+						}
+					]
+				},
+				{
+					"bone": "spine_03",
+					"position": [0, 1.1429, -0.0085],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 16.88,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.1757,
+							"start": [-0.01, 0.16, -0.0368],
+							"end": [0.01, 0.16, -0.0368]
+						}
+					]
+				},
+				{
+					"bone": "neck_01",
+					"position": [0, 1.463, -0.0429],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 6.33,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "sphere",
+							"radius": 0.1059,
+							"center": [0, 0.1967, 0.0834]
+						},
+						{
+							"shape": "capsule",
+							"radius": 0.0582,
+							"start": [0, 0.0318, 0.0088],
+							"end": [0, 0.0957, 0.0292]
+						}
+					]
+				},
+				{
+					"bone": "upperarm_l",
+					"position": [0.1943, 1.3733, -0.0452],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 2.19,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0905,
+							"start": [0.0677, -0.0011, -0.0045],
+							"end": [0.2157, -0.0072, -0.0103]
+						}
+					]
+				},
+				{
+					"bone": "lowerarm_l",
+					"position": [0.478, 1.3633, -0.0562],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 1.25,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0804,
+							"start": [0.0599, -0.0049, 0.0003],
+							"end": [0.1809, -0.0094, 0.0033]
+						}
+					]
+				},
+				{
+					"bone": "hand_l",
+					"position": [0.7196, 1.3547, -0.0493],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 0.98,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.05,
+							"start": [0.0299, 0.0024, 0.0007],
+							"end": [0.1479, 0.0118, 0.0033]
+						}
+					]
+				},
+				{
+					"bone": "upperarm_r",
+					"position": [-0.1943, 1.3733, -0.0452],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 2.19,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0915,
+							"start": [-0.0684, -0.0026, -0.0063],
+							"end": [-0.2143, -0.0082, -0.0107]
+						}
+					]
+				},
+				{
+					"bone": "lowerarm_r",
+					"position": [-0.478, 1.3633, -0.0562],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 1.25,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0806,
+							"start": [-0.06, -0.0049, 0.0003],
+							"end": [-0.1809, -0.0095, 0.0037]
+						}
+					]
+				},
+				{
+					"bone": "hand_r",
+					"position": [-0.7196, 1.3547, -0.0493],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 0.98,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.05,
+							"start": [-0.0299, 0.0024, 0.0007],
+							"end": [-0.1493, 0.0119, 0.0034]
+						}
+					]
+				},
+				{
+					"bone": "thigh_l",
+					"position": [0.0961, 0.883, -0.0311],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 7.81,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.1186,
+							"start": [0.0076, -0.0885, 0.0182],
+							"end": [0.0129, -0.3565, 0.0232]
+						}
+					]
+				},
+				{
+					"bone": "calf_l",
+					"position": [0.1048, 0.4373, -0.0229],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 3.63,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0926,
+							"start": [0.0063, -0.0685, -0.0234],
+							"end": [0.0104, -0.289, -0.0434]
+						}
+					]
+				},
+				{
+					"bone": "foot_l",
+					"position": [0.1118, 0.0784, -0.0523],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 1.56,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "box",
+							"size": [0.1147, 0.0869, 0.2717],
+							"center": [0.0066, -0.0392, 0.085],
+							"rotation": [
+								0,
+								0,
+								0,
+								1
+							]
+						}
+					]
+				},
+				{
+					"bone": "thigh_r",
+					"position": [-0.0961, 0.883, -0.0311],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 7.81,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.1244,
+							"start": [-0.0147, -0.0925, 0.0233],
+							"end": [-0.0192, -0.3519, 0.0282]
+						}
+					]
+				},
+				{
+					"bone": "calf_r",
+					"position": [-0.1048, 0.4373, -0.0229],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 3.63,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "capsule",
+							"radius": 0.0926,
+							"start": [-0.0054, -0.0685, -0.0231],
+							"end": [-0.01, -0.2889, -0.043]
+						}
+					]
+				},
+				{
+					"bone": "foot_r",
+					"position": [-0.1118, 0.0784, -0.0523],
+					"rotation": [
+						0,
+						0,
+						0,
+						1
+					],
+					"mass": 1.56,
+					"linearDamping": 0.05,
+					"angularDamping": 0.5,
+					"friction": 0.8,
+					"shapes": [
+						{
+							"shape": "box",
+							"size": [0.1142, 0.087, 0.2713],
+							"center": [-0.0064, -0.0386, 0.085],
+							"rotation": [
+								0,
+								0,
+								0,
+								1
+							]
+						}
+					]
+				}
+			],
+			"joints": [
+				{
+					"type": "cone",
+					"parent": 0,
+					"child": 1,
+					"name": "spine",
+					"swingY": 12,
+					"swingZ": 20,
+					"twistMin": -10,
+					"twistMax": 10,
+					"frame1": {
+						"position": [0, 0.0395, 0.0028],
+						"rotation": [
+							0.5219,
+							0.4771,
+							0.5219,
+							0.4771
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.5,
+							0.5,
+							0.5,
+							0.5
+						]
+					},
+					"friction": 12,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 144
+				},
+				{
+					"type": "cone",
+					"parent": 1,
+					"child": 2,
+					"name": "chest",
+					"swingY": 15,
+					"swingZ": 22,
+					"twistMin": -18,
+					"twistMax": 18,
+					"frame1": {
+						"position": [0, 0.1932, 0.0168],
+						"rotation": [
+							0.5289,
+							0.4693,
+							0.5289,
+							0.4693
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.5,
+							0.5,
+							0.5,
+							0.5
+						]
+					},
+					"friction": 12,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 144
+				},
+				{
+					"type": "cone",
+					"parent": 2,
+					"child": 3,
+					"name": "neck",
+					"swingY": 30,
+					"swingZ": 35,
+					"twistMin": -50,
+					"twistMax": 50,
+					"frame1": {
+						"position": [0, 0.3201, -0.0344],
+						"rotation": [
+							0.5219,
+							0.4771,
+							0.5219,
+							0.4771
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.5683,
+							0.4208,
+							0.5683,
+							0.4208
+						]
+					},
+					"friction": 4,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 48
+				},
+				{
+					"type": "cone",
+					"parent": 2,
+					"child": 4,
+					"name": "upperarm_l",
+					"swingY": 85,
+					"swingZ": 75,
+					"twistMin": -60,
+					"twistMax": 60,
+					"frame1": {
+						"position": [0.1943, 0.2304, -0.0367],
+						"rotation": [
+							-0.6832,
+							-0.1823,
+							-0.1823,
+							0.6832
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							-0.7071,
+							0.0262,
+							0.0013,
+							0.7066
+						]
+					},
+					"friction": 4,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 48
+				},
+				{
+					"type": "hinge",
+					"parent": 4,
+					"child": 5,
+					"name": "lowerarm_l",
+					"min": 0,
+					"max": 135,
+					"frame1": {
+						"position": [0.2836, -0.01, -0.011],
+						"rotation": [
+							0.7791,
+							0.059,
+							0.0495,
+							0.6222
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.7806,
+							0.0328,
+							0.0704,
+							0.6202
+						]
+					},
+					"friction": 3,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 36
+				},
+				{
+					"type": "cone",
+					"parent": 5,
+					"child": 6,
+					"name": "hand_l",
+					"swingY": 20,
+					"swingZ": 55,
+					"twistMin": -40,
+					"twistMax": 40,
+					"frame1": {
+						"position": [0.2416, -0.0085, 0.007],
+						"rotation": [
+							0.0004,
+							-0.0113,
+							0.0396,
+							0.9991
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.0004,
+							-0.0113,
+							0.0396,
+							0.9991
+						]
+					},
+					"friction": 0.8,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 9.600000000000001
+				},
+				{
+					"type": "cone",
+					"parent": 2,
+					"child": 7,
+					"name": "upperarm_r",
+					"swingY": 85,
+					"swingZ": 75,
+					"twistMin": -60,
+					"twistMax": 60,
+					"frame1": {
+						"position": [-0.1943, 0.2304, -0.0367],
+						"rotation": [
+							0.1823,
+							0.6832,
+							0.6832,
+							-0.1823
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							-0.0262,
+							0.7071,
+							0.7066,
+							0.0013
+						]
+					},
+					"friction": 4,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 48
+				},
+				{
+					"type": "hinge",
+					"parent": 7,
+					"child": 8,
+					"name": "lowerarm_r",
+					"min": 0,
+					"max": 135,
+					"frame1": {
+						"position": [-0.2836, -0.01, -0.011],
+						"rotation": [
+							0.0495,
+							0.6222,
+							0.7791,
+							0.059
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.0704,
+							0.6202,
+							0.7806,
+							0.0328
+						]
+					},
+					"friction": 3,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 36
+				},
+				{
+					"type": "cone",
+					"parent": 8,
+					"child": 9,
+					"name": "hand_r",
+					"swingY": 20,
+					"swingZ": 55,
+					"twistMin": -40,
+					"twistMax": 40,
+					"frame1": {
+						"position": [-0.2416, -0.0085, 0.007],
+						"rotation": [
+							0.0113,
+							-0.0004,
+							0.9991,
+							0.0396
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.0113,
+							-0.0004,
+							0.9991,
+							0.0396
+						]
+					},
+					"friction": 0.8,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 9.600000000000001
+				},
+				{
+					"type": "cone",
+					"parent": 0,
+					"child": 10,
+					"name": "thigh_l",
+					"swingY": 35,
+					"swingZ": 60,
+					"twistMin": -25,
+					"twistMax": 25,
+					"frame1": {
+						"position": [0.0961, -0.0272, -0.0029],
+						"rotation": [
+							0.6682,
+							-0.2866,
+							0.6108,
+							-0.3135
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							-0.5095,
+							0.4905,
+							-0.4997,
+							0.5001
+						]
+					},
+					"friction": 9,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 108
+				},
+				{
+					"type": "hinge",
+					"parent": 10,
+					"child": 11,
+					"name": "calf_l",
+					"min": 0,
+					"max": 120,
+					"frame1": {
+						"position": [0.0087, -0.4457, 0.0083],
+						"rotation": [
+							0.5046,
+							-0.4953,
+							0.5046,
+							-0.4953
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							-0.4791,
+							0.5201,
+							-0.4791,
+							0.5201
+						]
+					},
+					"friction": 6,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 72
+				},
+				{
+					"type": "hinge",
+					"parent": 11,
+					"child": 12,
+					"name": "foot_l",
+					"min": -20,
+					"max": 40,
+					"frame1": {
+						"position": [0.007, -0.3589, -0.0295],
+						"rotation": [
+							0.6881,
+							-0.1627,
+							0.6881,
+							-0.1627
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.6881,
+							-0.1627,
+							0.6881,
+							-0.1627
+						]
+					},
+					"friction": 2,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 24
+				},
+				{
+					"type": "cone",
+					"parent": 0,
+					"child": 13,
+					"name": "thigh_r",
+					"swingY": 35,
+					"swingZ": 60,
+					"twistMin": -25,
+					"twistMax": 25,
+					"frame1": {
+						"position": [-0.0961, -0.0272, -0.0029],
+						"rotation": [
+							0.6108,
+							-0.3135,
+							0.6682,
+							-0.2866
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.4997,
+							-0.5001,
+							0.5095,
+							-0.4905
+						]
+					},
+					"friction": 9,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 108
+				},
+				{
+					"type": "hinge",
+					"parent": 13,
+					"child": 14,
+					"name": "calf_r",
+					"min": 0,
+					"max": 120,
+					"frame1": {
+						"position": [-0.0087, -0.4457, 0.0083],
+						"rotation": [
+							0.5046,
+							-0.4953,
+							0.5046,
+							-0.4953
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							-0.4791,
+							0.5201,
+							-0.4791,
+							0.5201
+						]
+					},
+					"friction": 6,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 72
+				},
+				{
+					"type": "hinge",
+					"parent": 14,
+					"child": 15,
+					"name": "foot_r",
+					"min": -20,
+					"max": 40,
+					"frame1": {
+						"position": [-0.007, -0.3589, -0.0295],
+						"rotation": [
+							0.6881,
+							-0.1627,
+							0.6881,
+							-0.1627
+						]
+					},
+					"frame2": {
+						"position": [0, 0, 0],
+						"rotation": [
+							0.6881,
+							-0.1627,
+							0.6881,
+							-0.1627
+						]
+					},
+					"friction": 2,
+					"driveFrequency": 8,
+					"driveDamping": 1,
+					"driveMaxTorque": 24
+				}
+			]
+		}
+	},
+	"entities": [
+		{
+			"id": 1,
+			"name": "Ground",
+			"mesh": "ground",
+			"material": "ground",
+			"position": [0, -1, 0],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [400, 2, 400]
+			}
+		},
+		{
+			"id": 2,
+			"name": "Lab",
+			"position": [0, 0, 0],
+			"components": [
+				{
+					"type": "RagdollLab",
+					"Row": 6,
+					"Crates": 8,
+					"Ground": 1,
+					"GroundThickness": 2,
+					"StartWith": 0
+				}
+			]
+		},
+		{
+			"id": 10,
+			"name": "Row 1",
+			"mesh": "soldier0",
+			"position": [4.25, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 0
+				}
+			]
+		},
+		{
+			"id": 11,
+			"name": "Row 2",
+			"mesh": "soldier1",
+			"position": [2.55, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 1
+				}
+			]
+		},
+		{
+			"id": 12,
+			"name": "Row 3",
+			"mesh": "soldier2",
+			"position": [0.85, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 2
+				}
+			]
+		},
+		{
+			"id": 13,
+			"name": "Row 4",
+			"mesh": "soldier3",
+			"position": [-0.85, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 3
+				}
+			]
+		},
+		{
+			"id": 14,
+			"name": "Row 5",
+			"mesh": "soldier4",
+			"position": [-2.55, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 4
+				}
+			]
+		},
+		{
+			"id": 15,
+			"name": "Row 6",
+			"mesh": "soldier5",
+			"position": [-4.25, 0, 0],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 5
+				}
+			]
+		},
+		{
+			"id": 40,
+			"name": "Platform",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.8, -1.2],
+			"scale": [2.4, 1.6, 2.4],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 41,
+			"name": "Step 1",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.7, 0.15],
+			"scale": [2.4, 1.4, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 42,
+			"name": "Step 2",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.6, 0.45],
+			"scale": [2.4, 1.2, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 43,
+			"name": "Step 3",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.5, 0.75],
+			"scale": [2.4, 1, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 44,
+			"name": "Step 4",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.4, 1.05],
+			"scale": [2.4, 0.8, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 45,
+			"name": "Step 5",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.3, 1.35],
+			"scale": [2.4, 0.6, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 46,
+			"name": "Step 6",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.2, 1.65],
+			"scale": [2.4, 0.4, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 47,
+			"name": "Step 7",
+			"mesh": "block",
+			"material": "step",
+			"position": [8.4, 0.1, 1.95],
+			"scale": [2.4, 0.2, 0.3],
+			"body": {
+				"type": "static",
+				"shape": "box",
+				"size": [1, 1, 1]
+			}
+		},
+		{
+			"id": 16,
+			"name": "Stairs",
+			"mesh": "soldier6",
+			"position": [8.4, 1.6, -0.35],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 6
+				}
+			]
+		},
+		{
+			"id": 17,
+			"name": "Pile 1",
+			"mesh": "soldier7",
+			"position": [-10.05, 0, -1.6],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 7
+				}
+			]
+		},
+		{
+			"id": 18,
+			"name": "Pile 2",
+			"mesh": "soldier8",
+			"position": [-8.95, 0, -1.6],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 8
+				}
+			]
+		},
+		{
+			"id": 19,
+			"name": "Pile 3",
+			"mesh": "soldier9",
+			"position": [-7.85, 0, -1.6],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 9
+				}
+			]
+		},
+		{
+			"id": 20,
+			"name": "Pile 4",
+			"mesh": "soldier10",
+			"position": [-6.75, 0, -1.6],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 10
+				}
+			]
+		},
+		{
+			"id": 21,
+			"name": "Pile 5",
+			"mesh": "soldier11",
+			"position": [-10.05, 0, -2.7],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 11
+				}
+			]
+		},
+		{
+			"id": 22,
+			"name": "Pile 6",
+			"mesh": "soldier12",
+			"position": [-8.95, 0, -2.7],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 12
+				}
+			]
+		},
+		{
+			"id": 23,
+			"name": "Pile 7",
+			"mesh": "soldier13",
+			"position": [-7.85, 0, -2.7],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 13
+				}
+			]
+		},
+		{
+			"id": 24,
+			"name": "Pile 8",
+			"mesh": "soldier14",
+			"position": [-6.75, 0, -2.7],
+			"body": {
+				"type": "kinematic",
+				"shape": "capsule",
+				"radius": 0.3,
+				"height": 1.8,
+				"center": [0, 0.9, 0]
+			},
+			"ragdoll": "sidekick",
+			"components": [
+				{
+					"type": "LabSoldier",
+					"Index": 14
+				}
+			]
+		},
+		{
+			"id": 60,
+			"name": "Crate 1",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [-0.69, 0.21, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 0
+				}
+			]
+		},
+		{
+			"id": 61,
+			"name": "Crate 2",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [-0.23, 0.21, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 1
+				}
+			]
+		},
+		{
+			"id": 62,
+			"name": "Crate 3",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [0.23, 0.21, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 2
+				}
+			]
+		},
+		{
+			"id": 63,
+			"name": "Crate 4",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [0.69, 0.21, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 3
+				}
+			]
+		},
+		{
+			"id": 64,
+			"name": "Crate 5",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [-0.69, 0.64, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 4
+				}
+			]
+		},
+		{
+			"id": 65,
+			"name": "Crate 6",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [-0.23, 0.64, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 5
+				}
+			]
+		},
+		{
+			"id": 66,
+			"name": "Crate 7",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [0.23, 0.64, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 6
+				}
+			]
+		},
+		{
+			"id": 67,
+			"name": "Crate 8",
+			"mesh": "crate",
+			"material": "crate",
+			"position": [0.69, 0.64, -4],
+			"body": {
+				"type": "dynamic",
+				"shape": "box",
+				"size": [0.42, 0.42, 0.42],
+				"mass": 14,
+				"friction": 0.6,
+				"restitution": 0.15
+			},
+			"components": [
+				{
+					"type": "LabCrate",
+					"Index": 7
+				}
+			]
+		}
+	]
+}

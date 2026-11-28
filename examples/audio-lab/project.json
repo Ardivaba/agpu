@@ -1,0 +1,26 @@
+{
+  "info": { "name": "Audio Lab", "description": "Acoustics test lab: rooms, a door and a window, an L corridor, an echo wall and a flyby, each built to make one effect of the sound simulation obvious and measurable (tests/audio-lab renders and measures them)." },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "components": "Code",
+    "scenes": {
+      "shoebox": "scenes/shoebox.json",
+      "corridor": "scenes/corridor.json",
+      "bedroom": "scenes/bedroom.json",
+      "hall": "scenes/hall.json",
+      "door": "scenes/door.json",
+      "lcorridor": "scenes/lcorridor.json",
+      "courtyard": "scenes/courtyard.json",
+      "flyby": "scenes/flyby.json",
+      "materials": "scenes/materials.json"
+    },
+    "scene": "shoebox",
+    "events": {
+      "sounds": [ "sounds/click.wav", "sounds/sweep.wav", "sounds/burst.wav", "sounds/clap.wav", "sounds/speech.wav",
+                  "sounds/engine.wav", "sounds/tone1k.wav", "sounds/tone250.wav" ],
+      "voices": 16,
+      "preload": true
+    }
+  }
+}

@@ -73,6 +73,7 @@ test("section, its header, and the extended v0 nodes", () => {
   const section = root.children![0] as any;
   assert.deepEqual(section.header.map((n: any) => n.t), ["badge", "toggle"]);
   assert.deepEqual(section.children[0], { t: "number", id: "speed", value: 3, label: "Speed", slider: true, min: 0, max: 10, integer: true });
+  assert.deepEqual(ui.slider("w", 0.5, 0, 1, { width: 120 }), { t: "slider", id: "w", value: 0.5, min: 0, max: 1, width: 120 });
   assert.deepEqual([section.t, section.title, section.open], ["section", "Spinner", false]);
   assert.deepEqual(ui.section("e", "Empty"), { t: "section", id: "e", title: "Empty", children: [] });
 

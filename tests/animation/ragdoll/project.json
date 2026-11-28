@@ -1,0 +1,2 @@
+{ "info": { "name": "Partial ragdoll" }, "renderpass": [],
+  "sgpu": { "tickRate": 60, "scene": "scene.json", "components": "Code", "physics": { "maxBodies": 512, "maxJoints": 64, "maxRagdolls": 8 } } }

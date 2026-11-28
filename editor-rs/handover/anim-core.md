@@ -1,5 +1,75 @@
 # anim-core handover (animation as code: engine, compiler, library)
 
+## anim-core2 (took over 28 Nov evening; this section is current, the anim-core sections below are history)
+
+### WRAP-UP 28 Nov 23:30 (read first)
+State: tree builds (libsgpu.dylib 23:30 is newer than my last edit, comp_module.c 23:09). Nothing of mine running.
+Nothing half-done. Nothing committed.
+Done, verified by: tests/animation/run.mjs (compare, example, clones, ragdoll: last full run all green; perf with the
+soldiers green), tests/animation/web.mjs (Chrome = native to 0.000011 in). Details in the sections below.
+Still to do, in order:
+1. Per-type Animate ms readable from game code (playground2's last ask: Stats.AnimateMs or in SGPU_RESULT).
+2. Motion matching: precomputed feature database per rig (scene_anim at clip load), velocity + facing features,
+   weights; search every N frames staggered (today brute force: GPU 1000 x 16 clips 3.1 ms, CPU 100 9.7 ms).
+3. engine2's cpu_prepare fix for static readonly arrays in CpuComponents: when verified, drop the workaround note in
+   docs/animation.md (engine2 said they would) and MatchCrowd.gs can go back to a table.
+4. Web dev-mode (in-page translation) check needs web/build/glslang (node tools/web/build-glslang.mjs).
+5. Ideas: clip lookup index, clip compression, call-site ids for the debugger.
+
+State: tree BUILDS (node build.mjs --jobs 4; gsc builds). Nothing committed.
+
+### Commands (one heavy job of mine at a time, through the slots: `editor-rs/tools/slot perl -e 'alarm 600; exec @ARGV' <cmd>`;
+### builds that rewrite build/ through `editor-rs/tools/slot --exclusive ...`)
+    node tests/animation/run.mjs                 # builds first (--no-build skips); compare + example + clones + ragdoll; exit 1 on failure
+    node tests/animation/run.mjs perf --no-build # soldiers (licensed, present here): crowd, bones for everyone, motion matching
+    node tools/web/build.mjs --out tests/animation/out/web-runtime --jobs 4   # private web runtime (2.5 min), then:
+    node tests/animation/web.mjs                 # CPU animation in headless Chrome vs native (see "Web" below)
+    ~/.dotnet/dotnet build tools/gsharp/gsc -c Release -nologo -v q -m:4      # after any tools/gsharp change
+
+### Verified (all green at the last run)
+- compare (16 probes + root probes), GPU = CPU on the last frame (0.00004 in) and over all 60 frames; inertial no-pop
+  (0.63 vs 5.6 in) and convergence; two-bone IK out of reach (straight, aimed: cos 1.00000); ragdoll blend without a
+  ragdoll = unchanged; in place by default (0.0000 in) vs RootMotion = true (11.81 in); Clips.Length outside Animate;
+  poseOverflow reported on both back ends; motion matching finds Walk at 0.7000 s for 0.7000 on both, same frame.
+- example: as before + debug request/poll = blocking read (byte-identical JSON, bones 1e-5; request 0.1 ms).
+- clones: 1 + 99 foxes (engine2's GameObject.Clone), each own Animate and bones (found engine2's placement bug, fixed).
+- ragdoll (seam D, with ragdoll2's export): humanoid fixture, left arm masked: limp hand falls ~21 in, head/pelvis
+  0.000 in off the animation, weight 0 -> hand back to rest 0.000 in; drive 1 holds the arm (5.5 in vs limp).
+- perf (M1 Pro, 88 joints): GPU 1000 Animate 1.6 ms; CPU 100 1.6 ms; bones GPU 8000 reads 0.09 ms, CPU 0.12-0.24 us a
+  read; motion matching every frame over 16 clips: GPU 1000 soldiers 3.1 ms, CPU 100 soldiers 9.7 ms.
+- Other suites after my edits (earlier today): scene, cpu, libraries, components (2 FAILs were the test's backslash
+  paths, engine2 fixed) green; gsharp failures were mac player gaps / missing citizen.glb / a gsc cache bug: engine2 fixed.
+
+### Built this session (mine)
+- sgpu.h (additive): sg_game_anim_debug_request / _poll (comp_module.c end; comp_state adbg_*; player --anim-debug
+  writes "async"). scene.h: sg_scene_anim_palette. Debug JSON "poseOverflow".
+- Library: saSetup(rootMotion, poses, joints) called by the generated OnAnimate (comp_parse.c; `//@ anim ... rootmotion=1`);
+  clips in place by default (_saPlaceRoot); FootPlant lift from the rest ankle height; saClipLengthOf (GPU in
+  sgpu_gsharp.glsl, CPU + JS back ends); motion matching (saMotionQuery / saMotionSearch, shared code); a THIRD back
+  end `SGPU_CPU_JS` (web). GPU#: AnimationAttribute.RootMotion, Clips.Length/Duration, MotionMatch, Clip.Index,
+  Skeleton.ClipAt.
+- Web: comp_cpu.c no longer refuses animating CPU components on the web; sgweb_anim_* exports over the anim host;
+  translate.js parseGenerated keeps the library preamble and prepends it (SGPU_CPU_JS) to types that use it; sga*
+  built-in signatures; lib.js sga* host (createLib({ module })), runtime.js / tools.js pass the module.
+- Tests: compare probes 13-15 + RootProbe/InPlaceProbe (generated travel.gltf), clones/, ragdoll/, web.mjs,
+  perf BoneReader + MatchCrowd.
+
+### Open
+- Web: WORKS. tests/animation/web.mjs (needs a private web runtime: tools/web/build.mjs --out
+  tests/animation/out/web-runtime; web and native must be built from the same tree or the SPIR-V hashes differ):
+  16 probes + root probes + Clips.Length in Chrome = native to 0.000011 in. Not run: the page's own translation
+  (dev mode, --tools) needs web/build/glslang (node tools/web/build-glslang.mjs); same translate.js, so expected to work.
+- --dump-components leaves out sgAnimScratch / sgAnimKeep / sgAnimDbg (playground2: 116 MB dumps), comp_module.c dump_json.
+- Team rule since 23:00: light checks only (one build + one short run per change), suites only before a big "done".
+- GPU# static readonly arrays in a CpuComponent: gsc emits `uint[16](...)` which C++ rejects (pre-existing; tables
+  work on the GPU). Owner: gsc / comp_cpu.c cpu_prepare (engine2?). Documented with the function workaround.
+- playground2 asks still open: game-readable per-type Animate ms (Stats.AnimateMs).
+- Motion matching next steps: precomputed feature database per rig (scene_anim at clip load), velocities and
+  facing in the features, weights; search every N frames staggered.
+- Ideas: clip lookup index, clip compression, call-site ids for the debugger.
+
+## anim-core (history, as anim-core left it)
+
 State of the tree when this was written: BUILDS (node build.mjs --jobs 4; gsc builds). Nothing committed by me.
 One edit is mid-flight, see "Half-done" (the ragdoll seam: built, compiles, not yet verified against a ragdoll).
 

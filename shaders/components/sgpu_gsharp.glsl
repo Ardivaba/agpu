@@ -415,6 +415,27 @@ vec3 saBoneVelocity(uint entity, uint nameHash)
     uint slot = sgEntitySlot(entity);
     return saBoneVelocityAt(slot, saSlotBone(slot, nameHash));
 }
+/* a clip of any skinned entity by name (outside Animate too; Clips.Length / Duration): its looping length (s), or the
+   duration with duration = true; 0 for an unknown clip or an entity without a skin. Same lookup as sk.Clip: the
+   entity's skeleton or one with the same rig. */
+float saClipLengthOf(uint entity, uint nameHash, bool duration)
+{
+    uint slot = sgEntitySlot(entity);
+    if (slot >= sg_skin_capacity) return 0.0;
+    SgSkin k = sgSkinOf(slot);
+    if ((k.flags & SG_SKIN_SKINNED) == 0u || k.skeleton >= sg_skin_skeletonCount) return 0.0;
+    SgSkeletonBuf sb = SgSkeletonBuf(sg_skin_skeletons);
+    uint rig = sb.d[k.skeleton].rig;
+    SgClipBuf cb = SgClipBuf(sg_skin_clips);
+    for (uint c = 0u; c < sg_skin_clipCount; c++) {
+        SgClip x = cb.d[c];
+        if (x.nameHash != nameHash || x.frameCount == 0u) continue;
+        if (x.skeleton != k.skeleton && (x.skeleton >= sg_skin_skeletonCount || sb.d[x.skeleton].rig != rig)) continue;
+        if (!duration && (x.flags & 4u) != 0u && x.fps > 0.0) return float(x.frameCount) / x.fps;
+        return x.duration;
+    }
+    return 0.0;
+}
 /* World position (s&box space) of joint j (SG_JOINT_<mesh>_<joint>) of the skinned instance in slot, in the pose of
    the last render. */
 vec3 sgJointPositionSbox(uint sgSlot_, uint sgJoint_)

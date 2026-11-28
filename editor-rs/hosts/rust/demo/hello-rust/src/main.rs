@@ -1,6 +1,6 @@
 //! The demo plugin of the crates.io ecosystem: a counter, a shout through the next language's echo service (Go), the
 //! scene's entities, and a line made with a crate from crates.io (`heck`).
-use agpu_editor_sdk::{json, ui, Api, BusError, Cx, EntityId, Node, Plugin, Value};
+use agpu_editor_sdk::{json, ui, Api, BusError, Cx, EntityId, Event, Node, Plugin, Value, SCENE_CHANGED, SCENE_SAVED, SELECTION_CHANGED};
 use heck::{ToKebabCase, ToUpperCamelCase};
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,9 @@ struct Hello {
     /// Ids of the rows of the entity list, as last drawn.
     #[serde(skip)]
     entities: Vec<EntityId>,
+    /// The entity the `components` view shows, as last drawn.
+    #[serde(skip)]
+    inspected: Option<EntityId>,
 }
 
 // ---- Shared: one counter and one shout line for all seven hello plugins, over two bus topics ----
@@ -76,6 +79,13 @@ struct Shout {
 fn main() {
     Plugin::new(Hello::default())
         .view("main", render)
+        .view("components", components)
+        .on_click("save", |cx, _| cx.scene().save().map(drop))
+        .on_change("add", |cx, event| match cx.state().inspected.clone() {
+            Some(entity) => cx.scene().add_component(&entity, event.text()).map(drop),
+            None => Ok(()),
+        })
+        .on_prefix("c", component_event)
         .on_click("inc", |cx, _| {
             cx.state().counter.count += 1;
             share_count(cx);
@@ -106,7 +116,10 @@ fn main() {
         .service("echo-rust", "shout", |_cx, shout: Shout| {
             Ok(json!({ "text": format!("{} (rust)", shout.text.to_uppercase()) }))
         })
-        .subscribe("scene.changed", |cx, _| cx.invalidate("main"))
+        // Both views draw the scene: draw them again when it changes, when the selection changes, when it is saved.
+        .subscribe(SCENE_CHANGED, |cx, _| invalidate_both(cx))
+        .subscribe(SELECTION_CHANGED, |cx, _| invalidate_both(cx))
+        .subscribe(SCENE_SAVED, |cx, _| invalidate_both(cx))
         .subscribe("hello/count", on_count)
         .subscribe("hello/shout", on_shout)
         // Connected and subscribed: say what we have; whoever has something newer answers.
@@ -140,4 +153,92 @@ fn render(cx: &mut Cx<Hello>) -> Node {
         ui::text(format!("heck: {} / {}", words.to_upper_camel_case(), words.to_kebab_case())).dim(),
     ])
     .gap(6)
+}
+
+fn invalidate_both(cx: &mut Cx<Hello>) {
+    cx.invalidate("main");
+    cx.invalidate("components");
+}
+
+// ---- The second view: the selected entity's components, with the v0.1 scene methods and nodes ----
+
+fn runs_color(runs: &str) -> Option<&'static str> {
+    [("GPU", "green"), ("CPU", "blue"), ("Mixed", "purple")].into_iter().find(|(r, _)| *r == runs).map(|(_, color)| color)
+}
+
+fn components(cx: &mut Cx<Hello>) -> Node {
+    let mut rows = Vec::new();
+    if let Err(error) = component_rows(cx, &mut rows) {
+        rows.push(ui::value("Scene", format!("{}: {}", error.code, error.message)).warn());
+    }
+    ui::column(rows).gap(6)
+}
+
+fn component_rows(cx: &mut Cx<Hello>, rows: &mut Vec<Node>) -> Result<(), BusError> {
+    let dirty = cx.scene().is_dirty()?;
+    let selected = cx.selection().get()?;
+    rows.push(
+        ui::row([
+            ui::text("Components (Rust)").title(),
+            ui::spacer(),
+            if dirty.dirty { ui::badge(format!("{} unsaved", dirty.unsaved_edits)).color("yellow") } else { ui::badge("saved").color("green") },
+            ui::button("save", "Save").ghost(),
+        ])
+        .gap(6),
+    );
+    cx.state().inspected = selected.first().cloned();
+    let Some(entity) = selected.first().cloned() else {
+        rows.push(ui::value("Entity", "none selected").dim());
+        return Ok(());
+    };
+    rows.push(ui::value("Entity", cx.scene().get(&entity)?.name));
+    for c in cx.scene().components(&entity)? {
+        let index = c.index;
+        let mut fields: Vec<Node> = c.values.iter().map(|(field, value)| value_row(index, field, value)).collect();
+        fields.push(ui::button(&format!("c{index}.remove"), "Remove").danger());
+        let title = if c.title.is_empty() { c.type_name.clone() } else { c.title.clone() };
+        rows.push(ui::section(&format!("c{index}"), title, fields).header([
+            ui::badge(c.runs.clone()).color(runs_color(&c.runs).unwrap_or("gray")),
+            ui::toggle(&format!("c{index}.enabled"), "", c.enabled),
+        ]));
+    }
+    let options = cx.scene().component_types()?.into_iter().map(|t| {
+        let title = if t.title.is_empty() { t.type_name.clone() } else { t.title.clone() };
+        let option = ui::option(t.type_name.clone()).text(title).detail(t.category.clone()).badge(t.runs.clone());
+        match runs_color(&t.runs) {
+            Some(color) => option.color(color),
+            None => option,
+        }
+    });
+    rows.push(ui::picker("add", "Add component", options).placeholder("Search components"));
+    Ok(())
+}
+
+/// One value of a component: a toggle, number, vector / colour or field by its JSON type.
+fn value_row(index: usize, field: &str, value: &Value) -> Node {
+    let id = format!("c{index}.{field}");
+    match value {
+        Value::Bool(on) => ui::toggle(&id, field, *on),
+        Value::Number(number) => ui::number(&id, number.as_f64().unwrap_or(0.0)).label(field),
+        Value::String(text) => ui::field(&id, text.clone()).label(field),
+        Value::Array(items) if (2..=4).contains(&items.len()) && items.iter().all(Value::is_number) => {
+            let numbers = items.iter().filter_map(Value::as_f64);
+            let node = if field.to_lowercase().contains("color") { ui::color(&id, numbers) } else { ui::vector(&id, numbers) };
+            node.label(field)
+        }
+        other => ui::value(field, other.to_string()),
+    }
+}
+
+/// The events of the components view's rows: `c<index>.<field>` (change), `c<index>.enabled`, `c<index>.remove`.
+fn component_event(cx: &mut Cx<Hello>, event: &Event) -> Result<(), BusError> {
+    let (Some((index, field)), Some(entity)) = (ui::indexed(&event.id, "c"), cx.state().inspected.clone()) else {
+        return Ok(());
+    };
+    match (field, event.kind.as_str()) {
+        ("", _) => Ok(()), // the section opened or closed: for information only
+        ("remove", "click") => cx.scene().remove_component(&entity, index),
+        (field, "change") => cx.scene().set_component(&entity, index, field, event.value.clone()),
+        _ => Ok(()),
+    }
 }

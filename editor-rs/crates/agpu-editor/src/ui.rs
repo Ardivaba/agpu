@@ -62,6 +62,12 @@ pub struct WidgetStates {
     /// The numbers of each `vector` / `color` on screen: one of them changing sends the whole array.
     vectors: HashMap<(ViewKey, String), Vec<f64>>,
     scrub: Option<Scrub>,
+    /// The command palette's query box, the row Up / Down are on, and whether it was open last frame.
+    palette_box: Option<Entity<TextInput>>,
+    pub palette_cursor: usize,
+    palette_was_open: bool,
+    /// A caption over the window (a recorded tour names its steps): the text and when it was set.
+    caption: Option<(String, std::time::Instant)>,
 }
 
 impl WidgetStates {
@@ -180,6 +186,133 @@ fn element_id(key: &ViewKey, id: &str, part: &str) -> SharedString {
 }
 
 impl Shell {
+    /// Once a frame: the palette's query is the editor's text box. Opening the palette gives it the keyboard; what
+    /// a script typed (`palette-type`) shows in it; Enter runs the lit row, Escape closes.
+    pub fn palette_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(query) = self.palette.clone() else {
+            if std::mem::take(&mut self.widgets.palette_was_open) {
+                if self.widgets.palette_box.as_ref().is_some_and(|b| b.read(cx).focus().is_focused(window)) {
+                    window.focus(&self.focus, cx);
+                }
+            }
+            return;
+        };
+        let input = self
+            .widgets
+            .palette_box
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    let mut input = TextInput::new("type a command, or a command and its arguments", cx);
+                    input.height = 30.0;
+                    input.arrows_out = true;
+                    input
+                })
+            })
+            .clone();
+        let opened = !std::mem::replace(&mut self.widgets.palette_was_open, true);
+        let events = input.update(cx, |b, _| {
+            if opened || b.text() != query {
+                b.set_text(&query);
+            }
+            b.take_events()
+        });
+        if opened {
+            self.widgets.palette_cursor = 0;
+            window.focus(&input.read(cx).focus(), cx);
+        }
+        for event in events {
+            match event {
+                InputEvent::Change(text) => {
+                    self.palette = Some(text);
+                    self.widgets.palette_cursor = 0;
+                }
+                InputEvent::Submit(_) => self.palette_run(),
+                InputEvent::Cancel => self.palette = None,
+            }
+        }
+        if self.palette.is_none() {
+            self.widgets.palette_was_open = false;
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// The toolbar's scene button: a picker of the project's scenes (the popup layer; typing filters, Enter opens).
+    /// `scene.open` asks about unsaved edits as always. None: a project with one scene.
+    pub fn toolbar_scene_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let info = &self.project;
+        if info.scenes.len() < 2 && info.loose_scene.is_none() {
+            return None;
+        }
+        let options: Vec<Value> = info
+            .scenes
+            .iter()
+            .map(|(name, file)| json!({ "value": name, "text": name, "detail": file.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default() }))
+            .collect();
+        let node = json!({ "t": "picker", "id": "scene", "text": format!("scene: {}  v", info.scene_name()), "options": options, "placeholder": "type a scene's name" });
+        Some(self.render_tree(&ViewKey::new("editor", "toolbar"), &node, window, cx))
+    }
+
+    /// Events of the toolbar's widgets (`ui:editor/toolbar/scene:change:NAME` in a script).
+    pub fn toolbar_event(&mut self, id: &str, kind: &str, value: Value) {
+        if (id, kind) == ("scene", "change") {
+            if let Some(name) = value.as_str().filter(|n| *n != self.project.scene_name()) {
+                self.run_command(&format!("scene.open {name}"));
+            }
+        }
+    }
+
+    /// `caption:TEXT` (a test's script): a line over the bottom of the window for a few seconds, for recordings.
+    pub fn set_caption(&mut self, text: &str) {
+        self.widgets.caption = (!text.is_empty()).then(|| (text.to_string(), std::time::Instant::now()));
+    }
+
+    pub fn render_caption(&mut self) -> Option<AnyElement> {
+        let (text, at) = self.widgets.caption.as_ref()?;
+        if at.elapsed().as_secs_f32() > 4.0 {
+            self.widgets.caption = None;
+            return None;
+        }
+        Some(
+            deferred(
+                div().absolute().left_0().right_0().bottom(px(44.)).flex().justify_center().child(
+                    div().px_4().py_2().rounded_lg().bg(rgba(0x0d1117e8)).border_1().border_color(rgb(ACCENT)).text_color(rgb(TEXT)).text_size(px(18.)).font_weight(gpui::FontWeight::BOLD).child(SharedString::from(text.clone())),
+                ),
+            )
+            .with_priority(5)
+            .into_any_element(),
+        )
+    }
+
+    /// The palette's query box for the palette's frame.
+    pub fn palette_box(&self) -> Option<AnyElement> {
+        self.widgets.palette_box.clone().map(|b| b.into_any_element())
+    }
+
+    /// Enter in the palette: a command typed with its arguments runs as typed, otherwise the lit row.
+    pub fn palette_run(&mut self) {
+        if let Some(typed) = self.typed_command() {
+            self.palette = None;
+            self.run_command(&typed);
+        } else if let Some(command) = self.filtered_commands().get(self.widgets.palette_cursor).or(self.filtered_commands().first()).cloned() {
+            self.palette = None;
+            self.run_command(&command.id);
+        }
+    }
+
+    /// Up / Down while the palette is open move the lit row. True: the key is used up.
+    pub fn palette_key(&mut self, key: &str) -> bool {
+        if self.palette.is_none() {
+            return false;
+        }
+        let shown = self.filtered_commands().len().min(12);
+        match key {
+            "up" => self.widgets.palette_cursor = self.widgets.palette_cursor.saturating_sub(1),
+            "down" => self.widgets.palette_cursor = (self.widgets.palette_cursor + 1).min(shown.saturating_sub(1)),
+            _ => return false,
+        }
+        true
+    }
+
     /// A key into a text box from a test's script: `key` is a key's name as the box's bindings know it ("backspace",
     /// "left", "shift-left", "cmd-a", "cmd-z", "enter", ...), `typed` the text it produces, if any. The same functions
     /// run as for a real key. `ID#search` is the open popup's filter.
@@ -203,6 +336,9 @@ impl Shell {
             }
             input.take_events()
         });
+        // what the box holds now, for the test's log
+        let (text, selection) = input.read_with(cx, |input, _| (input.text().to_string(), input.selection()));
+        eprintln!("agpu-editor: field {}/{}/{id}: {text:?} selection {}..{}", view.plugin, view.view, selection.start, selection.end);
         self.field_events(view, id, events);
     }
 
@@ -457,7 +593,22 @@ impl Shell {
     /// Where a popup's head is on screen: a canvas the head carries (the head must be `relative`).
     fn anchor(&mut self, slot: &(ViewKey, String)) -> impl IntoElement + use<> {
         let cell = self.widgets.anchors.entry(slot.clone()).or_default().clone();
-        canvas(move |bounds, _, _| cell.set(bounds), |_, _, _, _| {}).absolute().size_full()
+        // the part of the head that is on screen: a head scrolled out of its panel anchors at the panel's edge
+        canvas(
+            move |bounds, window, _| {
+                let mask = window.content_mask().bounds;
+                let seen = bounds.intersect(&mask);
+                cell.set(if seen.size.width > px(0.) && seen.size.height > px(0.) {
+                    seen
+                } else {
+                    let y = bounds.origin.y.max(mask.top()).min((mask.bottom() - bounds.size.height).max(mask.top()));
+                    Bounds::new(point(bounds.origin.x.max(mask.left()), y), bounds.size)
+                })
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
     }
 
     /// A popup: `content` floats over everything (the game's native views too: GPUI paints deferred elements above
@@ -866,7 +1017,9 @@ impl Shell {
                             cx.notify();
                         }
                     }));
-                div().flex().flex_row().items_center().gap_2().child(Self::label(&text("label"))).child(bar).child(div().flex_none().w(px(44.)).text_color(rgb(DIM)).child(SharedString::from(text("value")))).into_any_element()
+                // `width` (points): a slider inside a row has no room of its own otherwise
+                let label = text("label");
+                div().flex().flex_row().items_center().gap_2().when_some(number("width"), |d, w| d.flex_none().w(px(w as f32))).when(!label.is_empty() || number("width").is_none(), |d| d.child(Self::label(&label))).child(bar).child(div().flex_none().w(px(44.)).text_color(rgb(DIM)).child(SharedString::from(text("value")))).into_any_element()
             }
             "dropdown" => {
                 let slot = (view.clone(), id.clone());

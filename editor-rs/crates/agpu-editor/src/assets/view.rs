@@ -199,6 +199,7 @@ impl Browser {
 impl Shell {
     pub(crate) fn render_assets(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let started = Instant::now();
+        self.assets_field_sync(window, cx);
         let panel = self.assets_panel(window, cx);
         let ms = started.elapsed().as_secs_f64() * 1000.0;
         let c = &mut self.assets.counters;
@@ -307,37 +308,20 @@ impl Shell {
         } else if a.recursive() {
             crumbs = crumbs.child(div().ml_2().text_color(rgb(WARN)).child("filtered: everything under it"));
         }
+        // the search box is the editor's one text box (text_input.rs); a press on it opens the search input
         let typing = matches!(a.input, Some(super::Input { kind: InputKind::Search, .. }));
-        let shown = match &a.input {
-            Some(input) if typing => {
-                let mut chars: Vec<char> = input.text.chars().collect();
-                chars.insert(input.cursor.min(chars.len()), '\u{258f}');
-                chars.into_iter().collect::<String>()
-            }
-            _ if searching => a.query.clone(),
-            _ => "Search the project   type:model  ext:png  unused".to_string(),
-        };
         let search = div()
             .id("assets-search")
             .flex_none()
             .w(px(250.))
-            .h(px(22.))
-            .px_2()
             .flex()
-            .items_center()
-            .rounded(px(4.))
-            .bg(rgb(PANEL))
-            .border_1()
-            .border_color(rgb(if typing { ACCENT } else { LINE }))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .when(!typing && !searching, |d| d.text_color(rgb(DIM)))
-            .cursor_text()
-            .child(text(shown))
+            .children(a.search_box.clone())
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    this.assets_script("assets", "focus-search");
+                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                    if !typing {
+                        this.assets_script("assets", "focus-search");
+                    }
                     cx.notify();
                 }),
             );
@@ -479,8 +463,6 @@ impl Shell {
             InputKind::NewScene => format!("New scene file in {}/", self.assets.target_folder()),
             InputKind::Search => String::new(),
         };
-        let mut chars: Vec<char> = input.text.chars().collect();
-        chars.insert(input.cursor.min(chars.len()), '\u{258f}');
         Some(
             div()
                 .flex_none()
@@ -493,7 +475,7 @@ impl Shell {
                 .border_b_1()
                 .border_color(rgb(ACCENT))
                 .child(text(label))
-                .child(div().min_w(px(220.)).h(px(20.)).px_2().flex().items_center().rounded(px(3.)).bg(rgb(BG)).border_1().border_color(rgb(ACCENT)).child(text(chars.into_iter().collect::<String>())))
+                .child(div().w(px(300.)).flex().children(self.assets.prompt_box.clone()))
                 .child(div().text_color(rgb(DIM)).child("Enter: do it    Esc: cancel"))
                 .into_any_element(),
         )

@@ -32,7 +32,7 @@ export function createCpuTools(Module = null, options = {}) {
     return (M.HEAPU8 || M.HEAP8).buffer;   // read at every call: a grown heap is another buffer
   };
   const say = (text) => (options.log ? options.log(text) : M && typeof M.sgpuLog === "function" ? M.sgpuLog(1, text) : console.log(text));
-  const library = () => sg || (sg = createLib({ memory, log: say, loopLimit: loopLimit || Infinity }));
+  const library = () => sg || (sg = createLib({ memory, log: say, loopLimit: loopLimit || Infinity, module: () => M }));
   const add = (js, extra) => {
     const handle = next++;
     const url = `sgpu-cpu/game-${handle}.js`;

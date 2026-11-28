@@ -229,6 +229,8 @@ class FolderSources:
             copy(item, item, "main")
             for dep in self._dependencies(source, item):
                 copy(item, dep, "sidecar")
+            for dep in self._set_maps(source, item):
+                copy(item, dep, "sidecar")
         return {"files": files}
 
     # ---- close ------------------------------------------------------------------------------------------------
@@ -317,6 +319,27 @@ class FolderSources:
             item["thumbnail"] = False                   # the editor need not ask
         return item
 
+    def _set_maps(self, source, id):
+        """A colour map of a texture set (`wall_diff_1k.jpg` beside `wall_nor_gl_1k.jpg`, `wall_rough_1k.jpg`...): the other
+        maps of the set in the same folder, which travel with it as sidecars so that the texture importer can make one
+        material of them. They stay items of their own (not dependencies: nothing breaks without them)."""
+        if detect(id)[1] not in PICTURES:
+            return []
+        kind, key = _map_of(id.rpartition("/")[2])
+        if kind != "color":
+            return []
+        folder = id.rpartition("/")[0]
+        try:
+            names = sorted(os.listdir(self._inside(source, folder) if folder else source["root"]))
+        except (OSError, SourceError, KeyError):
+            return []
+        found = []
+        for name in names:
+            rel = "%s/%s" % (folder, name) if folder else name
+            if rel != id and detect(name)[1] in PICTURES and _map_of(name) == ("map", key):
+                found.append(rel)
+        return found
+
     def _dependencies(self, source, id):
         """Ids of the files this file names, those that exist inside the source, each once, in the order named."""
         fmt = detect(id)[1]
@@ -348,6 +371,26 @@ class FolderSources:
             if detect(rel)[1] == "mtl":
                 found += [d for d in self._dependencies(source, rel) if d not in found]
         return found
+
+
+MAP_WORDS = {"color": "color", "colour": "color", "col": "color", "albedo": "color", "diff": "color", "diffuse": "color",
+             "basecolor": "color", "basecolour": "color", "normal": "map", "normalgl": "map", "normaldx": "map", "nor": "map",
+             "nrm": "map", "norm": "map", "rough": "map", "roughness": "map", "metal": "map", "metalness": "map",
+             "metallic": "map", "ao": "map", "ambientocclusion": "map", "occlusion": "map", "arm": "map", "orm": "map"}
+
+
+def _map_of(name):
+    """("color" | "map", set key) of a picture named like a texture set's map (`brick_diff_1k`, `Bricks001_NormalGL`), or
+    (None, None). The set key is the name without the map's word (and a `gl` / `dx` after a normal's)."""
+    tokens = [t for t in re.split(r"[_\-.\s]+", os.path.splitext(name)[0].lower()) if t]
+    for index in range(len(tokens) - 1, -1, -1):
+        kind = MAP_WORDS.get(tokens[index])
+        if kind:
+            drop = {index}
+            if index + 1 < len(tokens) and tokens[index + 1] in ("gl", "dx") and tokens[index] in ("nor", "normal", "nrm", "norm"):
+                drop.add(index + 1)
+            return kind, "_".join(t for i, t in enumerate(tokens) if i not in drop)
+    return None, None
 
 
 def _gltf_json(file):

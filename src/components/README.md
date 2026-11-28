@@ -61,8 +61,9 @@ animate its GameObject's skinned mesh ([`docs/animation.md`](../../docs/animatio
 and springs, `sgAnimDbg`: the calls of the last Animate) and `void OnAnimate()`, the event `COMP_EV_ANIMATE`:
 dispatched for every type before the OnUpdates (`comp_pre_frame`), one thread per instance; a CPU component's is
 called per instance before its OnUpdate (`cpu_run`), with the library appended to `game.cpp` (`comp_cpu.c`) and the
-scene as its host (`src/scene/scene_anim.c`, `comp_cpu_set_anim_host`). `//@ anim joints=96 poses=8` sizes the
-scratch. The debugger's calls (`sg_game_anim_debug_*`, sgpu.h) are at the end of `comp_module.c`. Test:
+scene as its host (`src/scene/scene_anim.c`, `comp_cpu_set_anim_host`). `//@ anim joints=96 poses=8 rootmotion=1`
+sizes the scratch and keeps clips' root travel (default: in place); the generated OnAnimate passes all three to the
+library (`saSetup`), so both back ends keep to the type's numbers. The debugger's calls (`sg_game_anim_debug_*`, sgpu.h) are at the end of `comp_module.c`. Test:
 `node tests/animation/run.mjs`.
 
 ## CPU components

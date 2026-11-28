@@ -87,6 +87,70 @@ How the three are applied:
 `"sgpu": { "audio": { "occlusion": false } }` in `project.json` turns the tracing off (records then say 0, and the
 room is not estimated). `SGPU_AUDIO_TRACE=1` logs every room estimate; `SGPU_AUDIO_REVERB=0` mutes the reverb.
 
+## Spatial renderer (`"sgpu": { "audio": { "acoustics": true | {...} } }`)
+
+`spatial.c` (owner audio-dsp; design shared with the GPU simulation in docs/audio-design.md). With acoustics on, every
+positional voice (one-shots, voice-slot loops and one-shots, `Sound.Follow`) plays into one miniaudio node with 96
+stereo input buses instead of a pan and a strip: miniaudio still decodes, pitches, loops and fades the voice; the node
+renders it. Flat and UI sounds, channels, the Sound pass and OnAudio streams are untouched. `false` or absent keeps
+everything above exactly as it was (the A/B baseline); `SGPU_AUDIO_ACOUSTICS=0/1` overrides the project.
+
+Per source (index 0..63 from the simulation, `b` bit 28 and gen in bits 29..31 of the record; 64..95 renderer-local,
+free field), in fixed 256-frame blocks at 48 kHz (+256 frames of latency):
+
+* **Propagation delay and Doppler**: a 1.36 s delay line; every path is read at its own fractional delay (4-point
+  Lagrange) that follows the path length with an alpha-beta tracker, extrapolated by the length's rate, at emission
+  time (d = r / (c + r'), so the pitch c / (c + r') is the moving-source Doppler shift exactly). Jumps (> 100 ms of
+  delay) crossfade over a block. `"doppler": false`: the delay only creeps (< 3.5 cents) or jumps.
+* **Paths**: the direct one (delay and direction from the freshest sound record, gain from the simulation) and up to
+  three through openings (the simulation's length and direction). Each gets a band EQ of 8 octaves (path gain x the
+  game's distance falloff x ISO 9613-1 air absorption), applied in the frequency domain with a zero-phase basis
+  windowed to +-64 taps (bands below ~350 Hz blur into one another), and an HRTF per ear: SADIE II KEMAR
+  (third_party/hrtf, Apache 2.0), minimum phase + onset per ear, bilinear on a 10 x 10 degree grid; near the head each
+  ear looks from its own place (parallax) and is nearer or further (level). `"hrtf": false` / `SGPU_AUDIO_HRTF=0`:
+  the legacy pan law instead. Filters crossfade over every block (no zipper, no clicks).
+* **Early reflections**: the simulation's energy histogram (5 ms bins, 8 bands, order-1 directional moments) becomes an
+  order-1 Ambisonic IR of `irSeconds` (default 0.15 s, at most 0.32 s) from a noise bank built once (4 independent
+  noises, ideal octave bands, 256-sample segments with rising and falling ramps, kept as spectra): per band a plane-wave
+  part along the mean direction and a diffuse part, energies exactly as the histogram says; specular echoes (kind 2)
+  are added as band-filtered impulses at their exact times. Built on a worker thread (synchronously for a capture),
+  handed over by an atomic pointer, and convolved by two-level partitioned overlap-save: the first 43 ms in partitions of
+  256 (FFT 512) every block, the rest in partitions of 1024 (FFT 2048) once a window of four blocks, each source's
+  share done in its quarter of the window, a window ahead (the head covers the latency). Each source's input spectra
+  are kept in frequency-domain delay lines; the inverse FFTs are shared by all sources. A changed IR crossfades over an
+  epoch of 12 blocks (64 ms); the tail switches with it because the next IR is taken a window early.
+* **Late reverb**: what lies past the IR goes into one 16-line feedback delay network (Hadamard mixing, each line an
+  8-band graphic EQ for its share of the per-band T60 from the simulation; Jot & Chaigne 1991, Valimaki & Liski 2017),
+  levelled per band to the sources' late energies (calibrated tail energy), four decorrelated outputs into the order-1
+  bus; the simulation's late direction (sh_weight) makes part of it coherent along the mean direction of arrival, the
+  rest diffuse (each first-order channel v_c^2 + (1 - |v|^2) / 3 of W's energy), so a room heard through a door has its
+  tail from the door.
+* The reflections bus is rotated from world to head with the listener's pose, then decoded to the ears by an order-1
+  binaural decoder fitted to the same HRTF (least squares below 1.5 kHz, magnitude least squares above), or to stereo
+  by two cardioids.
+* **5.1** (`"sgpu": { "audio": { "speakers": "5.1" } }`, `SGPU_AUDIO_SPEAKERS=5.1`): the engine and the device run 6
+  channels (FL FR FC LFE SL SR); the renderer pans each path between the two loudspeakers round its azimuth (VBAP,
+  power-normalised, spread over all five as a source goes overhead) and decodes the order-1 bus AllRAD-style (max-rE onto
+  12 virtual loudspeakers, each panned onto the five). Everything else (flat sounds, strips, streams, the legacy room)
+  mixes in stereo on the front pair through one upmix node; the limiter is linked over the six, the capture writes six
+  channels, the recorder's tap gets an ITU downmix.
+
+**Device and real time.** sg_audio opens the output device itself (miniaudio, the system backend; `SGPU_AUDIO_BACKEND=null`
+for miniaudio's null device) and times every callback: `sg_audio_device_stats_get` gives the callbacks over 80 % and
+100 % of their period, callbacks that came late, the device's overload notifications (Core Audio), and whether the
+callback thread is real-time (Core Audio's I/O thread is time-constraint scheduled). `SGPU_AUDIO_SILENT=1` feeds the
+device exact zeros (timing on a real device without a sound). The renderer's only other thread (IR builds) is never
+waited for. A new voice on a source does not clear its 1.36 s delay line (a birth marker makes older samples read as
+silence), and delay-line positions are resolved in double precision (float positions lose the fraction after 6 min).
+
+Without simulation results a source is free field (direct path only) and sends to the legacy room reverb as before.
+Real time: no allocation, lock or wait on the audio thread; parameters cross by triple buffers; under load sources lose
+their convolution (lowest priority first) before anything could drop out. `SGPU_AUDIO_IR_DUMP=<dir>` writes every IR
+built (4-channel Ambisonic and binaural WAVs). Tests and numbers: `tests/audio-dsp/` (`node run.mjs`, through
+`editor-rs/tools/slot`): offline renders with analytic checks (`dsp_test.c`), the renderer through sg_audio and a
+capture (`integration_test.c`), and `device_test.c <dir> <seconds>`: 64 simulated sources in real time inside a real
+device callback (`SGPU_AUDIO_SILENT=1` on the system device, or `SGPU_AUDIO_BACKEND=null`), every callback timed.
+
 ## Channels (GPU# `Sound.Play2D( id, volume, pitch, channel )`)
 
 `SG_EVENT_SOUND` with `SG_AUDIO_CHANNEL` plays on channel `a >> 20` (1 .. `SG_AUDIO_CHANNELS` - 1 = 15): the new

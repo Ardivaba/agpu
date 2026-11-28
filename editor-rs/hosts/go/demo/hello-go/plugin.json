@@ -1,7 +1,8 @@
 { "id": "hello-go", "name": "Hello (Go)", "version": "0.1.0",
   "entry": "main.go",
-  "capabilities": ["scene.read"],
-  "views":    [{ "id": "main", "title": "Hello Go", "dock": "left" }],
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Hello Go", "dock": "left" },
+               { "id": "components", "title": "Components (Go)", "dock": "right" }],
   "commands": [{ "id": "hello-go.reset", "title": "Hello Go: Reset counter" }],
   "provides": [{ "service": "echo-go", "methods": ["shout"] }],
   "uses":     ["echo-node"] }

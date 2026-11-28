@@ -96,6 +96,8 @@ static sg_result scene_create(sg_game* game, const cJSON* project, void** state)
     sg_result r = sg_scene_create(sg_game_context(game), &desc, &m->scene);
     if (r) { free(m); return r; }
     sg_scene_set_profile_game(m->scene, game);
+    /* "sgpu": { "lod": { "grid", "screen", "minVertices", "hysteresis", "force", "enabled" } } (scene_lod.c) */
+    scene_lod_configure(m->scene, sg ? cJSON_GetObjectItemCaseSensitive(sg, "lod") : NULL);
     /* "sgpu": { "views": [ { "size": [w, h], "every": n }, ... ] }: texture views' size and update interval (frames) */
     const cJSON* views = sg ? cJSON_GetObjectItemCaseSensitive(sg, "views") : NULL;
     for (uint32_t k = 0; cJSON_IsArray(views) && k < SG_SCENE_VIEWS && k < (uint32_t)cJSON_GetArraySize(views); k++) {
@@ -164,6 +166,12 @@ static void scene_file_changed(sg_game* game, void* state, const char* path)
 static void scene_reset(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     scene_module* m = state;
+    /* run-time clones go: the game starts over in its document (their bodies too: physics reset before us) */
+    uint32_t cap = m->scene->entity_count ? m->scene->entity_count : 1;
+    uint32_t* gone = malloc((size_t)cap * sizeof *gone);
+    uint32_t n = scene_remove_clones(m->scene, gone, gone ? cap : 0);
+    if (n && gone) sg_game_patch_scene_physics(game, gone, n < cap ? n : cap);
+    free(gone);
     sg_scene_reset_gpu(m->scene);   /* blocking upload; runs before this frame's cmd is submitted */
     sg_scene_interp_invalidate(m->scene);
 }
@@ -181,6 +189,7 @@ static void scene_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     scene_module* m = state;
     sg_scene* s = m->scene;
+    s->anim_epoch++;   /* a game frame begins: gameplay may write poses before the next render (scene_render.c) */
     if (!sg_game_is_editing(game) || !m->editor_camera || !s->camera_gpu.buffer) return;
     float view[16], inverse[16], basis[9];
     scene_live_view_matrix(s, m->editor_view, view);
@@ -207,7 +216,7 @@ static void scene_module_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     scene_module* m = state;
     uint32_t w = 0, h = 0;
     sg_game_render_size(game, &w, &h);
-    if (!w || !h) return;
+    if (!w || !h || !sg_game_draws(game)) return;   /* sg_game_simulate: the next view render draws the scene */
     bool editing = sg_game_is_editing(game) != 0;
     /* priority: editor camera (edit mode only) > GPU sg_camera (enabled) > scene file camera */
     if (editing && m->editor_camera) sg_scene_set_camera(m->scene, m->editor_view, m->editor_proj);
@@ -237,11 +246,30 @@ static void scene_module_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     }
 }
 
+/* GPU events the scene answers: SG_EVENT_CLONE (GPU# GameObject.Clone, sgCloneEntity): a = source entity, b = count,
+   c = tag, xyz = position in native metres when w = 1. Between frames (the frame's readbacks), like sgLoadScene. */
+sg_result scene_live_clone(sg_game* g, uint32_t source, uint32_t count, uint32_t tag, const float* native_pos, uint32_t* ids);
+static void scene_events(sg_game* game, void* state, const sg_event* evs, uint32_t count)
+{
+    (void)state;
+    for (uint32_t i = 0; i < count; i++) {
+        if (evs[i].type != SG_EVENT_CLONE) continue;
+        uint32_t n = evs[i].b ? evs[i].b : 1;
+        if (n > 4096) { sg_log(sg_game_context(game), SG_LOG_WARN, "clone: %u clones of entity %u asked for; at most 4096 per call", n, evs[i].a); n = 4096; }
+        uint32_t* ids = malloc((size_t)n * sizeof *ids);
+        if (!ids) continue;
+        float pos[3] = { evs[i].x, evs[i].y, evs[i].z };
+        sg_result r = scene_live_clone(game, evs[i].a, n, evs[i].c, evs[i].w == 1.0f ? pos : NULL, ids);
+        if (r) sg_log(sg_game_context(game), SG_LOG_WARN, "clone of entity %u: %s", evs[i].a, sg_last_error());
+        free(ids);
+    }
+}
+
 static const sg_module scene_module_desc = {
     .name = "scene", .order = 20,
     .glsl = scene_glsl, .glsl_dir = scene_glsl_dir, .layout = scene_layout,
     .create = scene_create, .destroy = scene_destroy, .reset = scene_reset, .begin_frame = scene_begin_frame, .pre_tick = scene_pre_tick, .bind = scene_bind, .frame = scene_module_frame,
-    .file_changed = scene_file_changed,
+    .file_changed = scene_file_changed, .events = scene_events,
 };
 SG_MODULE_REGISTER(scene_module_desc)
 

@@ -1,4 +1,4 @@
-{ "id": "unitypackage", "name": "Unity packages", "version": "0.1.0",
+{ "id": "unitypackage", "name": "Unity packages", "version": "0.2.0",
   "entry": "main.py",
   "capabilities": [],
   "uses": ["import-common"],
@@ -10,7 +10,9 @@
       "formats": ["unity.mat"], "produces": "material",
       "conformance": { "files": { "unity.mat": "fixture/raw/Wood.mat" } } },
     { "id": "prefab", "title": "Unity prefab to GLB", "service": "import-unity", "version": "1",
-      "formats": ["unity.prefab"], "produces": "model" }
+      "formats": ["unity.prefab"], "produces": "model" },
+    { "id": "anim", "title": "Unity generic animation clip to clips GLB", "service": "import-unity", "version": "1",
+      "formats": ["unity.anim"], "produces": "other" }
   ],
   "provides": [{ "service": "source-unitypackage", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] },
                { "service": "import-unity", "methods": ["probe", "import", "poll", "cancel"] }] }

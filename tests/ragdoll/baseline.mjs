@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The developer's complaint in numbers: the Sidekick soldier with the ragdoll the engine gives it, in the showcase's
 // situations (examples/animation-playground: a 137 N s hit at 2 substeps), plus a plain drop.
-//   lockf -k editor-rs/.build.lock node tests/ragdoll/baseline.mjs [name ...]
+//   editor-rs/tools/slot perl -e 'alarm 420; exec @ARGV' node tests/ragdoll/baseline.mjs [name ...]
 import fs from "node:fs";
 import { runScenario, SOLDIER } from "./lib.mjs";
 

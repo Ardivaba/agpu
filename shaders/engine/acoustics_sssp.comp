@@ -1,0 +1,67 @@
+#version 450
+/* acoustics_sssp.comp — shortest ways from the listener to every probe (docs/audio-design.md "Openings"): one per
+ * listener, not per source (reciprocity). The listener seeds the probes within two cells it sees; then Jacobi
+ * relaxation over the clear edges (double buffered, ties to the lower neighbour index: deterministic) until nothing
+ * changes. Parents point towards the listener. One workgroup. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_probes_common.glsl"
+
+layout(local_size_x = 1024) in;
+
+shared uint changed;
+
+float edgeLen(uint k) { vec3 d = vec3(acNeighbour(k)); return length(d) * AC_CELL; }
+
+void main()
+{
+    uint tid = gl_LocalInvocationID.x;
+    vec3 L = sources[AC_LISTENER].pos.xyz;
+    ivec3 lc = ivec3(floor(L / AC_CELL)) - acGridOrigin();
+    for (uint p = tid; p < AC_PROBES; p += 1024u) {
+        float d = 1e30;
+        uint par = AC_NONE;
+        uint mask = scratch[AC_PROBE_MASK + p];
+        ivec3 c = acProbeCell(p);
+        if ((mask >> 31) != 0u && all(lessThanEqual(abs(c - lc), ivec3(2)))) {
+            vec3 P = acProbePos(p), v = P - L;
+            float l = length(v);
+            AcHit h;
+            if (l < 1e-4 || !acTrace(L, v / l, l, true, h)) d = l;
+        }
+        scratch[AC_PROBE_DIST + p] = floatBitsToUint(d);
+        scratch[AC_PROBE_DIST2 + p] = floatBitsToUint(d);
+        scratch[AC_PROBE_PARENT + p] = par;
+    }
+    memoryBarrierBuffer();
+    barrier();
+    uint src = AC_PROBE_DIST, dst = AC_PROBE_DIST2;
+    for (int it = 0; it < 160; it++) {
+        if (tid == 0u) changed = 0u;
+        barrier();
+        for (uint p = tid; p < AC_PROBES; p += 1024u) {
+            uint mask = scratch[AC_PROBE_MASK + p];
+            float best = uintBitsToFloat(scratch[src + p]);
+            uint par = scratch[AC_PROBE_PARENT + p];
+            if ((mask >> 31) != 0u) {
+                ivec3 c = acProbeCell(p);
+                for (uint k = 0u; k < 26u; k++) {
+                    if ((mask & (1u << k)) == 0u) continue;
+                    uint n = acProbeIndex(c + acNeighbour(k));
+                    float cand = uintBitsToFloat(scratch[src + n]) + edgeLen(k);
+                    if (cand < best - 1e-4 || (cand < best + 1e-4 && cand < 1e29 && n < par && par != AC_NONE)) { best = min(best, cand); par = n; }
+                }
+            }
+            if (best < uintBitsToFloat(scratch[src + p]) - 1e-4) changed = 1u;
+            scratch[dst + p] = floatBitsToUint(best);
+            scratch[AC_PROBE_PARENT + p] = par;
+        }
+        memoryBarrierBuffer();
+        barrier();
+        uint t = src; src = dst; dst = t;
+        if (changed == 0u) break;
+        barrier();
+    }
+    /* the result in AC_PROBE_DIST */
+    if (src != AC_PROBE_DIST)
+        for (uint p = tid; p < AC_PROBES; p += 1024u) scratch[AC_PROBE_DIST + p] = scratch[src + p];
+}

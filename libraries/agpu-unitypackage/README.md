@@ -68,9 +68,17 @@ mirrored (`S * M * S`, `S = diag(-1, 1, 1)`).
 
 Not converted (named in the warnings): scripts, colliders, lights, particle systems, animators, Unity's built-in
 meshes, meshes stored as Unity `.asset` files (Sidekick's ready characters: use their part FBX files with the
-model importer's `parts` option), Unity `.anim` clips (curves per transform path: not built) and Humanoid muscle
-clips (not convertible without Unity's retargeter): convert the takes of the FBX files instead, which the model
-importer does, retargeting across rigs. Terrain, scenes.
+model importer's `parts` option), Humanoid muscle clips (not convertible without Unity's retargeter: probe and
+import say so; convert the takes of the FBX files instead, which the model importer does, retargeting across rigs).
+Terrain, scenes.
+
+**Clips** (importer `anim`, format `unity.anim`; `unity_anim.py`): a generic `.anim` (transform curves by path:
+rotation quaternions, Euler degrees in Unity's Z-X-Y order, positions, scales, and the same as float curves) becomes
+`<name>.clips.glb` through `import-common.rig`: sampled at 30 Hz with Unity's Hermite tangents (stepped keys held),
+mirrored into the engine's axes (position x negated, rotation (x, -y, -z, w)). Its bones are named by path, so the
+`clips` option of a character's import binds it by path. Tested on a hand-made clip on the worm fixture (unit tests,
+including the binding through the common importers); the developer's Apocalypse and Sidekick packages hold no
+`.anim` file, so no real clip was converted.
 
 ## Limits
 

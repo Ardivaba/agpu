@@ -548,11 +548,14 @@ bool ShouldCollide( uint i, uint j )
     }
     if ( ( gi & gj & SGP_GROUP_RAGDOLL ) != 0u && ( ( gi ^ gj ) & SGP_GROUP_ID_MASK ) == 0u )
     {
-        /* two parts of one ragdoll: never, or (self collision) only when not parent/child or siblings */
+        /* two parts of one ragdoll: never, or (self collision) unless the pair is in the parts' no-collide masks
+           (jointed parts, parts that overlap in the bind pose, pairs the description lists) */
         if ( ( gi & SGP_GROUP_SELF ) == 0u )
             return false;
-        uint pi = ( gi >> 7 ) & 127u, ppi = gi & 127u, pj = ( gj >> 7 ) & 127u, ppj = gj & 127u;
-        if ( ppi == pj || ppj == pi || ppi == ppj )
+        uint pi = ( gi >> 7 ) & 127u, pj = ( gj >> 7 ) & 127u;
+        if ( pj < 64u && ( BodyU( i, BO_RAGMASK + ( pj >> 5 ) ) & ( 1u << ( pj & 31u ) ) ) != 0u )
+            return false;
+        if ( pi < 64u && ( BodyU( j, BO_RAGMASK + ( pi >> 5 ) ) & ( 1u << ( pi & 31u ) ) ) != 0u )
             return false;
     }
     uint fi = BodyU( i, BO_FILTER );
@@ -1696,7 +1699,7 @@ void FusedContacts( uint t, uint limit, uint what, bool biased )
     }
 }
 
-void FusedJoints( uint t, bool biased )
+void FusedJoints( uint t, bool biased, bool warm )
 {
     [loop]
     for ( uint c = 0; c < (uint)JOINT_COLORS; ++c )
@@ -1704,7 +1707,7 @@ void FusedJoints( uint t, bool biased )
         uint n = BpCounters[SGC_JOINT_COLOR + c];
         [loop]
         for ( uint i = t; i < n; i += (uint)FUSED_THREADS )
-            SolveJointBiased( JointLists[c * MaxJoints + i], biased );
+            SolveJointBiased( JointLists[c * MaxJoints + i], biased, warm );
         AllMemoryBarrierWithGroupSync();
     }
     if ( t == 0u )
@@ -1712,34 +1715,41 @@ void FusedJoints( uint t, bool biased )
         uint over = BpCounters[SGC_JOINT_OVERFLOW];
         [loop]
         for ( uint k = 0; k < over; ++k )
-            SolveJointBiased( JointLists[JointOverflowIndex( k )], biased );
+            SolveJointBiased( JointLists[JointOverflowIndex( k )], biased, warm );
     }
     AllMemoryBarrierWithGroupSync();
 }
 
-/* after the velocities are integrated: the warm start, the biased iterations, the joints with their correction */
+/* after the velocities are integrated: the warm start (contacts, then joints), then per iteration the joints and the
+   contacts, biased */
 [numthreads( FUSED_THREADS, 1, 1 )]
 void GsFusedBias( uint3 id : SV_GroupThreadID )
 {
     uint limit = clamp( Push.u.z, 2u, (uint)COLOR_SLOTS );
     FusedContacts( id.x, limit, 0u, false );
+    if ( Push.u.y != 0u )
+        FusedJoints( id.x, true, true );
     [loop]
     for ( uint it = 0; it < Push.u.x; ++it )
+    {
         FusedContacts( id.x, limit, 1u, true );
-    if ( Push.u.y != 0u )
-        FusedJoints( id.x, true );
+        for ( uint jp = 0; jp < Push.u.y; ++jp )
+            FusedJoints( id.x, true, false );
+    }
 }
 
-/* after the positions are integrated: the joints made rigid again, the relaxing iterations */
+/* after the positions are integrated: the relaxing iterations, contacts then joints */
 [numthreads( FUSED_THREADS, 1, 1 )]
 void GsFusedRelax( uint3 id : SV_GroupThreadID )
 {
     uint limit = clamp( Push.u.z, 2u, (uint)COLOR_SLOTS );
-    if ( Push.u.y != 0u )
-        FusedJoints( id.x, false );
     [loop]
     for ( uint it = 0; it < Push.u.x; ++it )
+    {
         FusedContacts( id.x, limit, 1u, false );
+        if ( Push.u.y != 0u )
+            FusedJoints( id.x, false, false );
+    }
 }
 
 /* after the last substep */

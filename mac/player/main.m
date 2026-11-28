@@ -46,6 +46,8 @@ typedef struct options {
     uint64_t frames;
     double dt;
     bool headless, validation, fullscreen, pixels, no_lock, editor, background;
+    bool realtime;          /* --realtime: headless frame f starts at f * dt wall seconds (--pace S: every S seconds) */
+    double pace;
     long long quit_after;   /* a window: frames to run, then (a screenshot and) quit; 0 = until closed */
 } options;
 
@@ -71,6 +73,7 @@ static void usage(void)
 {
     printf("sgpu-player [project_dir_or_json] [--width W --height H] [--fullscreen] [--validation] [--pixels]\n"
            "            [--headless --frames N --dt seconds --screenshot out.png] [--input \"F:KEY:DOWN;...\"] [--scene NAME]\n"
+           "            [--realtime | --pace SECONDS]   (headless: frames keep wall-clock pace)  [--audio-capture out.wav]\n"
            "            [--assets-root DIR] [--tools DIR] [--cache DIR]\n");
 }
 
@@ -103,6 +106,9 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--record-start")) { if (!v) return false; o->record_start = atoll(v); i++; }
         else if (!strcmp(a, "--record-stop")) { if (!v) return false; o->record_stop = atoll(v); i++; }
         else if (!strcmp(a, "--headless")) o->headless = true;
+        else if (!strcmp(a, "--realtime")) o->realtime = true;
+        else if (!strcmp(a, "--audio-capture")) { if (!v) return false; setenv("SGPU_AUDIO_CAPTURE", v, 1); i++; }   /* the mix into a WAV on the game clock (audio_module.c) */
+        else if (!strcmp(a, "--pace")) { if (!v) return false; o->pace = atof(v); o->realtime = o->pace > 0; i++; }
         else if (!strcmp(a, "--validation")) o->validation = true;
         else if (!strcmp(a, "--fullscreen")) o->fullscreen = true;
         else if (!strcmp(a, "--pixels")) o->pixels = true;
@@ -314,7 +320,19 @@ static int run_headless(options* o)
     int action_count = parse_input(o->input, actions, 4096);
     int code = 0;
     recorder_setup(o);
+    struct timespec start;
+    clock_gettime(CLOCK_MONOTONIC, &start);
     for (uint64_t frame = 0; frame < o->frames; frame++) {
+        if (o->realtime) {   /* wall-clock pace, as the Windows player: frames never run ahead of the clock */
+            for (;;) {
+                struct timespec now;
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                double t = (double)(now.tv_sec - start.tv_sec) + (double)(now.tv_nsec - start.tv_nsec) * 1e-9;
+                double due = (double)frame * (o->pace > 0 ? o->pace : o->dt) - t;
+                if (due <= 0) break;
+                usleep(due > 0.002 ? (useconds_t)(due * 1e6) - 1000 : 200);
+            }
+        }
         for (int e = 0; e < o->edit_count; e++) {
             if (o->edits[e].frame != (long long)frame) continue;
             NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:o->edits[e].source]];
@@ -360,7 +378,29 @@ static int run_headless(options* o)
         if (f) {
             fprintf(f, "{\"json\":%s,\"skeleton\":%s,\"bones\":[", r1 == SG_OK && json ? json : "null", skeleton ? skeleton : "null");
             for (uint32_t i = 0; r2 == SG_OK && i < count * 8; i++) fprintf(f, "%s%.6g", i ? "," : "", bones[i]);
-            fprintf(f, "],\"ms\":{\"json\":%.3f,\"bones\":%.3f}}\n", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0);
+            fprintf(f, "],\"ms\":{\"json\":%.3f,\"bones\":%.3f}", (t1 - t0) * 1000.0, (t2 - t1) * 1000.0);
+            /* the same through request / poll (no wait): "async":{"json","bones","ms":{"request","poll","landed"},"polls"} */
+            char* ajson = NULL;
+            static float abones[1024 * 8];
+            uint32_t acount = 0, polls = 0;
+            CFAbsoluteTime a0 = CFAbsoluteTimeGetCurrent();
+            sg_result ar = sg_game_anim_debug_request(g_game, entity);
+            CFAbsoluteTime a1 = CFAbsoluteTimeGetCurrent(), a2 = a1;
+            double poll_ms = 0;
+            sg_result ap = 1;
+            while (ar == SG_OK && ap == 1 && CFAbsoluteTimeGetCurrent() - a1 < 2.0) {
+                CFAbsoluteTime p0 = CFAbsoluteTimeGetCurrent();
+                ap = sg_game_anim_debug_poll(g_game, entity, &ajson, abones, 1024, &acount);
+                a2 = CFAbsoluteTimeGetCurrent();
+                poll_ms = (a2 - p0) * 1000.0;
+                polls++;
+                if (ap == 1) usleep(200);
+            }
+            fprintf(f, ",\"async\":{\"json\":%s,\"bones\":[", ap == SG_OK && ajson ? ajson : "null");
+            for (uint32_t i = 0; ap == SG_OK && i < acount * 8; i++) fprintf(f, "%s%.6g", i ? "," : "", abones[i]);
+            fprintf(f, "],\"ms\":{\"request\":%.3f,\"poll\":%.3f,\"landed\":%.3f},\"polls\":%u}}\n",
+                    (a1 - a0) * 1000.0, poll_ms, (a2 - a0) * 1000.0, polls);
+            sg_free(ajson);
             fclose(f);
         }
         sg_free(json);

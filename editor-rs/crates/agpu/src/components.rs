@@ -47,6 +47,15 @@ impl Game {
     /// Every component instance's current values ([Property] and [State]), in s&box units, as a JSON array of
     /// `{ "type", "entity", "enabled", "started", ...fields }` in instance order per type. A blocking GPU readback
     /// (2 to 4 ms): a few times a second at most. The runtime writes a file; `scratch` is where.
+    /// One type's instances in the format of [`Game::components_json`], without [Buffer] fields: two small blocking
+    /// readbacks of that type's blocks instead of every type's with their buffers (a 1000-soldier crowd dumps 69 MiB).
+    pub fn component_json(&mut self, type_name: &str) -> Result<String> {
+        let name = CString::new(type_name).unwrap_or_default();
+        let mut out: *mut c_char = ptr::null_mut();
+        check(unsafe { sys::components::sg_game_component_json(self.raw(), name.as_ptr(), &mut out) })?;
+        Ok(take(out))
+    }
+
     pub fn components_json(&mut self, scratch: &Path) -> Result<String> {
         let path = CString::new(scratch.to_string_lossy().as_bytes()).unwrap_or_default();
         check(unsafe { sys::components::sg_game_dump_components(self.raw(), path.as_ptr()) })?;

@@ -185,6 +185,7 @@ struct sg_game {
     uint64_t         ticks_dropped;   /* backlog dropped by the tickBacklog guard (sg_game_update) */
     bool             paused;
     bool             playing;
+    bool             no_draw;          /* inside sg_game_simulate: no scene render, no Image, no present */
 
     /* input (local player) */
     uint8_t          held[256], toggled[256], pressed_frame[256], pressed_tick[256];

@@ -21,6 +21,8 @@ pub struct RefBackend {
     next: AtomicU64,
     /// The importer's declared version (change it to see `importer-changed`).
     pub version: Mutex<String>,
+    /// The plugin's own version (change it to see per-item caches such as thumbnails asked again).
+    pub plugin_version: Mutex<String>,
     /// Every call as `service.method`.
     pub calls: Mutex<Vec<String>>,
     /// Topics published by the registry.
@@ -31,7 +33,7 @@ pub struct RefBackend {
 
 impl RefBackend {
     pub fn new() -> RefBackend {
-        RefBackend { version: Mutex::new("1".into()), ..RefBackend::default() }
+        RefBackend { version: Mutex::new("1".into()), plugin_version: Mutex::new("0.1.0".into()), ..RefBackend::default() }
     }
 
     pub fn count(&self, call: &str) -> usize {
@@ -257,6 +259,7 @@ impl Backend for RefBackend {
         }
         let manifest = json!({
             "id": "ref-assets",
+            "version": *self.plugin_version.lock().unwrap(),
             "provides": [{ "service": "source-text", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] },
                          { "service": "import-upper", "methods": ["probe", "import"] }],
             "assetSources": [{ "kind": "textfolder", "title": "Folder of text files", "service": "source-text", "locations": ["folder"] }],

@@ -1,6 +1,6 @@
 {
   "name": "agpu-unreal",
-  "version": "0.1.0",
-  "description": "Unreal Engine assets: a finding and a probe tool on CUE4Parse; not an asset source yet (see README).",
+  "version": "0.2.0",
+  "description": "Unreal Engine projects (uncooked UE 5 .uasset, folder / .uproject / .zip) as an asset source: skeletal and static meshes, textures (open Oodle decoder), material instances, animations; on CUE4Parse.",
   "license": "MIT"
 }

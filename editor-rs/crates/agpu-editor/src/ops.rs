@@ -65,6 +65,7 @@ impl Shell {
             command("entity.duplicate", "Entity: Duplicate the selection"),
             command("entity.delete", "Entity: Delete the selection"),
             command("entity.rename", "Entity: Rename the selection (entity.rename <name>)"),
+            command("entity.acoustic", "Entity: Acoustic material of the selection (entity.acoustic <material | inherit>)"),
             command("component.remove", "Component: Remove from the selection (component.remove <Type>)"),
             command("component.set", "Component: Set a property (component.set [entity] <Type> <Field> <value>)"),
             command("component.copy", "Component: Copy values (component.copy <Type>)"),
@@ -187,6 +188,10 @@ impl Shell {
                 }
                 let made = self.state.entity_duplicate(&ids)?;
                 Ok(format!("duplicated {ids:?} as {made:?}"))
+            }
+            "entity.acoustic" => {
+                let ids = target(&mut words)?;
+                self.acoustic_command_run(&ids, &words).or_else(|why| refuse(why))
             }
             "entity.rename" => {
                 let ids = target(&mut words)?;
@@ -345,6 +350,28 @@ impl Shell {
         let now = Instant::now();
         let selection = self.state.selection();
         let shown = self.docks.layout.dock_of(&Shell::inspector_key()).is_some();
+        // the answer to the request that is out (polled every frame; it comes a frame or two after the request)
+        if let Some(entity) = self.inspector.live_out {
+            if let Some(text) = self.game.poll_component_values(entity as u32) {
+                self.inspector.live_out = None;
+                let mut fresh = std::collections::HashMap::new();
+                if let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&text) {
+                    let mut seen: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+                    for instance in list {
+                        let Some(ty) = instance.get("type").and_then(Value::as_str).map(str::to_string) else { continue };
+                        let ordinal = *seen.entry(ty.clone()).and_modify(|n| *n += 1).or_insert(0);
+                        fresh.insert((entity, ty, ordinal), instance);
+                    }
+                }
+                let old: std::collections::HashMap<_, _> = self.inspector.live.iter().filter(|((e, _, _), _)| *e == entity).map(|(k, v)| (k.clone(), v.clone())).collect();
+                if old != fresh {
+                    self.inspector.live.retain(|(e, _, _), _| *e != entity);
+                    self.inspector.live.extend(fresh);
+                    self.inspector.live_revision += 1;
+                }
+                self.inspector.live_reads += 1;
+            }
+        }
         if !self.playing || selection.is_empty() {
             if !self.inspector.live.is_empty() || !self.inspector.live_transforms.is_empty() {
                 self.inspector.live.clear();
@@ -353,45 +380,39 @@ impl Shell {
             }
             return;
         }
-        let wait = LIVE_EVERY.max(Duration::from_secs_f64(self.inspector.live_ms * 20.0 / 1000.0)).min(Duration::from_secs(5));
-        if !shown || now.duration_since(self.inspector.last_poll) < wait {
+        if !shown || now.duration_since(self.inspector.last_poll) < LIVE_EVERY {
             return;
         }
         self.inspector.last_poll = now;
-        // component values: only when a selected entity has a component of the project's types
-        let schema = self.state.schema();
-        let wanted = selection.iter().filter_map(|id| self.state.entity_raw(*id)).any(|e| components_of(&e).iter().any(|c| schema.get(type_of(c)).is_some()));
-        let mut live = std::collections::HashMap::new();
-        if wanted {
-            let scratch = std::env::temp_dir().join(format!("agpu-editor-{}-components.json", std::process::id()));
-            if let Ok(Value::Array(list)) = self.game.components_json(&scratch).map(|text| serde_json::from_str::<Value>(&text).unwrap_or(Value::Null)) {
-                let mut seen: std::collections::HashMap<(u64, String), u32> = std::collections::HashMap::new();
-                for instance in list {
-                    let (Some(entity), Some(ty)) = (instance.get("entity").and_then(Value::as_u64), instance.get("type").and_then(Value::as_str).map(str::to_string)) else { continue };
-                    let ordinal = *seen.entry((entity, ty.clone())).and_modify(|n| *n += 1).or_insert(0);
-                    if selection.contains(&entity) {
-                        live.insert((entity, ty, ordinal), instance);
-                    }
+        // values of entities no longer selected go
+        let before = self.inspector.live.len();
+        self.inspector.live.retain(|(e, _, _), _| selection.contains(e));
+        if self.inspector.live.len() != before {
+            self.inspector.live_revision += 1;
+        }
+        // component values: one selected entity per request (of the first 16 that have a component of the
+        // project's types), without waiting for the GPU: sg_game_component_values_request / _poll. (Before: a
+        // blocking sg_game_dump_components of every instance with its buffers, 52-101 ms a round with 1000 soldiers.)
+        if self.inspector.live_out.is_none() {
+            let schema = self.state.schema();
+            let wanted: Vec<u64> = selection.iter().take(16).copied().filter(|id| self.state.entity_raw(*id).is_some_and(|e| components_of(&e).iter().any(|c| schema.get(type_of(c)).is_some()))).collect();
+            if !wanted.is_empty() {
+                let entity = wanted[self.inspector.live_next % wanted.len()];
+                if self.game.request_component_values(entity as u32) {
+                    self.inspector.live_out = Some(entity);
+                    self.inspector.live_next = self.inspector.live_next.wrapping_add(1);
                 }
             }
         }
-        // transforms: the poses of the selected entities only
-        let mut transforms = std::collections::HashMap::new();
-        let ids: Vec<u32> = selection.iter().take(64).map(|id| *id as u32).collect();
-        if let Ok(poses) = self.game.entity_poses(&ids) {
-            for (id, pose) in ids.iter().zip(poses) {
-                if let Some(pose) = pose {
-                    transforms.insert(*id as u64, (pose.position, pose.rotation, pose.scale));
-                }
-            }
-        }
-        if live != self.inspector.live || transforms != self.inspector.live_transforms {
-            self.inspector.live = live;
+        // transforms: the selection's poses as the Scene view's non-blocking request last brought them
+        // (Shell::scene_prepare asks for them while the game plays and the Inspector or the Scene view is open)
+        let transforms: std::collections::HashMap<u64, ([f32; 3], [f32; 4], [f32; 3])> =
+            selection.iter().take(64).filter_map(|id| self.scene.live_pose(*id).map(|p| (*id, (p.position, p.rotation, p.scale)))).collect();
+        if transforms != self.inspector.live_transforms {
             self.inspector.live_transforms = transforms;
             self.inspector.live_revision += 1;
         }
         self.inspector.live_ms = now.elapsed().as_secs_f64() * 1000.0;
-        self.inspector.live_reads += 1;
     }
 
     /// The tree of one of the editor's own views, shared: the Hierarchy's and the Inspector's are cached and handed

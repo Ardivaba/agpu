@@ -42,6 +42,30 @@ impl Game {
         Ok(out)
     }
 
+    /// Asks for the entity's debug data without waiting (answer: [`Game::anim_debug_poll`]). False: an earlier
+    /// request is still on the GPU.
+    pub fn anim_debug_request(&mut self, entity: u32) -> Result<bool> {
+        match unsafe { sys::animation::sg_game_anim_debug_request(self.raw, entity) } {
+            1 => Ok(false),
+            r => check(r).map(|_| true),
+        }
+    }
+
+    /// The answer to [`Game::anim_debug_request`] once it has landed: the JSON and up to `max_joints` bones.
+    /// `None`: not yet.
+    pub fn anim_debug_poll(&mut self, entity: u32, max_joints: usize) -> Result<Option<(String, Vec<[f32; 8]>)>> {
+        let mut out: *mut c_char = ptr::null_mut();
+        let mut bones = vec![[0f32; 8]; max_joints];
+        let mut count = 0u32;
+        let r = unsafe { sys::animation::sg_game_anim_debug_poll(self.raw, entity, &mut out, if max_joints > 0 { bones.as_mut_ptr().cast() } else { ptr::null_mut() }, max_joints as u32, &mut count) };
+        if r == 1 {
+            return Ok(None);
+        }
+        check(r)?;
+        bones.truncate(count as usize);
+        Ok(Some((take(out), bones)))
+    }
+
     /// How fast game time runs: 1 = the clock, 0.25 = slow motion, 0 holds time while frames go on.
     pub fn set_time_scale(&mut self, scale: f64) {
         unsafe { sys::animation::sg_game_set_time_scale(self.raw, scale) }

@@ -1,4 +1,22 @@
-# Handover: sdk (agent ad7b4d19a45b62072)
+# Handover: SDK 0.2.0 (sdk2 = abbf7a0f29a501c7d; took over from sdk and its three sub-teammates)
+
+## sdk2: state per language (top = newest; trust only what is marked verified)
+
+Helpers: `handover/sdk-scripts/deploy.sh <eco> <lang> <files...>` (hello deploy, temp name + rename),
+`play_components.sh <eco> <lang> <scratch project>` (components view headless, saves only in the scratch copy).
+polish2 added `slider` `width` (v0.2): in all seven SDKs. All seven SDK 0.2 surfaces done; sources-in-seven has README.md + setup.sh. Not re-run at the end (lead: stop sweeping): the swatches e2e through test.py (its conformance passed).
+
+| language | state |
+|---|---|
+| Python | VERIFIED 28 Nov (verify_py.sh): SDK tests 15 OK, pack-source assets conformance 29/0, bus conformance 15/15, driver 70/0, components view headless OK (setComponent / addComponent / removeComponent / save). Deployed to polyglot-editor. Open: toml-importer e2e.json (needs rust tar-source). |
+| Node | VERIFIED 28 Nov: `npm run check` clean, `npm test` 18/18 (README blocks type-checked and run), driver 70/0 (`driver.py --eco node`, now with the npm-pack source), bus conformance 15/15, components view headless OK, examples/sources-in-seven/Editor/node/npm-pack: assets conformance 20/0 and test.py e2e 7/7 (tar pinned 7.5.24: 7.4.3 was deprecated with known vulnerabilities). Deployed. |
+| .NET | VERIFIED 28 Nov: SDK tests 14/14 (`dotnet run --project sdk/dotnet/tests`; README C# blocks = tests/readme/Block*.cs, compiled, compared, loaded), bus conformance 15/15, `drive.py --eco dotnet --no-dependency` 66/66 (new v0.1 cases: components view, library id, nupkg source), components view headless OK, examples/sources-in-seven/Editor/dotnet/nupkg-source: assets conformance 20/0, e2e 7/7 (NuGet.Packaging 7.3.1 + System.Security.Cryptography.Pkcs 10.0.14: older ones carry advisories). Fixed: Wire.Num read int-backed JsonValues as 0. Slider `.Width()`. Deployed. |
+| Rust | VERIFIED 28 Nov: `cargo test -j 4` in sdk/rust: 15 integration (tests/sdk.rs, README blocks = examples/*.rs, compared and loaded through the harness) + 2 unit + 3 doc; bus conformance 15/15; `hosts/rust/test/drive.py rust` 60/60 (v0.1 cases added: components view, library id, tar source built and called; stale pre-shared-counter expectations fixed); components view headless OK; examples/sources-in-seven/Editor/rust/tar-source (tar 0.4.46): assets conformance 19/0, e2e 7/7; python/toml-importer e2e through it 7/7. Deployed. |
+| Go | VERIFIED 28 Nov: `go vet ./...` clean, `go test ./...` all green (editor_test.go: wrappers, sources, importers, jobs/cancel; ui builders; 4 README examples = examples/*/main.go each with a test through the new public Harness); bus conformance 15/15; `drive.py go` 60/60; components view headless OK; examples/sources-in-seven/Editor/go/zip-source (+ Editor/go/go.work): assets conformance 19/0, e2e 8/8 (obj + mtl sidecar). go.mod requires agpu.dev/editor v0.2.0. Deployed. |
+| JVM | VERIFIED 28 Nov: `sh sdk/jvm/tests/run.sh` 14/14 (javac only; README java blocks = tests/readme/**, compiled, compared, loaded), bus conformance hello-jvm 15/15, `drive.py --eco jvm --no-dependency` 66/66 (v0.1 cases + jar source; stale flat-state and Gson-use expectations fixed), `hosts/jvm/test/kotlin.py` 11/11 (Kotlin: section + badge + vector + value and scene.isDirty), components view headless OK, examples/sources-in-seven/Editor/jvm/jar-source: assets conformance 20/0, e2e 7/7. Fixed on the way: callJob forwards a cancel that arrives as an interrupt. Plugin.render is no longer abstract. Deployed (build.gradle.kts asks for SDK 0.2.0). |
+| Lua | VERIFIED 28 Nov: `lua sdk/lua/tests/test_sdk.lua` 14/14 (README lua blocks run with their checks), bus conformance hello-lua 15/15, `driver.py --eco lua` 70/0 (with the swatches source), components view headless OK, examples/sources-in-seven/Editor/lua/swatches: assets conformance 19/0. Jobs are coroutines resumed by poll; agpu.null added (host json writes it). Rockspec now agpu-editor-0.2-1. Deployed. |
+
+# (old) Handover: sdk (agent ad7b4d19a45b62072)
 
 Task (from the lead): bring all seven SDKs to bus protocol v0.1 (SDK 0.2.0): v0.1 UI builders, typed wrappers for
 every v0.1 editor method / topic, first-class asset source + importer helpers, library awareness

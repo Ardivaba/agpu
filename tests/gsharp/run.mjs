@@ -14,6 +14,7 @@
 // interop   a [GlslBuiltins] helper class with [Include]: the include reaches its users, macros by name, ref/out args
 // pushover  PushoverRound.gs + PushoverCrate.gs in Pushover (GLSL player, HUD pass reading them): identical state
 // field     PhysicsStep.Body( i ): a force field over another body inside the solver; Scene.SetLight from the GPU
+// clone     GameObject.Clone: run-time clones with CloneIndex / CloneTag / CloneSource, the original's state kept
 // cube      examples/cube: a bouncy hole (Rpc) swallows and flings balls through the analytic walls, lasers, rooms; the laser dices Terry
 // gibs      what the dicing is made of: SG_JOINT ids, JointPosition, CopyPose, Physics.SpawnBox, TwoSided draws, FrontFacing, Discard
 // errors    GPU# rule, C# and glslang errors are reported at the .gs file and line
@@ -346,6 +347,27 @@ const tests = {
     check("field", "Scene.SetLight recoloured the light (the floor is lit red)", img && red > 4 * green && red > 0, `red ${red}, green ${green}`);
   },
 
+  clone() {
+    // tests/gsharp/clone: Spawner clones the Soldier 5 times at tick 5 (GameObject.Clone, tag 7); every clone's Marcher
+    // gets CloneIndex / CloneTag / CloneSource and places itself in a row; the original's Speed, changed by the game, is
+    // kept across the clones' rebuild
+    const dir = fresh("clone", path.join(HERE, "clone"));
+    const r = player(dir, ["--validation", "--frames", "40", "--dt", "0.0166666667", "--width", "320", "--height", "180", "--tools", TOOLCHAIN,
+      "--screenshot", path.join(OUT, "clone.png"), "--dump-components", path.join(OUT, "clone.json")]);
+    runOk("clone", r);
+    const m = fs.existsSync(path.join(OUT, "clone.json")) ? instances(dump(path.join(OUT, "clone.json")), "Marcher") : [];
+    const clones = m.filter(x => x.CloneIndex >= 0).sort((a, b) => a.CloneIndex - b.CloneIndex);
+    const original = m.find(x => x.CloneIndex < 0);
+    check("clone", "5 clones of the Soldier, each a Marcher of its own", m.length === 6 && clones.length === 5, `${m.length} Marchers`);
+    check("clone", "CloneIndex 0..4, CloneTag 7, CloneSource 2 (the source)", clones.map(c => c.CloneIndex).join(",") === "0,1,2,3,4" &&
+      clones.every(c => c.CloneTag === 7 && c.CloneSource === 2 && c.entity > 3), clones.map(c => `${c.entity}:${c.CloneIndex}/${c.CloneTag}/${c.CloneSource}`).join(" "));
+    check("clone", "each clone started and placed itself (OnStart: y = 40 (i + 1))", clones.length === 5 && clones.every(c => c.started &&
+      Math.abs(c.Placed[1] - 40 * (c.CloneIndex + 1)) < 0.01 && c.Ticks > 0 && c.Now && Math.abs(c.Now[1] - c.Placed[1]) < 0.01),
+      clones.map(c => `${c.Placed && c.Placed[1].toFixed(1)}/${c.Now && c.Now[1].toFixed(1)}`).join(","));
+    check("clone", "the original kept its run-time Speed and its ticks across the rebuild", original && original.Speed === 3 &&
+      original.Ticks > Math.max(0, ...clones.map(c => c.Ticks)), original && `Speed ${original.Speed}, ${original.Ticks} ticks`);
+  },
+
   kernels() {
     // tests/gsharp/kernels: [Kernel] methods over [Buffer] arrays (a fill, a Count-limited kernel, atomics), a prefix scan
     // in three kernels with [Shared] memory and barriers, other components' array elements, OnPhysicsBody lifting the
@@ -476,6 +498,12 @@ const tests = {
   cube() {
     // examples/cube: punch a hole into the floor under the home room's ball cluster (left click = Cube.Dent, an [Rpc]);
     // the balls bounce on the analytic walls (rooms collide with nothing in the solver) and the hole flings them
+    // its prisoners are s&box's citizen (models/citizen.glb, its clips and joint names drive the dicing), which is
+    // s&box content left out of this repository: without the model the case is skipped, not failed
+    if (!fs.existsSync(path.join(NATIVE, "examples", "cube", "models", "citizen.glb"))) {
+      console.log("  SKIP cube: examples/cube/models/citizen.glb is not in the repository (s&box content, removed at the extraction)");
+      return;
+    }
     const dir = fresh("cube", path.join(NATIVE, "examples", "cube"));
     const args = ["--validation", "--dt", "0.0166666667", "--width", "640", "--height", "360", "--tools", TOOLCHAIN];
     const r = player(dir, [...args, "--frames", "200", "--input", "5:m:136:126;100:1:down;102:1:up", "--screenshot", path.join(OUT, "cube.png"),
@@ -567,7 +595,7 @@ const tests = {
   },
 };
 
-const order = ["build", "precompile", "traced", "citizen", "example", "player", "pushover", "audio", "sounds", "interop", "field", "kernels", "collide", "gibs", "cube", "errors", "shipped", "reload"];
+const order = ["build", "precompile", "traced", "citizen", "example", "player", "pushover", "audio", "sounds", "interop", "field", "clone", "kernels", "collide", "gibs", "cube", "errors", "shipped", "reload"];
 for (const t of order) {
   if (only.length && !only.includes(t)) continue;
   console.log(`\n[${t}]`);

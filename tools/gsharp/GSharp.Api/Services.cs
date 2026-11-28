@@ -372,6 +372,38 @@ namespace Sandbox.Gpu
 		/// <summary>Shapes whatever sounds in voice slot <paramref name="slot"/> as given: a gain on it and a low-pass cutoff in Hz
 		/// (0 = open). The slot eases to it, and back to open once the calls stop.</summary>
 		[Glsl( "sgSoundShape({0}, {1}, {2})" )] public static void Shape( int slot, float gain, float cutoff = 0f ) { }
+
+		/// <summary>
+		/// How the acoustic simulation treats the source in voice slot <paramref name="slot"/> (docs/audio.md, "Sources");
+		/// it stays until set again, so call it once (OnStart) or when it changes. <paramref name="radius"/>: the source's
+		/// size in inches (0 = a point; a big source never gets closer than its radius and blurs its direction up close).
+		/// <paramref name="directivity"/>: 0 = the same all round, 0.5 = cardioid (a voice, a loudspeaker), 1 = dipole;
+		/// <paramref name="sharpness"/> narrows the pattern (its power, 1..15); it faces along <see cref="Orient"/>.
+		/// <paramref name="simulate"/> false: direct sound only, no reflections or reverb (UI-like sources in the world).
+		/// <paramref name="priority"/> 0..255: when there are more sources than the quality setting simulates, the lowest
+		/// priority, quietest ones lose their reflections first. One-shots outside a slot are omni points at priority 0.
+		/// </summary>
+		[Glsl( "sgSoundSource({0}, {1}, {2}, {3}, {4}, {5})" )] public static void SetSource( int slot, float radius = 0f, float directivity = 0f, float sharpness = 1f, bool simulate = true, int priority = 0 ) { }
+		/// <summary>Which way the source in voice slot <paramref name="slot"/> faces (its forward axis) for its directivity: set it every tick it turns.</summary>
+		[Glsl( "sgSoundOrient({0}, {1})" )] public static void Orient( int slot, Rotation rotation ) { }
+	}
+
+	/// <summary>
+	/// The acoustic simulation (docs/audio.md): what surfaces are made of, as sound hears them. A GameObject's acoustic
+	/// material comes from its scene entry (<c>"acoustic": "carpet"</c>), else its render material's, else from the names
+	/// of its material, mesh or GameObject (a "Concrete Wall" is concrete), else "generic".
+	/// </summary>
+	public static class Acoustics
+	{
+		/// <summary>
+		/// Makes <paramref name="gameObject"/>'s surfaces <paramref name="material"/> from now on (the same frame): a built-in name
+		/// (generic, concrete, brick, stone, plaster, wood, glass, metal, carpet, curtain, tile, grass, dirt, water, foliage,
+		/// asphalt, fabric, foam, gravel, snow, sand, open) or a key of project.json <c>sgpu.audio.materials</c>; known at
+		/// compile time. Curtains drawn, a room filled with furniture, a frozen lake.
+		/// </summary>
+		[Glsl( "sgAcousticMaterial({0}, {1:acoustic})" )] public static void SetMaterial( GameObject gameObject, string material ) { }
+		/// <summary>The same by material index (the built-ins in the order above from 0, then the project's own).</summary>
+		[Glsl( "sgAcousticMaterial({0}, {1})" )] public static void SetMaterial( GameObject gameObject, int material ) { }
 	}
 
 	/// <summary>The game camera (driven from the GPU).</summary>

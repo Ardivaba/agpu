@@ -28,6 +28,7 @@
 #define RG_SKIN_SKINNED  1u
 #define RG_SKIN_EXTERNAL 2u
 #define RG_SKIN_RAGDOLL  8u
+#define RG_SKIN_CODE    16u   /* an Animate function owns joints[] / pose[]: the export writes sg_skin_ragdollPose */
 #define RG_MAX_JOINTS    256u
 
 uint64_t RgAddr( uint lo, uint hi ) { return (uint64_t)lo | ( (uint64_t)hi << 32 ); }
@@ -40,7 +41,7 @@ void   RgStU( uint64_t base, uint w, uint v ) { vk::RawBufferStore<uint>( base +
 
 struct RgHdr
 {
-    uint64_t slots, asset, inst, skins, joints, pose, skels, jinfo;
+    uint64_t slots, asset, inst, skins, joints, pose, skels, jinfo, rpose, atarget, motion;
     uint slotCap, instCap, skelCount;
     float time;
     uint bodyBase, jointBase, blockSize, blockCount;
@@ -53,6 +54,10 @@ RgHdr RgHeader()
     h.asset = RgAddr( Push.u.z, Push.u.w );
     uint4 a0 = RgLd( h.slots, RGH_ADDR0 ), a1 = RgLd( h.slots, RGH_ADDR1 ), a2 = RgLd( h.slots, RGH_ADDR2 );
     uint4 inf = RgLd( h.slots, RGH_INFO ), pool = RgLd( h.slots, RGH_POOL );
+    uint4 a3 = RgLd( h.slots, RGH_ADDR3 ), a4 = RgLd( h.slots, RGH_ADDR4 );
+    h.rpose = RgAddr( a3.x, a3.y );
+    h.atarget = RgAddr( a3.z, a3.w );
+    h.motion = RgAddr( a4.x, a4.y );
     h.inst = RgAddr( a0.x, a0.y );
     h.skins = RgAddr( a0.z, a0.w );
     h.joints = RgAddr( a1.x, a1.y );
@@ -332,7 +337,7 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
     if ( np == 0u )
         return false;
     uint4 ah = RgLd( h.asset, 0u );
-    uint n = np * 3u + nj + ( hasImp ? 1u : 0u ) + 1u;
+    uint n = np * 3u + nj * 2u + ( hasImp ? 1u : 0u ) + 1u;
     uint owner = RgOwnerBody( h, slot );
     uint first;
     if ( !RgReserve( n, first ) )
@@ -359,6 +364,115 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
     uint nearest = 0u;
     float best = 1e30;
     uint c = first;
+    /* the hit: with a point, the part nearest to it takes the impulse there (with its torque), up to RG_LOCAL_KICK of
+       velocity change; the rest, or all of it without a point, moves the whole body (the same velocity change for
+       every part) */
+    float totalMass = 0.0, nearMass = 1.0;
+    {
+        for ( uint p = 0; p < np; ++p )
+        {
+            uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+            uint4 p0 = RgLd( h.asset, pr );
+            float4 p4 = RgLdF( h.asset, pr + 4u );
+            float m = asfloat( p0.w );
+            float pm = m > 0.0 ? m * ( ( asuint( p4.w ) & RGP_FIXED_SIZE ) != 0u ? 1.0 : s * s * s ) : 1.0;
+            totalMass += pm;
+            if ( pt.w > 0.5 )
+            {
+                RgM jm = RgLoadM( h.joints, sk.y + min( p0.x, sk.z - 1u ) );
+                float3 bp;
+                float4 bq;
+                RgPartWorld( inst, jm, RgLdF( h.asset, pr + 2u ), RgLdF( h.asset, pr + 3u ), bp, bq );
+                float dd = dot( bp - pt.xyz, bp - pt.xyz );
+                if ( dd < best )
+                {
+                    best = dd;
+                    nearest = p;
+                    nearMass = pm;
+                }
+            }
+        }
+    }
+    float3 localImp = float3( 0.0, 0.0, 0.0 ), bodyDv = float3( 0.0, 0.0, 0.0 );
+    if ( hasImp )
+    {
+        float il = length( imp.xyz );
+        float share = pt.w > 0.5 ? min( 1.0, nearMass * RG_LOCAL_KICK / max( il, 1e-6 ) ) : 0.0;
+        localImp = imp.xyz * share;
+        bodyDv = imp.xyz * ( 1.0 - share ) / max( totalMass, 1e-3 );
+    }
+    /* the animated pose projected onto the joint limits before the bodies exist: an animation can hold a joint
+       outside the ragdoll's range (an idle knee 15 to 30 degrees off its hinge plane); started there, the solver
+       snaps it back on the first tick, a visible pop. Parents first (parts are in breadth-first order): each part
+       first follows its parent's correction (rigidly, about the parent's joint), then its own joint's relative
+       rotation is clamped (twist into its range, swing into its ellipse, a hinge's swing to zero) about its anchor. */
+#define RG_PROJECT_CONES false
+    float3 cp[RG_MAX_PARTS];
+    float4 cq[RG_MAX_PARTS];
+    float4 dq[RG_MAX_PARTS];   /* each part's whole correction (its ancestors' and its own): x -> dq x + dt */
+    float3 dt[RG_MAX_PARTS];
+    uint npc = min( np, (uint)RG_MAX_PARTS );
+    for ( uint p = 0; p < npc; ++p )
+    {
+        uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+        uint4 p0 = RgLd( h.asset, pr );
+        float3 ap;
+        float4 aq;
+        RgPartWorld( inst, RgLoadM( h.joints, sk.y + min( p0.x, sk.z - 1u ) ), RgLdF( h.asset, pr + 2u ), RgLdF( h.asset, pr + 3u ), ap, aq );
+        cp[p] = ap;
+        cq[p] = aq;
+        dq[p] = float4( 0.0, 0.0, 0.0, 1.0 );
+        dt[p] = float3( 0.0, 0.0, 0.0 );
+        for ( uint j = 0; j < nj; ++j )
+        {
+            uint jr = ah.z + ( d0.z + j ) * RGJ_WORDS4;
+            uint4 j0 = RgLd( h.asset, jr );
+            if ( j0.y != p || j0.x >= p )
+                continue;
+            uint a = j0.x;
+            /* follow the parent's correction */
+            cp[p] = B3RotateVector( dq[a], cp[p] ) + dt[a];
+            cq[p] = B3NormalizeQuat( B3MulQuat( dq[a], cq[p] ) );
+            float4 j1 = RgLdF( h.asset, jr + 1u ), j2 = RgLdF( h.asset, jr + 2u ), j3 = RgLdF( h.asset, jr + 3u ), j4 = RgLdF( h.asset, jr + 4u ), j5 = RgLdF( h.asset, jr + 5u );
+            float3 anchor = cp[a] + B3RotateVector( cq[a], j1.xyz * s );
+            float4 qa = B3MulQuat( cq[a], j3 ), qb = B3MulQuat( cq[p], j4 );
+            float4 rel = B3InvMulQuat( qa, qb );
+            if ( rel.w < 0.0 )
+                rel = -rel;
+            float tl = sqrt( rel.x * rel.x + rel.w * rel.w );
+            float4 tw = tl > 1e-6 ? float4( rel.x / tl, 0.0, 0.0, rel.w / tl ) : float4( 0.0, 0.0, 0.0, 1.0 );
+            float4 sw = B3MulQuat( rel, float4( -tw.xyz, tw.w ) );
+            float twist = 2.0 * atan2( tw.x, tw.w );
+            /* (the twist range and the cone are not projected yet: only a hinge's swing, the case that popped) */
+            bool hinge = ( asuint( j5.x ) & SGP_JOINT_HINGE ) != 0u;
+            float swY = asfloat( j0.w ), swZ = j5.y > 0.0 ? j5.y : swY;
+            if ( hinge )
+                sw = float4( 0.0, 0.0, 0.0, 1.0 );
+            else if ( RG_PROJECT_CONES && swY > 0.0 )
+            {
+                float sl = length( sw.yz ), sang = 2.0 * atan2( sl, sw.w );
+                if ( sl > 1e-6 )
+                {
+                    float2 sv = sw.yz / sl * sang;
+                    float g = ( sv.x / swY ) * ( sv.x / swY ) + ( sv.y / swZ ) * ( sv.y / swZ );
+                    if ( g > 1.0 )
+                    {
+                        float na = sang / sqrt( g ), hs = sin( 0.5 * na ), hc = cos( 0.5 * na );
+                        sw = float4( 0.0, sw.yz / sl * hs, hc );
+                    }
+                }
+            }
+            float h2 = sin( 0.5 * twist ), c2 = cos( 0.5 * twist );
+            float4 nrel = B3MulQuat( sw, float4( h2, 0.0, 0.0, c2 ) );
+            float4 nq = B3NormalizeQuat( B3MulQuat( B3MulQuat( qa, nrel ), RgConj( j4 ) ) );
+            float4 d = B3NormalizeQuat( B3MulQuat( nq, RgConj( cq[p] ) ) );
+            cq[p] = nq;
+            cp[p] = anchor + B3RotateVector( d, cp[p] - anchor );
+            dq[p] = B3NormalizeQuat( B3MulQuat( d, dq[a] ) );
+            dt[p] = B3RotateVector( d, dt[a] ) + anchor - B3RotateVector( d, anchor );
+            break;
+        }
+    }
     for ( uint p = 0; p < np; ++p )
     {
         uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
@@ -368,10 +482,15 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
         float3 bp;
         float4 bq;
         RgPartWorld( inst, jm, p2, p3, bp, bq );
+        if ( p < npc )
+        {
+            bp = cp[p];
+            bq = cq[p];
+        }
         if ( p == 0u )
             rootPos = bp;
         /* velocity: the part's smoothed tracked velocity (RagdollTrack, tick clock), if the track is current */
-        float3 v = float3( 0.0, 0.0, 0.0 );
+        float3 v = float3( 0.0, 0.0, 0.0 ), av = float3( 0.0, 0.0, 0.0 );
         uint tr = RgTrackRec( h, slot, p );
         float4 t0 = RgLdF( h.slots, tr ), t1 = RgLdF( h.slots, tr + 1u );
         if ( t0.w > 0.0 && h.time - t0.w < 0.25 )
@@ -380,7 +499,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
             float vl = length( v );
             if ( vl > 30.0 )
                 v *= 30.0 / vl;
+            av = RgLdF( h.slots, tr + 3u ).xyz;
+            float al = length( av );
+            if ( al > 20.0 )
+                av *= 20.0 / al;
         }
+        v += bodyDv;
         bool fixedSize = ( asuint( p4.w ) & RGP_FIXED_SIZE ) != 0u;
         float3 dims = fixedSize ? p1.xyz : p1.xyz * s;
         /* > 0: mass (kg, scales with the instance), < 0: -density */
@@ -390,20 +514,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
         bottom = min( bottom, bp.y - ( fixedSize ? 0.0 : RgShapeRadius( p0.z, dims ) ) );
         uint arg = SGP_TYPE_DYNAMIC | ( p0.z << 4 );
         RgCmd( c++, uint4( SGP_CMD_SPAWN, b, arg, slot ), float4( bp, massArg ), bq, float4( dims, p1.w ),
-               float4( v, p4.y ), float4( 0.0, 0.0, 0.0, p4.z ) );
+               float4( v, p4.y ), float4( av, p4.z ) );
         uint parent = p0.y < 127u ? p0.y : 127u;
         uint group = SGP_GROUP_RAGDOLL | selfc | gid | ( ( p & 127u ) << 7 ) | parent;
-        RgCmd( c++, uint4( SGP_CMD_SET_FILTER, b, group, slot ), float4( asfloat( SGP_FILTER_DEFAULT ), 0.0, 0.0, 0.0 ), z, z, z, z );
+        uint4 p5 = RgLd( h.asset, pr + 5u );
+        RgCmd( c++, uint4( SGP_CMD_SET_FILTER, b, group, slot ), float4( asfloat( SGP_FILTER_DEFAULT ), asfloat( p5.x ), asfloat( p5.y ), max( asfloat( p5.z ), 1.0 ) ), z, z, z, z );
         RgCmd( c++, uint4( SGP_CMD_SET_MATERIAL, b, 0u, slot ), float4( p1.w, p4.y, p4.z, p2.w ), float4( p4.x, 0.0, 0.0, 0.0 ), z, z, z );
-        if ( pt.w > 0.5 )
-        {
-            float dd = dot( bp - pt.xyz, bp - pt.xyz );
-            if ( dd < best )
-            {
-                best = dd;
-                nearest = p;
-            }
-        }
     }
     for ( uint j = 0; j < nj; ++j )
     {
@@ -413,6 +529,12 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
         uint A = body0 + min( j0.x, np - 1u ), B = body0 + min( j0.y, np - 1u );
         RgCmd( c++, uint4( SGP_CMD_CREATE_JOINT, joint0 + j, A, B ), float4( j1.xyz * s, asfloat( j0.w ) ), float4( j2.xyz * s, j1.w ),
                j3, j4, float4( j2.w, (float)( j0.z & 1u ), 0.0, asfloat( slot ) ) );
+        /* hinge / ellipse / friction / drive (applied after the joint exists); torques scale with the instance (s^5:
+           the same angular acceleration for the scaled parts) */
+        float4 j5 = RgLdF( h.asset, jr + 5u ), j6 = RgLdF( h.asset, jr + 6u ), j7 = RgLdF( h.asset, jr + 7u );
+        float ts = s * s * s * s * s;
+        RgCmd( c++, uint4( SGP_CMD_JOINT_PARAMS, joint0 + j, SGP_JOINT_SET_LIMITS | SGP_JOINT_SET_DRIVE | SGP_JOINT_SET_TARGET | SGP_JOINT_SET_SCALE, slot ),
+               float4( j5.x, j5.y, j5.z * ts, 0.0 ), float4( j6.x, j6.y, j6.z * ts, 0.0 ), j7, float4( j5.w, RG_SETTLE_BIAS, 0.0, 0.0 ), z );
     }
     /* the instance's own body (character capsule): stops driving the instance, and never touches its ragdoll */
     RgCmd( c++, owner != SGP_NONE ? uint4( SGP_CMD_SET_FLAGS, owner, SGP_BODY_RAGDOLL_OWNER, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
@@ -420,8 +542,8 @@ bool RgSpawn( RgHdr h, uint slot, uint rb, uint desc, bool hasImp, float4 imp, f
     if ( hasImp )
     {
         bool atPoint = pt.w > 0.5;
-        RgCmd( c++, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
-               float4( pt.xyz, atPoint ? 0.0 : 1.0 ), z, z, z );
+        RgCmd( c++, atPoint ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ), float4( localImp, 0.0 ),
+               float4( pt.xyz, 0.0 ), z, z, z );
     }
     InterlockedAdd( BpCounters[SGC_RAG_ACTIVE], 1u );
     RgSt( h.slots, rb, uint4( desc, block, RGS_ACTIVE, 0u ) );
@@ -520,21 +642,36 @@ void RagdollTick( uint3 id : SV_DispatchThreadID )
             uint np = min( d0.y, h.blockSize );
             uint body0 = h.bodyBase + s0.y * h.blockSize;
             uint nearest = 0u;
-            float best = 1e30;
-            for ( uint p = 0; p < np && pt.w > 0.5; ++p )
+            float best = 1e30, totalMass = 0.0;
+            for ( uint p = 0; p < np; ++p )
             {
+                float im = BodyF( body0 + p, BO_INVMASS );
+                totalMass += im > 0.0 ? 1.0 / im : 0.0;
                 float3 d = LoadV3( body0 + p, BO_POS ) - pt.xyz;
-                if ( dot( d, d ) < best )
+                if ( pt.w > 0.5 && dot( d, d ) < best )
                 {
                     best = dot( d, d );
                     nearest = p;
                 }
             }
+            float nim = BodyF( body0 + nearest, BO_INVMASS );
+            float il = length( imp.xyz );
+            float share = pt.w > 0.5 && nim > 0.0 ? min( 1.0, RG_LOCAL_KICK / ( nim * max( il, 1e-6 ) ) ) : 0.0;
+            float3 dv = imp.xyz * ( 1.0 - share ) / max( totalMass, 1e-3 );
             uint first;
             float4 z = float4( 0.0, 0.0, 0.0, 0.0 );
-            if ( RgReserve( 1u, first ) )
-                RgCmd( first, uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ), float4( imp.xyz, 0.0 ),
-                       float4( pt.xyz, pt.w > 0.5 ? 0.0 : 1.0 ), z, z, z );
+            if ( RgReserve( np + 1u, first ) )
+            {
+                /* the same split as at the start: at the point up to RG_LOCAL_KICK, the rest to every part by mass */
+                for ( uint q = 0; q < np; ++q )
+                {
+                    float qim = BodyF( body0 + q, BO_INVMASS );
+                    RgCmd( first + q, qim > 0.0 ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + q, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
+                           float4( dv / max( qim, 1e-9 ), 0.0 ), float4( 0.0, 0.0, 0.0, 1.0 ), z, z, z );
+                }
+                RgCmd( first + np, share > 0.0 ? uint4( SGP_CMD_APPLY_IMPULSE, body0 + nearest, 0u, slot ) : uint4( SGP_CMD_NOP, SGP_NONE, 0u, 0u ),
+                       float4( imp.xyz * share, 0.0 ), float4( pt.xyz, 0.0 ), z, z, z );
+            }
         }
         return;
     }
@@ -546,6 +683,74 @@ void RagdollTick( uint3 id : SV_DispatchThreadID )
    position of every part (current instance transform x last rendered pose) and a smoothed velocity (~80 ms). On the
    tick clock: the instance moves per tick while frames may come faster or slower, and a per-frame difference divided
    by frame time inflated or zeroed the velocity. Record: (position, tick time) (velocity, 0). */
+/* A limp instance that animation as code blends (SG_SKIN_CODE, with the motion buffer): per part the bone's ragdoll
+   weight (SgBoneMotion.velocity.w) and drive strength (position.w), this tick. Weight 0: the part follows the animation
+   kinematically (its velocity is set to reach the animated pose by the end of the step; the joint to it keeps the
+   simulated parts attached). Weight > 0 with a drive: its joint drives toward the animated relative rotation. */
+void RgPartial( RgHdr h, uint slot, uint4 s0 )
+{
+    if ( h.motion == 0u || h.atarget == 0u )
+        return;
+    uint4 sk = RgLd( h.skins, slot );
+    if ( ( sk.w & RG_SKIN_CODE ) == 0u || ( sk.w & RG_SKIN_SKINNED ) == 0u || sk.z == 0u )
+        return;
+    uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u ), d1 = RgLd( h.asset, 2u + s0.x * 2u );
+    if ( sk.x != d1.w )
+        return;
+    uint4 ah = RgLd( h.asset, 0u );
+    RgInst inst = RgLoadInst( h, slot );
+    uint np = min( d0.y, h.blockSize ), nj = min( d0.w, h.blockSize );
+    uint body0 = h.bodyBase + s0.y * h.blockSize, joint0 = h.jointBase + s0.y * h.blockSize;
+    float dt = max( P.step.y, 1e-4 );
+    for ( uint p = 0; p < np; ++p )
+    {
+        uint pr = ah.y + ( d0.x + p ) * RGP_WORDS4;
+        uint jn = min( RgLd( h.asset, pr ).x, sk.z - 1u );
+        float wgt = RgLdF( h.motion, ( sk.y + jn ) * 2u + 1u ).w;
+        uint b = body0 + p;
+        if ( wgt > 0.0 || !IsAlive( b ) )
+            continue;
+        float3 bp;
+        float4 bq;
+        RgPartWorld( inst, RgLoadM( h.atarget, sk.y + jn ), RgLdF( h.asset, pr + 2u ), RgLdF( h.asset, pr + 3u ), bp, bq );
+        float4 dq = B3MulQuat( bq, RgConj( LoadQ( b, BO_ROT ) ) );
+        if ( dq.w < 0.0 )
+            dq = -dq;
+        float sl = length( dq.xyz );
+        float3 w = sl > 1e-6 ? dq.xyz / sl * ( 2.0 * atan2( sl, dq.w ) / dt ) : float3( 0.0, 0.0, 0.0 );
+        StoreV3( b, BO_VEL, ( bp - LoadV3( b, BO_POS ) ) / dt );
+        StoreV3( b, BO_ANGVEL, w );
+        WakeBody( b );
+    }
+    for ( uint j = 0; j < nj; ++j )
+    {
+        uint jr = ah.z + ( d0.z + j ) * RGJ_WORDS4;
+        uint4 j0 = RgLd( h.asset, jr );
+        uint pa = min( j0.x, np - 1u ), pb = min( j0.y, np - 1u );
+        uint jo = ( joint0 + j ) * JOINT_FLOATS;
+        if ( Joints[jo + JO_ACTIVE] <= 0.5 || Joints[jo + JO_DRIVE_HZ] <= 0.0 )
+            continue;
+        uint pra = ah.y + ( d0.x + pa ) * RGP_WORDS4, prb = ah.y + ( d0.x + pb ) * RGP_WORDS4;
+        uint ja = min( RgLd( h.asset, pra ).x, sk.z - 1u ), jb = min( RgLd( h.asset, prb ).x, sk.z - 1u );
+        float4 mb = RgLdF( h.motion, ( sk.y + jb ) * 2u ), vb = RgLdF( h.motion, ( sk.y + jb ) * 2u + 1u );
+        float strength = vb.w > 0.0 ? saturate( mb.w ) : 0.0;
+        Joints[jo + JO_DRIVE_SCALE] = strength;
+        if ( strength <= 0.0 )
+            continue;
+        float3 pA, pB;
+        float4 qA, qB;
+        RgPartWorld( inst, RgLoadM( h.atarget, sk.y + ja ), RgLdF( h.asset, pra + 2u ), RgLdF( h.asset, pra + 3u ), pA, qA );
+        RgPartWorld( inst, RgLoadM( h.atarget, sk.y + jb ), RgLdF( h.asset, prb + 2u ), RgLdF( h.asset, prb + 3u ), pB, qB );
+        float4 fA = float4( Joints[jo + JO_FRAMEA], Joints[jo + JO_FRAMEA + 1], Joints[jo + JO_FRAMEA + 2], Joints[jo + JO_FRAMEA + 3] );
+        float4 fB = float4( Joints[jo + JO_FRAMEB], Joints[jo + JO_FRAMEB + 1], Joints[jo + JO_FRAMEB + 2], Joints[jo + JO_FRAMEB + 3] );
+        float4 t = B3NormalizeQuat( B3InvMulQuat( B3MulQuat( qA, fA ), B3MulQuat( qB, fB ) ) );
+        Joints[jo + JO_TARGET] = t.x;
+        Joints[jo + JO_TARGET + 1] = t.y;
+        Joints[jo + JO_TARGET + 2] = t.z;
+        Joints[jo + JO_TARGET + 3] = t.w;
+    }
+}
+
 [numthreads( 64, 1, 1 )]
 void RagdollTrack( uint3 id : SV_DispatchThreadID )
 {
@@ -554,8 +759,13 @@ void RagdollTrack( uint3 id : SV_DispatchThreadID )
     if ( slot >= h.slotCap || slot >= h.instCap )
         return;
     uint4 s0 = RgLd( h.slots, RgSlotRec( h, slot ) );
-    if ( s0.x == SGP_NONE || ( s0.z & RGS_ACTIVE ) != 0u )
+    if ( s0.x == SGP_NONE )
         return;
+    if ( ( s0.z & RGS_ACTIVE ) != 0u )
+    {
+        RgPartial( h, slot, s0 );
+        return;
+    }
     uint4 sk = RgLd( h.skins, slot );
     uint4 d0 = RgLd( h.asset, 1u + s0.x * 2u ), d1 = RgLd( h.asset, 2u + s0.x * 2u );
     if ( ( sk.w & RG_SKIN_SKINNED ) == 0u || sk.x != d1.w || sk.z == 0u )
@@ -575,11 +785,23 @@ void RagdollTrack( uint3 id : SV_DispatchThreadID )
         float dt = h.time - last.w;
         if ( dt <= 0.0 )
             continue;
-        float3 v = float3( 0.0, 0.0, 0.0 );
+        float3 v = float3( 0.0, 0.0, 0.0 ), av = float3( 0.0, 0.0, 0.0 );
         if ( last.w > 0.0 && dt < 0.25 )
-            v = lerp( RgLdF( h.slots, tr + 1u ).xyz, ( bp - last.xyz ) / dt, 1.0 - exp( -dt / 0.08 ) );
+        {
+            float k = 1.0 - exp( -dt / 0.08 );
+            v = lerp( RgLdF( h.slots, tr + 1u ).xyz, ( bp - last.xyz ) / dt, k );
+            float4 lq = RgLdF( h.slots, tr + 2u );
+            float4 dq = B3MulQuat( bq, RgConj( lq ) );
+            if ( dq.w < 0.0 )
+                dq = -dq;
+            float sl = length( dq.xyz );
+            float3 w = sl > 1e-6 ? dq.xyz / sl * ( 2.0 * atan2( sl, dq.w ) / dt ) : float3( 0.0, 0.0, 0.0 );
+            av = lerp( RgLdF( h.slots, tr + 3u ).xyz, w, k );
+        }
         RgStF( h.slots, tr, float4( bp, h.time ) );
         RgStF( h.slots, tr + 1u, float4( v, 0.0 ) );
+        RgStF( h.slots, tr + 2u, bq );
+        RgStF( h.slots, tr + 3u, float4( av, 0.0 ) );
     }
 }
 
@@ -604,6 +826,14 @@ void RagdollExport( uint3 id : SV_DispatchThreadID )
     float3 follow = RgLdF( h.slots, rb + 5u ).xyz;
     uint body0 = h.bodyBase + s0.y * h.blockSize;
     uint np = min( d0.y, h.blockSize );
+    bool code = ( sk.w & RG_SKIN_CODE ) != 0u && h.rpose != 0u;
+    if ( code && h.motion != 0u )
+    {
+        /* the instance follows the body only while its root part is simulated */
+        uint rj = min( RgLd( h.asset, ah.y + d0.x * RGP_WORDS4 ).x, sk.z - 1u );
+        if ( RgLdF( h.motion, ( sk.y + rj ) * 2u + 1u ).w <= 0.0 )
+            follow = float3( 1e30, 1e30, 1e30 );
+    }
 
     /* the instance follows the root body horizontally and the lowest part vertically (rotation and scale stay) */
     RgInst inst = RgLoadInst( h, slot );
@@ -618,7 +848,7 @@ void RagdollExport( uint3 id : SV_DispatchThreadID )
         bottom = min( bottom, LoadV3( qb, BO_POS ).y - rad );
     }
     float3 np3 = float3( rootPos.x + follow.x, bottom + follow.y, rootPos.z + follow.z );
-    if ( all( abs( np3 ) < 1e7 ) )
+    if ( all( abs( np3 ) < 1e7 ) && follow.x < 1e29 )
     {
         float4 ip = RgLdF( h.inst, slot * 4u );
         RgStF( h.inst, slot * 4u, float4( np3, ip.w ) );
@@ -634,6 +864,29 @@ void RagdollExport( uint3 id : SV_DispatchThreadID )
     root.c3 = RgLdF( h.skels, sk.x * 5u + 4u );
     uint nJoints = min( min( sk.z, skel.y ), RG_MAX_JOINTS );
     uint mapBase = ah.w * 4u + d1.x;
+    if ( code )
+    {
+        /* animation as code owns joints[] / pose[]: the parts go to sg_skin_ragdollPose (model space, w = 1 where a
+           joint has a part) and its Animate blends them in */
+        for ( uint e = 0; e < nJoints; ++e )
+        {
+            uint part = e < d1.y ? RgLdU( h.asset, mapBase + e ) : SGP_NONE;
+            float4 pos = float4( 0.0, 0.0, 0.0, 0.0 ), rot = float4( 0.0, 0.0, 0.0, 1.0 );
+            if ( part < np )
+            {
+                uint prr = ah.y + ( d0.x + part ) * RGP_WORDS4;
+                float4 lp = RgLdF( h.asset, prr + 2u ), lr = RgLdF( h.asset, prr + 3u );
+                uint b = body0 + part;
+                float4 jq = B3NormalizeQuat( B3MulQuat( LoadQ( b, BO_ROT ), RgConj( lr ) ) );
+                float3 jp = LoadV3( b, BO_POS ) - B3RotateVector( jq, lp.xyz * s );
+                pos = float4( B3InvRotateVector( inst.rot, jp - inst.pos ) / s, 1.0 );
+                rot = B3InvMulQuat( inst.rot, jq );
+            }
+            RgStF( h.rpose, ( sk.y + e ) * 2u, pos );
+            RgStF( h.rpose, ( sk.y + e ) * 2u + 1u, rot );
+        }
+        return;
+    }
     for ( uint j = 0; j < nJoints; ++j )
     {
         int parent = (int)RgLd( h.jinfo, ( skel.x + j ) * 8u ).x;

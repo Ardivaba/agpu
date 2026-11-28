@@ -53,6 +53,20 @@ public sealed class GsProject
 
 	/// <summary>project.json sgpu.events.sounds, in order.</summary>
 	public List<string> Sounds { get; } = new();
+	/// <summary>
+	/// The acoustic simulation's built-in materials, in the order of k_defs[] in src/audio/acoustics_materials.c: a
+	/// material's index is its place here (tests/audio-lab checks the two lists agree).
+	/// </summary>
+	public static readonly string[] AcousticBuiltins =
+	{
+		"generic", "concrete", "brick", "stone", "plaster", "wood", "glass", "metal", "carpet", "curtain", "tile", "grass",
+		"dirt", "water", "foliage", "asphalt", "fabric", "foam", "gravel", "snow", "sand", "open",
+	};
+	/// <summary>
+	/// Acoustic material names by index (Acoustics.SetMaterial): the built-ins, then the keys of project.json
+	/// sgpu.audio.materials that aren't built-in names, in file order (a key that is a built-in name overrides it in place).
+	/// </summary>
+	public List<string> AcousticMaterials { get; } = new( AcousticBuiltins );
 	/// <summary>The names of project.json sgpu.scenes, in order: a scene's index is its place here (Scene.Load).</summary>
 	public List<string> Scenes { get; } = new();
 
@@ -234,6 +248,9 @@ public sealed class GsProject
 			foreach ( var s in scenes ) Scenes.Add( s.Key );
 		if ( Json.Get( root, "sgpu", "ui", "fonts" ) is List<object> fonts )
 			foreach ( var f in fonts ) Fonts.Add( f as string ?? "" );
+		if ( Json.Get( root, "sgpu", "audio", "materials" ) is Dictionary<string, object> materials )
+			foreach ( var m in materials )
+				if ( !AcousticMaterials.Contains( m.Key, StringComparer.OrdinalIgnoreCase ) ) AcousticMaterials.Add( m.Key );
 		if ( Json.Get( root, "sgpu", "events", "sounds" ) is not List<object> sounds ) return;
 		foreach ( var s in sounds ) Sounds.Add( s as string ?? "" );
 	}
@@ -318,6 +335,7 @@ public sealed class GsProject
 		foreach ( var s in Sounds ) sb.Append( s ).Append( ';' );
 		foreach ( var s in Scenes ) sb.Append( "scene:" ).Append( s ).Append( ';' );
 		foreach ( var f in Fonts ) sb.Append( "font:" ).Append( f ).Append( ';' );
+		foreach ( var m in AcousticMaterials.Skip( AcousticBuiltins.Length ) ) sb.Append( "acoustic:" ).Append( m ).Append( ';' );
 		return Convert.ToHexString( System.Security.Cryptography.SHA256.HashData( Encoding.UTF8.GetBytes( sb.ToString() ) ) )[..16].ToLowerInvariant();
 	}
 #endif

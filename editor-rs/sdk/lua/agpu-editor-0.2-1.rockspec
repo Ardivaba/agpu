@@ -1,6 +1,6 @@
 rockspec_format = "3.0"
 package = "agpu-editor"
-version = "0.1-1"
+version = "0.2-1"
 -- Installed from this folder with `luarocks make`; the source entry is a placeholder until the SDK is published.
 source = { url = "file://." }
 description = {
@@ -14,5 +14,6 @@ build = {
     ["agpu"] = "agpu/init.lua",
     ["agpu.ui"] = "agpu/ui.lua",
     ["agpu.plugin"] = "agpu/plugin.lua",
+    ["agpu.assets"] = "agpu/assets.lua",
   },
 }

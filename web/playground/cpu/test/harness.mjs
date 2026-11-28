@@ -150,11 +150,14 @@ export function runJs(dir, source, ticks, { feed, options = {}, keys } = {}) {
           ...F32.subarray((framePtr + FRAME.rotation) >> 2, ((framePtr + FRAME.rotation) >> 2) + 4),
           ...F32.subarray((framePtr + FRAME.scale) >> 2, ((framePtr + FRAME.scale) >> 2) + 3)];
         if (now.some((v, i) => !Object.is(v, inst.xf[i])) && fp && fr && fs_ && fm) {   // memcmp
+          // which parts this run wrote, as src/components/comp_module.c: 1 position, 2 rotation, 4 scale (kept)
+          const diff = (a, b) => now.slice(a, b).some((v, i) => !Object.is(v, inst.xf[a + i]));
+          const moved = I32[(d + fm.offset) >> 2] | (diff(0, 3) ? 1 : 0) | (diff(3, 7) ? 2 : 0) | (diff(7, 10) ? 4 : 0);
           inst.xf = now;
           put(d + fp.offset, "vec3", now.slice(0, 3));
           put(d + fr.offset, "vec4", now.slice(3, 7));
           put(d + fs_.offset, "vec3", now.slice(7, 10));
-          I32[(d + fm.offset) >> 2] = 1;
+          I32[(d + fm.offset) >> 2] = moved;
         }
       });
     }

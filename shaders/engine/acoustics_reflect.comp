@@ -1,0 +1,112 @@
+#version 450
+/* acoustics_reflect.comp — reflections, pass 1 of 2 (wavefront): the listener's rays (docs/audio-design.md
+ * "Reflections and the late field"). One thread per ray; each segment of its path becomes a record (AcRec) that
+ * acoustics_gather.comp turns into energy, with one thread per record and source pick, so the GPU is full however
+ * few rays there are. At each hit (absorption a, scattering s per band): continue diffuse with probability p = mean s
+ * (weights s / p) or specular (weights (1-s) / (1-p)), T *= (1-a); the room statistics are gathered here.
+ * w = 4 pi / rays: by reciprocity the energy of a source of unit intensity at 1 m (Vorlaender 2008 ch. 11; Schroeder
+ * 2011 ch. 4). */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_common.glsl"
+
+layout(local_size_x = 64) in;
+
+vec4 quatFromSeed(uint seed)
+{
+    uint r = seed;
+    float u1 = acRand(r), u2 = acRand(r), u3 = acRand(r);
+    float a = sqrt(1.0 - u1), b = sqrt(u1);
+    return vec4(a * sin(6.2831853 * u2), a * cos(6.2831853 * u2), b * sin(6.2831853 * u3), b * cos(6.2831853 * u3));
+}
+
+void main()
+{
+    uint ray = gl_GlobalInvocationID.x + pc.rayBase;
+    if (ray >= pc.rays) return;
+    uint B = pc.bounces + 1u;
+    vec3 L = sources[AC_LISTENER].pos.xyz;
+    float w = 4.0 * AC_PI / float(pc.rays);
+
+    /* stratified sphere (Fibonacci), turned by a rotation of this update */
+    float z = 1.0 - (2.0 * float(ray) + 1.0) / float(pc.rays);
+    float rr = sqrt(max(1.0 - z * z, 0.0)), phi = float(ray) * 2.39996323;
+    vec3 dir0 = acRotate(quatFromSeed(acHash(pc.seed)), vec3(rr * cos(phi), z, rr * sin(phi)));
+    uint rng = acHash(pc.seed ^ acHash(ray * 9781u + 7u));
+    rayRecs[ray].dir0 = vec4(dir0, 0.0);
+
+    vec3 o = L, d = dir0;
+    vec4 tlo = vec4(w), thi = vec4(w);
+    vec4 glo = vec4(1.0), ghi = vec4(1.0);
+    float len = 0.0;
+    bool specOnly = true, prevSpec = false;
+    uint order = 0u;
+    int nTraces = 0, segs = 0, escapes = 0, hits = 0, segLen = 0;
+    int lnabs[8] = int[8](0, 0, 0, 0, 0, 0, 0, 0);
+    vec4 late = vec4(0.0);
+    uint k = 0u;
+    for (; k < B; k++) {
+        AcHit h;
+        bool hit = acTrace(o, d, pc.range, false, h);
+        nTraces++;
+        float segEnd = hit ? h.t : pc.range;
+        AcRec rec;
+        uint flags = AC_REC_VALID | (hit ? AC_REC_HIT : 0u) | (prevSpec ? AC_REC_SPEC : 0u) | (specOnly ? AC_REC_SPECONLY : 0u) | (min(order, 255u) << 8);
+        rec.o = vec4(o, uintBitsToFloat(flags));
+        rec.p = vec4(o + d * segEnd, len + segEnd);
+        rec.n = vec4(hit ? h.n : d, uintBitsToFloat(h.mat));
+        rec.t0 = tlo; rec.t1 = thi;
+        rec.g0 = glo; rec.g1 = ghi;
+        recs[ray * B + k] = rec;
+        if (k == 0u) {
+            if (!hit) atomicAdd(stats[AC_ST_FIRSTESC], 1);
+            else atomicAdd(stats[AC_ST_FIRSTLEN], int(h.t * 100.0));
+        } else {
+            if (hit) { segs++; segLen += int(h.t * 100.0); }
+            else escapes++;
+        }
+        if (!hit || k + 1u == B) { k++; break; }
+        vec3 P = o + d * h.t;
+        len += h.t;
+        vec3 n = h.n;
+        AcMaterial m = mats[h.mat];
+        hits++;
+        for (int b = 0; b < 4; b++) {
+            lnabs[b] += int(-log(max(1.0 - m.a0[b], 1e-6)) * 1e4);
+            lnabs[4 + b] += int(-log(max(1.0 - m.a1[b], 1e-6)) * 1e4);
+        }
+        if (k >= 2u) late += vec4(1.0, dir0.y, dir0.z, dir0.x) * ((tlo.w + thi.x) * 0.5 / w * 1000.0);
+        vec4 rlo = vec4(1.0) - m.a0, rhi = vec4(1.0) - m.a1;
+        float p = clamp((m.s0.w + m.s1.x) * 0.5, 0.0, 1.0);
+        tlo *= rlo; thi *= rhi;
+        if (specOnly && order < 3u) rayRecs[ray].plane[order] = vec4(n, dot(n, P));
+        order++;
+        if (p > 0.0 && (p >= 1.0 || acRand(rng) < p)) {
+            tlo *= m.s0 / max(p, 1e-6); thi *= m.s1 / max(p, 1e-6);
+            float u1 = acRand(rng), u2 = acRand(rng);
+            float sr = sqrt(u1), a = 6.2831853 * u2;
+            vec3 t1 = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0)));
+            vec3 t2 = cross(n, t1);
+            d = normalize(t1 * (sr * cos(a)) + t2 * (sr * sin(a)) + n * sqrt(max(1.0 - u1, 0.0)));
+            specOnly = false;
+            prevSpec = false;
+        } else {
+            tlo *= (vec4(1.0) - m.s0) / max(1.0 - p, 1e-6); thi *= (vec4(1.0) - m.s1) / max(1.0 - p, 1e-6);
+            glo *= rlo * (vec4(1.0) - m.s0); ghi *= rhi * (vec4(1.0) - m.s1);
+            d = reflect(d, n);
+            prevSpec = true;
+        }
+        o = P + n * 1e-3;
+        if (max(max(tlo.x, tlo.y), max(thi.z, thi.w)) < w * 1e-5) { k++; break; }
+    }
+    for (; k < B; k++) recs[ray * B + k].o.w = uintBitsToFloat(0u);
+    atomicAdd(stats[AC_ST_RAYS], 1);
+    atomicAdd(stats[AC_ST_TRACES], nTraces);
+    if (segs > 0) { atomicAdd(stats[AC_ST_SEGMENTS], segs); atomicAdd(stats[AC_ST_LENGTH], segLen); }
+    if (escapes > 0) atomicAdd(stats[AC_ST_ESCAPES], escapes);
+    if (hits > 0) {
+        atomicAdd(stats[AC_ST_HITS], hits);
+        for (int b = 0; b < 8; b++) atomicAdd(stats[AC_ST_LNABS + b], lnabs[b]);
+    }
+    if (late.x > 0.0)
+        for (int i = 0; i < 4; i++) atomicAdd(stats[AC_ST_DIR + i], int(late[i]));
+}

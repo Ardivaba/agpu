@@ -1,0 +1,69 @@
+#version 450
+/* acoustics_direct.comp — the direct path of every live source (docs/audio-design.md "Direct path"): one workgroup per
+ * source, one thread per sample point over a disc of the source's radius facing the listener. Each sample is traced
+ * from the listener through every surface it crosses (up to 8): energy x sqrt(transmission) per face hit (a closed
+ * wall has two faces: their product is the wall's transmission). Output: amplitude per band = sqrt(mean energy) x
+ * sqrt(directivity), the visible fraction, the distance. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_common.glsl"
+
+layout(local_size_x = 64) in;
+
+shared vec4 sumLo[64], sumHi[64];
+shared float sumVis[64];
+
+void main()
+{
+    uint s = gl_WorkGroupID.x, tid = gl_LocalInvocationID.x;
+    bool live = s < AC_MAX_SOURCES && acSourceLive(s);
+    uint samples = clamp(pc.directSamples, 1u, 64u);
+    vec3 L = sources[AC_LISTENER].pos.xyz;
+    AcSource src = sources[min(s, AC_LISTENER)];
+    vec3 S = src.pos.xyz;
+    vec4 elo = vec4(0.0), ehi = vec4(0.0);
+    float vis = 0.0;
+    if (live && tid < samples) {
+        vec3 line = S - L;
+        float dist = length(line);
+        vec3 dir = dist > 1e-4 ? line / dist : vec3(0.0, 0.0, -1.0);
+        vec3 side = normalize(abs(dir.y) < 0.9 ? cross(dir, vec3(0, 1, 0)) : cross(dir, vec3(1, 0, 0)));
+        vec3 over = cross(side, dir);
+        /* Vogel disc: sample 0 at the centre */
+        float r = src.pos.w > 0.0 ? src.pos.w : 0.0;
+        float rad = r * sqrt(float(tid) / float(samples));
+        float ang = float(tid) * 2.39996323;
+        vec3 P = S + (side * cos(ang) + over * sin(ang)) * rad;
+        vec3 seg = P - L;
+        float reach = length(seg);
+        vec3 d = reach > 1e-4 ? seg / reach : dir;
+        float skipL = 0.2, skipS = max(r, AC_SHELL);
+        vec4 tlo = vec4(1.0), thi = vec4(1.0);
+        float t0 = skipL;
+        int faces = 0;
+        for (int k = 0; k < 8 && t0 < reach - skipS; k++) {
+            AcHit h;
+            if (!acTrace(L + d * t0, d, reach - skipS - t0, false, h)) break;
+            AcMaterial m = mats[h.mat];
+            tlo *= sqrt(m.t0);
+            thi *= sqrt(m.t1);
+            faces++;
+            t0 += h.t + 1e-3;
+        }
+        float D = acDirectivity(s, -d);
+        elo = tlo * D;
+        ehi = thi * D;
+        vis = faces == 0 ? 1.0 : 0.0;
+    }
+    sumLo[tid] = elo; sumHi[tid] = ehi; sumVis[tid] = vis;
+    barrier();
+    for (uint w = 32u; w > 0u; w >>= 1u) {
+        if (tid < w) { sumLo[tid] += sumLo[tid + w]; sumHi[tid] += sumHi[tid + w]; sumVis[tid] += sumVis[tid + w]; }
+        barrier();
+    }
+    if (tid == 0u && s < AC_MAX_SOURCES) {
+        float inv = 1.0 / float(samples);
+        outs[s].direct0 = sqrt(sumLo[0] * inv);
+        outs[s].direct1 = sqrt(sumHi[0] * inv);
+        outs[s].info = vec4(sumVis[0] * inv, length(S - L), live ? 1.0 : 0.0, float(src.state.y));
+    }
+}

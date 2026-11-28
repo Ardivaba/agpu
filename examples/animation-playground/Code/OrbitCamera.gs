@@ -9,6 +9,8 @@ public sealed class OrbitCamera : GpuComponent
 	[Property] public Playground Director { get; set; }
 	[Property, Range( 60, 800 )] public float Distance { get; set; } = 190;
 	[Property, Range( 20, 110 )] public float FieldOfView { get; set; } = 55;
+	[Property] public float StartYaw { get; set; }
+	[Property] public float StartPitch { get; set; } = 14;
 
 	[State] public float Yaw;
 	[State] public float Pitch;
@@ -17,7 +19,7 @@ public sealed class OrbitCamera : GpuComponent
 
 	protected override void OnStart()
 	{
-		Yaw = 0; Pitch = 14; Reach = Distance;
+		Yaw = StartYaw; Pitch = StartPitch; Reach = Distance;
 		if ( Target.IsValid() ) Focus = Target.WorldPosition;
 	}
 
@@ -32,11 +34,12 @@ public sealed class OrbitCamera : GpuComponent
 		float yaw = Yaw, pitch = Pitch, reach = Reach;
 		if ( Director.IsValid() && Director.Tour != 0 )
 		{
-			// the tour's camera: a slow circle that pulls back when the crowd grows
+			// the tour's camera: side-on and low while he crosses the drill yard, then a slow circle that pulls back
+			// when the crowd grows
 			float t = Director.TourClock;
-			yaw = 25 + t * 9;
-			pitch = t > 13 ? 28 : 16;
-			reach = t > 13 ? 620 : 230;
+			yaw = t < 13 ? 68 + t * 3 : 25 + t * 9;
+			pitch = t < 13 ? 10 : t < 14 ? 16 : 28;
+			reach = t < 13 ? 150 : t < 14 ? 230 : 620;
 		}
 		if ( Target.IsValid() ) Focus = Vector3.Lerp( Target.WorldPosition, Focus, MathF.Exp( -14 * dt ) );
 		var rot = new Angles( pitch, yaw, 0 ).ToRotation();

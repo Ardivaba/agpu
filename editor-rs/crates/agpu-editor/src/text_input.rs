@@ -33,10 +33,20 @@ actions!(
         SelectHome,
         SelectEnd,
         DeleteWordLeft,
+        DeleteToStart,
+        LineUp,
+        LineDown,
         Submit,
         Cancel,
     ]
 );
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum EditKind {
+    Typing,
+    Deleting,
+    Other,
+}
 
 /// What an input tells its owner (taken once a frame with [`TextInput::take_events`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +60,7 @@ pub enum InputEvent {
 }
 
 thread_local! {
+    static SCRIPT_CLIPBOARD: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static TYPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -74,6 +85,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-shift-left", SelectWordLeft, c),
         KeyBinding::new("alt-shift-right", SelectWordRight, c),
         KeyBinding::new("alt-backspace", DeleteWordLeft, c),
+        KeyBinding::new("cmd-backspace", DeleteToStart, c),
         KeyBinding::new("cmd-a", SelectAll, c),
         KeyBinding::new("cmd-v", Paste, c),
         KeyBinding::new("cmd-c", Copy, c),
@@ -84,8 +96,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("end", End, c),
         KeyBinding::new("cmd-left", Home, c),
         KeyBinding::new("cmd-right", End, c),
-        KeyBinding::new("up", Home, c),
-        KeyBinding::new("down", End, c),
+        KeyBinding::new("up", LineUp, c),
+        KeyBinding::new("down", LineDown, c),
         KeyBinding::new("shift-home", SelectHome, c),
         KeyBinding::new("shift-end", SelectEnd, c),
         KeyBinding::new("cmd-shift-left", SelectHome, c),
@@ -110,10 +122,14 @@ pub struct TextInput {
     undo: Vec<(SharedString, Range<usize>)>,
     redo: Vec<(SharedString, Range<usize>)>,
     undo_at: Option<std::time::Instant>,
+    /// What the last edit was (typing / deleting merge into one undo step while they go on; anything else is a step).
+    last_edit: EditKind,
     /// How far the text is shifted left so the cursor stays in the box.
     scroll: Pixels,
     /// The box's height in points (24 in panels, 30 on the project pages).
     pub height: f32,
+    /// Up / Down are not the box's (the palette's list moves with them): they go on to the window.
+    pub arrows_out: bool,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -161,27 +177,19 @@ impl TextInput {
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            let prev = self.previous_boundary(self.cursor_offset());
-            if self.cursor_offset() == prev {
-                window.play_system_bell();
-                return;
-            }
-            self.select_to(prev, window, cx)
+        if self.selected_range.is_empty() && self.cursor_offset() == 0 {
+            window.play_system_bell();
+            return;
         }
-        self.replace_text_in_range(None, "", window, cx)
+        self.act("backspace", window, cx)
     }
 
     fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            let next = self.next_boundary(self.cursor_offset());
-            if self.cursor_offset() == next {
-                window.play_system_bell();
-                return;
-            }
-            self.select_to(next, window, cx)
+        if self.selected_range.is_empty() && self.cursor_offset() == self.content.len() {
+            window.play_system_bell();
+            return;
         }
-        self.replace_text_in_range(None, "", window, cx)
+        self.act("delete", window, cx)
     }
 
     fn on_mouse_down(
@@ -193,10 +201,22 @@ impl TextInput {
         self.is_selecting = true;
         window.request_virtual_keyboard();
 
+        let at = self.index_for_mouse_position(event.position);
         if event.modifiers.shift {
-            self.select_to(self.index_for_mouse_position(event.position), window, cx);
+            self.select_to(at, window, cx);
+        } else if event.click_count >= 3 {
+            // a third click: the whole line
+            self.is_selecting = false;
+            self.set_selection(0..self.content.len());
+            cx.notify();
+        } else if event.click_count == 2 {
+            // a double click: the word under the pointer
+            self.is_selecting = false;
+            let word = self.word_at(at);
+            self.set_selection(word);
+            cx.notify();
         } else {
-            self.move_to(self.index_for_mouse_position(event.position), window, cx)
+            self.move_to(at, window, cx)
         }
     }
 
@@ -359,8 +379,10 @@ impl TextInput {
             undo: Vec::new(),
             redo: Vec::new(),
             undo_at: None,
+            last_edit: EditKind::Other,
             scroll: px(0.),
             height: 24.0,
+            arrows_out: false,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -414,10 +436,12 @@ impl TextInput {
         std::mem::take(&mut self.events)
     }
 
-    fn remember(&mut self) {
-        // one undo step per burst of typing
+    fn remember(&mut self, kind: EditKind) {
+        // one undo step per burst of typing (or of deleting); a cut, a paste, a replaced selection is a step of its own
         let now = std::time::Instant::now();
-        if self.undo_at.is_none_or(|at| now.duration_since(at).as_millis() > 700) || self.undo.is_empty() {
+        let merges = kind != EditKind::Other && kind == self.last_edit && self.undo_at.is_some_and(|at| now.duration_since(at).as_millis() <= 700);
+        self.last_edit = kind;
+        if !merges || self.undo.is_empty() {
             self.undo.push((self.content.clone(), self.selected_range.clone()));
             if self.undo.len() > 200 {
                 self.undo.remove(0);
@@ -429,7 +453,12 @@ impl TextInput {
 
     /// The one place the text changes: `range` (bytes) becomes `new_text`, the cursor goes after it.
     fn edit(&mut self, range: Range<usize>, new_text: &str) {
-        self.remember();
+        let kind = if range.is_empty() && !new_text.is_empty() && new_text.chars().count() <= 2 { EditKind::Typing } else { EditKind::Other };
+        self.edit_as(range, new_text, kind);
+    }
+
+    fn edit_as(&mut self, range: Range<usize>, new_text: &str, kind: EditKind) {
+        self.remember(kind);
         // one line: a pasted or composed line break is a space
         let new_text = new_text.replace(['\n', '\r'], " ");
         self.content = (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..]).into();
@@ -456,20 +485,20 @@ impl TextInput {
             }
         };
         match key {
-            "backspace" => {
-                if self.selected_range.is_empty() {
-                    self.selected_range = self.previous_boundary(cursor)..cursor;
-                }
-                if !self.selected_range.is_empty() {
-                    self.edit(self.selected_range.clone(), "");
-                }
-            }
-            "delete" => {
-                if self.selected_range.is_empty() {
-                    self.selected_range = cursor..self.next_boundary(cursor);
-                }
-                if !self.selected_range.is_empty() {
-                    self.edit(self.selected_range.clone(), "");
+            "backspace" | "delete" | "cmd-backspace" | "alt-backspace" => {
+                let range = if !self.selected_range.is_empty() {
+                    self.selected_range.clone()
+                } else {
+                    match key {
+                        "backspace" => self.previous_boundary(cursor)..cursor,
+                        "delete" => cursor..self.next_boundary(cursor),
+                        "alt-backspace" => self.word_left(cursor)..cursor,
+                        _ => 0..cursor,
+                    }
+                };
+                if !range.is_empty() {
+                    let kind = if self.selected_range.is_empty() && matches!(key, "backspace" | "delete") { EditKind::Deleting } else { EditKind::Other };
+                    self.edit_as(range, "", kind);
                 }
             }
             "left" => {
@@ -494,9 +523,24 @@ impl TextInput {
             "end" | "down" => self.selected_range = self.content.len()..self.content.len(),
             "shift-home" => extend(self, 0),
             "shift-end" => extend(self, self.content.len()),
+            "double-click" => self.selected_range = self.word_at(cursor.saturating_sub(1)),
             "cmd-a" => {
                 self.selected_range = 0..self.content.len();
                 self.selection_reversed = false;
+            }
+            // a test's script: a clipboard of the process (the system's belongs to the person at the machine)
+            "cmd-c" | "cmd-x" => {
+                if !self.selected_range.is_empty() {
+                    let text = self.selected_text();
+                    SCRIPT_CLIPBOARD.with(|c| *c.borrow_mut() = text);
+                    if key == "cmd-x" {
+                        self.edit_as(self.selected_range.clone(), "", EditKind::Other);
+                    }
+                }
+            }
+            "cmd-v" => {
+                let text = SCRIPT_CLIPBOARD.with(|c| c.borrow().clone());
+                self.edit_as(self.selected_range.clone(), &text, EditKind::Other);
             }
             "cmd-z" => self.undo_step(),
             "cmd-shift-z" => self.redo_step(),
@@ -528,6 +572,25 @@ impl TextInput {
             self.undo_at = None;
             self.events.push(InputEvent::Change(self.content.to_string()));
         }
+    }
+
+    /// The word (or the run of spaces / punctuation) around byte `offset`.
+    pub fn word_at(&self, offset: usize) -> Range<usize> {
+        for (at, word) in self.content.split_word_bound_indices() {
+            if offset >= at && offset < at + word.len() {
+                return at..at + word.len();
+            }
+        }
+        let end = self.content.len();
+        self.content.split_word_bound_indices().last().map(|(at, w)| at..at + w.len()).unwrap_or(end..end)
+    }
+
+    /// Selects `range` (bytes, clamped to the text).
+    pub fn set_selection(&mut self, range: Range<usize>) {
+        let end = self.content.len();
+        let (a, b) = (range.start.min(end), range.end.min(end));
+        self.selected_range = a.min(b)..a.max(b);
+        self.selection_reversed = false;
     }
 
     fn word_left(&self, offset: usize) -> usize {
@@ -826,7 +889,8 @@ impl Element for TextElement {
         if cursor_pos < scroll {
             scroll = cursor_pos;
         }
-        if input.content.is_empty() {
+        if input.content.is_empty() || !input.focus_handle.is_focused(window) {
+            // a box that is not being typed in shows the start of its text
             scroll = px(0.);
         }
         let bounds = Bounds::new(point(bounds.origin.x - scroll, bounds.origin.y), bounds.size);
@@ -937,6 +1001,8 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::home))
+            .on_action(cx.listener(|this, _: &LineUp, window, cx| if this.arrows_out { cx.propagate() } else { this.move_to(0, window, cx) }))
+            .on_action(cx.listener(|this, _: &LineDown, window, cx| if this.arrows_out { cx.propagate() } else { this.move_to(this.content.len(), window, cx) }))
             .on_action(cx.listener(Self::end))
             .on_action(cx.listener(Self::show_character_palette))
             .on_action(cx.listener(Self::paste))
@@ -954,13 +1020,8 @@ impl Render for TextInput {
                 let to = this.word_right(this.cursor_offset());
                 this.select_to(to, window, cx)
             }))
-            .on_action(cx.listener(|this, _: &DeleteWordLeft, window, cx| {
-                if this.selected_range.is_empty() {
-                    let cursor = this.cursor_offset();
-                    this.selected_range = this.word_left(cursor)..cursor;
-                }
-                this.act("backspace", window, cx)
-            }))
+            .on_action(cx.listener(|this, _: &DeleteWordLeft, window, cx| this.act("alt-backspace", window, cx)))
+            .on_action(cx.listener(|this, _: &DeleteToStart, window, cx| this.act("cmd-backspace", window, cx)))
             .on_action(cx.listener(|this, _: &SelectHome, window, cx| this.select_to(0, window, cx)))
             .on_action(cx.listener(|this, _: &SelectEnd, window, cx| this.select_to(this.content.len(), window, cx)))
             .on_action(cx.listener(|this, _: &Submit, window, cx| this.act("enter", window, cx)))

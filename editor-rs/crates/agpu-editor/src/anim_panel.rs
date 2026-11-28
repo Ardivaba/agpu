@@ -16,6 +16,7 @@
 //!   anim.bone <name|index|none>   select a bone            anim.filter <text>    filter the bone list
 //!   anim.sample <file|off>  show a recorded sample ({"json", "skeleton", "bones"}; tools/polish/anim-debug-sample.json)
 //!                           instead of the running game
+//!   anim.scrub <0..1|live>  look back over the frames read in the last 5 s (pauses the game)
 //!   anim.report             prints `AGPU_ANIM {json}` (also printed at quit)
 use crate::ext::CommandInfo;
 use crate::shell::Shell;
@@ -27,6 +28,9 @@ use std::time::Instant;
 const HISTORY: f64 = 5.0;
 /// Columns of a timeline.
 const COLUMNS: usize = 48;
+/// The game is read at most this often while it runs (each read is a blocking GPU readback: 1 ms on a small
+/// scene, 18 ms with a crowd of 1000 animated characters); a paused game is read after each step.
+const READ_EVERY_MS: u128 = 250;
 
 #[derive(Default)]
 pub struct AnimState {
@@ -51,6 +55,18 @@ pub struct AnimState {
     /// The panel was built in the last frame (only then is anything read).
     pub(crate) shown: std::cell::Cell<bool>,
     error: String,
+    /// When the game was last read, and a wish to read on the next frame (a step, a new entity).
+    last_read: Option<Instant>,
+    read_now: bool,
+    /// The request on the GPU: (entity, when asked).
+    in_flight: Option<(u32, Instant)>,
+    /// From request to answer for the last read, and the longest request + poll on the UI thread.
+    latency_ms: f64,
+    poll_ms: f64,
+    /// The frames read in the last HISTORY seconds (seconds since `started`, nodes, bones), for scrubbing back.
+    frames: VecDeque<(f64, Value, Vec<[f32; 8]>)>,
+    /// Scrubbed back: which of `frames` the panel and the Scene view show (None: the newest).
+    scrub: Option<usize>,
     // numbers for the report
     reads: u32,
     read_ms: f64,
@@ -97,6 +113,7 @@ impl Shell {
             c("anim.bone", "Animation: Select a bone <name | index | none>"),
             c("anim.filter", "Animation: Filter the bone list <text>"),
             c("anim.sample", "Animation: Show a recorded debug sample <file | off>"),
+            c("anim.scrub", "Animation: Show a recorded frame <0..1 of the last 5 s | live>"),
             c("anim.report", "Animation: Print the panel's state (AGPU_ANIM)"),
         ]
     }
@@ -110,14 +127,22 @@ impl Shell {
                 self.anim.pinned = rest.parse().ok();
                 self.anim.entity = None;
             }
-            "anim.pause" => self.run_command("editor.play"),
+            "anim.pause" => {
+                self.run_command("editor.play");
+                self.anim.read_now = true;
+                self.anim.scrub = None;
+            }
             "anim.step" => {
                 let ticks = rest.parse::<u32>().unwrap_or(1).clamp(1, 600);
                 if self.playing {
                     self.run_command("editor.play");
                 }
                 match self.game.step_ticks(ticks) {
-                    Ok(()) => self.anim.steps += ticks,
+                    Ok(()) => {
+                        self.anim.steps += ticks;
+                        self.anim.read_now = true;
+                        self.anim.scrub = None;
+                    }
                     Err(e) => self.log("editor", "error", format!("anim.step: {e}")),
                 }
             }
@@ -148,6 +173,18 @@ impl Shell {
                 self.anim.entity = None;
                 self.anim.history.clear();
             }
+            "anim.scrub" => {
+                // a fraction of the recorded seconds (0 = the oldest, 1 = now), or "live"
+                let count = self.anim.frames.len();
+                self.anim.scrub = match rest.parse::<f64>() {
+                    Ok(f) if count > 0 && f < 0.999 => Some(((f.clamp(0.0, 1.0) * (count - 1) as f64).round() as usize).min(count - 1)),
+                    _ => None,
+                };
+                if self.anim.scrub.is_some() && self.playing {
+                    // looking back holds the game where it is
+                    self.run_command("editor.play");
+                }
+            }
             "anim.report" => self.anim_report(),
             _ => return false,
         }
@@ -162,7 +199,7 @@ impl Shell {
             json!({ "entity": a.entity, "animated": a.snapshot.get("animated").and_then(Value::as_bool).unwrap_or(false), "component": a.snapshot.get("component"), "backend": a.snapshot.get("backend"),
                 "nodes": nodes, "ops": a.snapshot.get("nodes").and_then(Value::as_array).map(|n| n.iter().map(|n| n["op"].clone()).collect::<Vec<_>>()), "joints": a.joints.len(), "bones": a.bones.len(),
                 "selected_bone": a.selected_bone.and_then(|i| a.joints.get(i)).map(|j| j.0.clone()), "history_keys": a.history.len(), "history_samples": a.history.values().map(VecDeque::len).max().unwrap_or(0),
-                "reads": a.reads, "read_ms_mean": if a.reads > 0 { a.read_ms / a.reads as f64 } else { 0.0 }, "read_ms_max": a.read_ms_max, "steps": a.steps, "time_scale": a.time_scale_shown(),
+                "reads": a.reads, "latency_ms": a.latency_ms, "poll_ms_max": a.poll_ms, "read_ms_mean": if a.reads > 0 { a.read_ms / a.reads as f64 } else { 0.0 }, "read_ms_max": a.read_ms_max, "steps": a.steps, "frames": a.frames.len(), "scrub": a.scrub, "time_scale": a.time_scale_shown(),
                 "sample": a.sample.is_some(), "error": a.error })
         );
     }
@@ -185,40 +222,73 @@ impl Shell {
             self.anim.joints.clear();
             self.anim.bones.clear();
             self.anim.history.clear();
+            self.anim.frames.clear();
+            self.anim.scrub = None;
             self.anim.snapshot = Value::Null;
             self.anim.selected_bone = None;
             self.anim.error.clear();
         }
         let Some(entity) = entity else { return };
-        let started = Instant::now();
+        self.anim_draw_skeleton();
         let parse_joints = |skeleton: &Value| -> Vec<(String, i32)> { skeleton.get("joints").and_then(Value::as_array).map(|j| j.iter().map(|j| (j["name"].as_str().unwrap_or("").to_string(), j["parent"].as_i64().unwrap_or(-1) as i32)).collect()).unwrap_or_default() };
+        let started = Instant::now();
         if let Some(sample) = self.anim.sample.clone() {
             // a recorded sample: the same shapes, from a file
+            if !(changed || self.anim.last_read.is_none_or(|at| at.elapsed().as_millis() >= READ_EVERY_MS)) {
+                return;
+            }
+            self.anim.last_read = Some(Instant::now());
             self.anim.snapshot = sample.get("json").cloned().unwrap_or(Value::Null);
             self.anim.joints = parse_joints(sample.get("skeleton").unwrap_or(&Value::Null));
             let flat: Vec<f32> = sample.get("bones").and_then(Value::as_array).map(|b| b.iter().map(|v| v.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default();
             self.anim.bones = flat.chunks_exact(8).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]).collect();
         } else {
+            // the game: request / poll (the GPU copies the record and the bones with a frame's work; nothing waits)
             if changed {
                 let _ = self.game.anim_debug_watch(entity, true);
-            }
-            match self.game.anim_debug_json(entity).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
-                Ok(snapshot) => {
-                    self.anim.snapshot = snapshot;
-                    self.anim.error.clear();
-                }
-                Err(e) => {
-                    self.anim.error = e;
-                    self.anim.snapshot = Value::Null;
+                // the skeleton's names once per entity (a small blocking read)
+                match self.game.anim_debug_skeleton_json(entity).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
+                    Ok(skeleton) => self.anim.joints = parse_joints(&skeleton),
+                    Err(e) => self.anim.error = e,
                 }
             }
-            if self.anim.joints.is_empty() && self.anim.error.is_empty() {
-                if let Ok(skeleton) = self.game.anim_debug_skeleton_json(entity).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
-                    self.anim.joints = parse_joints(&skeleton);
+            let mut landed = false;
+            if let Some((asked, at)) = self.anim.in_flight {
+                match self.game.anim_debug_poll(asked, self.anim.joints.len()) {
+                    Ok(Some((text, bones))) => {
+                        self.anim.in_flight = None;
+                        if asked == entity {
+                            match serde_json::from_str::<Value>(&text) {
+                                Ok(snapshot) => {
+                                    self.anim.snapshot = snapshot;
+                                    self.anim.error.clear();
+                                }
+                                Err(e) => self.anim.error = e.to_string(),
+                            }
+                            self.anim.bones = bones;
+                            self.anim.latency_ms = at.elapsed().as_secs_f64() * 1000.0;
+                            landed = true;
+                        }
+                    }
+                    Ok(None) if at.elapsed().as_secs() >= 2 => self.anim.in_flight = None, // never answered: ask again
+                    Ok(None) => {}
+                    Err(e) => {
+                        self.anim.in_flight = None;
+                        self.anim.error = e.to_string();
+                    }
                 }
             }
-            if !self.anim.joints.is_empty() {
-                self.anim.bones = self.game.anim_debug_bones(entity, self.anim.joints.len().max(1)).unwrap_or_default();
+            if self.anim.in_flight.is_none() && (changed || self.anim.read_now || self.playing) {
+                if let Ok(true) = self.game.anim_debug_request(entity) {
+                    self.anim.in_flight = Some((entity, Instant::now()));
+                    self.anim.read_now = false;
+                }
+            }
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            self.anim.poll_ms = self.anim.poll_ms.max(ms);
+            self.perf.add("anim debug poll", ms);
+            if !landed {
+                return;
             }
         }
         // the weights of this frame go into the timelines
@@ -232,6 +302,13 @@ impl Shell {
             }
         }
         self.anim.history.retain(|_, samples| samples.back().is_some_and(|(at, _)| now - at <= HISTORY));
+        if self.anim.sample.is_none() {
+            self.anim.frames.push_back((now, self.anim.snapshot.clone(), self.anim.bones.clone()));
+            while self.anim.frames.front().is_some_and(|(at, _, _)| now - at > HISTORY) && self.anim.frames.len() > 1 {
+                self.anim.frames.pop_front();
+                self.anim.scrub = self.anim.scrub.map(|i| i.saturating_sub(1));
+            }
+        }
         let ms = started.elapsed().as_secs_f64() * 1000.0;
         self.anim.reads += 1;
         self.anim.read_ms += ms;
@@ -254,11 +331,27 @@ impl Shell {
             { "t": "spacer" },
             { "t": "text", "style": "dim", "text": if a.sample.is_some() { "recorded sample".to_string() } else if a.reads > 0 { format!("read {:.1} ms", a.read_ms / a.reads as f64) } else { String::new() } }
         ] }));
+        // ---- looking back: the frames read in the last seconds
+        if a.frames.len() > 1 && a.sample.is_none() && (a.snapshot.get("animated").and_then(Value::as_bool).unwrap_or(false) || !a.bones.is_empty()) {
+            let count = a.frames.len();
+            let at = a.scrub.unwrap_or(count - 1);
+            let ago = a.frames.back().map(|f| f.0).unwrap_or(0.0) - a.frames[at].0;
+            children.push(json!({ "t": "row", "gap": 6, "children": [
+                { "t": "text", "style": "dim", "text": "Look back" },
+                { "t": "slider", "id": "scrub", "value": at as f64 / (count - 1) as f64, "min": 0.0, "max": 1.0, "width": 320 },
+                { "t": "text", "style": if a.scrub.is_some() { "live" } else { "dim" }, "text": if a.scrub.is_some() { format!("{ago:.2} s ago  ({} of {count})", at + 1) } else { format!("now  ({count} frames)") } },
+                { "t": "button", "id": "live", "text": "Live", "style": if a.scrub.is_some() { "primary" } else { "ghost" } }
+            ] }));
+        }
         let Some(entity) = a.entity else {
             children.push(json!({ "t": "text", "style": "dim", "text": "Select a character: the panel shows what its Animate function did in the last frame (the calls, their weights, the bones)." }));
             return json!({ "t": "column", "gap": 6, "children": children });
         };
-        let s = &a.snapshot;
+        // scrubbed back: that frame's calls and bones
+        let (s, bones_now) = match a.scrub.and_then(|i| a.frames.get(i)) {
+            Some((_, snapshot, bones)) => (snapshot, bones),
+            None => (&a.snapshot, &a.bones),
+        };
         let name = self.state.entity(entity as u64).and_then(|e| e["name"].as_str().map(str::to_string)).unwrap_or_default();
         if !a.error.is_empty() {
             children.push(json!({ "t": "value", "label": "Error", "text": a.error, "style": "warn" }));
@@ -275,7 +368,7 @@ impl Shell {
         }
         children.push(json!({ "t": "row", "gap": 8, "children": header }));
         if !animated {
-            children.push(json!({ "t": "text", "style": "dim", "text": if a.bones.is_empty() { "No Animate function drives this entity (and it has no skeleton)." } else { "No Animate function drives this entity: its bones (clip playback, a ragdoll) are listed below." } }));
+            children.push(json!({ "t": "text", "style": "dim", "text": if bones_now.is_empty() { "No Animate function drives this entity (and it has no skeleton)." } else { "No Animate function drives this entity: its bones (clip playback, a ragdoll) are listed below." } }));
         } else {
             // ---- the call tree: the committed pose at the top, each call under the call that consumed its pose
             let nodes: Vec<&Value> = s.get("nodes").and_then(Value::as_array).map(|n| n.iter().collect()).unwrap_or_default();
@@ -364,13 +457,13 @@ impl Shell {
             let items: Vec<Value> = shown
                 .iter()
                 .map(|i| {
-                    let detail = a.bones.get(*i).map(|b| format!("{:.2}, {:.2}, {:.2}", b[0], b[1], b[2])).unwrap_or_default();
+                    let detail = bones_now.get(*i).map(|b| format!("{:.2}, {:.2}, {:.2}", b[0], b[1], b[2])).unwrap_or_default();
                     json!({ "text": format!("{}{}", "  ".repeat(if filter.is_empty() { depth_of(*i).min(12) } else { 0 }), a.joints[*i].0), "detail": detail, "badge": i.to_string() })
                 })
                 .collect();
             let selected = a.selected_bone.and_then(|bone| shown.iter().position(|i| *i == bone));
             let mut rows = vec![json!({ "t": "field", "id": "bone-filter", "label": "Filter", "value": a.filter, "placeholder": "bone name" })];
-            if let Some((index, bone)) = a.selected_bone.and_then(|i| a.bones.get(i).map(|b| (i, b))) {
+            if let Some((index, bone)) = a.selected_bone.and_then(|i| bones_now.get(i).map(|b| (i, b))) {
                 rows.push(json!({ "t": "value", "label": "Selected", "text": format!("{} (#{index}, parent {})", a.joints[index].0, a.joints.get(a.joints[index].1.max(0) as usize).filter(|_| a.joints[index].1 >= 0).map(|p| p.0.as_str()).unwrap_or("none")), "style": "live" }));
                 rows.push(json!({ "t": "value", "label": "World", "text": format!("position {:.3}, {:.3}, {:.3}   rotation {:.3}, {:.3}, {:.3}, {:.3}   scale {:.3}", bone[0], bone[1], bone[2], bone[3], bone[4], bone[5], bone[6], bone[7]) }));
             }
@@ -385,6 +478,8 @@ impl Shell {
             ("pause", _) => self.run_command("anim.pause"),
             ("step", _) => self.run_command("anim.step 1"),
             ("step10", _) => self.run_command("anim.step 10"),
+            ("scrub", "change") => self.run_command(&format!("anim.scrub {}", value.as_f64().unwrap_or(1.0))),
+            ("live", _) => self.run_command("anim.scrub live"),
             ("scale", "change") => self.run_command(&format!("anim.scale {}", value.as_str().unwrap_or("1"))),
             ("bone-filter", "change") => self.anim.filter = value.as_str().unwrap_or("").to_string(),
             ("bones", "select") => {
@@ -399,6 +494,14 @@ impl Shell {
         }
     }
 
+    /// Hands the skeleton to the Scene view's overlay for this frame (scene_view.rs `extra_lines` / `extra_labels`:
+    /// drawn on top, cleared after each Scene frame). Only the watched entity's.
+    fn anim_draw_skeleton(&mut self) {
+        let drawing = self.skeleton_drawing();
+        self.scene.extra_lines.extend(drawing.lines);
+        self.scene.extra_labels.extend(drawing.labels);
+    }
+
     /// The skeleton of the watched entity for the Scene view: a segment per bone (the selected one and its children
     /// lit), a marker and a line per IK target, the selected bone's name. Empty while the panel is hidden.
     pub(crate) fn skeleton_drawing(&self) -> SkeletonDrawing {
@@ -407,7 +510,11 @@ impl Shell {
         if a.entity.is_none() || a.bones.is_empty() {
             return out;
         }
-        let place = |i: usize| a.bones.get(i).map(|b| [b[0], b[1], b[2]]);
+        let (bones, snapshot) = match a.scrub.and_then(|i| a.frames.get(i)) {
+            Some((_, snapshot, bones)) => (bones, snapshot),
+            None => (&a.bones, &a.snapshot),
+        };
+        let place = |i: usize| bones.get(i).map(|b| [b[0], b[1], b[2]]);
         for (index, (_, parent)) in a.joints.iter().enumerate() {
             let (Some(from), Some(to)) = (usize::try_from(*parent).ok().and_then(place), place(index)) else { continue };
             let lit = a.selected_bone == Some(index);
@@ -424,7 +531,7 @@ impl Shell {
                 out.lines.push((lo, hi, 0xffd33dff, 3.0));
             }
         }
-        for target in a.snapshot.get("ik").and_then(Value::as_array).into_iter().flatten() {
+        for target in snapshot.get("ik").and_then(Value::as_array).into_iter().flatten() {
             let point3 = |v: &Value| -> Option<[f32; 3]> {
                 let p = v.as_array()?;
                 Some([p.first()?.as_f64()? as f32, p.get(1)?.as_f64()? as f32, p.get(2)?.as_f64()? as f32])

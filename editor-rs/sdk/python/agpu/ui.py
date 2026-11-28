@@ -174,8 +174,9 @@ def number(id: str, value: float, label: Optional[str] = None, min: Optional[flo
 
 
 def slider(id: str, value: float, min: float, max: float, label: Optional[str] = None,
-           on_change: Optional[Handler] = None, **props: Any) -> Node:
-    return Node("slider", id=id, label=label, value=value, min=min, max=max, on_change=on_change, **props)
+           on_change: Optional[Handler] = None, width: Optional[float] = None, **props: Any) -> Node:
+    """`width` in points (v0.2): without it a slider inside a `row` gets no room."""
+    return Node("slider", id=id, label=label, value=value, min=min, max=max, on_change=on_change, width=width, **props)
 
 
 def dropdown(id: str, options: Iterable[Any], value: Any, label: Optional[str] = None,

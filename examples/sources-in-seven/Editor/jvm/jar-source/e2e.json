@@ -1,0 +1,6 @@
+{ "kind": "jar",
+  "location": "fixture/tiny-assets-1.0.0.jar",
+  "mount": "jar-pack",
+  "import": "assets/textures/wood.png",
+  "expect": ["assets/textures/wood.png"],
+  "setup": [] }

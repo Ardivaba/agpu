@@ -69,6 +69,7 @@ class Builders(unittest.TestCase):
         self.assertEqual(len(root["children"]), 1)              # the header nodes moved out of the column
         self.assertEqual([n["t"] for n in section["header"]], ["badge", "toggle"])
         self.assertEqual(section["children"][0], {"t": "number", "id": "speed", "label": "Speed", "value": 3, "min": 0, "max": 10, "slider": True, "integer": True})
+        self.assertEqual(ui.slider("w", 0.5, 0, 1, width=120), {"t": "slider", "id": "w", "value": 0.5, "min": 0, "max": 1, "width": 120})
         self.assertEqual((section["title"], section["open"]), ("Spinner", False))
 
     def test_extended_v0_nodes(self):

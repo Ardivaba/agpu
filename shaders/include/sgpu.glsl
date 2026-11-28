@@ -47,6 +47,7 @@ int   sgStateWords()                { return sg_state.length(); }
                               // (bit 0: flat/2D), c = floatBits(pitch); payload = (x, y, z, volume)
 #define SG_EVENT_LOG   2u     // a, b, c and payload are printed by the host
 #define SG_EVENT_SCENE 32u    // a = the index of the scene to load ("sgpu.scenes"): see sgLoadScene
+#define SG_EVENT_CLONE 33u    // a = source entity, b = count, c = tag, payload = (position, 1) or 0: see sgCloneEntity
 #define SG_EVENT_USER  1024u  // user types start here
 
 struct SG_EventRecord { uvec4 head; vec4 data; };
@@ -127,5 +128,12 @@ bool sgIsTick() { return (sg_internal.y & 1u) == 1u; }
 // later (the request travels through the event ring), and the game starts over in the new scene: every component starts
 // again, physics is rebuilt, iTick and iFrame restart at 0. Asking for the loaded scene restarts it.
 void sgLoadScene(int index) { sgEmit(SG_EVENT_SCENE, uint(index), 0u, 0u, vec4(0.0)); }
+// Asks the host to clone scene entity `source` `count` times (sg_game_clone_entity): between frames, two or three frames
+// later, through the event ring. Each clone copies the source's scene entry (mesh, skin with its own bones, animation,
+// body, components) with a new id; its components start fresh, and fields named CloneIndex (0..count-1), CloneTag (tag)
+// and CloneSource (source) are set for them, so a clone's own code makes it different. Every call is a request: call it
+// once (OnStart, or behind a flag), not every frame. position: native metres (sgCloneEntityAt), else the source's place.
+void sgCloneEntity(uint source, uint count, uint tag) { sgEmit(SG_EVENT_CLONE, source, max(count, 1u), tag, vec4(0.0)); }
+void sgCloneEntityAt(uint source, uint count, uint tag, vec3 position) { sgEmit(SG_EVENT_CLONE, source, max(count, 1u), tag, vec4(position, 1.0)); }
 
 #endif

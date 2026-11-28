@@ -238,6 +238,10 @@ impl Node {
     pub fn slider(self) -> Node {
         self.prop("slider", true)
     }
+    /// A width in points (v0.2): a `slider` inside a `row` gets no room without one; also `meter` and `spark`.
+    pub fn width(self, width: f64) -> Node {
+        self.prop("width", width)
+    }
     /// A `number` that holds whole numbers.
     pub fn integer(self) -> Node {
         self.prop("integer", true)

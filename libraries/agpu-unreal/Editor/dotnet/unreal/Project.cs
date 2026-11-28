@@ -40,9 +40,10 @@ public sealed class Project : IDisposable
 	readonly ZipArchive? _zip;
 	readonly object _zipLock = new();
 	readonly string? _folder;
+	DefaultFileProvider? _cooked;                                     // cooked .pak / .utoc containers in the folder: UNTESTED (no sample)
 	readonly Dictionary<string, PackageInfo> _byPath = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, string> _byGamePath = new( StringComparer.OrdinalIgnoreCase );   // /Game/A/B -> Content/A/B.uasset
-	static readonly Lazy<DefaultFileProvider> Empty = new( () => MakeProvider( Directory.CreateTempSubdirectory( "agpu-unreal-empty-" ).FullName, EGame.GAME_UE5_3 ) );
+	static readonly Lazy<DefaultFileProvider> Empty = new( () => MakeProvider( Directory.CreateDirectory( Path.Combine( Path.GetTempPath(), "agpu-unreal-provider" ) ).FullName, EGame.GAME_UE5_3 ) );
 
 	public static DefaultFileProvider MakeProvider( string folder, EGame game )
 	{
@@ -60,6 +61,29 @@ public sealed class Project : IDisposable
 		else if ( File.Exists( location ) ) _zip = ZipFile.OpenRead( location );
 		else throw new FileNotFoundException( $"no such folder or file: {location}" );
 		Game = ParseGame( string.IsNullOrWhiteSpace( engine ) ? EngineOfProject() : engine );
+	}
+
+	/// <summary>
+	/// A folder of cooked containers (a shipped game's Paks folder: .pak, or .utoc / .ucas IoStore) mounted through
+	/// CUE4Parse. UNTESTED: this machine has no cooked content and none was downloaded. Encrypted containers need
+	/// the AES key (option `aes`, hex), Oodle-compressed ones the user's Oodle library (option `oodle`); games with
+	/// unversioned properties also need a mappings file, which is not wired. Cooked packages are listed; their import
+	/// answers that cooked data is not converted yet.
+	/// </summary>
+	public bool MountCooked( string? aes, string? oodle )
+	{
+		if ( _folder == null ) return false;
+		var containers = Directory.EnumerateFiles( _folder, "*.*", SearchOption.AllDirectories )
+			.Any( f => f.EndsWith( ".pak", StringComparison.OrdinalIgnoreCase ) || f.EndsWith( ".utoc", StringComparison.OrdinalIgnoreCase ) );
+		if ( !containers ) return false;
+		if ( !string.IsNullOrWhiteSpace( oodle ) && File.Exists( oodle ) ) CUE4Parse.Compression.OodleHelper.Initialize( oodle );
+		var provider = new DefaultFileProvider( _folder, SearchOption.AllDirectories, new VersionContainer( Game ), StringComparer.OrdinalIgnoreCase );
+		provider.Initialize();
+		var key = string.IsNullOrWhiteSpace( aes ) ? new CUE4Parse.Encryption.Aes.FAesKey( new byte[32], true ) : new CUE4Parse.Encryption.Aes.FAesKey( aes.Trim() );
+		provider.SubmitKey( new CUE4Parse.UE4.Objects.Core.Misc.FGuid(), key );
+		provider.PostMount();
+		_cooked = provider;
+		return true;
 	}
 
 	public void Dispose() => _zip?.Dispose();
@@ -95,6 +119,12 @@ public sealed class Project : IDisposable
 	/// <summary>(path, size, stamp) of every .uasset and .umap, without reading any.</summary>
 	IEnumerable<(string path, long size, string stamp)> Files()
 	{
+		if ( _cooked != null )
+		{
+			foreach ( var (path, file) in _cooked.Files )
+				if ( file.Extension is "uasset" or "umap" ) yield return (path, file.Size, $"{file.Size}-cooked");
+			yield break;
+		}
 		if ( _folder != null )
 		{
 			foreach ( var file in Directory.EnumerateFiles( _folder, "*.*", SearchOption.AllDirectories ) )
@@ -116,6 +146,7 @@ public sealed class Project : IDisposable
 
 	public byte[] Read( string path )
 	{
+		if ( _cooked != null ) return _cooked.SaveAsset( path );
 		if ( _folder != null ) return File.ReadAllBytes( System.IO.Path.Combine( _folder, path ) );
 		lock ( _zipLock )
 		{
@@ -161,6 +192,12 @@ public sealed class Project : IDisposable
 			if ( done++ % 64 == 0 ) progress?.Invoke( done, files.Count );
 			var info = new PackageInfo { Path = path, Size = size, Stamp = stamp };
 			if ( path.EndsWith( ".umap", StringComparison.OrdinalIgnoreCase ) ) info.Class = "World";     // a level: listed, never opened (they are large)
+			else if ( _cooked != null )
+			{
+				info.Cooked = true;
+				try { info.Class = _cooked.LoadPackage( path ).GetExports().FirstOrDefault()?.ExportType ?? ""; }
+				catch ( Exception error ) { info.Error = $"{error.GetType().Name}: {error.Message.Split( '\n' )[0]}"; }
+			}
 			else
 			{
 				try
@@ -205,13 +242,27 @@ public sealed class Project : IDisposable
 	public List<string> References( PackageInfo package ) =>
 		package.Imports.Select( i => _byGamePath.GetValueOrDefault( i ) ).Where( p => p != null && p != package.Path ).Select( p => p! ).Distinct().ToList();
 
-	/// <summary>The package's editor thumbnail (a PNG the editor stores in the header), or null.</summary>
-	public static byte[]? ThumbnailOf( byte[] data, int headerSize )
+	/// <summary>
+	/// The package's editor thumbnail and its extension ("png" or "jpg"), or null. The editor stores it in the header
+	/// as (int32 width, int32 height, int32 size, bytes); a negative height means JPEG (UE 5 writes opaque previews of
+	/// meshes and materials as JPEG, textures with alpha as PNG).
+	/// </summary>
+	public static (byte[] data, string extension)? ThumbnailOf( byte[] data, int headerSize )
 	{
-		ReadOnlySpan<byte> magic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-		var limit = Math.Min( data.Length, Math.Max( headerSize, 0 ) + 16 );
-		var start = data.AsSpan( 0, limit ).IndexOf( magic );
-		return start < 0 ? null : PngAt( data, start );
+		var limit = Math.Min( data.Length - 16, Math.Max( headerSize, 0 ) + 16 );
+		for ( var at = 12; at < limit; at++ )
+		{
+			var png = data[at] == 0x89 && data[at + 1] == 0x50 && data[at + 2] == 0x4E && data[at + 3] == 0x47;
+			var jpg = data[at] == 0xFF && data[at + 1] == 0xD8 && data[at + 2] == 0xFF;
+			if ( !png && !jpg ) continue;
+			var width = BitConverter.ToInt32( data, at - 12 );
+			var height = BitConverter.ToInt32( data, at - 8 );
+			var size = BitConverter.ToInt32( data, at - 4 );
+			if ( width <= 0 || width > 4096 || height == 0 || Math.Abs( height ) > 4096 || size <= 0 || at + (long)size > data.Length ) continue;
+			if ( png && height > 0 ) return (data.AsSpan( at, size ).ToArray(), "png");
+			if ( jpg && height < 0 && data[at + size - 2] == 0xFF && data[at + size - 1] == 0xD9 ) return (data.AsSpan( at, size ).ToArray(), "jpg");
+		}
+		return null;
 	}
 
 	/// <summary>The PNG stream that starts at `start`, by walking its chunks to IEND; null when it is not a whole PNG.</summary>

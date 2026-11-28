@@ -75,6 +75,76 @@ plugin.view("main", function()
   }
 end)
 
+-- ---- The second view: the selected entity's components, with the v0.1 scene methods and nodes ----
+
+local RUNS = { GPU = "green", CPU = "blue", Mixed = "purple" }
+
+local function is_vector(value)
+  if type(value) ~= "table" or #value < 2 or #value > 4 then return false end
+  for _, n in ipairs(value) do if type(n) ~= "number" then return false end end
+  return true
+end
+
+plugin.view("components", function()
+  local scene = editor.scene
+  local rows = {}
+  local ok, problem = pcall(function()
+    local dirty = scene.is_dirty()
+    local selected = editor.selection.get()
+    rows[#rows + 1] = ui.row { gap = 6,
+      ui.text("Components (Lua)", "title"),
+      ui.spacer(),
+      dirty.dirty and ui.badge(dirty.unsavedEdits .. " unsaved", "yellow") or ui.badge("saved", "green"),
+      ui.button("save", "Save", { style = "ghost", on_click = function() scene.save() end }),
+    }
+    if #selected == 0 then
+      rows[#rows + 1] = ui.value("Entity", "none selected", { style = "dim" })
+      return
+    end
+    local entity = selected[1]
+    rows[#rows + 1] = ui.value("Entity", scene.get(entity).name)
+    for _, c in ipairs(scene.components(entity)) do
+      local index = c.index
+      local body = {
+        header = {
+          ui.badge(c.runs or "?", RUNS[c.runs] or "gray"),
+          ui.toggle("c" .. index .. ".enabled", "", c.enabled ~= false,
+            function(on) scene.set_component(entity, index, "enabled", on) end),
+        },
+      }
+      local fields = {}
+      for field in pairs(c.values or {}) do fields[#fields + 1] = field end
+      table.sort(fields)
+      for _, field in ipairs(fields) do
+        local value, id = c.values[field], "c" .. index .. "." .. field
+        local change = function(v) scene.set_component(entity, index, field, v) end
+        if type(value) == "boolean" then
+          body[#body + 1] = ui.toggle(id, field, value, change)
+        elseif type(value) == "number" then
+          body[#body + 1] = ui.number(id, value, { label = field, on_change = change })
+        elseif is_vector(value) then
+          body[#body + 1] = (field:lower():find("color") and ui.color or ui.vector)(id, value, { label = field, on_change = change })
+        elseif type(value) == "string" then
+          body[#body + 1] = ui.field(id, value, { label = field, on_change = change })
+        else
+          body[#body + 1] = ui.value(field, tostring(value))
+        end
+      end
+      body[#body + 1] = ui.button("c" .. index .. ".remove", "Remove",
+        { style = "danger", on_click = function() scene.remove_component(entity, index) end })
+      rows[#rows + 1] = ui.section("c" .. index, c.title or c.type, body)
+    end
+    local options = {}
+    for i, t in ipairs(scene.component_types()) do
+      options[i] = ui.option(t.type, t.title or t.type, { detail = t.category, badge = t.runs, color = RUNS[t.runs] })
+    end
+    rows[#rows + 1] = ui.picker("add", "Add component", options,
+      { placeholder = "Search components", on_change = function(type_name) scene.add_component(entity, type_name) end })
+  end)
+  if not ok then rows[#rows + 1] = ui.value("Scene", tostring(problem), { style = "warn" }) end
+  return ui.column { gap = 6, rows }
+end)
+
 plugin.on("inc", function()
   state.count = state.count + 1
   share_count()
@@ -103,8 +173,9 @@ plugin.service("echo-lua", {
   shout = function(params) return { text = tostring(params.text or ""):upper() .. " (lua)" } end,
 })
 
-local function redraw() editor.invalidate("main") end
-plugin.subscribe("scene.changed", redraw)
-plugin.subscribe("selection.changed", redraw)
+local function redraw() editor.invalidate() end          -- both views
+plugin.subscribe(agpu.SCENE_CHANGED, redraw)
+plugin.subscribe(agpu.SELECTION_CHANGED, redraw)
+plugin.subscribe(agpu.SCENE_SAVED, redraw)
 
 return plugin

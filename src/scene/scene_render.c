@@ -16,7 +16,7 @@ enum {
     B_CAMERA = 16, B_SUBMESHES = 17, B_DRAWINFO = 18, B_GIZMOS = 19, B_OVERLAY = 20,
     B_SKINS = 21, B_SKINVERTS = 22, B_SKINMATS = 23, B_JOINTS = 24, B_POSE = 25, B_ANIM = 26, B_SKELETONS = 27,
     B_JOINTINFO = 28, B_CLIPS = 29, B_FRAMES = 30, B_PREV = 31, B_FONT = 32, B_BLOOM = 33, B_EXPOSURE = 34,
-    B_VELOCITY = 35, B_PREVHDR = 36, B_TAA = 37,
+    B_VELOCITY = 35, B_PREVHDR = 36, B_TAA = 37, B_NORMALTEX = 38, B_ORMTEX = 39,
 };
 
 #define FMT_HDR   VK_FORMAT_R16G16B16A16_SFLOAT
@@ -80,11 +80,12 @@ static sg_result create_opaque_pipelines(sg_scene* s, bool gbuffer)
     sg_context* ctx = s->ctx;
     sg_result r;
     sg_binding_layout fwd[] = { { B_FRAME, UB }, { B_INSTANCES, SB }, { B_MATERIALS, SB }, { B_LIGHTS, SB }, { B_VERTICES, SB },
-                                { B_TEXTURES, SI }, { B_SHADOW, SI }, { B_DRAWINFO, SB }, { B_SKINS, SB }, { B_SKINVERTS, SB }, { B_SKINMATS, SB } };
+                                { B_TEXTURES, SI }, { B_SHADOW, SI }, { B_DRAWINFO, SB }, { B_SKINS, SB }, { B_SKINVERTS, SB }, { B_SKINMATS, SB },
+                                { B_NORMALTEX, SI }, { B_ORMTEX, SI } };
     {
         sg_spirv vs = gbuffer ? SPV(forward_gbuffer_vert) : SPV(forward_vert), fs = gbuffer ? SPV(forward_gbuffer_frag) : SPV(forward_frag);
         sg_graphics_desc d = {
-            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 11, .depth_format = FMT_DEPTH,
+            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 13, .depth_format = FMT_DEPTH,
             .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
             /* the core pipeline uses frontFace = CCW with an unflipped viewport and y-up clip space, so CCW
                triangles of a y-up projection rasterize as "clockwise": culling FRONT removes our back faces */
@@ -154,7 +155,7 @@ static sg_result create_pipelines(sg_scene* s)
         sg_spirv cs = SPV(cull_comp);
         sg_binding_layout b[] = { { B_FRAME, UB }, { B_INSTANCES, SB }, { B_MESHES, SB }, { B_MATERIALS, SB },
                                   { B_SUBMESHES, SB }, { B_DRAWS, SB }, { B_COUNTS, SB }, { B_DRAWINFO, SB }, { B_CAMERA, SB } };
-        if ((r = sg_compute_pipeline_create(ctx, &cs, "main", b, 9, 32, &s->cull))) return r;
+        if ((r = sg_compute_pipeline_create(ctx, &cs, "main", b, 9, 64, &s->cull))) return r;
     }
     {
         sg_spirv cs = SPV(composite_comp);
@@ -178,12 +179,13 @@ static sg_result create_pipelines(sg_scene* s)
         if ((r = sg_compute_pipeline_create(ctx, &cs, "main", b, 1, 44, &s->exposure_adapt_pipe))) return r;
     }
     sg_binding_layout fwd[] = { { B_FRAME, UB }, { B_INSTANCES, SB }, { B_MATERIALS, SB }, { B_LIGHTS, SB }, { B_VERTICES, SB },
-                                { B_TEXTURES, SI }, { B_SHADOW, SI }, { B_DRAWINFO, SB }, { B_SKINS, SB }, { B_SKINVERTS, SB }, { B_SKINMATS, SB } };
+                                { B_TEXTURES, SI }, { B_SHADOW, SI }, { B_DRAWINFO, SB }, { B_SKINS, SB }, { B_SKINVERTS, SB }, { B_SKINMATS, SB },
+                                { B_NORMALTEX, SI }, { B_ORMTEX, SI } };
     if ((r = create_opaque_pipelines(s, scene_gbuffer_mode(s)))) return r;
     {
         sg_spirv vs = SPV(forward_vert), fs = SPV(scene_vg_depth_frag);
         sg_graphics_desc d = {
-            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 11,
+            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 13,
             .color_count = 0, .depth_format = FMT_DEPTH,
             .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_FRONT_BIT,
             .depth_test = true, .depth_write = true,
@@ -202,7 +204,7 @@ static sg_result create_pipelines(sg_scene* s)
     {
         sg_spirv vs = SPV(forward_vert), fs = SPV(forward_blend_frag);
         sg_graphics_desc d = {
-            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 11,
+            .vs = &vs, .fs = &fs, .bindings = fwd, .binding_count = 13,
             .color_formats = { FMT_HDR }, .color_count = 1, .depth_format = FMT_DEPTH,
             .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, .cull = VK_CULL_MODE_NONE,
             .depth_test = true, .depth_write = false, .blend_alpha = true, .blend_premultiplied = true,   /* additive = alpha 0 */
@@ -338,7 +340,7 @@ static void rt_destroy_images(sg_scene* s, scene_rt* rt, bool deferred)
         if (deferred) scene_retire_image(s, imgs[i]);
         else sg_image_destroy(s->ctx, imgs[i]);
     }
-    sg_buffer* bufs[] = { &rt->cam_hist, &rt->prev_inst, &rt->prev_skin, &rt->exposure };
+    sg_buffer* bufs[] = { &rt->cam_hist, &rt->prev_inst, &rt->prev_skin, &rt->exposure, &rt->lod_state };
     for (size_t i = 0; i < sizeof bufs / sizeof bufs[0]; i++) {
         if (deferred) scene_retire_buffer(s, bufs[i]);
         else sg_buffer_destroy(s->ctx, bufs[i]);
@@ -351,6 +353,7 @@ static void rt_destroy_images(sg_scene* s, scene_rt* rt, bool deferred)
     memset(rt->view_set_views, 0, sizeof rt->view_set_views);
     rt->gbuffer = rt->hist_ok = rt->prev_images_ok = rt->prev_inst_ok = rt->prev_skin_ok = false;
     rt->prev_inst_cap = 0;
+    rt->lod_state_cap = 0;
     rt->valid = rt->rendered = false;
     memset(&rt->targets, 0, sizeof rt->targets);
 }
@@ -1350,6 +1353,11 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
     /* everything before us (gameplay/physics writing sg_instances, last frame's reads) completes first */
     uint32_t profile = sg_game_profile_begin(s->profile_game, cmd, "scene.setup");
     global_barrier(cmd);
+    /* animation inputs this flush uploads (clips, skins, per-slot animation, CPU poses, regrown tables): the
+       animation passes must run again even in a view render of the same frame */
+    bool anim_inputs = s->clips_dirty || s->skel_dirty || s->skin_dirty.lo < s->skin_dirty.hi || s->anim_dirty.lo < s->anim_dirty.hi ||
+                       s->upload_count || s->skins_gpu_cap < s->capacity || s->palette_gpu_cap < s->palette_used;
+    if (anim_inputs) s->anim_epoch++;
     r = scene_flush(s, cmd);
     if (r) return r;
     ensure_view_set(s, rt);   /* after the flush: the material texture array may have been recreated */
@@ -1371,6 +1379,8 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
         { .binding = B_LIGHTS, .buffer = &s->lights_gpu },
         { .binding = B_VERTICES, .buffer = &s->vertices },
         { .binding = B_TEXTURES, .image = &s->tex[SCENE_TEX_BASE].gpu, .sampler = s->samp_linear },
+        { .binding = B_NORMALTEX, .image = &s->tex[SCENE_TEX_NORMAL].gpu, .sampler = s->samp_linear },
+        { .binding = B_ORMTEX, .image = &s->tex[SCENE_TEX_ORM].gpu, .sampler = s->samp_linear },
         { .binding = B_SHADOW, .image = &s->shadow, .sampler = s->samp_nearest },
         { .binding = B_LINES, .buffer = &s->lines_gpu },
         { .binding = B_DRAWS, .buffer = &s->draws },
@@ -1419,7 +1429,17 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
     }
 
     /* -1. animation: sample clips into local poses, then joints + skin matrices (only when something is skinned) */
-    if (s->palette_used) {
+    /* A view render (the editor's Scene view, sg_game_render_view) in the same game frame as the main render, at the
+       same clock and with no animation input uploaded since, would compute the same local poses, joints and skin
+       matrices again: they are still in their buffers, so it skips both passes (1000 skinned characters: the second
+       render's sampling + skinning). SGPU_ANIM_ONCE=0 runs them in every render. */
+    static int anim_once_env = -1;
+    if (anim_once_env < 0) { const char* e = getenv("SGPU_ANIM_ONCE"); anim_once_env = !(e && e[0] == '0'); }
+    bool anim_again = !rp->key || !anim_once_env || !s->anim_done || s->anim_done_epoch != s->anim_epoch || s->anim_done_time != s->anim_now;
+    if (s->palette_used && anim_again) {
+        s->anim_done = true;
+        s->anim_done_epoch = s->anim_epoch;
+        s->anim_done_time = s->anim_now;
         struct { float now; uint32_t capacity, clips, pad; } ap = { s->anim_now, s->capacity, s->clip_count, 0 };
         sg_cmd_dispatch(cmd, &s->anim_pipe, binds, nb, &ap, sizeof ap, (s->capacity + 63) / 64, 1, 1);
         global_barrier(cmd);
@@ -1450,8 +1470,22 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
     sg_game_profile_end(s->profile_game, cmd, profile);
     profile = sg_game_profile_begin(s->profile_game, cmd, "scene.cull");
     bool shadows = s->env.shadows;
-    struct { uint32_t capacity, draw_cap, shadows, flags; uint64_t claims; uint32_t variants, pad; } push = {
-        s->capacity, s->draw_cap, shadows ? 1u : 0u, frame.counts[3], variants ? s->claims.address : 0, variants ? s->draw_variants : 0u, 0 };
+    /* level of detail (scene_lod.c): this view's level per slot, for the hysteresis (cull.comp) */
+    if (s->lod.on && rt->lod_state_cap < s->capacity) {
+        scene_retire_buffer(s, &rt->lod_state);
+        rt->lod_state_cap = 0;
+        if (sg_buffer_create(s->ctx, (VkDeviceSize)s->capacity * 4, 0, SG_MEM_GPU, &rt->lod_state) == SG_OK) {
+            vkCmdFillBuffer(cmd, rt->lod_state.buffer, 0, VK_WHOLE_SIZE, 0);
+            global_barrier(cmd);
+            rt->lod_state_cap = s->capacity;
+        } else memset(&rt->lod_state, 0, sizeof rt->lod_state);
+    }
+    struct { uint32_t capacity, draw_cap, shadows, flags; uint64_t claims; uint32_t variants; int32_t lod_force;
+             uint64_t lod_state; float screen[3], hysteresis; uint32_t lod_on, pad; } push = {
+        s->capacity, s->draw_cap, shadows ? 1u : 0u, frame.counts[3], variants ? s->claims.address : 0, variants ? s->draw_variants : 0u,
+        s->lod.force, rt->lod_state.buffer ? rt->lod_state.address : 0, { s->lod.screen[0], s->lod.screen[1], s->lod.screen[2] },
+        s->lod.hysteresis, s->lod.on ? 1u : 0u, 0 };
+    _Static_assert(sizeof push == 64, "cull.comp Push");
     sg_cmd_dispatch(cmd, &s->cull, binds, nb, &push, sizeof push, (s->capacity + 63) / 64, 1, 1);
     global_barrier(cmd);
 
@@ -1822,9 +1856,24 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
             VkBufferImageCopy c = { .bufferOffset = off, .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
                                     .imageOffset = { (int32_t)rt->pick_x, (int32_t)(h - 1 - rt->pick_y), 0 }, .imageExtent = { 1, 1, 1 } };
             vkCmdCopyImageToBuffer(cmd, rt->ids.image, VK_IMAGE_LAYOUT_GENERAL, s->readback.buffer, 1, &c);
+            /* the depth under the pixel (word 2): world position for placing things on surfaces */
+            VkImageLayout keep = rt->depth.layout;
+            sg_cmd_image_barrier(cmd, &rt->depth, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy dc = c;
+            dc.bufferOffset = off + 8;
+            dc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+            vkCmdCopyImageToBuffer(cmd, rt->depth.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s->readback.buffer, 1, &dc);
+            if (keep != VK_IMAGE_LAYOUT_UNDEFINED) sg_cmd_image_barrier(cmd, &rt->depth, keep);
         } else {
-            uint32_t zero = 0;
-            vkCmdUpdateBuffer(cmd, s->readback.buffer, off, 4, &zero);
+            uint32_t zero[4] = { 0 };
+            vkCmdUpdateBuffer(cmd, s->readback.buffer, off, 16, zero);
+        }
+        {
+            float vp[16];
+            m4_mul(vp, frame.proj, frame.view);
+            if (!m4_invert(vp, rt->pick_inv_vp)) memset(rt->pick_inv_vp, 0, sizeof rt->pick_inv_vp);
+            rt->pick_w = w;
+            rt->pick_h = h;
         }
         rt->pick_recorded = true;
         rt->pick_frame = s->frame_index;
@@ -1996,6 +2045,31 @@ sg_result sg_scene_pick_view_poll(sg_scene* s, const void* key, uint32_t* id)
     return SG_OK;
 }
 sg_result sg_scene_pick_poll(sg_scene* s, uint32_t* id) { return sg_scene_pick_view_poll(s, NULL, id); }
+
+sg_result sg_scene_pick_view_poll_hit(sg_scene* s, const void* key, uint32_t* id, float* depth, float position[3], bool* hit)
+{
+    if (!s || !id || !depth || !position || !hit) return sg_fail(SG_ERROR_INVALID_ARG, "null argument");
+    scene_rt* rt = scene_rt_get(s, key, false);
+    if (!rt || !rt->pick_recorded || s->frame_index < rt->pick_frame + 1 + SG_FRAMES_IN_FLIGHT) return 1;
+    invalidate_readback(s);
+    const uint32_t* w = (const uint32_t*)s->readback.mapped + rt->readback_slot * 4;
+    *id = w[0];
+    memcpy(depth, &w[2], 4);
+    rt->pick_recorded = false;
+    *hit = false;
+    memset(position, 0, 12);
+    /* reverse-Z: 0 = nothing drawn (sky, far plane) */
+    if (!(*depth > 0.0f) || rt->pick_x >= rt->pick_w || rt->pick_y >= rt->pick_h) return SG_OK;
+    float x = ((float)rt->pick_x + 0.5f) / (float)rt->pick_w * 2.0f - 1.0f;
+    float y = 1.0f - ((float)rt->pick_y + 0.5f) / (float)rt->pick_h * 2.0f;
+    const float* m = rt->pick_inv_vp;
+    float c[4] = { x, y, *depth, 1.0f }, o[4];
+    for (int i = 0; i < 4; i++) o[i] = m[i] * c[0] + m[4 + i] * c[1] + m[8 + i] * c[2] + m[12 + i] * c[3];
+    if (fabsf(o[3]) < 1e-20f) return SG_OK;
+    for (int i = 0; i < 3; i++) position[i] = o[i] / o[3];
+    *hit = true;
+    return SG_OK;
+}
 
 void sg_scene_set_selection(sg_scene* s, const uint32_t* ids, uint32_t count)
 {

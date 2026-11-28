@@ -41,6 +41,8 @@
 #define B_VELOCITY   35   /* G-buffer velocity (taa.comp) */
 #define B_PREVHDR    36   /* the previous render's final HDR, bilinear clamp (taa.comp's history) */
 #define B_TAA        37   /* taa.comp's output */
+#define B_NORMALTEX  38   /* material normal maps (BC5 x, y), SgMaterial.normalTexture: forward.frag */
+#define B_ORMTEX     39   /* material occlusion-roughness-metalness maps, SgMaterial.ormTexture: forward.frag */
 
 #define SG_SCENE_BINDING_INSTANCES B_INSTANCES
 #define SG_SCENE_BINDING_MESHES    B_MESHES

@@ -1,5 +1,47 @@
 # anim-game handover (examples/animation-playground)
 
+## playground2 (took over from anim-game, 28 Nov 20:00; wrap-up 28 Nov 23:50)
+
+Working copies: `<scratch>/dev` = the shipped project as of the last sync (Code, scene.json, lab.json, project.json,
+tools/make-lab.mjs, ragdoll/), `<scratch>/probe` = dev + treadmill scenes (walkfront / walkside / lookside via
+`<scratch>/p2/mkprobe.mjs`, `mklook.mjs`). Helpers in `<scratch>/p2/`: `shot.sh <project> <scene> <frames> "<input>" <name>`
+(one locked headless run, dump + screenshot), `strip.sh <project> <name>` (the player in W A S D and diagonals, one run
+each, montage), `phase.mjs <clips.glb> <prefix>` (foot-contact phase per clip by FK). The test takes `--project DIR`.
+The mac player has no `--screenshots` (one picture per run).
+
+Done and shipped (the shipped project == `<scratch>/dev`; full test: see the sync log):
+- Bounce: clips sampled with their root motion carried meshes 70 in off their capsules; root locked everywhere (and
+  anim-core2 made in-place the runtime default). Test: Drift < 20 in, reversals < 0.5 / s, idle player put.
+- Lean / "looks down": the player's look-at chased the camera's aim behind / beside him over 4 bones. Now head + neck,
+  60 deg, weight 1 within 55 deg of the facing, 0 past 100, pitch clamped; lean <= 8 deg over two bones; foot rays
+  count only static bodies. Test stop "dirs" (8 directions): side / back < 10, forward < 22, turn < 24, look < 65.
+- Pose API everywhere, heading-keyed inertial, ClipName[] clip tables, sprint-past look-after, drill yard (ramp turned
+  the right way), two squads (V; panel shows "V: try the CPU" until measured; wall-clock frame time is vsync-capped).
+- Cloning: scene.json has the ten; Playground.Spawn clones up to MaxCrowd 1000 from them (tag = batch * 16 + source;
+  Soldier.OnStart works out Index and Spot). crowd.json removed (make-scene --crowd-scene still writes it): 1000 cloned
+  24.9 ms vs 25.7 ms from the file.
+- ragdoll2's lab merged as scene "lab" (M; M there comes back), substeps 4, Model.Ragdoll(impulse, point),
+  ragdoll/sidekick.json wired by make-scene.
+
+- Knock / Settle / GetUp in Soldier (momentum tiers, ragdoll at the contact point, down until at rest, up front /
+  back); emote lengths from Clips.Duration; BoneTrail.gs (another component reading the player's bones). Each checked
+  with one headless run (3 down and back up out of 4 crates; trail picture p2/trail150.png).
+- Sound (ElevenLabs): prompts in tools/sounds.json; `node tools/make-sounds.mjs` generates sounds/ (git-ignored:
+  ElevenLabs' terms), writes project.json's sound list and Code/Sfx.gs (tracked). Played: footsteps from the IK
+  plants by surface (player, and crowd soldiers Index < 60 within 400 in of the camera), throw whoosh, crate on the
+  ground / on bodies, body thuds, a crowd reaction per emote kind, ambience loop (ogg), BoneTrail sparks. Capture to
+  listen to: <scratch>/p2/playground-sound.wav (8 s: 200 soldiers, cheer, 3 crates, taunt, sprint over the yard).
+
+STILL TO DO (in order):
+1. Check the project without sounds/ (a fresh clone): expected silent with one "[sgpu audio] ... wasn't found" line
+   per file, not one line in all; maybe make-sounds should leave the list out when the files are absent.
+2. Footsteps for more of the crowd without flooding: footsteps of ~200 soldiers within 900 in silenced the WHOLE mix
+   after 3.5 s (ambience too) in a headless capture; a per-frame budget in Playground, nearest first; tell the audio
+   owner (repro: Soldier.Step gate at 900 in, 200 soldiers, 480 frames with --audio-capture).
+3. Tour stops for the lab and the sprint trails; bone overlay (B) for clones; drop the no-op .LockRoot() calls.
+4. Per-squad Animate cost on screen when anim-core2 adds Stats.AnimateMs; 16 deg side tilt on the stairs (by eye).
+5. README: a sound section (make-sounds) and fresh numbers; full test once more.
+
 Owner of: `examples/animation-playground/` (project, tools, README), `tests/animation-playground/run.mjs`.
 Task: turn the four Synty packs in ~/Downloads into engine content and build a fun animation showcase on anim-core's
 pose API ("animation as code"). Lead = "main". Read first: `examples/animation-playground/README.md`, then this file.
@@ -117,3 +159,11 @@ debugger, will test here); ragdoll-feel a547e65820c162e29 (ragdoll parts of Sold
 ## Sync log (scratch -> shipped)
 
 - 19:40 the first pose-API Soldier.gs (without LockRoot, without foot IK) is in the shipped Code/.
+- 20:17 playground2: Code/Soldier.gs (dev = root locked on every clip, foot IK, Watch) copied to the shipped project.
+- 20:38 playground2: dev -> shipped: Code/{Soldier,Playground,OrbitCamera,MarcherGpu}.gs, component-ids.json (MarcherCpu 4, MarcherGpu 5), then make-scene in the shipped project (drill yard with the ramp now turned the right way, two squads, MarcherCpu.gs). Shipped == dev.
+- 20:48 playground2: Soldier.gs (ClipName tables, sprint-past look-after) and Playground.gs (squad line) to shipped.
+- 22:06 playground2: look-at / lean fix + probes + Ragdoll(impulse, point) + static-only foot rays: Code/{Soldier,Playground,OrbitCamera}.gs and substeps 4 to shipped (scenes unchanged).
+- 22:47 playground2: one scene (clones up to 1000), crowd.json removed, ragdoll lab merged (lab.json, RagdollLab / LabSoldier / LabCrate by ragdoll2, tools/make-lab.mjs), sidekick ragdoll wired, M = lab. <scratch>/dev is now this (old dev in dev.old).
+- 23:20 playground2: panels fit (lab labels shortened, playground panel 1044 tall), scenes regenerated with ragdoll2's new sidekick.json.
+- 23:23 playground2: Soldier.gs with ragdoll2's Knock / Settle / GetUp (momentum tiers, down until at rest, up front / back with the faint clip's end) and act lengths from Clips.Duration.
+- 23:24 playground2: BoneTrail.gs (another component reading the player's bones: hand ribbons, sprint sparks), scene regenerated.

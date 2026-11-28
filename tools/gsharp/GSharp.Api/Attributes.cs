@@ -105,7 +105,17 @@ namespace Sandbox.Gpu
 	/// GPU memory per instance is about Joints × (Poses × 48 + 160) bytes.
 	/// </summary>
 	[AttributeUsage( AttributeTargets.Class )]
-	public sealed class AnimationAttribute : Attribute { public int Joints { get; set; } = 96; public int Poses { get; set; } = 8; }
+	public sealed class AnimationAttribute : Attribute
+	{
+		public int Joints { get; set; } = 96;
+		public int Poses { get; set; } = 8;
+		/// <summary>
+		/// false (the default): clips play in place: Clip.Sample keeps the root joint's height and rotation but not its
+		/// horizontal travel, so a character moved by code does not run ahead of its GameObject and snap back each loop.
+		/// true: clips keep their root travel; move the GameObject with Clip.RootDelta and call Pose.LockRoot.
+		/// </summary>
+		public bool RootMotion { get; set; } = false;
+	}
 
 	/// <summary>Execution order of the component type (lower runs first; default 0, ties by name).</summary>
 	[AttributeUsage( AttributeTargets.Class )]

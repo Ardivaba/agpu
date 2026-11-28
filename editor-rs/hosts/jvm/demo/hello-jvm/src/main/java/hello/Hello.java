@@ -9,8 +9,11 @@ import dev.agpu.editor.Json;
 import dev.agpu.editor.Plugin;
 import dev.agpu.editor.Service;
 import dev.agpu.editor.State;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.apache.commons.text.WordUtils;
 import org.apache.commons.text.similarity.LevenshteinDistance;
 
@@ -66,7 +69,9 @@ public class Hello extends Plugin {
 
     @Override
     public void start() {
-        subscribe("scene.changed", data -> editor.invalidate("main"));
+        // Both views draw the scene: draw them again when it changes, when the selection changes, when it is saved.
+        for (String topic : List.of(Editor.SCENE_CHANGED, Editor.SELECTION_CHANGED, Editor.SCENE_SAVED))
+            subscribe(topic, data -> { editor.invalidate("main"); editor.invalidate("components"); });
         subscribe("hello/count", data -> onCount(Json.as(data, Count.class)));
         subscribe("hello/shout", data -> onShout(Json.as(data, Shouted.class)));
         editor.log.info("hello-jvm started on Java " + Runtime.version());
@@ -74,6 +79,7 @@ public class Hello extends Plugin {
 
     @Override
     public Node render(String view) {
+        if (view.equals("components")) return components();
         if (!joined) {
             joined = true;
             editor.publish("hello/count", state.counter);
@@ -93,6 +99,63 @@ public class Hello extends Plugin {
             // One line from a Maven package: Apache Commons Text.
             text("commons-text: " + WordUtils.capitalizeFully(state.say.isEmpty() ? "nothing said yet" : state.say)
                 + ", " + LevenshteinDistance.getDefaultInstance().apply(state.say, "hello") + " edits away from hello").dim());
+    }
+
+    // ---- The second view: the selected entity's components, with the v0.1 scene methods and nodes ----
+
+    private static final Map<String, String> RUNS = Map.of("GPU", "green", "CPU", "blue", "Mixed", "purple");
+
+    private Node components() {
+        List<Node> rows = new ArrayList<>();
+        try {
+            Editor.DirtyState dirty = editor.scene.isDirty();
+            List<Object> chosen = editor.selection.get();
+            rows.add(row(
+                text("Components (JVM)").title(),
+                spacer(),
+                dirty.dirty() ? badge(dirty.unsavedEdits() + " unsaved").color("yellow") : badge("saved").color("green"),
+                button("save", "Save").ghost().onClick(() -> editor.scene.save())).gap(6));
+            if (chosen.isEmpty()) {
+                rows.add(value("Entity", "none selected").dim());
+                return column(rows).gap(6);
+            }
+            Object entity = chosen.get(0);
+            rows.add(value("Entity", editor.scene.get(entity).name()));
+            for (Editor.ComponentInfo c : editor.scene.components(entity)) {
+                int index = c.index();
+                List<Node> fields = new ArrayList<>();
+                c.values().forEach((name, v) -> fields.add(valueRow(entity, index, name, v)));
+                fields.add(button("c" + index + ".remove", "Remove").danger().onClick(() -> editor.scene.removeComponent(entity, index)));
+                rows.add(section("c" + index, c.title(), fields).header(
+                    badge(c.runs()).color(RUNS.getOrDefault(c.runs(), "gray")),
+                    toggle("c" + index + ".enabled", "", c.enabled()).onChange(on -> editor.scene.setComponent(entity, index, "enabled", on))));
+            }
+            List<Option> options = new ArrayList<>();
+            for (Editor.ComponentType t : editor.scene.componentTypes()) {
+                Option o = option(t.type()).text(t.title()).detail(t.category()).badge(t.runs());
+                if (RUNS.containsKey(t.runs())) o.color(RUNS.get(t.runs()));
+                options.add(o);
+            }
+            rows.add(picker("add", "Add component", options).placeholder("Search components")
+                .onChange(type -> editor.scene.addComponent(entity, type)));
+        } catch (BusException e) {
+            rows.add(value("Scene", e.code + ": " + e.getMessage()).warn());
+        }
+        return column(rows).gap(6);
+    }
+
+    /** One value of a component: a toggle, number, vector / colour or field by its JSON type. */
+    private Node valueRow(Object entity, int index, String name, Object v) {
+        String id = "c" + index + "." + name;
+        if (v instanceof Boolean on) return toggle(id, name, on).onChange(x -> editor.scene.setComponent(entity, index, name, x));
+        if (v instanceof Number n) return number(id, n.doubleValue()).label(name).onChange(x -> editor.scene.setComponent(entity, index, name, x));
+        if (v instanceof String s) return field(id, s).label(name).onChange(x -> editor.scene.setComponent(entity, index, name, x));
+        if (v instanceof List<?> l && l.size() >= 2 && l.size() <= 4 && l.stream().allMatch(x -> x instanceof Number)) {
+            double[] numbers = l.stream().mapToDouble(x -> ((Number) x).doubleValue()).toArray();
+            Vector node = name.toLowerCase(Locale.ROOT).contains("color") ? color(id, numbers) : vector(id, numbers);
+            return node.label(name).onChange(x -> editor.scene.setComponent(entity, index, name, Arrays.stream(x).boxed().toList()));
+        }
+        return value(name, Json.write(v));
     }
 
     private void increment() {

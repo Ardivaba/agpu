@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#ifdef __APPLE__
+#include <dlfcn.h>
+#endif
 
 extern int g_live_failures;
 #define LCHECK(cond, ...) do { if (cond) { printf("  ok   "); printf(__VA_ARGS__); printf("\n"); } \
@@ -314,6 +317,89 @@ static void test_scene(sg_context* ctx, const char* out_dir)
     sg_result pr = 1;
     for (int i = 0; i < 4 && pr == 1; i++) { sg_game_render_view(g, va, view_a, proj_a, scene_flags); pr = sg_game_pick_view_poll(g, va, &id); }
     LCHECK(pr == SG_OK && id == 5, "async pick = %u", id);
+    /* pick depth: the surface point under the pixel, in the game's world space (s&box inches here) and native metres */
+    {
+        float targets[2][3] = { { 0, 0, 50 }, { -100, 40, 0 } };   /* the top of cube 2, the floor in the open */
+        uint32_t want[2] = { 2, 1 };
+        for (int k = 0; k < 2; k++) {
+            project(view_a, proj_a, targets[k], 800, 450, &px, &py);
+            sg_game_pick_view_async(g, va, px, py);
+            sg_pick_hit hit = { .size = sizeof hit };
+            pr = 1;
+            for (int i = 0; i < 6 && pr == 1; i++) { sg_game_render_view(g, va, view_a, proj_a, scene_flags); pr = sg_game_pick_view_poll_hit(g, va, &hit); }
+            float d = sqrtf((hit.world[0] - targets[k][0]) * (hit.world[0] - targets[k][0]) + (hit.world[1] - targets[k][1]) * (hit.world[1] - targets[k][1]) +
+                            (hit.world[2] - targets[k][2]) * (hit.world[2] - targets[k][2]));
+            float native_z = hit.position[1] / 0.0254f;   /* native Y up = s&box Z up */
+            LCHECK(pr == SG_OK && hit.hit && hit.id == want[k] && d < 3.0f && fabsf(native_z - targets[k][2]) < 3.0f,
+                   "pick depth at (%.0f %.0f %.0f): entity %u, world (%.2f %.2f %.2f) = %.2f in off, depth %.4f, native y %.3f m",
+                   targets[k][0], targets[k][1], targets[k][2], hit.id, hit.world[0], hit.world[1], hit.world[2], d, hit.depth, hit.position[1]);
+        }
+        /* the sky: no hit */
+        sg_game_pick_view_async(g, va, 400, 0);
+        sg_pick_hit sky = { .size = sizeof sky };
+        pr = 1;
+        for (int i = 0; i < 6 && pr == 1; i++) { sg_game_render_view(g, va, view_a, proj_a, scene_flags); pr = sg_game_pick_view_poll_hit(g, va, &sky); }
+        LCHECK(pr == SG_OK && (!sky.hit || sky.id == 1), "pick depth at the top edge: hit %u id %u depth %.5f", sky.hit, sky.id, sky.depth);
+    }
+    /* sg_game_simulate: the frame advances, nothing is drawn into its view, the Scene view still draws */
+    {
+        sg_game_stats s0 = { .size = sizeof s0 }, s1 = { .size = sizeof s1 };
+        sg_game_get_stats(g, &s0);
+        sg_result sr = sg_game_simulate(g, vb);
+        sg_game_get_stats(g, &s1);
+        size_t vbytes = (size_t)480 * 320 * 4;
+        uint8_t* pix = malloc(vbytes);
+        sg_view_read_pixels(vb, pix, vbytes);
+        uint32_t lit = 0;
+        for (size_t i = 0; i < vbytes; i += 4) lit += pix[i] + pix[i + 1] + pix[i + 2] > 0;
+        free(pix);
+        uint32_t sid = 0;
+        project(view_a, proj_a, c2, 800, 450, &px, &py);
+        sg_game_render_view(g, va, view_a, proj_a, scene_flags);
+        sg_game_pick_view(g, va, px, py, &sid);
+        LCHECK(sr == SG_OK && s1.frame == s0.frame + 1 && lit == 0 && sid == 2, "simulate: frame %llu -> %llu, %u lit pixels in its view, scene view still picks %u",
+               (unsigned long long)s0.frame, (unsigned long long)s1.frame, lit, sid);
+    }
+#ifdef __APPLE__
+    /* a shared view (IOSurface): what the host reads through the handle is what sg_view_read_pixels returns */
+    {
+        sg_view* sv = NULL;
+        sg_result cr = sg_view_create_shared(ctx, 320, 180, &sv);
+        void* surf = sv ? sg_view_shared_handle(sv) : NULL;
+        uint32_t differ = 0, lit = 0, rows = 0;
+        int done = 0;
+        if (cr == SG_OK && surf) {
+            sg_game_render_view(g, sv, view_a, proj_a, scene_flags);
+            for (int i = 0; i < 2000 && !(done = sg_view_frame_done(sv)); i++) Sleep(1);
+            size_t bytes = (size_t)320 * 180 * 4;
+            uint8_t* px = malloc(bytes);
+            sg_view_read_pixels(sv, px, bytes);
+            typedef int (*lock_fn)(void*, uint32_t, uint32_t*);
+            typedef void* (*base_fn)(void*);
+            typedef size_t (*row_fn)(void*);
+            void* lib = dlopen("/System/Library/Frameworks/IOSurface.framework/IOSurface", RTLD_LAZY);
+            lock_fn lock = (lock_fn)dlsym(lib, "IOSurfaceLock"), unlock = (lock_fn)dlsym(lib, "IOSurfaceUnlock");
+            base_fn base = (base_fn)dlsym(lib, "IOSurfaceGetBaseAddress");
+            row_fn bpr = (row_fn)dlsym(lib, "IOSurfaceGetBytesPerRow");
+            if (lock && unlock && base && bpr && lock(surf, 1, NULL) == 0) {
+                const uint8_t* b = base(surf);
+                size_t stride = bpr(surf);
+                for (uint32_t y = 0; y < 180; y++, rows++)
+                    for (uint32_t x = 0; x < 320 * 4; x++) {
+                        uint8_t a = b[y * stride + x], c = px[(size_t)y * 320 * 4 + x];
+                        differ += abs((int)a - (int)c) > 1;
+                        lit += (x & 3) != 3 && c > 0;
+                    }
+                unlock(surf, 1, NULL);
+            }
+            free(px);
+        }
+        LCHECK(cr == SG_OK && surf && done && rows == 180 && differ == 0 && lit > 1000,
+               "shared view: IOSurface %p, frame done %d, %u rows read, %u bytes differ from read_pixels, %u lit", surf, done, rows, differ, lit);
+        sg_game_release_view(g, sv);
+        sg_view_destroy(sv);
+    }
+#endif
 
     /* entity poses without waiting: request + poll give what the blocking call gives, a missing id is valid = 0 */
     {

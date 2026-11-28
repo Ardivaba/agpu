@@ -17,7 +17,7 @@
 // Every .c under src is part of sgpu.dll except src/player (its own exe, linking the dll), so modules added
 // later (src/physics, src/net, src/audio, src/scene, ...) are picked up automatically. Warnings are errors in
 // src/core, src/shadertoy and src/game; elsewhere they are reported only.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -235,8 +235,42 @@ function linkMacToolchain() {
   }
 }
 
+// ------------------------------------------------------------------ module SPIR-V headers (src/<module>/gen_shaders.mjs)
+
+/* The scene's and the particles' shaders are compiled into checked-in headers by their own generators. A shader edit
+   with only `node build.mjs` used to ship the old SPIR-V silently: regenerate a header whenever any of its shaders (or
+   the generator) is newer than it. Without glslang (a machine with no .toolchain) the checked-in header is used. */
+function regenModuleShaders() {
+  const newest = (dir) => {
+    let t = 0;
+    if (!fs.existsSync(dir)) return t;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      t = Math.max(t, e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs);
+    }
+    return t;
+  };
+  const glslang = path.join(ROOT, ".toolchain", "glslang", "bin", process.platform === "win32" ? "glslang.exe" : "glslang");
+  const gens = [
+    { gen: path.join(ROOT, "src", "scene", "gen_shaders.mjs"), out: path.join(ROOT, "src", "scene", "scene_shaders.gen.h"), dirs: ["scene"] },
+    { gen: path.join(ROOT, "src", "particles", "gen_shaders.mjs"), out: path.join(ROOT, "src", "particles", "particles_shaders.gen.h"), dirs: ["particles", "scene"] },
+  ];
+  for (const g of gens) {
+    if (!fs.existsSync(g.gen)) continue;
+    const src = Math.max(fs.statSync(g.gen).mtimeMs, ...g.dirs.map(d => newest(path.join(ROOT, "shaders", d))));
+    const out = fs.existsSync(g.out) ? fs.statSync(g.out).mtimeMs : 0;
+    if (src <= out) continue;
+    if (!fs.existsSync(glslang)) { console.warn(`warning: ${path.relative(ROOT, g.out)} is older than its shaders and there is no glslang to regenerate it`); continue; }
+    const r = spawnSync(process.execPath, [g.gen], { cwd: ROOT, stdio: "inherit" });
+    if (r.status !== 0) { console.error(`${path.relative(ROOT, g.gen)} failed`); process.exit(1); }
+    const now = new Date();
+    if (fs.existsSync(g.out)) fs.utimesSync(g.out, now, now);   /* a generator that found nothing to change keeps the file */
+  }
+}
+
 async function main() {
   if (MAC) linkMacToolchain();
+  regenModuleShaders();
   if (!MAC && !fs.existsSync(ZIG)) { console.error(`zig not found at ${ZIG}`); process.exit(1); }
   if (args.has("--clean")) fs.rmSync(BUILD, { recursive: true, force: true });
   fs.mkdirSync(OBJ, { recursive: true });

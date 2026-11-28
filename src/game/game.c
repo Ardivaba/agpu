@@ -434,6 +434,17 @@ SG_API sg_result sg_game_render(sg_game* g, sg_view* view)
     return game_render(g, view);
 }
 
+SG_API sg_result sg_game_simulate(sg_game* g, sg_view* view)
+{
+    if (!g || !view) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_simulate: bad arguments");
+    g->no_draw = true;
+    sg_result r = game_render(g, view);
+    g->no_draw = false;
+    return r;
+}
+
+int sg_game_draws(sg_game* g) { return g && !g->no_draw; }
+
 SG_API sg_result sg_game_get_stats(sg_game* g, sg_game_stats* out)
 {
     if (!g || !out) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_get_stats: bad arguments");

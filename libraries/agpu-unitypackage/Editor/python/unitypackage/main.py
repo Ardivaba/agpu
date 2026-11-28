@@ -8,11 +8,14 @@
 """
 import json
 import os
+import shutil
+import tempfile
 import time
 
 import agpu
 
 import jobs
+import unity_anim
 import unity_material
 import unity_prefab
 import unity_source
@@ -92,7 +95,40 @@ def probe(params):
         draws = any(k in kinds for k in ("MeshRenderer", "SkinnedMeshRenderer", "PrefabInstance"))
         return {"ok": draws, "type": "model", "details": kinds} if draws else \
                {"ok": False, "reason": "the prefab has no mesh renderer", "details": kinds}
+    if kind == "anim":
+        try:
+            clip = unity_anim.read(text)
+        except unity_anim.AnimError as error:
+            return {"ok": False, "reason": str(error)}
+        return {"ok": True, "type": "other", "details": {"name": clip["name"], "seconds": round(clip["duration"], 3), "transforms": len(clip["tracks"])}}
     raise agpu.BusError("bad-params", "importer: unknown importer '%s'" % kind)
+
+
+def import_anim(params, job):
+    """A generic .anim clip -> `<name>.clips.glb` through `import-common.rig` (unity_anim.py says how)."""
+    into = params["into"]
+    name = (params.get("item") or {}).get("name") or os.path.splitext(os.path.basename(params["file"]))[0]
+    try:
+        clip = unity_anim.read(read_text(params["file"]))
+    except unity_anim.AnimError as error:
+        raise jobs.JobError("plugin-error", "%s: %s" % (name, error))
+    work = tempfile.mkdtemp(prefix="agpu-unity-anim-")
+    try:
+        try:
+            counts = unity_anim.write_dump(clip, work, name)
+        except unity_anim.AnimError as error:
+            raise jobs.JobError("plugin-error", "%s: %s" % (name, error))
+        result = call_common("rig", {"dir": work, "into": into, "name": name, "options": params.get("options") or {}}, job) or {}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    for asset in result.get("assets", []):
+        job.wrote(os.path.join(into, asset["path"]))
+    warnings = ["%d transforms, %.2f s, sampled at 30 Hz%s" % (counts["tracks"], clip["duration"], ", loops" if clip["loop"] else "")]
+    if clip["humanoid"]:
+        warnings.append("humanoid muscle curves left out: %s" % ", ".join(clip["humanoid"][:4]))
+    result["warnings"] = warnings + [w for w in (result.get("warnings") or []) if "animation only (no mesh)" not in w] + \
+        ["the clips file is for the `clips` option of a character's import (its bones are matched by path)"]
+    return result
 
 
 class Deps:
@@ -265,7 +301,7 @@ def import_(params):
             raise agpu.BusError("bad-params", "%s is missing" % key)
     if not os.path.isfile(params["file"]):
         raise agpu.BusError("not-found", "no such file: %s" % params["file"])
-    work = {"material": import_material, "prefab": import_prefab}.get(params["importer"])
+    work = {"material": import_material, "prefab": import_prefab, "anim": import_anim}.get(params["importer"])
     if work is None:
         raise agpu.BusError("bad-params", "importer: unknown importer '%s'" % params["importer"])
     os.makedirs(params["into"], exist_ok=True)

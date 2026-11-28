@@ -99,6 +99,7 @@ typedef struct sg_image_desc {
     VkFormat format;
     VkImageUsageFlags usage;        /* SAMPLED | TRANSFER_SRC | TRANSFER_DST are added automatically */
     VkImageViewType view_type;      /* 2D, 3D, CUBE */
+    const void*     pnext;          /* chained into VkImageCreateInfo (an imported IOSurface: sg_view_create_shared) */
 } sg_image_desc;
 
 sg_result sg_image_create(sg_context* ctx, const sg_image_desc* desc, sg_image* out);

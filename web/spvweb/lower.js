@@ -161,6 +161,7 @@ class Lowering {
     this.prepareTypes();
     this.meta.fragDepth = this.model === 4 && this.writesFragDepth();
     if (this.options && this.options.noFragDepth) this.demoteFragDepth();
+    this.demoteHelperInvocation();
     this.prepareVariables();
     this.lowerFunctions();
     this.finish();
@@ -286,6 +287,30 @@ class Lowering {
     }
     // DepthReplacing execution mode goes too
     this.sec.modes = this.sec.modes.filter(m => !(m.op === Op.ExecutionMode && m.a[1] === Enums.ExecutionMode.DepthReplacing));
+  }
+
+  // gl_HelperInvocation (BuiltIn HelperInvocation): WGSL has no such builtin (naga: UnsupportedBuiltIn(23)). Its loads
+  // become false and the input a plain private variable. On WebGPU a helper invocation's storage writes and atomics have
+  // no effect, so what it guards keeps its meaning except that a helper lane can now be the one subgroupElect picks
+  // (GPU# trace components' next-level flag, comp_codegen.c render_code: then that level is only drawn on the frame
+  // after another pixel asks for it).
+  demoteHelperInvocation() {
+    for (const ins of this.sec.globals.slice()) {
+      if (ins.op !== Op.Variable || ins.a[2] !== SC.Input) continue;
+      if (!this.decs(ins.a[1], DEC.BuiltIn).some(d => d[1] === Enums.BuiltIn.HelperInvocation)) continue;
+      // every load becomes false (lowerInst), so the variable goes: its decorations and interface entries with it
+      (this.helperVars = this.helperVars || new Set()).add(ins.a[1]);
+      this.deleted.add(ins.a[1]);
+      this.sec.globals.splice(this.sec.globals.indexOf(ins), 1);
+      this.meta.helperInvocationFalse = true;
+    }
+  }
+  get cFalse() {
+    if (this.cache.has("false")) return this.cache.get("false");
+    const id = this.newId();
+    this.newGlobals.push({ op: Op.ConstantFalse, a: [this.tBool, id] });
+    this.cache.set("false", id);
+    return id;
   }
 
   writesFragDepth() {
@@ -1257,9 +1282,21 @@ class Lowering {
       this.imgChains.set(a[1], { v: this.imgVars.get(a[2]), index: a[3] });
       return;
     }
+    // a subgroup operation whose value is an OpPhi result: naga's SPIR-V reader panics ("unreachable"; seen with
+    // spirv-opt's output of GPU# trace components: subgroupAny(a value merged after a loop)). Through a copy it is fine.
+    if (op >= Op.GroupNonUniformElect && op <= Op.GroupNonUniformQuadSwap) {
+      for (let i = 2; i < a.length; i++) {
+        const d = this.def(a[i]);
+        if (!d || d.op !== Op.Phi) continue;
+        const c = this.newId();
+        this.emit(Op.CopyObject, this.newT(d.a[0]), c, a[i]);
+        a[i] = c;
+      }
+    }
     switch (op) {
       case Op.Load: {
         const [t, r, p] = a;
+        if (this.helperVars && this.helperVars.has(p)) { this.emit(Op.CopyObject, t, r, this.cFalse); return; }
         if (this.isLowered(p)) {
           const b = this.baseOf(p);
           const v = this.loadValue(b.space, b.addr, t, b.mat);
@@ -1797,7 +1834,9 @@ class Lowering {
     const pt = this.lateType(Op.TypePointer, [SC.Private, this.tUint], "ptrPrivUint");
     const v = this.newId();
     // a Private variable with a constant initializer is still a variable to naga (loads aren't folded)
-    (this.lateNonFinite ||= []).push(...this.newGlobals.splice(0), { op: Op.Variable, a: [pt, v, SC.Private, this.cu(bits)] });
+    // (cu() first: it may add the constant to newGlobals, which the splice below moves; found by ragdoll2 on RagdollTick)
+    const init = this.cu(bits);
+    (this.lateNonFinite ||= []).push(...this.newGlobals.splice(0), { op: Op.Variable, a: [pt, v, SC.Private, init] });
     this.cache.set(key, v);
     return v;
   }

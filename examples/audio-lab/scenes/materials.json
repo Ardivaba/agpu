@@ -1,0 +1,260 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Material swap (live: concrete, wood, curtains)",
+  "what": "7 m x 5 m x 3 m, every surface one material; with no material given, LabMaterials swaps them every 6 s while it plays."
+ },
+ "camera": {
+  "position": [
+   -1.5,
+   1.6,
+   1.2
+  ],
+  "target": [
+   1.5,
+   1.5,
+   -1
+  ],
+  "fov": 70,
+  "near": 0.05,
+  "far": 600
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_horizon": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.8,
+    -0.45
+   ],
+   "color": [
+    1,
+    0.93,
+    0.8
+   ],
+   "intensity": 0,
+   "shadows": false
+  },
+  "ambient": [
+   0.06,
+   0.06,
+   0.065
+  ]
+ },
+ "materials": [
+  {
+   "name": "source",
+   "color": [
+    1,
+    0.55,
+    0.15,
+    1
+   ],
+   "emissive": [
+    4,
+    1.8,
+    0.4
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "concrete",
+   "color": [
+    0.52,
+    0.52,
+    0.5,
+    1
+   ],
+   "roughness": 0.85,
+   "acoustic": "concrete"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "marker",
+   "primitive": "sphere",
+   "radius": 0.12,
+   "segments": 16
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "position": [
+    0,
+    -0.15,
+    0
+   ],
+   "scale": [
+    7.6,
+    0.3,
+    5.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 2,
+   "name": "Ceiling",
+   "position": [
+    0,
+    3.15,
+    0
+   ],
+   "scale": [
+    7.6,
+    0.2999999999999998,
+    5.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 3,
+   "name": "Wall Left",
+   "position": [
+    -3.65,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.2999999999999998,
+    3,
+    5.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 4,
+   "name": "Wall Right",
+   "position": [
+    3.65,
+    1.5,
+    0
+   ],
+   "scale": [
+    0.2999999999999998,
+    3,
+    5.6
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 5,
+   "name": "Wall Front",
+   "position": [
+    0,
+    1.5,
+    -2.65
+   ],
+   "scale": [
+    7,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 6,
+   "name": "Wall Back",
+   "position": [
+    0,
+    1.5,
+    2.65
+   ],
+   "scale": [
+    7,
+    3,
+    0.2999999999999998
+   ],
+   "mesh": "box",
+   "material": "concrete"
+  },
+  {
+   "id": 7,
+   "name": "Materials",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "LabMaterials",
+     "Period": 6,
+     "Fixed": -1,
+     "Floor": 1,
+     "Ceiling": 2,
+     "Left": 3,
+     "Right": 4,
+     "Front": 5,
+     "Back": 6
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Source",
+   "position": [
+    1.5,
+    1.5,
+    -1
+   ],
+   "mesh": "marker",
+   "material": "source",
+   "castShadows": false,
+   "components": [
+    {
+     "type": "LabSource",
+     "SoundIndex": 0,
+     "Interval": 3,
+     "Slot": 0
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "point",
+   "position": [
+    0,
+    2.6,
+    0
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 0.7000000000000001,
+   "range": 9
+  }
+ ]
+}

@@ -43,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run(mode, root) {
   const server = await serve({ root, port });
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", protocolTimeout: 600000,
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new", protocolTimeout: 90000,   // a browser call that hangs fails in 90 s (it would hold the team's build lock)
     args: mode === "real" ? ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--enable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"] : [] });
   for (const size of SIZES) {
     const t0 = Date.now();

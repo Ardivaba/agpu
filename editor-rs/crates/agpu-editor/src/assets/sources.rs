@@ -47,6 +47,8 @@ pub struct SourceView {
     refreshed: Instant,
     started: Instant,
     pub imports: u32,
+    /// The item grid's scroll position and size (only the rows on screen are built).
+    pub scroll: gpui::ScrollHandle,
 }
 
 /// `source:<id>/<path>` -> (id, path); `source:<id>#<item>` -> (id, item) through [`source_item`].
@@ -78,7 +80,7 @@ impl SourceView {
     pub fn new(project: &std::path::Path, hub: std::sync::Arc<agpu_bus::Hub>) -> SourceView {
         let handle = Sources::start(Config::new(project), hub);
         handle.refresh();
-        SourceView { handle, mounts: Vec::new(), shown: Shown::default(), asked: 0, pictures: HashMap::new(), busy: None, place: HashMap::new(), pending_place: Vec::new(), refreshed: Instant::now(), started: Instant::now(), imports: 0 }
+        SourceView { handle, mounts: Vec::new(), shown: Shown::default(), asked: 0, pictures: HashMap::new(), busy: None, place: HashMap::new(), pending_place: Vec::new(), refreshed: Instant::now(), started: Instant::now(), imports: 0, scroll: gpui::ScrollHandle::new() }
     }
 
     fn browse(&mut self, source: &str, path: &str, query: &str) {
@@ -355,6 +357,9 @@ impl Shell {
         let picture = self.assets.prefs.tile;
         let (folder, selected) = (self.assets.prefs.folder.clone(), self.assets.selected.clone());
         let mut area = div().id("assets-source-area").flex_1().min_w_0().h_full().overflow_y_scroll().p_1().flex().flex_row().flex_wrap().content_start().gap_1();
+        if let Some(view) = self.assets.sources.as_ref() {
+            area = area.track_scroll(&view.scroll);
+        }
         let Some(view) = self.assets.sources.as_ref() else {
             return area.child(div().p_3().text_color(rgb(DIM)).child("This project has no extension bus, so it has no asset sources.")).into_any_element();
         };
@@ -374,6 +379,7 @@ impl Shell {
         } else {
             None
         };
+        let has_note = note.is_some();
         if let Some((line, color)) = note {
             area = area.child(div().w_full().px_2().py_1().text_color(rgb(color)).child(text(line)));
         }
@@ -401,7 +407,22 @@ impl Shell {
                     ),
             );
         }
-        for (n, item) in items.iter().enumerate() {
+        // virtualised: the rows of items above and below the visible part are one empty block each
+        let (cell_w, cell_h) = (picture + 8.0 + 4.0, picture + 32.0 + 4.0);
+        let scroll_bounds = view.scroll.bounds();
+        let width = f32::from(scroll_bounds.size.width).max(cell_w) - 8.0;
+        let columns = ((width + 4.0) / cell_w).floor().max(1.0) as usize;
+        let header_rows = folders.len().div_ceil(columns) + usize::from(has_note);
+        let scrolled = -f32::from(view.scroll.offset().y);
+        let visible = f32::from(scroll_bounds.size.height).max(400.0);
+        let first_row = ((scrolled / cell_h).floor() as usize).saturating_sub(header_rows + 1);
+        let last_row = ((scrolled + visible) / cell_h).ceil() as usize + 2;
+        let (from, to) = ((first_row * columns).min(items.len()), (last_row * columns).min(items.len()));
+        if from > 0 {
+            area = area.child(div().w_full().h(px((from / columns) as f32 * cell_h - 4.0)));
+        }
+        self.assets.counters.source_built = to - from;
+        for (n, item) in items.iter().enumerate().take(to).skip(from) {
             let rel = format!("source:{source}#{}", item.id);
             let on = selected.contains(&rel);
             let asset = as_asset(item);
@@ -415,8 +436,20 @@ impl Shell {
                 frame = frame.child(div().absolute().bottom(px(2.)).left(px(2.)).px_1().rounded(px(3.)).bg(rgb(0x238636)).text_size(px(9.5)).font_weight(gpui::FontWeight::BOLD).text_color(rgb(0xffffff)).child("imported"));
             }
             let down = rel.clone();
+            let menu_rel = rel.clone();
             area = area.child(
                 cell(("source-item", n).into(), on)
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            // the context menu of a source item: import, import and place, show the imported file
+                            this.assets.focused = true;
+                            this.assets.selected = vec![menu_rel.clone()];
+                            this.assets.menu = Some(super::Menu { at: event.position, rel: Some(menu_rel.clone()) });
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
                     .child(frame)
                     .child(label(asset.name.clone()))
                     .child(div().text_size(px(10.)).text_color(rgb(DIM)).child(text(format!("{} {}", item.kind, item.size.map(size_text).unwrap_or_default()))))
@@ -435,6 +468,10 @@ impl Shell {
                         }),
                     ),
             );
+        }
+        if to < items.len() {
+            let rows_below = (items.len() - to).div_ceil(columns);
+            area = area.child(div().w_full().h(px(rows_below as f32 * cell_h - 4.0)));
         }
         if let Some(cursor) = next {
             let (source, path) = (source.clone(), path.clone());

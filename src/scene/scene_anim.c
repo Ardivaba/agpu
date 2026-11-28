@@ -230,3 +230,12 @@ const uint32_t* sg_scene_anim_cpu_debug(sg_scene* s, uint32_t entity_id, const f
     if (joints) *joints = a->joint_count;
     return a->dbg;
 }
+
+bool sg_scene_anim_palette(sg_scene* s, uint32_t entity_id, uint32_t* first, uint32_t* count)
+{
+    scene_entity_rec* e = s ? scene_entity_get(s, entity_id) : NULL;
+    if (!e || !e->palette_count) return false;
+    if (first) *first = e->palette;
+    if (count) *count = e->palette_count;
+    return true;
+}

@@ -53,10 +53,10 @@ const PARTS = [
 	{ role: "hand_r", parent: "lowerarm_r", fraction: 0.006, shape: "hand", to: "middle_r" },
 	{ role: "thigh_l", parent: "pelvis", fraction: 0.100, shape: "limb", to: "calf_l" },
 	{ role: "calf_l", parent: "thigh_l", fraction: 0.0465, shape: "limb", to: "foot_l" },
-	{ role: "foot_l", parent: "calf_l", fraction: 0.0145, shape: "foot", to: "ball_l" },
+	{ role: "foot_l", parent: "calf_l", fraction: 0.02, shape: "foot", to: "ball_l" },   // raised from 0.0145: feet carry the body at a feet-first landing
 	{ role: "thigh_r", parent: "pelvis", fraction: 0.100, shape: "limb", to: "calf_r" },
 	{ role: "calf_r", parent: "thigh_r", fraction: 0.0465, shape: "limb", to: "foot_r" },
-	{ role: "foot_r", parent: "calf_r", fraction: 0.0145, shape: "foot", to: "ball_r" },
+	{ role: "foot_r", parent: "calf_r", fraction: 0.02, shape: "foot", to: "ball_r" },   // raised from 0.0145: feet carry the body at a feet-first landing
 ];
 const MIN_FRACTION = 0.0125;   // hands and feet are made heavier than anatomy (1 kg of 80): light end links make an iterative solver stretch
 // Joint table (docs/ragdolls.md). Model axes: +Y up, +Z forward, the character's left at +X ("out" = away from the
@@ -260,10 +260,12 @@ function build(files, opt) {
 		j.frame1 = { position: v.sub(at, parentAt).map(r4), rotation: f1.map(r4) };
 		j.frame2 = { position: [0, 0, 0], rotation: f2.map(r4) };
 		j.friction = T.friction;
+		// a drive toward the animated pose: off until animation as code turns it on (pose.Ragdoll(mask, weight, drive))
+		Object.assign(j, { driveFrequency: 8, driveDamping: 1, driveMaxTorque: 12 * T.friction });
 		if (opt.legacy) {   // the format before hinges with their own range and elliptical cones
 			if (T.type === "hinge") { j.twistMin = T.min; j.twistMax = T.max; delete j.min; delete j.max; }
 			else { j.type = "ball"; j.swing = Math.max(T.swingY, T.swingZ); delete j.swingY; delete j.swingZ; }
-			delete j.friction;
+			delete j.friction; delete j.driveFrequency; delete j.driveDamping; delete j.driveMaxTorque;
 		}
 		joints.push(j);
 	});

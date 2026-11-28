@@ -911,6 +911,7 @@ void scene_mesh_free_data(scene_mesh* m)
     free(m->trace_submeshes); m->trace_submeshes = NULL; m->trace_submesh_count = 0;
     free(m->submeshes);
     free(m->asset_mats);
+    free(m->lod_submeshes); m->lod_submeshes = NULL; m->lod_levels = 0; m->lod_built = false; m->gpu_index_count = 0;
     m->vertices = NULL; m->vertex_count = 0;
     m->indices = NULL; m->index_count = 0;
     m->submeshes = NULL; m->submesh_count = 0;

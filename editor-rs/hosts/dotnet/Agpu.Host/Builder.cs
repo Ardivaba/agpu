@@ -106,6 +106,7 @@ static class Builder
 		// No compiler server or MSBuild nodes are left behind unless asked for.
 		var server = Environment.GetEnvironmentVariable( "AGPU_DOTNET_BUILD_SERVER" ) == "1";
 		args.Add( $"-p:UseSharedCompilation={( server ? "true" : "false" )}" );
+		if ( server ) UsedServer = true;
 		// Packages are restored only when the project file changed since the last restore.
 		var assets = Path.Combine( slot.Dir, "obj", "project.assets.json" );
 		if ( File.Exists( assets ) && File.GetLastWriteTimeUtc( assets ) >= File.GetLastWriteTimeUtc( project ) ) args.Add( "--no-restore" );
@@ -179,6 +180,30 @@ static class Builder
 			if ( ext is ".cs" or ".fs" or ".resx" && File.GetLastWriteTimeUtc( file ) > built ) return false;
 		}
 		return true;
+	}
+
+	/// <summary>True once a build ran with the shared compiler (AGPU_DOTNET_BUILD_SERVER=1): that server outlives the build.</summary>
+	static volatile bool UsedServer;
+
+	/// <summary>
+	/// When the host goes away: stop the compiler server our builds started, so nothing .NET outlives the editor. Only
+	/// when we used one (by default every build runs with -nodeReuse:false and UseSharedCompilation=false, and source
+	/// edits compile inside this process), and at most <paramref name="budget"/> long: host.shutdown must exit in 2 s.
+	/// </summary>
+	public static void StopServers( TimeSpan budget )
+	{
+		if ( !UsedServer ) return;
+		UsedServer = false;
+		try
+		{
+			var info = new ProcessStartInfo { FileName = Dotnet, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+			foreach ( var a in new[] { "build-server", "shutdown", "--msbuild", "--vbcscompiler" } ) info.ArgumentList.Add( a );
+			info.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+			info.Environment["DOTNET_NOLOGO"] = "1";
+			using var process = Process.Start( info )!;
+			if ( !process.WaitForExit( (int)budget.TotalMilliseconds ) ) Program.Log( "build-server shutdown is still running; leaving it to finish" );
+		}
+		catch ( Exception e ) { Program.Log( $"build-server shutdown failed: {e.Message}" ); }
 	}
 
 	static (int code, string output) Run( List<string> args, string dir )

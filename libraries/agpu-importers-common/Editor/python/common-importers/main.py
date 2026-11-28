@@ -11,6 +11,7 @@ import jobs
 import materials
 import models
 import sounds
+import texture_sets
 import textures
 
 plugin = agpu.plugin()
@@ -66,6 +67,14 @@ def import_(params):
             return models.convert(file, format, into, name, options, siblings, deps, project, job)
         if kind == "texture":
             result = textures.convert(file, into, name, options)
+            # a texture set (Poly Haven, ambientCG, name-suffixed maps in a folder): the maps that came along as
+            # sidecars become one scene material with normal and ORM maps (texture_sets.py)
+            others = [s_.get("path") for s_ in siblings if s_.get("path") and os.path.isfile(s_["path"])]
+            if others and options.get("material", True) and result:
+                made = texture_sets.build(file, others, into, name, target, result["assets"][0]["path"], result["warnings"])
+                if made:
+                    result["assets"][0]["main"] = False
+                    result["assets"] = made[:1] + result["assets"] + made[1:]
         elif kind == "sound":
             result = sounds.convert(file, into, name, options, cancelled=job.cancelled)
         else:

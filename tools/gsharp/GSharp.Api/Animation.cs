@@ -88,6 +88,8 @@ namespace Sandbox
 		/// <summary>A new pose: what the mesh was skinned with last frame.</summary>
 		[Glsl( "saCurrent()" )] public Pose Current() => default;
 		[Glsl( "saJointCount()" )] public uint JointCount => 0;
+		/// <summary>The clip with an id (<see cref="Clip.Index"/>): a match kept in a [State] int across frames.</summary>
+		[Glsl( "uint({0})" )] public Clip ClipAt( int index ) => default;
 		/// <summary>The bone with a joint index (0 .. JointCount - 1; parents come before their children).</summary>
 		[Glsl( "uint({0})" )] public Bone BoneAt( uint index ) => default;
 	}
@@ -113,6 +115,8 @@ namespace Sandbox
 	public struct Clip
 	{
 		[Glsl( "saClipValid({this})" )] public bool IsValid => false;
+		/// <summary>The clip's id this frame (a key for <see cref="Pose.Inertial"/>; ids can change when the scene's clips change).</summary>
+		[Glsl( "int({this})" )] public int Index => 0;
 		/// <summary>A new pose: the clip at a time in seconds, looping (the default) or held at its ends.</summary>
 		[Glsl( "saSample({this}, {0}, {1})" )] public Pose Sample( float time, bool loop = true ) => default;
 		/// <summary>Seconds from the first frame to the last.</summary>
@@ -142,6 +146,33 @@ namespace Sandbox
 	{
 		[Glsl( "{this}.position" )] public Vector3 Position;
 		[Glsl( "{this}.rotation" )] public Rotation Rotation;
+	}
+
+	/// <summary>
+	/// Motion matching, brute force: a query says what the character should do (where its feet are now, where gameplay
+	/// wants its root in 1/3, 2/3 and 1 s, in the GameObject's own frame like <see cref="Clip.RootDelta"/>); every
+	/// <see cref="Search"/> compares it with the frames of one clip and keeps the best match so far. Search a clip table
+	/// in a loop, then sample the match, usually under <see cref="Pose.Inertial"/> keyed by the clip:
+	/// <code>
+	/// var m = MotionMatch.Query( sk.Current(), footL, footR, Velocity * 0.33f, Velocity * 0.66f, Velocity );
+	/// for ( int i = 0; i &lt; 6; i++ ) m = m.Search( sk.Clip( Locomotion[i] ), 2 );
+	/// pose = m.Clip.Sample( m.Time ).Inertial( m.Clip.Index, 0.15f );
+	/// </code>
+	/// Features (inches): each foot relative to the root joint, and the root's travel at the three times; all weigh the same.
+	/// </summary>
+	[GlslType( "SgMotionMatch" )]
+	public struct MotionMatch
+	{
+		/// <summary>A query from a pose's feet and the wanted root travel (inches, the GameObject's frame).</summary>
+		[Glsl( "saMotionQuery({0}, {1}, {2}, {3}, {4}, {5})" )] public static MotionMatch Query( Pose pose, Bone leftFoot, Bone rightFoot, Vector3 inThird, Vector3 inTwoThirds, Vector3 inOne ) => default;
+		/// <summary>This match, or a better one among every <paramref name="step"/>-th frame of the clip.</summary>
+		[Glsl( "saMotionSearch({this}, {0}, {1})" )] public MotionMatch Search( Clip clip, int step = 1 ) => default;
+		/// <summary>The best clip so far (invalid before a search found one).</summary>
+		[Glsl( "{this}.clip" )] public Clip Clip => default;
+		/// <summary>Where in that clip, seconds.</summary>
+		[Glsl( "{this}.time" )] public float Time => 0;
+		/// <summary>Its cost: the summed squared feature differences, square inches (0 = the query itself).</summary>
+		[Glsl( "{this}.cost" )] public float Cost => 0;
 	}
 
 	/// <summary>A bone in the world.</summary>
@@ -181,6 +212,18 @@ namespace Sandbox
 		/// is solved with two-bone IK (knee kept forward) and the foot tilts to the ground.
 		/// </summary>
 		[Glsl( "saFootPlant({0}, {1}, {2}, {3}, {4})" )] public static Pose FootPlant( Pose pose, Bone foot, Vector3 point, Vector3 normal, float weight = 1f ) => default;
+	}
+
+	/// <summary>
+	/// Clips of any skinned GameObject by name, from any event (OnFixedUpdate, OnUpdate ...), not only inside Animate:
+	/// how long an act lasts, when to start the next. Same lookup as <see cref="Skeleton.Clip"/>; 0 for an unknown clip.
+	/// </summary>
+	public static class Clips
+	{
+		/// <summary>Seconds one pass takes when looping (see <see cref="Clip.Length"/>).</summary>
+		[Glsl( "saClipLengthOf({0}, {1}, false)" )] public static float Length( GameObject gameObject, ClipName clip ) => 0;
+		/// <summary>Seconds from the first frame to the last (see <see cref="Clip.Duration"/>).</summary>
+		[Glsl( "saClipLengthOf({0}, {1}, true)" )] public static float Duration( GameObject gameObject, ClipName clip ) => 0;
 	}
 
 	/// <summary>

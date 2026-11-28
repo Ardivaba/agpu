@@ -1,0 +1,105 @@
+#version 450
+/* acoustics_events.comp — this frame's sound records -> the acoustic source table (docs/audio-design.md "Sources and
+ * listener"). One thread, in event order (deterministic): positions from listener space to world with the camera the
+ * GPU# wrappers used, acoustic indices for unslotted one-shots written back into their records (b bit 28, a bits
+ * 20..31, b bits 29..31 = gen & 7), material / source parameter records applied. Runs every frame before the readback
+ * copy of the event ring. */
+#extension GL_GOOGLE_include_directive : require
+#include "acoustics_common.glsl"
+
+layout(local_size_x = 1) in;
+
+const uint EV_SOUND = 1u, EV_LOOP = 4u, EV_STOP = 5u, EV_SHAPE = 6u, EV_MAT = 8u, EV_SRC = 9u, EV_ORIENT = 10u;
+const uint F_FLAT = 1u, F_WORLD = 2u, F_SLOT = 4u, F_CHANNEL = 8u, F_ACOUSTIC = 1u << 28;
+
+vec3 toWorld(vec3 l)
+{
+    vec4 q = camRotation;
+    vec3 right = acRotate(q, vec3(1.0, 0.0, 0.0)), up = acRotate(q, vec3(0.0, 1.0, 0.0)), fwd = acRotate(q, vec3(0.0, 0.0, -1.0));
+    return camPosition.xyz + pc.unit * (l.x * right + l.y * up + l.z * fwd);
+}
+
+void touch(uint s, vec3 p, float volume, float range, bool fresh, uint sound, bool loop, bool slot)
+{
+    AcSource src = sources[s];
+    bool live = (src.state.x & 1u) != 0u && pc.time - uintBitsToFloat(src.state.z) <= 0.3;
+    if (fresh || !live || (loop && src.state.w != sound)) {
+        src.state.y += 1u;                         /* a new voice on this index */
+        src.params.x = volume;
+    }
+    src.pos.xyz = p;
+    if (volume > 0.0) src.params.x = volume;
+    if (range > 0.0) src.params.w = range;
+    src.state.x = (src.state.x & 0xFF02u) | 1u | (slot ? 4u : 0u) | (loop ? 8u : 0u);
+    src.state.z = floatBitsToUint(pc.time);
+    if (loop || fresh) src.state.w = sound;
+    sources[s] = src;
+}
+
+void main()
+{
+    uint n = min(evCount, pc.eventCap);
+    uint voices = min(pc.voices, AC_MAX_SOURCES);
+    uint ringSize = AC_MAX_SOURCES - voices;
+    for (uint i = 0u; i < n; i++) {
+        SgEventRec e = events[i];
+        uint type = e.head.x, a = e.head.y, b = e.head.z;
+        if (type == EV_SOUND || type == EV_LOOP) {
+            if ((b & (F_FLAT | F_WORLD | F_CHANNEL)) != 0u) continue;
+            float range = float((b >> 8) & 0xFFFFu) * 4.0 * pc.unit;
+            vec3 p = toWorld(e.data.xyz);
+            uint s;
+            bool slotted = type == EV_LOOP || (b & F_SLOT) != 0u;
+            if (slotted) {
+                s = a >> 20;
+                if (s >= voices) continue;
+                touch(s, p, e.data.w, range, type == EV_SOUND, a & 0xFFFFFu, type == EV_LOOP, true);
+            } else {
+                if (ringSize == 0u) continue;
+                uint k = sources[AC_SLOTS].state.x;
+                sources[AC_SLOTS].state.x = k + 1u;
+                s = voices + k % ringSize;
+                sources[s].params = vec4(1.0, 0.0, 1.0, 0.0);
+                sources[s].pos.w = 0.0;
+                sources[s].orient = vec4(0.0, 0.0, 0.0, 1.0);
+                sources[s].state.x &= ~0xFF02u;
+                touch(s, p, e.data.w, range, true, a & 0xFFFFFu, false, false);
+                a = (a & 0xFFFFFu) | (s << 20);
+            }
+            b = (b & 0x0FFFFFFFu) | F_ACOUSTIC | ((sources[s].state.y & 7u) << 29);
+            events[i].head.yz = uvec2(a, b);
+        } else if (type == EV_SHAPE) {
+            if ((b & 1u) == 0u || a >= voices) continue;
+            AcSource src = sources[a];
+            if ((src.state.x & 1u) == 0u) continue;
+            sources[a].pos.xyz = toWorld(e.data.xyz);
+            sources[a].state.z = floatBitsToUint(pc.time);
+            if (e.data.w > 0.0) sources[a].params.x = e.data.w;
+            events[i].head.z = (b & 0x0FFFFFFFu) | F_ACOUSTIC | ((src.state.y & 7u) << 29);
+        } else if (type == EV_STOP) {
+            if (a < AC_MAX_SOURCES) sources[a].state.x &= ~1u;
+        } else if (type == EV_SRC) {
+            if (a >= AC_MAX_SOURCES) continue;
+            sources[a].pos.w = e.data.x * pc.unit;
+            sources[a].params.y = float((b >> 16) & 0xFFu) / 255.0;
+            sources[a].params.z = max(float(b >> 24) / 16.0, 0.0625);
+            sources[a].state.x = (sources[a].state.x & ~0xFF02u) | (b & 0xFF00u) | ((b & 1u) == 0u ? 2u : 0u);   /* priority in bits 8..15 */
+        } else if (type == EV_ORIENT) {
+            if (a >= AC_MAX_SOURCES) continue;
+            /* s&box quaternion -> engine: (x, y, z, w) -> (-y, z, -x, w) */
+            vec4 q = vec4(-e.data.y, e.data.z, -e.data.x, e.data.w);
+            sources[a].orient = dot(q, q) > 1e-12 ? normalize(q) : vec4(0.0, 0.0, 0.0, 1.0);
+        } else if (type == EV_MAT) {
+            for (uint k = 0u; k < pc.instCap; k++)
+                if (instances[k].entityId == a) { instMatGpu[k] = b > 0xFFFEu ? AC_MAT_NONE : b; break; }
+        }
+    }
+    /* the listener: the game camera */
+    AcSource l = sources[AC_LISTENER];
+    l.params.xyz = l.pos.xyz;   /* previous position (velocity on the CPU) */
+    l.pos = vec4(camPosition.xyz, 0.0);
+    l.orient = camRotation;
+    l.state.x = 1u;
+    l.state.z = floatBitsToUint(pc.time);
+    sources[AC_LISTENER] = l;
+}

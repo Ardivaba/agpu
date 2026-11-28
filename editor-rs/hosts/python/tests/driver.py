@@ -33,10 +33,14 @@ ECOSYSTEMS = {
                "source": (os.path.join(HOSTS, "..", "sdk", "python", "tests", "project", "Editor", "python", "pack-source"),
                           "source-sdk-pack", "sdk-pack", "fixture/pack")},
     "node": {"lang": "node", "next": "python", "entry": "main.ts", "title": "Hello Node",
-             "command": ["node", os.path.join(HOSTS, "node", "host.mjs")], "extras": []},
+             "command": ["node", os.path.join(HOSTS, "node", "host.mjs")], "extras": [],
+             "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "node", "npm-pack"),
+                        "source-npm-pack", "npm-pack", "fixture/tiny-pack-1.0.0.tgz")},
     "lua": {"lang": "lua", "next": "dotnet", "entry": "main.lua", "title": "Hello Lua",
             "command": ["lua", os.path.join(HOSTS, "lua", "host.lua")],
-            "extras": [("demo/lua_modules", "lua_modules")]},
+            "extras": [("demo/lua_modules", "lua_modules")],
+            "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "lua", "swatches"),
+                       "source-swatches", "swatches", "fixture/frontier.gpl")},
 }
 
 ENTITIES = [{"id": 1, "name": "Camera", "components": []}, {"id": 2, "name": "Cube", "components": ["Spinner"]},
@@ -454,9 +458,11 @@ def main():
             ask = lambda method, **params: host.call("plugin.call", {"plugin": id, "service": service, "method": method, "params": params})
             opened = attempt("source open", lambda: ask("open", kind=kind, location=location, options={}, cache=cache)) or {}
             check("source: open answers a handle and a title", isinstance(opened.get("handle"), str) and bool(opened.get("title")), opened)
+            whole = attempt("source list (unpaged)", lambda: ask("list", handle=opened.get("handle"), path="")) or {}
             listing = attempt("source list", lambda: ask("list", handle=opened.get("handle"), path="", limit=1)) or {}
-            check("source: list pages (limit 1 -> one item and `next`) and has folders",
-                  len(listing.get("items") or []) == 1 and "next" in listing and len(listing.get("folders") or []) >= 1, listing)
+            check("source: list pages (limit 1 -> one item, `next` when there are more) and has folders",
+                  len(listing.get("items") or []) == 1 and ("next" in listing) == (len(whole.get("items") or []) > 1)
+                  and len(listing.get("folders") or []) >= 1, listing)
             first = (listing.get("items") or [{}])[0]
             fetched = attempt("source fetch", lambda: ask("fetch", handle=opened.get("handle"), ids=[first.get("id")], into=into)) or {}
             files = fetched.get("files") or []

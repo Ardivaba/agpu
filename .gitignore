@@ -111,3 +111,6 @@ __pycache__/
 # (examples/animation-playground/tools/build-assets.mjs rebuilds them), and the clip catalogue generated from them
 /examples/animation-playground/models/
 /examples/animation-playground/Code/ClipCatalog.gs
+# its sound effects: generated with ElevenLabs from tools/sounds.json by tools/make-sounds.mjs (their terms forbid
+# distributing the audio as loose files)
+/examples/animation-playground/sounds/

@@ -34,7 +34,16 @@ const out = path.resolve(opt("--out"));
 const project = path.resolve(opt("--project", path.join(PG, "project")));
 const pageOnly = argv.includes("--page-only");
 const exe = process.platform === "win32" ? ".exe" : "";
-const player = opt("--player") || [path.join(NATIVE, "..", "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player" + exe)].find((p) => fs.existsSync(p));
+// the engine of the current sources (tools/engine-runtime.mjs: the repository's builds when current, else a cached build
+// of these sources, made now): the player that compiles and the web runtime must match. --player / --runtime override.
+let player = opt("--player"), RUNTIME = opt("--runtime") ? path.resolve(opt("--runtime")) : null;
+if (!player && !RUNTIME && !argv.includes("--page-only")) {
+  try {
+    const rt = await (await import("../engine-runtime.mjs")).engineRuntime({ web: true, kernels: false, log: (m) => console.log("engine: " + m) });
+    player = rt.player; RUNTIME = rt.runtime;
+  } catch (e) { console.error(String(e.message || e)); console.log("SGPU_PLAYGROUND " + JSON.stringify({ ok: false, error: String(e.message || e) })); process.exit(1); }
+}
+if (!player) player = [path.join(NATIVE, "..", "build", "sgpu-player.exe"), path.join(NATIVE, "build", "sgpu-player" + exe)].find((p) => fs.existsSync(p));
 
 let esbuild;
 try { esbuild = createRequire(path.join(PG, "package.json"))("esbuild"); }
@@ -59,7 +68,7 @@ if (!pageOnly) {
   const game = path.join(scratch, "playground");
   copyDir(project, game);
   const args = [path.join(here, "export.mjs"), "--game", game, "--out", out, "--compile", "--fresh", "--tools", "--all", "--player", player, "--title", "A&GPU playground",
-    ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
+    ...(RUNTIME ? ["--runtime", RUNTIME] : [])];
   console.log("> node " + args.join(" "));
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -82,7 +91,7 @@ if (!pageOnly && !argv.includes("--no-demolition")) {
   const dest = path.join(out, "demolition");
   fs.rmSync(dest, { recursive: true, force: true });
   const args = [path.join(here, "export.mjs"), "--game", game, "--out", dest, "--compile", "--fresh", "--tools", "--all", "--player", player, "--title", "A&GPU playground: Demolition",
-    ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
+    ...(RUNTIME ? ["--runtime", RUNTIME] : [])];
   console.log("> node " + args.join(" "));
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -99,7 +108,7 @@ let frontierBuild = "";
 if (!pageOnly && !argv.includes("--no-frontier")) {
   const dest = path.join(out, "frontier");
   fs.rmSync(dest, { recursive: true, force: true });
-  const args = [path.join(here, "frontier-web.mjs"), "--out", dest, "--player", player, ...(opt("--runtime") ? ["--runtime", path.resolve(opt("--runtime"))] : [])];
+  const args = [path.join(here, "frontier-web.mjs"), "--out", dest, "--player", player, ...(RUNTIME ? ["--runtime", RUNTIME] : [])];
   console.log("> node " + args.join(" "));
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
   if (r.status !== 0) fail("the export of the Frontier project failed");
