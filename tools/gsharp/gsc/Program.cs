@@ -5,12 +5,14 @@ using GSharp;
 
 // gsc — the GPU# compiler.
 //
-//   gsc <codeDir> --out <dir> [--shown-prefix Code/] [--project <projectDir>]
+//   gsc <codeDir> --out <dir> [--shown-prefix Code/] [--project <projectDir>] [--root <library>=<codeDir>]... [--no-libraries]
 //       Compiles every .gs and .gsx under codeDir; writes <dir>/<Type>.glsl per component, <dir>/manifest.json and, on
 //       success, <dir>/ok. Diagnostics go to stdout as "file:line:col: error: message". Exit 0 ok, 1 errors, 2 usage.
+//       Libraries: the Code folders of the libraries a project uses compile together with codeDir. Without --root they
+//       are read from <projectDir>/.sgpu/libraries.json (written by `agpu resolve`); --no-libraries compiles codeDir alone.
 //   gsc --server
 //       Persistent mode (keeps Roslyn warm): one JSON request per stdin line
-//       {"code": dir, "out": dir, "shown": "Code/", "project": dir}, one JSON reply per line on stdout
+//       {"code": dir, "out": dir, "shown": "Code/", "project": dir, "roots": [{"name", "dir"}] (optional, as --root)}, one JSON reply per line on stdout
 //       {"ok": bool, "diagnostics": "...", "types": [...]}. An empty line, EOF or a minute without requests ends it.
 //   gsc --check <file.gs>...    Compile files and print diagnostics + GLSL to stdout (debugging).
 //   gsc --api                   Print the path of the stub API assembly (GSharp.Api.dll) for IDE projects.
@@ -29,6 +31,7 @@ static class Program
 		if ( args[0] == "--version" ) { Console.WriteLine( GsCompiler.Version ); return 0; }
 
 		string code = null, outDir = null, shown = null, project = null;
+		List<GsRoot> roots = null;
 		for ( int i = 0; i < args.Length; i++ )
 		{
 			switch ( args[i] )
@@ -36,26 +39,34 @@ static class Program
 				case "--out": outDir = args[++i]; break;
 				case "--shown-prefix": shown = args[++i]; break;
 				case "--project": project = args[++i]; break;
+				case "--no-libraries": roots ??= new(); break;
+				case "--root":
+					{
+						var parts = args[++i].Split( '=', 2 );
+						if ( parts.Length != 2 ) return Usage();
+						( roots ??= new() ).Add( new GsRoot( parts[0], parts[1] ) );
+						break;
+					}
 				default: code = args[i]; break;
 			}
 		}
 		if ( code is null || outDir is null ) return Usage();
-		var r = Run( code, outDir, shown ?? "Code/", project );
+		var r = Run( code, outDir, shown ?? "Code/", project, roots );
 		Console.Write( r.Diagnostics );
 		return r.Ok ? 0 : 1;
 	}
 
 	static int Usage()
 	{
-		Console.Error.WriteLine( "usage: gsc <codeDir> --out <dir> [--shown-prefix Code/] [--project <dir>] | --server | --check [--lowered] <file.gs|.gsx|.css>... | --api" );
+		Console.Error.WriteLine( "usage: gsc <codeDir> --out <dir> [--shown-prefix Code/] [--project <dir>] [--root <library>=<codeDir>]... [--no-libraries] | --server | --check [--lowered] <file.gs|.gsx|.css>... | --api" );
 		return 2;
 	}
 
 	sealed record RunResult( bool Ok, string Diagnostics, List<string> Types );
 
-	static RunResult Run( string code, string outDir, string shown, string project )
+	static RunResult Run( string code, string outDir, string shown, string project, List<GsRoot> roots = null )
 	{
-		var p = GsProject.Load( code, shown, project );
+		var p = GsProject.Load( code, shown, project, roots );
 		var result = GsCompiler.Compile( p );
 		var diag = new StringBuilder();
 		foreach ( var d in result.Diagnostics ) diag.Append( d ).Append( '\n' );
@@ -115,7 +126,8 @@ static class Program
 			try
 			{
 				var req = JsonNode.Parse( line );
-				var r = Run( (string)req["code"], (string)req["out"], (string)req["shown"] ?? "Code/", (string)req["project"] );
+				var roots = req["roots"] is JsonArray list ? list.Select( x => new GsRoot( (string)x["name"], (string)x["dir"] ) ).ToList() : null;
+				var r = Run( (string)req["code"], (string)req["out"], (string)req["shown"] ?? "Code/", (string)req["project"], roots );
 				reply = new JsonObject { ["ok"] = r.Ok, ["diagnostics"] = r.Diagnostics, ["types"] = new JsonArray( r.Types.Select( t => (JsonNode)t ).ToArray() ) };
 			}
 			catch ( Exception e )

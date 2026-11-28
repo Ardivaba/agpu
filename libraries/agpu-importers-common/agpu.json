@@ -1,0 +1,6 @@
+{
+  "name": "agpu-importers-common",
+  "version": "0.1.0",
+  "description": "Importers from common formats into the files the engine loads: models (glTF, GLB, OBJ, FBX, PLY, STL, OFF) to GLB, textures to PNG / JPEG, sounds to WAV / MP3 / FLAC, Wavefront .mtl to scene materials.",
+  "license": "MIT"
+}

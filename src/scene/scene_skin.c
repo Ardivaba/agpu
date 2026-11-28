@@ -56,12 +56,13 @@ void scene_clip_free_data(scene_clip* c) { free(c->frames); c->frames = NULL; }
 
 void scene_skin_destroy(sg_scene* s)
 {
+    scene_anim_destroy(s);
     for (uint32_t i = 0; i < s->skeleton_count; i++) scene_skeleton_free_data(&s->skeletons[i]);
     for (uint32_t i = 0; i < s->clip_count; i++) scene_clip_free_data(&s->clips[i]);
     for (uint32_t i = 0; i < s->upload_count; i++) free(s->uploads[i].data);
     free(s->skeletons); free(s->clips); free(s->skin_cpu); free(s->anim_cpu); free(s->palette_free); free(s->uploads);
     sg_buffer* b[] = { &s->skinverts, &s->skins_gpu, &s->anim_gpu, &s->pose_gpu, &s->joints_gpu, &s->skinmats_gpu, &s->skeletons_gpu,
-                       &s->jointinfo_gpu, &s->clips_gpu, &s->frames_gpu, &s->skin_table };
+                       &s->jointinfo_gpu, &s->clips_gpu, &s->frames_gpu, &s->skin_table, &s->motion_gpu };
     for (size_t i = 0; i < sizeof b / sizeof b[0]; i++) sg_buffer_destroy(s->ctx, b[i]);
 }
 
@@ -312,6 +313,10 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
         r = ensure(s, &s->pose_gpu, &c1, pal, sizeof(gpu_pose), true, cmd);
         if (!r) r = ensure(s, &s->joints_gpu, &c2, pal, 64, true, cmd);
         if (!r) r = ensure(s, &s->skinmats_gpu, &c3, pal, 64, false, NULL);
+        uint32_t c4 = s->palette_gpu_cap;
+        bool motion_new = !s->motion_gpu.buffer;
+        if (!r) r = ensure(s, &s->motion_gpu, &c4, pal, sizeof(gpu_bone_motion), true, cmd);
+        if (!r && motion_new) vkCmdFillBuffer(cmd, s->motion_gpu.buffer, 0, VK_WHOLE_SIZE, 0);
         if (r) return r;
         s->palette_gpu_cap = c1;
         VkMemoryBarrier2 mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -335,6 +340,9 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
             if (!sk->alive) continue;
             gs[i].joint_first = sk->joint_first;
             gs[i].joint_count = sk->joint_count;
+            gs[i].rig = i;
+            for (uint32_t k = 0; k < i; k++)
+                if (s->skeletons[k].alive && s->skeletons[k].rig_hash == sk->rig_hash && s->skeletons[k].joint_count == sk->joint_count) { gs[i].rig = k; break; }
             memcpy(gs[i].root, sk->root, 64);
             memcpy(gj + sk->joint_first, sk->joints, (size_t)sk->joint_count * sizeof *gj);
         }
@@ -362,7 +370,7 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
             if (!c->alive || c->skeleton >= s->skeleton_count) continue;
             uint32_t nj = s->skeletons[c->skeleton].joint_count;
             gc[i] = (gpu_clip){ c->frame_first, c->frame_count, nj, c->flags, c->fps,
-                                c->frame_count > 1 && c->fps > 0 ? (float)(c->frame_count - 1) / c->fps : 0.0f, c->skeleton, 0 };
+                                c->frame_count > 1 && c->fps > 0 ? (float)(c->frame_count - 1) / c->fps : 0.0f, c->skeleton, scene_name_hash(c->name) };
             if (c->frame_count) update_buffer(cmd, &s->frames_gpu, (VkDeviceSize)c->frame_first * sizeof(gpu_pose), c->frames,
                                               (VkDeviceSize)c->frame_count * nj * sizeof(gpu_pose));
         }
@@ -382,7 +390,7 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
     }
     for (uint32_t i = 0; i < s->upload_count; i++) {
         scene_upload* u = &s->uploads[i];
-        sg_buffer* b = u->buffer == SCENE_UP_POSE ? &s->pose_gpu : &s->joints_gpu;
+        sg_buffer* b = u->buffer == SCENE_UP_POSE ? &s->pose_gpu : u->buffer == SCENE_UP_MOTION ? &s->motion_gpu : &s->joints_gpu;
         if (u->offset + u->bytes <= b->size) update_buffer(cmd, b, u->offset, u->data, u->bytes);
         free(u->data);
     }
@@ -390,13 +398,13 @@ sg_result scene_skin_flush(sg_scene* s, VkCommandBuffer cmd)
     if (!s->skinverts.buffer) { r = make(s, &s->skinverts, 64); if (r) return r; }
     /* binding 23: addresses of everything (cheap, rewritten every flush) */
     if (!s->skin_table.buffer) { r = make(s, &s->skin_table, 160); if (r) return r; }   /* + the ray scene fields (scene_ray.c) */
-    struct { uint64_t a[8]; uint32_t n[4]; float now; uint32_t pad[3]; uint64_t ray[3]; uint32_t ray_flags, ray_meshes; } table = {
+    struct { uint64_t a[8]; uint32_t n[4]; float now; uint32_t pad[3]; uint64_t ray[3]; uint32_t ray_flags, ray_meshes; uint64_t motion, pad3; } table = {
         { s->skins_gpu.address, s->joints_gpu.address, s->pose_gpu.address, s->anim_gpu.address,
           s->skeletons_gpu.address, s->jointinfo_gpu.address, s->clips_gpu.address, s->frames_gpu.address },
         { s->capacity, s->palette_gpu_cap, s->skeleton_count, s->clip_count },
-        s->anim_now, { 0, 0, 0 }, { 0, 0, 0 }, 0, 0,
+        s->anim_now, { 0, 0, 0 }, { 0, 0, 0 }, 0, 0, s->motion_gpu.address, 0,
     };
-    _Static_assert(sizeof table == 128, "sgpu_scene.glsl SgSceneSkinTable");
+    _Static_assert(sizeof table == 144, "sgpu_scene.glsl SgSceneSkinTable");
     scene_ray_table(s, table.ray, &table.ray_flags, &table.ray_meshes);   /* the last built ray scene (scene_ray.c) */
     vkCmdUpdateBuffer(cmd, s->skin_table.buffer, 0, sizeof table, &table);
     return SG_OK;

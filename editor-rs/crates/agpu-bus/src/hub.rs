@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, RwLock, Weak, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Topics the editor itself publishes; plugin topics contain a `/`.
-pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed"];
+pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed", "assets.changed", "scene.saved"];
 
 /// How to start a [`Hub`]. `HubConfig::new` fills everything but the project and the services.
 pub struct HubConfig {
@@ -427,12 +427,21 @@ impl Inner {
                     }
                 },
             },
-            "scene.entities" | "scene.get" | "scene.set" | "selection.get" | "selection.set" => {
-                if let Err(e) = need(if method == "scene.set" { "scene.write" } else { "scene.read" }) {
+            "scene.entities" | "scene.get" | "scene.set" | "selection.get" | "selection.set" | "scene.components" | "scene.componentTypes" | "scene.addComponent" | "scene.removeComponent" | "scene.setComponent"
+            | "scene.moveComponent" | "scene.createEntity" | "scene.deleteEntity" | "scene.duplicateEntity" | "scene.save" | "scene.isDirty" => {
+                let reads = matches!(method.as_str(), "scene.entities" | "scene.get" | "scene.components" | "scene.componentTypes" | "selection.get" | "selection.set" | "scene.isDirty");
+                if let Err(e) = need(if reads { "scene.read" } else { "scene.write" }) {
                     return reply(Err(e));
                 }
                 let me = self.arc();
                 conn.job(Box::new(move || reply(me.editor_service(&method, &params, &caller))));
+            }
+            "assets.list" | "assets.get" => {
+                if let Err(e) = need("assets.read") {
+                    return reply(Err(e));
+                }
+                let me = self.arc();
+                conn.job(Box::new(move || reply(me.guarded(|s| if method == "assets.list" { s.assets_list(&params) } else { s.assets_get(&params) }))));
             }
             _ => reply(Err(BusError::unknown_method(format!("the editor has no method `{method}`")))),
         }
@@ -460,6 +469,34 @@ impl Inner {
                 self.guarded(|s| s.scene_set(params).map(|_| empty()))?;
                 self.publish("scene.changed", json!({ "entity": params.get("entity"), "plugin": caller }));
                 Ok(empty())
+            }
+            // ---- v0.1: components and entities; every successful write is announced as `scene.changed`
+            "scene.components" => {
+                let entity = params.get("entity").and_then(Value::as_u64).ok_or_else(|| BusError::bad_params("`entity` (an id) is required"))?;
+                self.guarded(|s| s.scene_components(entity))
+            }
+            "scene.componentTypes" => self.guarded(|s| s.scene_component_types()),
+            "scene.isDirty" => self.guarded(|s| s.scene_is_dirty()),
+            "scene.save" => {
+                let result = self.guarded(|s| s.scene_save())?;
+                if result.get("saved") == Some(&Value::Bool(true)) {
+                    self.publish("scene.saved", json!({ "path": result.get("path"), "plugin": caller }));
+                }
+                Ok(result)
+            }
+            "scene.addComponent" | "scene.removeComponent" | "scene.setComponent" | "scene.moveComponent" | "scene.createEntity" | "scene.deleteEntity" | "scene.duplicateEntity" => {
+                let result = self.guarded(|s| match method {
+                    "scene.addComponent" => s.scene_add_component(params),
+                    "scene.removeComponent" => s.scene_remove_component(params).map(|_| empty()),
+                    "scene.setComponent" => s.scene_set_component(params).map(|_| empty()),
+                    "scene.moveComponent" => s.scene_move_component(params).map(|_| empty()),
+                    "scene.createEntity" => s.scene_create_entity(params),
+                    "scene.deleteEntity" => s.scene_delete_entity(params).map(|_| empty()),
+                    _ => s.scene_duplicate_entity(params),
+                })?;
+                let entity = result.get("id").cloned().or(params.get("entity").cloned());
+                self.publish("scene.changed", json!({ "entity": entity, "plugin": caller, "what": method }));
+                Ok(result)
             }
             "selection.get" => self.guarded(|s| Ok(json!({ "entities": s.selection_get() }))),
             "selection.set" => {
@@ -809,10 +846,11 @@ impl Inner {
 
     fn refresh_manifest(&self, id: &str) -> Result<Arc<Plugin>, String> {
         let (old, _) = self.plugin(id).map_err(|e| e.message)?;
-        let fresh = Plugin::load(&old.dir, &old.eco)?;
-        if fresh.id != old.id {
-            return Err(format!("plugin.json changed its id from `{}` to `{}`: reopen the project", old.id, fresh.id));
+        let mut fresh = Plugin::load(&old.dir, &old.eco)?;
+        if fresh.id != old.local_id() {
+            return Err(format!("plugin.json changed its id from `{}` to `{}`: reopen the project", old.local_id(), fresh.id));
         }
+        fresh.id = old.id.clone(); // a library plugin keeps its `<library>/` prefix
         let fresh = Arc::new(fresh);
         self.plugins.write().unwrap().get_mut(id).unwrap().plugin = fresh.clone();
         Ok(fresh)

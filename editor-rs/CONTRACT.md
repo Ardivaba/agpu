@@ -73,6 +73,64 @@ the lead and **bus**; do not fork the protocol locally.
 "build": ["cargo", "build", "-j", "4"], "command": ["{plugin}/target/debug/{id}"] }, ... }`. `shared` = one process
 loads every plugin of that ecosystem; `per-plugin` = one process per plugin (Rust, Go).
 
+## Project (what the editor opens; **projects**: crates/agpu-editor/src/project.rs, welcome.rs)
+
+- **A project is a folder that has a `project.json`, or, without one, a `scene.json`.** That is exactly what the
+  runtime loads (`sg_game_load` on the folder). `project::detect(path)` decides it by reading only project.json; a
+  path to a `project.json` / `scene.json` file means its folder. Nothing else is required: `Code/`, `Editor/`,
+  `agpu.json`, `.sgpu/` are optional.
+- Name: `info.name` of project.json, else the folder's name. Scenes: `sgpu.scenes` (`{name: file}`, in order; the
+  start scene is `sgpu.scene`, default the first), else the one file `sgpu.scene` names, else `scene.json` for a
+  folder without project.json. A project.json with neither has no scene (shader passes only): it opens with an empty
+  document that is never saved. The scene document's file is `ProjectInfo::scene_file()`, not `<project>/scene.json`.
+- Not a project: a visible error page, never a panic. A path that does not exist, a file, a folder with neither
+  file (the page names the projects found one level inside it), a project.json that is not valid JSON, a scene name
+  that does not exist: all are said BEFORE anything is closed, so the open project stays (button "Back to <name>").
+  A project the runtime refuses to load (`sg_game_load` error, with its diagnostics) is said after the old project
+  was closed: the page offers Projects and Try again. No argument on the command line = the project page.
+- Switching is in-process, same window: the window's root (`welcome::Root`) drops the whole `Shell` entity and makes a
+  new one (`Shell::new(options, opened, window, cx)`, `Opened { info, context, game }`) the frame after the old one is
+  gone. Dropping the shell writes the scene document (`state.save(true)`) and the layout, then drops views, game and
+  the bus hub (which shuts down and kills its host processes). The runtime context (the GPU device) is made once per
+  process. **Rule for everyone: whatever belongs to the open project is owned by a Shell field and released by Drop;
+  no statics, no detached threads holding the project.** A scene switch is the same rebuild on the same project.
+- Saving is explicit (by **inspector**, 28 Nov, replacing the autosave). An edit changes the scene document in
+  memory and the running game; the scene file is written only by a save: Cmd+S, the toolbar's Save button, the
+  commands `scene.save` / `scene.save-all`, a plugin's `scene.save`. A save rewrites the file in its own layout with
+  only the edited values changed (`crates/agpu-editor/src/json_keep.rs`; a test holds every scene file under
+  examples/ to a byte-identical save without edits and a one-line diff for a one-number edit). `scene.revert`
+  reads the file again and drops unsaved edits (asks first; in a script: `scene.revert --discard`).
+- Unsaved state: the toolbar's Save button lights with the count, the status bar says "N unsaved edits", the window
+  title gets a dot and "(unsaved)", macOS shows its document-edited dot in the close button. Undoing back to the
+  last save is saved again. Leaving a scene with unsaved edits (another project or scene, close, quit, the window's
+  close button) asks Save / Discard / Cancel; in a `--background` or `--script` run nothing asks: `project.open`,
+  `project.recent`, `scene.open`, `scene.next`, `project.close` and `editor.quit` take `--save` or `--discard` at
+  the end and are refused with a message without one. The script verb `quit` discards (`quit:--save` saves).
+- Recovery: unsaved edits are mirrored one second after the last one to
+  `<scene's folder>/.sgpu/recovery/<scene file>.recovery.json` (never the scene file). A save or a discard removes
+  it. Found at the next open (the editor was killed): a person is asked, a script runs `scene.recover` (takes them as
+  one unsaved, undoable step) or `scene.recover --ignore`.
+- Read-only: `--read-only` or `AGPU_READ_ONLY=1` (`--writable` undoes it): no file of the project is written (scene,
+  recovery, layout, thumbnail, asset operations); edits still apply in memory and to the game; `scene.save` refuses.
+  `tools/shoot.py` passes it for any project under the repository's examples/.
+- Asset file operations (rename, move, delete, new, import) stay immediate. A rename patches the references in every
+  scene file on disk at once, the open one included (`EditorState::patch_references`: the file and the document
+  both change, the unsaved state does not), in each file's own layout (`json_keep::patch_file`).
+- Commands (palette, `--script command:...`, a plugin's `commands.run`; arguments after the id): `project.open`
+  (the project page), `project.open <folder> [--scene NAME]`, `project.recent` / `project.recent <n>` (1 = newest),
+  `project.new` (the form) / `project.new {"name":..,"location":..,"template":"empty"|"example:<folder>","plugins":
+  ["rust","go"]}` (or `name=.. location=.. template=.. plugins=a,b`), `project.close`, `project.reveal`,
+  `project.open-folder` (the system dialog; refused in a `--background` run), `scene.open <name | index | file>`,
+  `scene.next`. `project::add_scene(root, name, file)` lists a scene in project.json.
+- Per user: recent projects in `~/Library/Application Support/agpu/recent-projects.json` (`AGPU_DATA_DIR` overrides
+  the folder; a `--background` run without it uses `$TMPDIR/agpu-editor-test-data`, so no test run writes the
+  developer's list). Per project, under `.sgpu/` (ignored by git): `editor-layout.json`,
+  `editor-thumbnail.png` (the picture in the project list), the runtime's `cache/`.
+- New projects: templates in `editor-rs/templates/` (see its README). Every new project gets `.gitignore` and
+  `agpu.json` (`name` as a slug, empty `libraries`); with editor plugins also `Editor/.gitignore`, `setup.sh` and
+  the SDK glue (`Editor/rust/.cargo/config.toml`, `Editor/go/go.work`, absolute paths to `editor-rs/sdk`).
+  `project::SKIP_DIRS` is the list of folders never copied.
+
 ## Bus protocol v0
 
 **Transport.** The editor starts each host as a child process. Messages are UTF-8 JSON objects, one per line
@@ -120,6 +178,44 @@ threw: message carries the text), `timeout`, `unavailable` (service's host not r
 | `bus.subscribe` | `{plugin, topic}` | `{}` (editor topics: `scene.changed`, `selection.changed`; plugin topics: anything containing a `/`) |
 | `commands.run` | `{plugin, command}` | `{}` |
 
+**Protocol v0.1 additions** (by **inspector**, 28 Nov; implemented in `crates/agpu-bus`: `EditorServices` (defaults answer
+`unknown-method`), `JsonScene`, the hub's routing, tests `services::tests::components_and_entities` and
+`a_plugin_edits_components_and_entities`; and in the editor over its scene document). v0 methods are unchanged.
+Host -> editor; every write is ONE undo step, applies to the running game, stays unsaved until a save, and is announced
+as `scene.changed` `{entity, plugin, what: "<method>"}`. An entity may hold several components, several of one type
+too: a component is addressed by `index` (its position in the entity's list) or by `type` + `ordinal` (which instance
+of that type, 0 = the first; this is also the runtime's addressing).
+
+| method | params | result |
+|---|---|---|
+| `scene.components` [scene.read] | `{plugin, entity}` | `{entity, components: [{index, type, ordinal, enabled, title, runs: "GPU"|"CPU"|"Mixed"|"?", values: {property: value}}]}` (values: the authored ones, the type's default where nothing is authored) |
+| `scene.componentTypes` [scene.read] | `{plugin}` | `{types: [{type, title, category, runs, description, file, events, fields: [{name, type, kind: "property"|"state", default, title, min?, max?, step?, color?, group?, description?}]}]}` (every component type of the project's `Code/`, plus the built-in ParticleEmitter) |
+| `scene.addComponent` [scene.write] | `{plugin, entity, type, values?: {property: value}, index?}` | `{index}` |
+| `scene.removeComponent` [scene.write] | `{plugin, entity, index}` or `{plugin, entity, type, ordinal?}` | `{}` |
+| `scene.setComponent` [scene.write] | `{plugin, entity, index | type + ordinal?, field, value}` or `{..., values: {field: value}}`; `field: "enabled"` turns the component on / off | `{}` (`bad-params` names the type's properties when the field is not one; numbers are clamped to the property's range) |
+| `scene.moveComponent` [scene.write] | `{plugin, entity, index, to}` | `{}` |
+| `scene.createEntity` [scene.write] | `{plugin, name?, mesh?, material?, position?, rotation? (quaternion x,y,z,w), scale?, components?: [{type, ...values}]}`; `mesh` = a mesh of the scene or a primitive (`box`, `sphere`, `capsule`, `cylinder`, `plane`) | `{id}` |
+| `scene.deleteEntity` [scene.write] | `{plugin, entity}` or `{plugin, entities: [id]}` | `{}` |
+| `scene.duplicateEntity` [scene.write] | `{plugin, entity}` | `{id}` (the copy, named "<name> (2)") |
+| `scene.save` [scene.write] | `{plugin}` | `{saved: bool, path?}` (writes the scene file; `saved: false` when the file already says the same; `denied` read-only). Announced as the editor topic `scene.saved` `{path, plugin?}` |
+| `scene.isDirty` [scene.read] | `{plugin}` | `{dirty: bool, unsavedEdits: n, readOnly: bool}` |
+| `assets.list` [assets.read] | `{plugin, type?, folder?, query?, limit? (500), hidden? (false)}`; `type` = `folder scene component model mesh material texture sound shader plugin font project text other`; `folder` = everything under it; `query` = words that must all be in the path | `{assets: [{path, name, type, size, modified (seconds since 1970), usedBy (count), runs? ("GPU" / "CPU" / "Mixed", components), title? (component class, plugin name, scene name)}], total}` |
+| `assets.get` [assets.read] | `{plugin, path}` (project-relative; a material or mesh inside a scene file is `<scene file>#material/<name>` / `#mesh/<name>`) | the `assets.list` entry plus `usedByList: [{from, via, scene?, entity?, name?}]` and by type `scene: {entities, meshes, materials, start}` + `subAssets: [...]`, `component: {type, runs, summary}`, `plugin: {name, ecosystem, version, views, services, commands}`, `definition` (a material's or mesh's JSON); `not-found` otherwise |
+
+Topic `assets.changed` (editor topic, `bus.subscribe`): `{changes: [{path, kind: "added" | "modified" | "removed"}], total}`
+(at most 500 entries per message; sent when files change on disk while the editor runs, about once a second).
+Both methods answer from the asset browser's index on the bus's threads (no round trip to the UI thread);
+`unavailable` when the editor has no index (a headless hub).
+
+`scene.get` also answers `rotation`, `scale`, `mesh`, `material`, `visible` and `list` (every component in order:
+`[{index, type, ordinal, enabled, values}]`); its v0 `components` object keeps the first component of each type.
+`scene.set` takes an optional `ordinal` beside `component`. `commands.run` runs the editor's own commands with their
+arguments after the id (`component.set 2 Spinner Speed 480`, `entity.create box Crate`, `editor.undo`, `editor.redo`;
+the list is at the top of `crates/agpu-editor/src/ops.rs`). Editor topics: `scene.changed`, `selection.changed`,
+`assets.changed`, `scene.saved`. `scene.set` and every v0.1 scene method edit the document in memory: nothing reaches
+the scene file until `scene.save`. SDKs have no wrappers for the new methods yet; a plugin calls them through its SDK's raw request
+where it has one (the reference host: `editor.request("scene.addComponent", entity=3, type="Bouncer")`).
+
 **UI tree.** A node is `{"t": type, "id"?: string, ...props, "children"?: [node]}`. `id` is required on anything
 that sends events and must be stable between renders. v0 vocabulary (the renderer ignores unknown props and draws an
 unknown `t` as a labelled placeholder, so the vocabulary can grow):
@@ -138,6 +234,35 @@ unknown `t` as a labelled placeholder, so the vocabulary can grow):
 | `list` | `id`, `items: [string]`, `selected?: int` | `select` (index) |
 | `separator` | | |
 
+**UI vocabulary v0.1 additions** (by **inspector**, 28 Nov; rendered by `crates/agpu-editor/src/ui.rs`; every v0 tree is
+still valid and draws as before; `agpu_bus::ui::VOCABULARY` lists them). SDK owners: none of the seven SDKs has
+builders for these yet. A plugin can already send them wherever its SDK lets it return a raw node (a plain dict /
+table / object in the tree): Python, Lua, Node (plain objects) and the reference host do; in Rust, Go, .NET and JVM the
+typed builders need a raw-node escape or the new builders added.
+
+| t | props | events |
+|---|---|---|
+| `section` | `id`, `title`, `open?: bool` (how it starts; default open), `header?: [node]` (drawn at the right of the title row: badges, toggles, buttons, a `picker`), `children` | `toggle` (bool: now open). The renderer keeps the open state itself; the event is for information |
+| `badge` | `text`, `color?`: `green`, `blue`, `purple`, `red`, `yellow`, `orange`, `gray` or `#rrggbb` (the editor uses green = GPU, blue = CPU, purple = Mixed) | |
+| `vector` | `id`, `label?`, `value: [numbers]` (2 to 4), `labels?: [string]` (default X Y Z W), `step?` (per pixel of scrubbing, default 0.01), `min?`, `max?`, `mixed?: [bool]` (a number that differs across a multi-selection shows as a dash) | `change` (the whole array) |
+| `color` | `id`, `label?`, `value: [r, g, b]` or `[r, g, b, a]`, 0..1 | `change` (an array of the same length). A swatch with its hex; a click opens the numbers under it |
+| `picker` | `id`, `label?`, `text` (the button's caption: the current choice, or an action such as "Add component"), `options: [string or {value, text, detail?, badge?, color?}]`, `search?: bool` (default true: a search box filters the options by text, detail and badge; Enter picks the first), `placeholder?`, `wide?: bool` | `change` (the option's `value`, or its text) |
+| `value` | `label`, `text`, `style?: "live"|"warn"|"dim"`, `badge?`, `color?` | a read-only labelled value in line with the editable rows |
+| `spacer` | | takes the free room of a `row` |
+
+Extended v0 nodes (new props are optional):
+
+- `number`: its label is a scrub handle (press and drag sideways; `change` events while dragging; `step` = the change per
+  pixel, default a 300th of the range or 0.01). `slider: true` with `min` and `max`: a box to type in plus a track
+  instead of the - / + buttons. `integer?: bool`, `mixed?: bool`.
+- `toggle`: `mixed?: bool`. `field`: `placeholder?`. `button`: `style?: "ghost"|"danger"`.
+- `list`: an item may be `{text, detail?, badge?, color?, badges?: [{text, color}]}`; `selected` may be an array of
+  indices; `multi: true` makes Cmd-click and Shift-click send `select` with `{index, mode: "toggle"|"range"}` (a plain
+  click still sends the index).
+- Test scripts: `ui:<plugin>/<view>/<id>:toggle` opens / closes a section, `ui:...:open` a picker, dropdown or colour,
+  `scrub:<plugin>/<view>/<id>[#<index>]:<pixels>` drags a number's label (`#index` = which number of a vector / colour),
+  `type:<plugin>/<view>/<picker id>#search:<text>` types into an open picker's search box.
+
 The editor calls `plugin.render` when a view opens, after every `plugin.event` it sent to that view, and after
 `ui.invalidate`. Plugins keep their own state and return the whole tree; the core diffs.
 
@@ -146,6 +271,195 @@ The editor calls `plugin.render` when a view opens, after every `plugin.event` i
 the plugin's folder); on success `plugin.saveState` on the old process, start the new one, `host.init`,
 `plugin.restoreState`, then `host.shutdown` the old; on a failed build or init the old process stays. A host that
 does not answer `host.ping` for 5 s or exits is restarted once; a second failure disables its plugins with a message.
+
+## Libraries
+
+By **libraries** (28 Nov). Design: `docs/libraries-and-asset-sources.md`, section 1. Implemented by
+`crates/agpu-project` (README there: API, files, command line), `crates/agpu-bus` (discovery) and `tools/gsharp`.
+
+**What a library is.** A folder with an `agpu.json` (`name` required: lowercase letters, digits, `.`, `_`, `-`; plus
+`version`, `description`, `license`, `libraries`) and any of `Code/` (GPU#: `.gs`, `.gsx`, `.css`, compiled into every
+project that uses the library), `Editor/<eco>/<plugin>/plugin.json` (editor plugins, exactly as in a project) and
+`Assets/`. Official libraries live in `libraries/` of the repository; the example is `libraries/hello-library`, used
+by `examples/library-demo`.
+
+**Using one.** The project's `agpu.json` (optional; shape in the design document; one parser,
+`agpu_project::ProjectFile`): `"libraries": { "<name>": "path:<folder>" | "git:<url>[#<tag | branch | commit>]" }`.
+The key is the library's own `name`. `path:` is relative to the folder of the `agpu.json` that says it and is used in
+place (edits hot-reload); `git:` is fetched into the per-user cache (`AGPU_LIBRARIES_DIR`, else
+`~/Library/Application Support/agpu/libraries/<name>/<commit>/`) and pinned in `agpu.lock` (name, source, commit,
+sha256 of the files, who requires it). Libraries of libraries resolve the same way; a project has one version of a
+library, and two requirements that disagree are an error naming both requirers and both sources. Tools that are not
+Rust read the generated `<project>/.sgpu/libraries.json` (absolute `dir`, `code`, `editor`, `assets` per library).
+
+**Plugin ids.** The hub scans `<project>/Editor` and each resolved library's `Editor`. A project plugin's id on the
+bus is its `plugin.json` id; a library plugin's is `<library>/<plugin.json id>` (`hello-library/hello-notes`): that
+is the id in `host.init`, in every `plugin` param, in `BusEvent`s, views and `hub.plugins()`. `Plugin::library()` /
+`local_id()` split it. `{id}` in hosts.json is the bare `plugin.json` id; per-plugin host keys are
+`<eco>:<library>/<id>`. Service, topic and command names are global as before (prefix them in a library). Anything
+that parses `<plugin>/<view>/<node>` addresses must match known plugin ids first, because the id may contain a `/`
+(`agpu-bus play` does). Hosts needed no change: all seven take the id from `host.init`.
+
+**Game code.** `gsc` compiles the project's `Code/` plus each library's `Code/` in one compilation (roots from
+`.sgpu/libraries.json`, or `--root <library>=<dir>`). Diagnostics of a library file carry its full path; a type
+declared in two roots is one error naming both files. Until the runtime hashes library roots itself (Change
+requests), the resolver keeps `<project>/Code/_libraries.gs` (comments: a hash of each library's code) so a library
+edit recompiles and hot-reloads; `agpu_project::CodeWatch` (the editor) or `agpu resolve --watch` (headless)
+rewrites it when a `path:` library's `Code/` changes. Keep `_libraries.gs` and `.sgpu/` out of version control.
+
+**Commands** (the `agpu` binary of `crates/agpu-project`, and the same functions for the editor's palette through
+`agpu_project::run_command`): `library add <spec>`, `library remove <name>`, `library update [name]`,
+`library list`, `resolve [--watch]`; `--project`, `--json`, `--offline`, `--cache`. In the editor:
+`library.add / remove / update / list / resolve`.
+
+**Tests.** `cargo test -j 4 -p agpu-project` (resolver, lock, git from local bare repositories, the command line),
+`cargo test -j 4 -p agpu-bus` (`plugins_come_from_libraries_too`), `node tests/libraries/run.mjs` (the real player:
+the library's component runs, errors at the library's file, clash error, hot reload of library code, a `git:`
+library from a bare repository).
+
+## Asset sources and importers (v0.1)
+
+By **sources** (28 Nov). Design: `docs/libraries-and-asset-sources.md`, section 2. Implemented by the headless crate
+`crates/agpu-assets` (registry, import pipeline, `assets.lock`, restore, export set); checked by
+`agpu-assets conformance <plugin dir>`. A source kind and an importer are ordinary bus services of a plugin, in any
+of the seven languages. No protocol change: the registry calls them as the editor (`plugin.call`), a plugin needs no
+capability to offer them. Questions and changes: tell **sources**; this section is the agreement.
+
+**Declaring** (`plugin.json`; the service must also be listed in `provides` with its methods, as for any service):
+
+```json
+{ "id": "folder-source", "entry": "main.py",
+  "provides": [{ "service": "source-folder", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close"] },
+               { "service": "import-upper",  "methods": ["probe", "import"] }],
+  "assetSources": [{ "kind": "folder", "title": "Folder on disk", "service": "source-folder",
+                     "locations": ["folder"],
+                     "options": [{ "name": "recursive", "type": "bool", "default": true, "title": "Include subfolders" }] }],
+  "importers":    [{ "id": "upper", "title": "Upper-case text", "service": "import-upper", "version": "1",
+                     "formats": ["txt"], "produces": "text", "priority": 0 }] }
+```
+
+- `kind`: `[a-z0-9][a-z0-9-]*`, unique among running plugins (the first plugin wins, the clash is reported).
+  `locations`: what a location of this kind is, for the Add dialog and for checks: `"folder"`, `"file:.<ext>"` (one
+  per extension), `"url"`. `options` (optional) describes the free `options` object of a mount.
+- Importer `id`: unique within its plugin; its full name is `<plugin id>/<id>`. `version`: any string; when it
+  changes, assets imported with the old one are offered for re-import. `formats`: see "Formats". `produces`: the
+  main asset type. `priority`: among importers of one format the highest wins (default 0; ties: plugin id order);
+  a project overrides with `"importers": { "<format>": "<plugin id>/<importer id>" }` in `agpu.json` (the value may
+  also be `"copy"`, the built-in that copies the raw file unchanged).
+- One service may serve several kinds or several importers: every call carries `kind` or `importer` (the id).
+
+**Words used below.** *Item*: one thing of a source that can be imported (a model, a texture, a sound, a prefab).
+*Item id*: a non-empty string chosen by the source, opaque to the editor, **stable**: the same item has the same id
+every time the same location is opened, on any machine (a path inside the pack, a GUID, a site's asset id; never a
+counter or a handle). *Type*: the asset browser's words: `model`, `texture`, `material`, `sound`, `scene`,
+`shader`, `component`, `font`, `text`, `other`. *Format*: how a raw file is encoded, a lower-case token
+(`[a-z0-9][a-z0-9.+-]*`): the file extension without its dot (`fbx`, `png`, `wav`), or, where the extension is not
+enough, `<family>.<ext>` (`unity.mat`, `unity.prefab`, `unreal.uasset`). An importer is picked by the exact format,
+else by the part after the last dot. All paths in messages are absolute unless said otherwise; `/` separators.
+
+**Source service** (every params object also carries `kind`):
+
+| method | params | result |
+|---|---|---|
+| `open` | `{kind, location, options, cache}` | `{handle, title, revision?, license?, counts?}` |
+| `list` | `{handle, path, query?, types?, cursor?, limit?}` | `{items: [Item], folders: [{path, name, count?}], next?}` |
+| `describe` | `{handle, id}` | Item with `dependsOn` complete, plus `metadata?: {}` (free, shown as rows), `files?: [{name, format, size?}]` |
+| `thumbnail` | `{handle, id, size, into}` | `{path}` (a PNG or JPEG the plugin wrote under `into`), or `{path: null}` when the item has no picture |
+| `fetch` | `{handle, ids: [id], into}` | `{files: [{id, path, format, role?}]}` |
+| `close` | `{handle}` | `{}` |
+
+- `open`: `location` is as the registry resolved it: an absolute path (`~` and project-relative paths expanded) or
+  a URL. `options`: the mount's object (`{}` when none). `cache`: an existing folder that belongs to this mount on
+  this machine and survives sessions; the plugin may keep anything there (an unpacked archive, an index, downloads).
+  `handle`: a string valid until `close` or until the host restarts; any method called with a handle the plugin
+  does not know answers `not-found`, and the registry then opens again and retries once. `revision`: a string
+  that changes when the source's content may have changed (size + mtime of a pack, an ETag, a commit); without it
+  the registry compares raw files' hashes only. `counts`: `{items: n, byType?: {model: 3, ...}}`.
+  `license`: `{id, name?, url?, text?, redistributable: bool, attribution?}`; `id` is an SPDX id where one exists
+  (`CC0-1.0`, `CC-BY-4.0`), else a name of your own (`unity-asset-store-eula`); `redistributable: false` = the
+  files may ship inside a built game but must not be committed or passed on as assets (export warns on request,
+  the editor proposes to keep them out of git); `attribution` = the line a credits list must show.
+- `list`: `path` is a folder of the source's own tree, `""` = the root; folders are the source's choice (a flat
+  source returns none). Without `query`: the items directly in `path` and its sub-folders. With `query` (free text;
+  match at least the name, case-insensitive): every match at any depth under `path`, `folders` empty. `types`:
+  only items of these types. Paging: at most `limit` items (the registry sends 200 unless asked otherwise); `next`
+  is an opaque cursor the registry passes back as `cursor` with the same other params; no `next` = the end.
+  Order must be stable for one handle.
+- Item: `{id, name, path, type, format, size?, dependsOn?, revision?, license?, thumbnail?}`. `name`: the display
+  name (also the default file name: keep the extension off). `path`: the folder it is listed in. `format`: of its
+  main raw file. `size`: bytes of its raw files. `dependsOn`: ids of other items of the SAME source that it needs
+  (a model's textures and materials); `list` may leave it out when it is costly, `describe` must give it in full.
+  `revision`: a string that changes when THIS item's content changes (size + mtime, a version, a hash): with it
+  "source changed" is told per item; without it a new source revision marks every imported item of the source
+  until it is re-imported. `license`: only when it differs from the source's. `thumbnail: false`: do not ask.
+- `fetch`: writes the raw files of every asked item under `into` (an empty folder the registry made) and names
+  them: `path` relative to `into`, `format`, `role`: `"main"` (one per item, the default) or `"sidecar"` (a file the
+  main one needs beside it: an `.mtl`, a `.bin`, a Unity `.meta`). Dependencies are NOT fetched implicitly: the
+  registry asks for exactly the ids it wants (it resolved `dependsOn` itself). One written file may be named for two
+  asked items (a `.bin` that is an item of its own and the sidecar of a `.gltf`). Never write outside `into` / `cache`.
+- `thumbnail`: `size` is the longest side wanted in pixels (a larger or smaller picture is accepted).
+
+**Importer service** (every params object also carries `importer`, the declared id):
+
+| method | params | result |
+|---|---|---|
+| `probe` | `{importer, file, format}` | `{ok: bool, type?, details?: {}, reason?}` (cheap: look at the header, do not convert) |
+| `import` | `{importer, file, format, into, target, options, item, source, siblings, deps}` | `{assets: [{path, type, main?}], warnings: [string]}` |
+
+- `import`: `file`: the raw file (read-only: it lives in the cache). `into`: an empty folder; write the
+  engine-native files there, sub-folders allowed. `target`: the project-relative folder `into` stands for
+  (`Assets/<source id>/<item path>`; several items share it: name every produced file `<item name>.<ext>` or
+  `<item name>.<part>.<ext>`; the registry refuses an import that would overwrite another item's file): a produced
+  file that names another one names it project-relative (`<target>/wood.png`). `options`: the project's options for this importer (`{}` when none). `item`:
+  `{id, name, path, type}`; `source`: `{id, kind}`. `siblings`: the other raw files fetched for the same item
+  (`[{path, format, role}]`, absolute). `deps`: what the item's dependencies became:
+  `[{id, name, type, assets: [{path, type}], raw: [{path, format, role}]}]`: `assets` paths are project-relative and
+  the files exist in the project when `import` runs (the registry imports dependencies first); `raw` = the
+  dependency's fetched files (absolute, in the cache), for importers that embed them. Result: `path` relative to `into`; `main: true` on the asset that stands for the item
+  (dragging the item into a scene places that one; default: the first).
+- A sidecar is not imported by itself: it is offered in `siblings` of its main file. A file with no importer is
+  copied unchanged by the built-in `copy` importer as `<item name>.<raw extension>`, sidecars beside it under their
+  own names (with a warning when the format is not one the engine reads: it reads glb gltf obj, png jpg jpeg tga bmp
+  psd gif hdr, wav mp3 flac, sound glsl gs json; not ogg).
+
+**Long work, progress, cancelling.** A call must answer within the bus timeout (10 s). `open`, `list`, `thumbnail`,
+`fetch` and `import` may instead answer at once with `{pending: true, job: "<string>"}` and work on; the service
+then has two more methods (list them in `provides`):
+
+| method | params | result |
+|---|---|---|
+| `poll` | `{job}` | `{done: false, progress?: {done, total, message?}}`, or `{done: true, result: <the method's normal result>}`, or the method's error |
+| `cancel` | `{job}` | `{}`; the job stops, removes what it half wrote, and its next `poll` answers the error `cancelled` |
+
+The registry polls (every 100 ms at first, 500 ms later), drops a finished job's id after its first `done: true`,
+and calls `cancel` when the user or an agent cancels or when the whole operation fails elsewhere. A plugin without
+long work needs neither method. The registry itself announces every operation on the topic `assets/progress`:
+`{op: "import"|"restore"|"reimport"|"browse", source, item?, stage: "describe"|"fetch"|"import"|"write"|"done"|"failed", done, total, message?}`
+(plugins and panels subscribe; plugins do not publish it).
+
+**Errors.** The bus codes, used so: `bad-params` (a missing or wrong member; say which), `not-found` (unknown
+handle, item id, path or job), `unavailable` (the location cannot be reached now: file gone, network down; the
+import state becomes "source missing"), `denied` (the source needs credentials it does not have: say in the
+message which option to set), `cancelled`, `plugin-error` (anything else). Messages are shown to the user as they are.
+
+**What the registry does with them** (so authors know what to expect): mounts are `sources` in the project's
+`agpu.json` (`{id, kind, location, options?, license?}`; a mount's `license` wins over the source's own). Import of
+item X of mount S: `describe` X, the same for everything it depends on (transitively; a cycle is cut with a
+warning) -> one `fetch` of all of them into the cache -> per item, dependencies first, per main file: pick the
+importer, `import` into a staging folder -> files move to `Assets/<S>/<item path>/` -> `assets.lock`
+gets one entry per item (source, item, licence, raw files with SHA-256, importer + version + options, produced files
+with SHA-256). `asset restore` replays exactly that from the lock. States per imported item: `ok`,
+`missing` (a produced file is gone: restore brings it back), `edited` (a produced file differs from the lock:
+never overwritten without `--force`), `source-missing` (the mount is gone from agpu.json, its location cannot be
+opened, or no running plugin offers its kind), `source-changed` (the source's raw files differ from the lock:
+re-import offered), `importer-changed` (another importer or version than the lock's).
+
+**Conformance**: `agpu-assets conformance <plugin dir> [--location <path or url>] [--fixture <dir>]` (through the
+build lock) starts the plugin's host alone and checks every declared kind and importer against this section. Kinds:
+it needs a location to open: `--location`, or `"conformance": {"location": "<path relative to the plugin dir>"}`
+inside the `assetSources` entry (ship a tiny fixture with your plugin). Importers: it needs one raw file per
+format: `--fixture <dir>` or `"conformance": {"files": {"<format>": "<relative path>"}}` inside the `importers`
+entry. Exit code 0 = all passed.
 
 ## What every SDK must give a plugin author (idiomatic in its language)
 
@@ -216,7 +530,42 @@ passes `agpu-bus run` headless.
 - **core**, 28 Nov, seven hosts: examples/polyglot-editor with all seven hello plugins in the editor (shots/all-hosts.png: Hierarchy + Hosts panel with seven running + seven panels tiled). The ring answers in every panel (go's read "RI (node)" in two runs: quick field events applied out of order by the Rust/Go SDKs, told **compiled**). Hot reload with count kept: Python 2 ms, Node 71 ms, .NET 51 + 2.3 ms. Python host kill -> restarted, other six fine. One run had hello-dotnet fail to load with MSB4012 in sdk/dotnet/Agpu.Plugin.props (**managed**: not reproduced later). New in the shell: tiled docks, views movable between docks, wrapping tab strips, `--origin`. Sources I edited for the reload test (python main.py, node main.ts, dotnet Hello.cs) are restored.
 - **core**, 28 Nov, recorder: the editor records its whole window (ScreenCaptureKit window capture + AVAssetWriter, H.264 .mp4 at the window's pixel size) from a record / stop button with elapsed time and a camera button in the toolbar; commands `editor.record`, `editor.screenshot`. Verified on the seven-host project: 3000x1898, 5.44 s, 310 frames (57 fps), rotation 0, no audio; editor 108.8 fps while recording vs 113.6 before. Sample on the Desktop: AGPU_editor_2026-11-28_17-26-29.mp4 (+ .png from the camera button). No permission dialog appeared.
 - **managed**, 28 Nov, done: .NET and JVM hosts, SDKs, demos, READMEs (`hosts/dotnet/README.md`, `hosts/jvm/README.md`, `sdk/dotnet/README.md`, `sdk/jvm/README.md`). Conformance 15/15 each; driver 49/49 each (`hosts/dotnet/test/drive.py --eco dotnet|jvm`); a Kotlin plugin on the JVM host 9/9 (`hosts/jvm/test/kotlin.py`). Hot reload compiles inside the host: .NET with the SDK's own Roslyn (edit to live 90 ms, compile 22 ms; `dotnet build` only when the project file changes: 1.3 s), JVM with the JDK's javac (edit to live 55 to 75 ms; Gradle only when a build file changes: 3.3 s; Kotlin goes through Gradle: 6 s). Cold start to `host.init` answered with two built plugins: .NET 60 ms, JVM 75 to 80 ms. Old code is verified to leave memory after every reload; a failed build, a constructor that throws and a `restoreState` that throws all keep the old code. `plugin.reload` answers `{ok, buildMs, swapMs, build}` (extra members beside `ok`). Nothing of mine stays running (no Gradle daemon, no compiler server); the hosts take no build lock unless `AGPU_BUILD_LOCK` is set.
+- **core**, 28 Nov, docking: every view (Viewport, Hierarchy, Inspector, Console, Hosts, each plugin view) is a panel in one layout tree: drag by the tab onto a tab strip (reorder / join), a dock's edge (split) or the window's edge (new dock); close with x, reopen from Views / the palette; dividers resize; layout saved per project in .sgpu/editor-layout.json and restored; `layout.reset`. Verified by scripted drags on the seven-host project (shots/docked-layout.png, shots/dock-*.png), not with a real pointer: the mouse handlers and divider dragging need a hand check. Script: `drag:<view>:<target>:<zone>`; the old `move:` / `dock:` actions are gone.
+- **core**, 28 Nov, scene view + component inspector: NOT started. I am at the end of what this session can hold; handover notes (where things are, the input obstacle over the native view, the sgpu.h calls not wrapped yet, what to check in the runtime first) are in PROGRESS.md under "Next: scene view with gizmos". The editor as built (docking, recorder, bus, seven hosts) is in a working state.
+- **demo**, 28 Nov, shared hello state: the seven hello plugins share one counter and one shout line over two bus topics, no protocol, SDK or host change. `hello/count` carries `{count, resets}`, `hello/shout` carries `{text, from, n}` (plugin topics need a `/`, so not `hello.count`). Each plugin keeps the newest value it has seen whatever the arrival order (more resets, then the higher count; the higher `n`, a tie to the greater `from`), and answers an older value with its own; a plugin says what it has once it is listening (Rust, Go: `init`; the others: on the first draw, after subscribing with the confirmed `editor.subscribe` where the SDK only subscribes declared topics after `host.init`), so a restarted or late host catches up and cannot pull the others back. Presses at the same moment in several panels count as one. The hub delivers a publish to its publisher too and gives no common order across publishers, which is why the merge does not depend on order. Conformance 15/15 for all seven; masters and `examples/polyglot-editor` copies are identical. New headless tool: `agpu-bus play <project> <step>...` (events, several at once with `+`, `command:`, `reload:`, `kill:<host>`, `wait:`, `show`), e.g. `target/debug/agpu-bus play ../examples/polyglot-editor hello-rust/main/inc:click hello-lua/main/inc:click 'hello-rust/main/say:change:"ring"' hello-rust/main/shout:click show kill:python wait:500 show`: all seven show `count: 2` and `RING (go)  · from Rust`, the restarted Python host too.
+- **inspector**, 28 Nov: the inspector, hierarchy, component and entity operations, undo / redo and bus protocol v0.1 are in (PROGRESS.md, "The inspector, the hierarchy, ..."; tables above under "Protocol v0.1 additions" and "UI vocabulary v0.1 additions"). For SDK owners: seven new node types (`section`, `badge`, `vector`, `color`, `picker`, `value`, `spacer`) and nine new scene methods have no builders / wrappers in any SDK yet; raw nodes and raw requests work today in Python, Node, Lua and the reference host. `crates/agpu-bus`: `EditorServices` grew defaulted methods (`scene_components`, `scene_component_types`, `scene_add_component`, `scene_remove_component`, `scene_set_component`, `scene_move_component`, `scene_create_entity`, `scene_delete_entity`, `scene_duplicate_entity`, `assets_list`, `assets_get`), `agpu_bus::component_index`, `EDITOR_TOPICS` + `assets.changed`; 16 tests green, conformance 15/15 on the reference plugin. Editor commands with arguments after the id (`component.set 2 Spinner Speed 480`): list at the top of crates/agpu-editor/src/ops.rs. serde_json's `preserve_order` is on for agpu-editor (scene files keep their key order).
+- **projects**, 28 Nov: projects are switchable. No argument = a project page (recent projects with a picture and when, the 38 examples, New project, Open folder, a path field); the toolbar's project button and scene button open it. Switching is in-process (the Shell entity is dropped and rebuilt; rule and details in "Project" above). Verified by scripted runs (shots/proj-*.png, .log, .children): polyglot-editor -> demolition -> back with the seven host processes gone after each switch (pgrep -P from outside and the editor's own log); New project Empty and "from example scenes + rust, go plugins", both opening and running (plugins built and counting); a missing path, a non-project folder, a bad name and a missing scene as error pages with the project kept; recents across restarts; scene switching on examples/scenes (red / blue), a loose scene file; an edit followed 50 ms later by a switch is in the file. Only scripts drove it: no real pointer or keyboard, the folder dialog and Show in Finder never ran. Known: closing a project within seconds of loading it blocks for up to about 10 s (see Change requests).
+
+- **scene**, 28 Nov: the Scene view is in: two dockable panels (Scene = `sg_game_render_view` with the editor camera and the overlay; Game = `sg_game_render`, input to the game), viewport input through an NSView subclass + event queue, fly / look / pan / orbit / dolly / frame, click + shift-click + rectangle selection, move / rotate / scale gizmos (world / local, snapping, multi-selection around one pivot, one undo step per drag through `EditorState::set_transforms`), drawings (grid, axes, selection boxes, game camera, sun, colliders, markers), commands `scene.*` / `gizmo.*` with arguments after spaces, script actions that inject real NSEvents. 111 fps with both panels up. Details, numbers, what was not exercised by a real pointer: PROGRESS.md, "The Scene view". Screenshots: shots/scene-*.png.
+- **assets**, 28 Nov: the asset browser is in (panel `editor/assets`, crates/agpu-editor/src/assets/; PROGRESS.md, "The asset browser"). Folder tree + grid / list + details with **Used by** from one reference index (scene files, project.json, GPU# sources, glTF models), thumbnails off the UI thread (images, software-rendered models, material spheres, WAV waveforms; cache in `.sgpu/thumbs`), live changes on disk (Recent chip, `assets.changed`), every action a command (`asset.open / reveal / copy-path / rename / move / duplicate / delete / new-folder / new-component / new-scene / import / place / assign / favourite / undo`, `assets.show / select / search / filter / mode / sort / hidden / rescan`). Bus: `assets.list`, `assets.get` [assets.read] and the `assets.changed` topic are in the v0.1 table above with their exact shapes; verified from a Python plugin in the editor. For other teammates: `Shell::asset_options(kind)` feeds the inspector's mesh / material pickers; `assets/index.rs` is std + serde_json only and is compiled by crates/agpu-assets too (`build_once`, `default_roots`, `reachable`): keep it free of `crate::` and GUI types. `asset.import <first> ...` will hand over to **sources** when `<first>` is a mounted source id (not wired yet: waiting for `Registry::source_ids`). Test runs on shipped examples: set `AGPU_ASSETS_READONLY=1`. Correction for the record: I restored examples/frontier/camp.json from git believing my test window had changed it; it was the developer's own edit in their editor and the restore discarded it. Never restore, revert or overwrite a project file you did not change yourself: report it to the lead.
+- **sources**, 28 Nov: asset sources and importers. Contract: the section "Asset sources and importers (v0.1)" above (source service `open list describe thumbnail fetch close`, importer service `probe import`, long work as `{pending, job}` + `poll` / `cancel`, formats, ids, licence, errors); agpu.json `sources` / `importers` agreed with **libraries** and read through their `crates/agpu-project`. Built: `crates/agpu-assets` (headless library + CLI `agpu-assets`, its own binary, not in `agpu-bus`): registry, import with dependencies, `assets.lock`, reimport, restore, states (ok / missing / edited / source-missing / source-changed / importer-changed), provenance + licence (`asset where`), removal, thumbnail and listing caches, SHA-256 streamed with a size + mtime cache, the export set (`export-set`: what ships, what is left out and why, credits, not-redistributable warnings), command lines with JSON answers for the palette / scripts (`source.*`, `asset.*`, `export.set`), `Sources` (non-blocking handle for the asset browser; **assets** wires and draws it), `agpu-assets conformance <plugin dir>` for plugin authors. One reference index: **assets**' `crates/agpu-editor/src/assets/index.rs` is compiled into my crate by path (keep it std + serde_json only). Verified: `cargo test -j 4 -p agpu-assets` (7 unit, 7 pipeline tests on an in-process reference source + importer, 2 on the real bus with a Python reference plugin incl. "delete Assets/ and the cache, restore from the lock" and conformance 28 / 28). `tools/web/export.mjs` got an opt-in `--only <list>` (the list = `agpu-assets export-set <game> --files`); checked for syntax only, no web export was run. Not done: the native packaging, per-project importer options, see the crate's README. Build: `lockf -k .build.lock cargo build -j 4 -p agpu-assets`.
+- **libraries**, 28 Nov: libraries work end to end (contract: the section "Libraries" above; crate README: `crates/agpu-project/README.md`). New crate `crates/agpu-project` (in the workspace members): the one `agpu.json` parser (libraries, sources, importers; member order and unknown members kept), the resolver (`path:` in place, `git:` into the cache with `AGPU_LIBRARIES_DIR`, transitive, one version per project, conflict errors naming both requirers), `agpu.lock`, the generated `.sgpu/libraries.json`, and the binary `agpu` (`library add|remove|update|list`, `resolve [--watch]`, `--json`). Bus: `discover` scans each library's `Editor/`, ids are `<library>/<plugin id>`, `{id}` of hosts.json stays the bare id; no host needed a change (all seven ecosystems verified loading from a library with `agpu-bus run`; conformance 15/15 for the seven hello plugins after the change). GPU#: `gsc` takes several code roots (`tools/gsharp`: Project.cs, Compiler.cs, gsc/Program.cs; build/gsharp was rebuilt, so every project's GPU# cache recompiles once). Example: `libraries/hello-library` + `examples/library-demo`. Verified: `cargo test -p agpu-project` 16 tests, `cargo test -p agpu-bus` 17 tests (one new), `node tests/libraries/run.mjs` 21 checks in the real player (the library's component runs and is read by a project component, errors at the library's file, the clash error, hot reload of library code, a `git:` library from a local bare repository). Runtime change request below (library code in the cache key); until then a generated `Code/_libraries.gs` carries it. Anything that splits `<plugin>/<view>/<node>` must match known plugin ids first: a library plugin id has a `/`.
+- **libraries**, 28 Nov, editor: the Libraries panel and commands are in (`crates/agpu-editor/src/libraries_panel.rs`; shared-file lines: Cargo.toml, main.rs, project.rs (`Opened.libraries`, resolve in `open()`: a library that does not resolve is the error page), shell.rs (field, view `editor/libraries`, command and event arms, `poll_libraries`, script addresses), docks.rs and ext.rs one line each (ext.rs: the bus also starts when only a library brings plugins)). Palette / `--script` / `commands.run`: `library.add <spec>`, `library.remove <name>`, `library.update [name]`, `library.list`, `library.resolve`. Verified in a no-focus run on `examples/library-demo` (shots/libraries-demo-6.png: panel with hello-library, both library plugins docked and running, a note typed in the Python plugin stamped through the Go plugin) and on a writable copy (shots/libraries-*.png: remove -> the runtime reports the project's Echo no longer compiles and keeps the old version; add -> back; a bad path shown as an error in the panel). Not done: library operations run on the UI thread (a `git:` fetch blocks the window while it clones); editor plugins of a library added while the project is open load on the next open; the panel was driven by script, not by hand.
+- **assets**, 28 Nov, later: (1) rename / move use `state.patch_references` (open scene) and `json_keep::patch_file` (other scene files, project.json) and honour `read_only()`; on a scratch copy of frontier a rename of a model used by camp.json and outpost.json changes one line in each and `asset.undo` restores all three files byte-identically, with an unsaved edit left unsaved. (2) Mounted sources are drawn in the asset browser over `agpu_assets::Sources` (`assets/sources.rs`): list under the tree, browse, the source's pictures, imported marks, Import / Import and place, drag onto the Scene = import + place; the registry's command lines run from the palette. Re-run with the source and importer plugins coming only through `agpu.json` `libraries` (no `Editor/` in the project): works on the current build. (3) `asset.open` on source files no longer fails silently: configured editor (`asset.editor <command>`) -> `$VISUAL` / `$EDITOR` if windowed -> `open -t` -> Finder, results and failures in the Console and the panel's status line; the details pane shows a read-only coloured source preview with "Open in editor". Details: PROGRESS.md, "Added later on 28 Nov".
+- **anim-game**, 28 Nov: examples/animation-playground runs (headless shots in its out/). Content: `node examples/animation-playground/tools/build-assets.mjs` converts the four Synty packs in ~/Downloads into git-ignored `models/` (10 Sidekick characters on one identical 88-joint rig, 322 clips as three clips .glb + `clips.json` catalogue; exits 2 naming the missing packs). Project: one `Soldier` GPU component per character (player + crowd of up to 1000 with per-instance behaviour from hashes), `Playground` director (crowd size, time scale, toggles, emotes that ripple by distance, tour, HUD), `OrbitCamera`. Measured on the M1 Pro at 1280x720: 201 soldiers 9 ms, 1001 soldiers 23 ms GPU. Animation is still one clip at a time (today's Play); moves onto anim-core's pose API as it lands.
+
+- **importers**, 28 Nov, official libraries (`libraries/`, each with agpu.json, Editor/<eco>/<plugin>, README, tests; all drive through `agpu-assets`): **agpu-sources-folder** (Python + Pillow; the reference source; 9 tests; conformance 19/19), **agpu-importers-common** (Python: trimesh, Pillow, soundfile, numpy + ufbx at the repo's pinned commit through `native/build.py`; service `import-common`: model / texture / sound / material importers and `assemble`; 31 tests; conformance 147 passed, 10 skipped alias extensions), **agpu-unitypackage** (Python + PyYAML; source by GUID with Unity's previews, importers for `unity.mat` and `unity.prefab`; 16 tests + an 11-check pipeline test; conformance 29 passed, 1 skipped). What the engine loads is written in docs/libraries-and-asset-sources.md. Tools for everyone: `libraries/tools/drive.py` (a script of service calls against one plugin's real host, handles kept) and `libraries/tools/shoot.py` (a headless engine picture of .glb files, with clips frozen at a time).
+- **importers**, 28 Nov, skeletons and animation: an FBX with a skin becomes a skinned .glb (4 influences, inverse binds from the clusters, metres, +Y up, no scaled nodes) with every take as a named clip (30 Hz, linear, time 0 = first key); an animation-only FBX becomes `<name>.clips.glb`. Options of the model importer: `clips` (other files' takes merged by bone name and place; a clip made on a rig with other bone axes is retargeted in world space against the T-pose = the zero-rotation pose of the clip's file and the bind pose of the character), `parts` (skinned meshes of other FBX files on the same skeleton: modular characters), `meshes`, `materials` / `slotMaterials`, `foldBones`, `dropBones`, `jointOrder`, `clipRename`, `static`. Verified in the engine on real packs read in place: a POLYGON Apocalypse character from the .unitypackage (prefab -> body, material and textures through GUIDs) running / idling / jumping with clips of ANIMATION_Base_Locomotion (retargeted), and a Sidekick SciFi soldier put together from its 33 part FBX with Sidekick clips (same rig, taken as they are). Synty rigs name both hands' finger bones alike: bones are matched by their path, not by name alone.
 
 ## Change requests (append: name, what, why)
 
 - **core**, runtime (sgpu.h; for the lead to pass on): (1) a scene query for a running game: entity ids, names, component types, field values, without the blocking whole-scene JSON readback: the editor reads scene.json and mirrors its own edits meanwhile; (2) a selection outline for a project's game (SG_ENTITY_SELECTED only works for sg_scene_set_entities scenes); (3) an importable view image (IOSurface / DXGI handle) for platforms where a child surface does not compose.
+- **inspector**, runtime (sgpu.h; for the lead to pass on), found with a headless probe against build/libsgpu.dylib on a copy of examples/polyglot-editor:
+  (1) `sg_game_set_entity_components` returns SG_OK and does nothing for an entity that came from a scene file (the component module reads `ent->json` first, src/components/comp_module.c `entity_components`): either make it work there or return an error. The editor uses `sg_game_set_scene_json` with its whole document instead (0.3 to 0.8 ms on the demo scene, instances kept by entity + type + ordinal with their [State]); the cost is the whole document per structural edit and transforms going back to the document's values, so an entity moved only by physics snaps back when a component is added somewhere.
+  (2) A CPU component and a GPU component on one entity cannot both move it: with Spinner (CpuComponent, turns) + Bouncer (GpuComponent, moves) the entity turns and never leaves its place; the CPU side writes the whole transform back each tick. With both on the GPU it turns and bounces. Wanted: per-part transform writes (position / rotation / scale dirty flags) from the CPU side.
+  (3) Live values: `sg_game_dump_components(game, path)` is what the inspector uses (every instance of every type through a file, 2 to 4 ms blocking, 4 times a second while an entity is selected and the game plays). Wanted: `sg_result sg_game_component_values_json(sg_game*, uint32_t entity_id, char** out_json)` (one entity's instances, no file, ideally from the last frame's readback without blocking). `sg_game_component_json` in the uncommitted header would do per type; the editor does not depend on it.
+  (4) The schema says nothing about where a type runs: the editor reads the base class from the .gs source (GpuComponent / CpuComponent / MixedComponent). Wanted: `"runs": "gpu"|"cpu"|"mixed"` per component in `sg_components_schema_json`, and enum fields with their `options`.
+  (5) `sg_components_schema_json` fails with "no generated GLSL ... and no compilers in this build" before a game of that project was loaded with a tool_dir; after the load it takes 30 ms, then under 1 ms. Fine for the editor (it loads the game first), a trap for tools.
+  (6) `sg_game_reset` starts component instances from where entities are now, not from the scene document (Comet's Home after a reset was its moved position); the editor's Stop now calls `sg_game_set_scene_json(document)` before `sg_game_reset`.
+  (7) Scenes have no parent key, so the Hierarchy is a flat list; an entity's on/off is `visible` (drawing only): there is no "entity enabled" that also stops its components. A component's own `enabled` is in the document; the editor pushes the document when it changes.
+- **projects**, runtime: `sg_game_destroy` waits for the game's background shader work: `sg_physics_destroy` joins a thread (physics.c:708) that is running `dxc -O3`. Closing a project or switching scene within about 10 s of loading it freezes the editor's window for 7 to 12 s (measured: demolition 11.6 s, scenes 7 s; sampled stack: Shell drop -> sg_game_destroy -> physics_destroy -> pthread_join). Wanted: destroy cancels that work (kill the compiler child, abandon the result), or a call that says whether a game is still compiling so the editor can wait without blocking.
+- **scene**, runtime (sgpu.h; nothing blocks, these are the fallbacks I would drop): (1) a selection outline for a project's game: a call that sets `SG_ENTITY_SELECTED` on entity ids without resending the entity (`sg_game_set_selected(game, ids, count)`), drawn by `sg_game_render_view` with `SG_RENDER_OUTLINE`; today the editor draws oriented boxes. (2) Entity bounds: `sg_game_get_entity_bounds(game, ids, count, out_min_max)` (local AABB of the mesh), for boxes, framing and box-select of meshes that are not primitives; today non-primitive meshes get a 1 m box. (3) A non-blocking `sg_game_get_entity_poses` (answer a frame or two late, like `sg_game_pick_view_async`): the blocking one costs about 3 ms a call, so the editor throttles it. (4) Depth under a pixel (or world position) from `sg_game_pick_view*`, to place things on surfaces instead of the y = 0 plane. (5) Not needed any more, for the record: `sg_game_set_editor_camera` only works in edit mode, and a paused `sg_game_render` does not redraw the scene; the Scene view uses `sg_game_render_view` for both reasons.
+- **assets**, editor (for whoever owns main.rs / state.rs / tools/shoot.py): a `--read-only` option that stops `EditorState` from saving, passed by tools/shoot.py for any project under `examples/`: real pointer events can reach a background test window (seen once in my runs: a tile selected, a drag ended), and such a window can edit the scene it has open. Also: shoot.py reports the frontmost application by name, so the developer's own editor being in front reads as "agpu-editor"; compare the process id.
+- **assets**, runtime (sgpu.h; for the lead to pass on), only if engine-lit model thumbnails are wanted: a call that renders one model file into caller memory without a game, off the UI thread, e.g. `sg_result sg_thumbnail_render(sg_context*, const char* model_path, const float view16[16], const float proj16[16], uint32_t size, void* rgba8, size_t bytes)` usable from a worker thread (or a context that may be created on one). Today the browser draws models with its own software rasteriser (shape + base colour, no engine lighting); `sg_view_create_offscreen` + a second `sg_game_create_scene` + `sg_view_read_pixels` on the UI thread was not measured.
+- **libraries**, runtime (`src/components/comp_gsharp.c`; for the lead to pass on; nothing is blocked on it): make the GPU# cache key and the hot-reload stamp cover the game code of a project's libraries, so the generated `Code/_libraries.gs` and the code watcher can go. gsc already compiles the library roots listed in `<project>/.sgpu/libraries.json` (`{"libraries": [{"name": "hello-library", "code": "/abs/hello-library/Code" | null}]}`, written by the resolver); the runtime never invokes gsc when only a library file changed, because both of its fingerprints read the project's `Code/` only. The exact change, three places in that file:
+  (1) a helper `static uint32_t library_roots(const char* project, char (*dirs)[1024], char (*names)[128], uint32_t max)`: reads `<project>/.sgpu/libraries.json` with cJSON and returns each entry's `code` (skip null) and `name`; no file = 0.
+  (2) `prepare()`: after the loop that hashes the files of `code_dir`, for each library root `walk(root, "", &ll)`, `qsort`, then `h = sg_hash64(name, strlen(name) + 1, h)` and per file `h = sg_hash64(rel, strlen(rel) + 1, h); h = hash_file(full, h);` exactly as for the project's files; and replace `if (!l.gs_count) return false` by "no .gs in `code_dir` and in no library root" (today a project whose only components come from a library is not compiled at all).
+  (3) `comp_source_stamp()`: after the project's metadata, `stamp_file("<project>/.sgpu/libraries.json", ".sgpu/libraries.json", false, &hash)` and for each library root `walk_metadata(root, "", &list)` hashed as the project's list is (name first). A root that does not exist returns false (the normal discovery then reports gsc's error about the missing folder).
+  Nothing else changes: the request to gsc stays `{code, out, shown, project}` (gsc reads the roots file itself through `project`), manifest `source` of a library type is the library file's absolute path (`f->path` is then `code_dir + "/" + that`, which nothing reads). Afterwards I delete `CODE_STAMP` / `write_code_stamp` / `CodeWatch` from `crates/agpu-project` and `tests/libraries/run.mjs reload` must pass without `agpu resolve --watch`. Also seen: `sgpu-player` on macOS has no `--realtime` (tests/gsharp/run.mjs `reload` uses it).
+- **importers**, runtime, clips and sounds (for the lead to pass on; **anim-core** knows): (1) **clips from other files.** `scene_clip_find` only finds the animations inside the skinned mesh's own .glb, so an importer has to merge every clip into every character (hundreds of clips x every character). Wanted: a mesh entry key `"clips": ["anims/run.clips.glb", ...]` (or a project-wide clip list) whose glTF animations are bound to the mesh's skeleton by joint name (by path where names repeat: Synty rigs name both hands' fingers alike), sampled as local TRS. `<name>.clips.glb` as agpu-importers-common writes it is such a file: joint nodes with their rest TRS, animations with linear T / R / S samplers, no mesh; each node's `extras.zero` holds its joint-orient rotation for a loader that wants to retarget. (2) **OGG Vorbis**: `audio.c` looks for `.ogg` but miniaudio decodes it only with `stb_vorbis` compiled in, and `third_party/stb` has no `stb_vorbis.c`; today the sound importer turns .ogg into .wav (10x the size for music). Wanted: `stb_vorbis.c` in the build. (3) **Material maps in scene materials**: a scene material takes `texture` only; `normalTexture`, `ormTexture`, `emissiveTexture` keys would let imported materials (`*.material.json`) keep maps that today survive only inside a model's glTF material. (4) `"animation": {"time": t, "speed": 0}` holds a pose, which `libraries/tools/shoot.py` relies on for pictures: please keep it.
+- **anim-game**, runtime (particles, for the lead to pass on): with `--validation` on macOS every frame of a project that has a ParticleEmitter logs `vkCmdUpdateBuffer(): was called in VkCommandBuffer ... which is now in an invalid state ... VkBuffer ... was destroyed which was used by VkDescriptorSet ...` (a buffer destroyed or regrown while a descriptor set of the frame's command buffer still refers to it). Repro without my project: `build/sgpu-player examples/particles --headless --validation --frames 12` = 116 errors, exit 3; `examples/ui-kit`, `pushover`, `skinning` = 0. tests/animation-playground/run.mjs counts exactly these lines as known and fails on any other; remove that exemption when fixed.

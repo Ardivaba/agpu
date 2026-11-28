@@ -21,6 +21,8 @@ class Plugin:
         if method == "rename":                               # a scene edit (needs the scene.write capability)
             self.editor.set(params["entity"], name=params["name"])
             return {}
+        if method == "editor":                               # any editor method, as asked: {"method", "params"}
+            return self.editor.request(params["method"], **(params.get("params") or {}))
         if method == "drive":                                # n calls to another plugin's service, timed here
             times = []
             for _ in range(params["n"]):

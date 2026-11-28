@@ -99,6 +99,14 @@ namespace Sandbox.Gpu
 	[AttributeUsage( AttributeTargets.Property | AttributeTargets.Field )]
 	public sealed class SizeAttribute : Attribute { public SizeAttribute( int length ) { } }
 
+	/// <summary>
+	/// On a component with Animate: the scratch each instance gets. Joints: the most joints a skeleton it animates has
+	/// (more are left at rest; default 96). Poses: how many scratch poses one Animate call may hold at once (default 8).
+	/// GPU memory per instance is about Joints × (Poses × 48 + 160) bytes.
+	/// </summary>
+	[AttributeUsage( AttributeTargets.Class )]
+	public sealed class AnimationAttribute : Attribute { public int Joints { get; set; } = 96; public int Poses { get; set; } = 8; }
+
 	/// <summary>Execution order of the component type (lower runs first; default 0, ties by name).</summary>
 	[AttributeUsage( AttributeTargets.Class )]
 	public sealed class OrderAttribute : Attribute { public OrderAttribute( int order ) { } }

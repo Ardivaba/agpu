@@ -100,6 +100,11 @@ typedef struct sg_module {
        passes without a device. Appended to every project pass after the `glsl` text (not to module-internal
        programs built with game_module_glsl). malloc'd or NULL. The text is part of each pass's SPIR-V cache key. */
     char*     (*glsl_dir)(const cJSON* project, const char* project_dir);
+    /* Appended (sg_game_file_changed): a file of the project was written after the game started, e.g. by a page
+       that downloads a game's later parts while it runs. path NULL: a batch of them is complete. A file that exists
+       and is EMPTY when a module first wants it is "on its way" (sg_file_pending): the module shows or plays nothing
+       for it, without a diagnostic, and takes it here. Between frames, on the game's thread. */
+    void      (*file_changed)(sg_game* game, void* state, const char* path);
     /* Cross-machine call records ([Rpc] functions of GPU components), shipped reliably by the net module without
        interpreting them. Each record is SG_NET_RECORD_BYTES; its 32-bit word 2 is the routing the net module reads:
        bits 0-7 SG_NET_TO_*, bits 8-15 the destination slot (SG_NET_TO_OWNER), bits 16-23 the origin slot (the host sets

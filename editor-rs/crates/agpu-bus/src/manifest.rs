@@ -78,22 +78,52 @@ impl Plugin {
         Ok(Plugin { id: manifest.id.clone(), eco: eco.to_string(), dir, manifest, raw })
     }
 
+    /// The library a plugin comes from (`None` = the project's own `Editor/`): the part of the id before the `/`.
+    pub fn library(&self) -> Option<&str> {
+        self.id.rsplit_once('/').map(|(library, _)| library)
+    }
+
+    /// The id as `plugin.json` has it, without the library: what `{id}` of hosts.json stands for.
+    pub fn local_id(&self) -> &str {
+        self.id.rsplit_once('/').map(|(_, id)| id).unwrap_or(&self.id)
+    }
+
     pub fn has_capability(&self, capability: &str) -> bool {
         self.manifest.capabilities.iter().any(|c| c == capability)
     }
 }
 
-/// Every `<project>/Editor/<eco>/<plugin>/plugin.json`, sorted by ecosystem then folder. The second value lists
-/// what could not be read (bad JSON, duplicate ids).
+/// Every plugin of a project: `<project>/Editor/<eco>/<plugin>/plugin.json`, then the same under the `Editor/` of
+/// each library the project's `agpu.json` resolves to (`agpu_project::resolve`: `path:` libraries in place, `git:`
+/// ones from the per-user cache, fetched when missing). A library plugin's id is `<library>/<plugin.json id>`.
+/// Sorted by root (the project first, libraries by name), ecosystem, folder. The second value lists what could not
+/// be read (bad JSON, duplicate ids, libraries that did not resolve).
 pub fn discover(project: &Path) -> (Vec<Plugin>, Vec<String>) {
     let (mut plugins, mut problems) = (Vec::<Plugin>::new(), Vec::new());
-    for eco_dir in sorted_dirs(&project.join("Editor")) {
+    discover_root(&project.join("Editor"), None, &mut plugins, &mut problems);
+    let resolution = agpu_project::resolve(project);
+    for (library, editor) in resolution.editor_roots() {
+        discover_root(&editor, Some(&library), &mut plugins, &mut problems);
+    }
+    problems.extend(resolution.errors.iter().map(|e| format!("libraries: {e}")));
+    (plugins, problems)
+}
+
+/// The plugins under one `Editor/` folder. `library`: the library the folder belongs to (`None` = the project).
+pub fn discover_root(editor: &Path, library: Option<&str>, plugins: &mut Vec<Plugin>, problems: &mut Vec<String>) {
+    for eco_dir in sorted_dirs(editor) {
         let eco = file_name(&eco_dir);
         for dir in sorted_dirs(&eco_dir) {
             if !dir.join("plugin.json").is_file() {
                 continue;
             }
-            match Plugin::load(&dir, &eco) {
+            let loaded = Plugin::load(&dir, &eco).map(|mut p| {
+                if let Some(library) = library {
+                    p.id = format!("{library}/{}", p.id);
+                }
+                p
+            });
+            match loaded {
                 Ok(p) if plugins.iter().any(|q| q.id == p.id) => {
                     problems.push(format!("{}: plugin id `{}` is already taken, skipped", dir.display(), p.id))
                 }
@@ -102,7 +132,6 @@ pub fn discover(project: &Path) -> (Vec<Plugin>, Vec<String>) {
             }
         }
     }
-    (plugins, problems)
 }
 
 fn sorted_dirs(dir: &Path) -> Vec<PathBuf> {
@@ -227,7 +256,7 @@ impl HostsConfig {
     pub fn expand(&self, text: &str, project: &Path, plugin: Option<&Plugin>) -> String {
         let mut s = text.replace("{hosts}", &self.dir.to_string_lossy()).replace("{project}", &project.to_string_lossy());
         if let Some(p) = plugin {
-            s = s.replace("{plugin}", &p.dir.to_string_lossy()).replace("{id}", &p.id);
+            s = s.replace("{plugin}", &p.dir.to_string_lossy()).replace("{id}", p.local_id());
         }
         if let (Some(rest), Some(home)) = (s.strip_prefix("~/"), std::env::var_os("HOME")) {
             s = Path::new(&home).join(rest).to_string_lossy().into_owned();
@@ -308,6 +337,10 @@ mod tests {
         let plugin = Plugin { id: "hello".into(), eco: "rust".into(), dir: "/p/Editor/rust/hello".into(), manifest: Manifest::default(), raw: Value::Null };
         assert_eq!(config.expand("{plugin}/target/debug/{id}", Path::new("/p"), Some(&plugin)), "/p/Editor/rust/hello/target/debug/hello");
         assert_eq!(config.expand("{hosts}/python/host.py", Path::new("/p"), None), "/h/python/host.py");
+        // a library plugin: `{id}` is the id of its plugin.json (a file name), not the id on the bus
+        let plugin = Plugin { id: "some-lib/hello".into(), ..plugin };
+        assert_eq!((plugin.library(), plugin.local_id()), (Some("some-lib"), "hello"));
+        assert_eq!(config.expand("{plugin}/.bin/{id}", Path::new("/p"), Some(&plugin)), "/p/Editor/rust/hello/.bin/hello");
         let missing = config.detect("nope");
         assert!(!missing.ok);
         assert!(missing.message.unwrap().contains("brew install nope"));

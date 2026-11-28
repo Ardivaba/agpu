@@ -120,12 +120,15 @@ const tests = {
 
   build() {
     // the compiler: build/gsharp/gsc.exe (incremental dotnet build)
+    const win = process.platform === "win32";
     const dotnetDir = path.join(ROOT, "sgpu", ".tools", "dotnet");
-    const dotnet = fs.existsSync(path.join(dotnetDir, "dotnet.exe")) ? path.join(dotnetDir, "dotnet.exe") : "dotnet";
-    const r = spawnSync(dotnet, ["build", path.join(ROOT, "engine", "Tools", "GSharp", "gsc", "gsc.csproj"), "-c", "Release", "-nologo", "-v", "q"],
-      { encoding: "utf8", env: { ...process.env, DOTNET_ROOT: dotnetDir }, windowsHide: true });
+    const home = path.join(process.env.HOME || "", ".dotnet", "dotnet");
+    const dotnet = fs.existsSync(path.join(dotnetDir, "dotnet.exe")) ? path.join(dotnetDir, "dotnet.exe") : !win && fs.existsSync(home) ? home : "dotnet";
+    const project = [path.join(ROOT, "tools", "gsharp", "gsc", "gsc.csproj"), path.join(ROOT, "engine", "Tools", "GSharp", "gsc", "gsc.csproj")].find(p => fs.existsSync(p));
+    const r = spawnSync(dotnet, ["build", project, "-c", "Release", "-nologo", "-v", "q", "-m:4"],
+      { encoding: "utf8", env: fs.existsSync(dotnetDir) ? { ...process.env, DOTNET_ROOT: dotnetDir } : process.env, windowsHide: true });
     check("build", "gsc builds", r.status === 0, r.status === 0 ? undefined : (r.stdout + r.stderr).split(/\r?\n/).find(l => /error/.test(l)));
-    check("build", "gsc.exe exists", fs.existsSync(path.join(ROOT, "build", "gsharp", "gsc.exe")));
+    check("build", "gsc exists", fs.existsSync(path.join(ROOT, "build", "gsharp", win ? "gsc.exe" : "gsc")));
   },
 
   traced() {

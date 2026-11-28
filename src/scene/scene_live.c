@@ -65,6 +65,40 @@ static void conv_trs(const sg_scene* s, const float* in10, float* t4, float* r4,
     s4[3] = 0;
 }
 
+/* The name of the joint on the other side: a left / right marker swapped (hand_l, hand_L, Hand.L, LeftHand, l_hand,
+   thigh_twist_01_l ...). false when the name has no marker. */
+static bool mirror_name(const char* name, char out[64])
+{
+    static const char* const ends[][2] = { { "_l", "_r" }, { "_L", "_R" }, { ".l", ".r" }, { ".L", ".R" }, { " L", " R" }, { "Left", "Right" }, { "left", "right" } };
+    static const char* const starts[][2] = { { "l_", "r_" }, { "L_", "R_" }, { "Left", "Right" }, { "left", "right" } };
+    static const char* const mids[][2] = { { "_l_", "_r_" }, { "_L_", "_R_" }, { "Left", "Right" }, { "left", "right" } };
+    size_t n = strlen(name);
+    if (n >= 60) return false;
+    for (int side = 0; side < 2; side++) {
+        for (size_t k = 0; k < sizeof ends / sizeof ends[0]; k++) {
+            size_t e = strlen(ends[k][side]);
+            if (n > e && strcmp(name + n - e, ends[k][side]) == 0) { snprintf(out, 64, "%.*s%s", (int)(n - e), name, ends[k][1 - side]); return true; }
+        }
+        for (size_t k = 0; k < sizeof starts / sizeof starts[0]; k++) {
+            size_t e = strlen(starts[k][side]);
+            if (n > e && strncmp(name, starts[k][side], e) == 0) { snprintf(out, 64, "%s%s", starts[k][1 - side], name + e); return true; }
+        }
+        for (size_t k = 0; k < sizeof mids / sizeof mids[0]; k++) {
+            const char* at = strstr(name, mids[k][side]);
+            if (at) { snprintf(out, 64, "%.*s%s%s", (int)(at - name), name, mids[k][1 - side], at + strlen(mids[k][side])); return true; }
+        }
+    }
+    return false;
+}
+
+/* FNV-1a 32: what GPU# writes for a bone or clip name (gsc's {0:hash}) */
+uint32_t scene_name_hash(const char* name)
+{
+    uint32_t h = 2166136261u;
+    for (const unsigned char* p = (const unsigned char*)(name ? name : ""); *p; p++) { h ^= *p; h *= 16777619u; }
+    return h;
+}
+
 sg_result scene_skeleton_build(sg_scene* s, const char* key, uint32_t n, const int32_t* parents, const float* rest10,
                                const float* inv_bind16, const char* const* names, bool live, scene_skeleton* sk)
 {
@@ -102,7 +136,48 @@ sg_result scene_skeleton_build(sg_scene* s, const char* key, uint32_t n, const i
         if (inv_bind16) { if (live) conv_mat(s, inv_bind16 + (size_t)j * 16, ji->inverse_bind); else memcpy(ji->inverse_bind, inv_bind16 + (size_t)j * 16, 64); }
         else m4_identity(ji->inverse_bind);
         if (names && names[j]) snprintf(sk->names[i], 64, "%s", names[j]);
+        ji->name_hash = scene_name_hash(sk->names[i]);
     }
+    /* subtree intervals: a depth-first walk numbers the joints (children in internal order); tout is one past the
+       last number in the joint's subtree. Parents come first, so sizes add up in one backwards pass. */
+    uint32_t* size = calloc(n, 4);
+    uint32_t* next = calloc(n, 4);
+    if (size && next) {
+        for (uint32_t i = n; i-- > 0;) { size[i] += 1; if (sk->joints[i].parent >= 0) size[sk->joints[i].parent] += size[i]; }
+        uint32_t roots = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            int32_t p = sk->joints[i].parent;
+            uint32_t at = p < 0 ? roots : next[p];
+            if (p < 0) roots += size[i]; else next[p] += size[i];
+            sk->joints[i].span = (at & 0xFFFFu) | ((at + size[i]) & 0xFFFFu) << 16;
+            next[i] = at + 1;
+        }
+    }
+    free(size); free(next);
+    for (uint32_t i = 0; i < n; i++) sk->joints[i].mirror = i;
+    for (uint32_t i = 0; i < n; i++) {
+        char other[64];
+        if (!mirror_name(sk->names[i], other)) continue;
+        bool found = false;
+        for (uint32_t k = 0; k < n && !found; k++) if (strcmp(sk->names[k], other) == 0) { sk->joints[i].mirror = k; found = true; }
+        /* exporters that number their joints (b_LeftHand_011 / b_RightHand_08): the names without their digits */
+        char a[64], b[64];
+        size_t na = 0;
+        for (const char* p = other; *p; p++) if (*p < '0' || *p > '9') a[na++] = *p;
+        a[na] = 0;
+        for (uint32_t k = 0; k < n && !found; k++) {
+            size_t nb = 0;
+            for (const char* p = sk->names[k]; *p; p++) if (*p < '0' || *p > '9') b[nb++] = *p;
+            b[nb] = 0;
+            if (k != i && strcmp(a, b) == 0) { sk->joints[i].mirror = k; found = true; }
+        }
+    }
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; i++) {
+        h = (h ^ sk->joints[i].name_hash) * 16777619u;
+        h = (h ^ (uint32_t)sk->joints[i].parent) * 16777619u;
+    }
+    sk->rig_hash = h;
     return SG_OK;
 }
 

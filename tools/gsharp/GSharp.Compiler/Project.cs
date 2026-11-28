@@ -21,8 +21,14 @@ public sealed record GsDiagnostic( string File, int Line, int Column, Severity S
 	}
 }
 
-/// <summary>One source file of the compilation.</summary>
-public sealed record GsSource( string Path, string Shown, string Text );
+/// <summary>
+/// One source file of the compilation. <paramref name="Root"/> is the code root it came from: null for the project's
+/// own Code folder, a library's name for a file of a library's Code folder.
+/// </summary>
+public sealed record GsSource( string Path, string Shown, string Text, string Root = null );
+
+/// <summary>An extra code root of a compilation: the Code folder of a library the project uses.</summary>
+public sealed record GsRoot( string Name, string Dir );
 
 /// <summary>
 /// What a compilation needs: the .gs sources, the project's GLSL components (so .gs code can reference them), the
@@ -91,32 +97,90 @@ public sealed class GsProject
 	/// prepended to paths relative to codeDir in diagnostics and #line directives (e.g. "Code/").
 	/// <paramref name="projectDir"/> (optional) holds project.json and ProjectSettings/Input.config.
 	/// </summary>
-	public static GsProject Load( string codeDir, string shownPrefix, string projectDir )
+	/// <remarks>
+	/// <paramref name="roots"/>: the Code folders of the libraries the project uses, compiled together with codeDir.
+	/// Null = read them from <c>&lt;projectDir&gt;/.sgpu/libraries.json</c> (written by the agpu resolver from agpu.json;
+	/// no such file = no libraries); an empty list = none. A library file is shown by its full path in diagnostics.
+	/// </remarks>
+	public static GsProject Load( string codeDir, string shownPrefix, string projectDir, IReadOnlyList<GsRoot> roots = null )
 	{
 		var p = new GsProject();
 		codeDir = Path.GetFullPath( codeDir );
-		if ( Directory.Exists( codeDir ) )
+		projectDir ??= Path.GetDirectoryName( codeDir );
+		p.LoadRoot( codeDir, shownPrefix, null );
+		foreach ( var root in roots ?? LibraryRoots( projectDir, p.LoadDiagnostics ) )
 		{
-			foreach ( var file in Directory.EnumerateFiles( codeDir, "*.*", SearchOption.AllDirectories ).OrderBy( x => x, StringComparer.Ordinal ) )
+			var dir = Path.GetFullPath( root.Dir );
+			if ( SamePath( dir, codeDir ) ) continue;   // a library compiled as a project of its own
+			if ( p.Roots.Any( r => SamePath( r.Dir, dir ) ) ) continue;
+			if ( !Directory.Exists( dir ) )
 			{
-				var rel = Path.GetRelativePath( codeDir, file ).Replace( '\\', '/' );
-				if ( rel.Split( '/' ).Any( s => s.StartsWith( '.' ) ) ) continue;
-				var ext = Path.GetExtension( file );
-				if ( ext.Equals( ".gs", StringComparison.OrdinalIgnoreCase ) )
-					p.Sources.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ) ) );
-				else if ( ext.Equals( ".glsl", StringComparison.OrdinalIgnoreCase ) )
-					p.GlslComponents.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ) ) );
-				else if ( ext.Equals( ".gsx", StringComparison.OrdinalIgnoreCase ) )
-					p.GsxSources.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ) ) );
-				else if ( ext.Equals( ".css", StringComparison.OrdinalIgnoreCase ) )
-					p.Stylesheets.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ) ) );
+				p.LoadDiagnostics.Add( new GsDiagnostic( "", 0, 0, Severity.Error, $"the Code folder of library '{root.Name}' doesn't exist: {dir} (run `agpu resolve` in the project)" ) );
+				continue;
 			}
+			p.Roots.Add( new GsRoot( root.Name, dir ) );
+			p.LoadRoot( dir, dir.Replace( '\\', '/' ).TrimEnd( '/' ) + "/", root.Name );
 		}
 
-		projectDir ??= Path.GetDirectoryName( codeDir );
 		p.LoadInputActions( projectDir );
 		p.LoadSounds( projectDir );
 		return p;
+	}
+
+	/// <summary>The libraries' code roots that were loaded besides the project's own Code folder.</summary>
+	public List<GsRoot> Roots { get; } = new();
+
+	/// <summary>What loading the sources found wrong (a missing library folder, a file kind a library can't hold).</summary>
+	public List<GsDiagnostic> LoadDiagnostics { get; } = new();
+
+	static bool SamePath( string a, string b ) => string.Equals( a.TrimEnd( '/', '\\' ), b.TrimEnd( '/', '\\' ),
+		OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase );
+
+	void LoadRoot( string dir, string shownPrefix, string root )
+	{
+		if ( !Directory.Exists( dir ) ) return;
+		foreach ( var file in Directory.EnumerateFiles( dir, "*.*", SearchOption.AllDirectories ).OrderBy( x => x, StringComparer.Ordinal ) )
+		{
+			var rel = Path.GetRelativePath( dir, file ).Replace( '\\', '/' );
+			if ( rel.Split( '/' ).Any( s => s.StartsWith( '.' ) ) ) continue;
+			var ext = Path.GetExtension( file );
+			if ( ext.Equals( ".gs", StringComparison.OrdinalIgnoreCase ) )
+				Sources.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ), root ) );
+			else if ( ext.Equals( ".glsl", StringComparison.OrdinalIgnoreCase ) )
+			{
+				// the runtime finds hand-written GLSL components only in the project's own Code folder
+				if ( root is null ) GlslComponents.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ) ) );
+				else if ( GlslComponentScanner.Scan( File.ReadAllText( file ) ) is not null )
+					LoadDiagnostics.Add( new GsDiagnostic( shownPrefix + rel, 1, 0, Severity.Warning, $"a GLSL component in library '{root}' is not loaded: a library's Code holds GPU# (.gs, .gsx, .css); write it in GPU# or copy the file into the project's Code" ) );
+			}
+			else if ( ext.Equals( ".gsx", StringComparison.OrdinalIgnoreCase ) )
+				GsxSources.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ), root ) );
+			else if ( ext.Equals( ".css", StringComparison.OrdinalIgnoreCase ) )
+				Stylesheets.Add( new GsSource( file, shownPrefix + rel, File.ReadAllText( file ), root ) );
+		}
+	}
+
+	/// <summary>
+	/// The code roots <c>&lt;projectDir&gt;/.sgpu/libraries.json</c> lists (<c>{"libraries": [{"name", "code"}]}</c>,
+	/// <c>code</c> null for a library without game code). No file: no libraries.
+	/// </summary>
+	public static List<GsRoot> LibraryRoots( string projectDir, List<GsDiagnostic> diagnostics = null )
+	{
+		var roots = new List<GsRoot>();
+		if ( projectDir is null ) return roots;
+		var path = Path.Combine( projectDir, ".sgpu", "libraries.json" );
+		if ( !File.Exists( path ) ) return roots;
+		if ( Json.Get( Json.Parse( File.ReadAllText( path ) ), "libraries" ) is not List<object> list )
+		{
+			diagnostics?.Add( new GsDiagnostic( "", 0, 0, Severity.Error, $"{path.Replace( '\\', '/' )} is not readable: run `agpu resolve` in the project" ) );
+			return roots;
+		}
+		foreach ( var entry in list )
+		{
+			if ( Json.Get( entry, "name" ) is string name && Json.Get( entry, "code" ) is string code && code.Length > 0 )
+				roots.Add( new GsRoot( name, code ) );
+		}
+		return roots;
 	}
 
 	void LoadInputActions( string projectDir )

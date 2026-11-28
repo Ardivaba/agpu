@@ -1,0 +1,7 @@
+{
+  "name": "agpu-unitypackage",
+  "version": "0.1.0",
+  "description": "Unity packages (.unitypackage) as an asset source, with importers for Unity materials and prefabs.",
+  "license": "MIT",
+  "libraries": { "agpu-importers-common": "path:../agpu-importers-common" }
+}

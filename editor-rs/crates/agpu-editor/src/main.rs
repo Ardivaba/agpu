@@ -1,7 +1,11 @@
 //! The A&GPU editor: a GPUI shell around the running game.
 //!
-//!   agpu-editor [project] [--mode native|texture] [--gallery] [--background] [--points] [--size WxH]
-//!               [--script "SECONDS:ACTION;..."]
+//!   agpu-editor [project | --project FOLDER] [--scene NAME] [--mode native|texture] [--gallery] [--background] [--points] [--size WxH]
+//!               [--read-only] [--script "SECONDS:ACTION;..."]
+//!
+//! --read-only   (or AGPU_READ_ONLY=1; --writable undoes it) nothing of the project is written: scene.save refuses, no
+//!               layout, recovery or thumbnail file, no asset file operation. tools/shoot.py passes it for projects
+//!               under examples/.
 //!
 //! The project's `Editor/<ecosystem>/<plugin>` plugins run in their hosts through the bus (crates/agpu-bus).
 //! --gallery shows an in-process view with every widget instead (for work on the renderer).
@@ -16,19 +20,51 @@
 //! --script      timed actions for tests, `;`-separated `SECONDS:ACTION`:
 //!               pause, play, stop, quit, resize:WxH, palette, palette-type:TEXT, palette-run,
 //!               ui:PLUGIN/VIEW/ID:KIND[:VALUE] (a widget event, VALUE as JSON or text), type:PLUGIN/VIEW/ID:TEXT
-//!               (keys into a field), tab:PLUGIN/VIEW, dock:left|right|bottom:PIXELS, select:ENTITY,
-//!               kill:HOST, restart:HOST, command:ID (editor.record and editor.screenshot are the toolbar's
-//!               record / stop and camera buttons), move:PLUGIN/VIEW:left|right|bottom (a view to another dock),
-//!               tile:left|right|bottom (a dock shows all its views at once instead of tabs; again: tabs)
+//!               (keys into a field), tab:PLUGIN/VIEW, tile:PLUGIN/VIEW (its dock: tabs <-> tiles), select:ENTITY,
+//!               drag:PLUGIN/VIEW:TARGET:ZONE (TARGET: window, or a view = the dock holding it; ZONE: left, right,
+//!               top, bottom, center, tab:N),
+//!               kill:HOST, restart:HOST, command:ID (editor.record, editor.screenshot, layout.reset,
+//!               view.close.PLUGIN/VIEW, view.show.PLUGIN/VIEW, ...)
 //!
-//! Prints "AGPU_WINDOW <CGWindowID>" once the window exists (for `screencapture -l`) and "AGPU_RESULT {json}" on quit.
+//!               Projects (they work with no project open too): command:project.open FOLDER [--scene NAME],
+//!               command:project.open (the project page), command:project.new {"name":..,"location":..,"template":
+//!               "empty"|"example:NAME","plugins":["rust","go"]}, command:project.new (the form), command:project.close,
+//!               command:project.recent N, command:scene.open NAME, command:scene.next, form:FIELD:VALUE (path, name,
+//!               location, template, plugins), form-submit, back
+//!
+//!               The asset browser: assets:VERB[:ARGS] (folder, click, double-click, focus-search, type, key, scroll,
+//!               size, expand, menu, menu-pick, confirm, user, zoom, turn, drag, report: assets/mod.rs) and its
+//!               commands (command:asset.rename a.png b.png, command:assets.search type:model, ...)
+//!
+//! Without a project argument the editor starts on its project page (recent projects, examples, new project).
+//! Recent projects are kept in ~/Library/Application Support/agpu (AGPU_DATA_DIR overrides it: tests set it).
+//!
+//! Prints "AGPU_PROJECT {json}" for every project opened, "AGPU_PROJECTS {json}" on quit (page, project, errors),
+//! "AGPU_WINDOW <CGWindowID>" once the window exists (for `screencapture -l`) and "AGPU_RESULT {json}" on quit.
 #[cfg(feature = "bus")]
 mod bus;
+mod assets;
+mod camera;
+mod docks;
 mod ext;
+mod hierarchy;
+mod inspector;
+mod json_keep;
+mod ops;
+mod perf;
+mod project;
+mod gizmo;
+mod layout;
+mod libraries_panel;
+mod math;
+mod native_input;
 mod recorder;
+mod scene_view;
+mod schema;
 mod shell;
 mod state;
 mod ui;
+mod welcome;
 
 use gpui::{App, Bounds, WindowBounds, WindowOptions, point, prelude::*, px, size};
 use objc2::msg_send;
@@ -42,13 +78,20 @@ pub enum Mode {
     Texture,
 }
 
+#[derive(Clone)]
 pub struct Options {
+    /// The open project's folder (set by `welcome::Root` for each shell it makes).
     pub project: PathBuf,
+    /// The scene asked for (`--scene`, `scene.open`): a name of sgpu.scenes, an index or a scene file.
+    pub scene: Option<String>,
     pub mode: Mode,
     pub background: bool,
     pub points: bool,
     /// The in-process widget gallery instead of the project's plugins (renderer work).
     pub gallery: bool,
+    /// `--read-only` (or AGPU_READ_ONLY=1): no file of the project is written: not the scene, not the layout, not the
+    /// recovery file, no asset operation. Edits still change the document in memory and the running game.
+    pub read_only: bool,
     /// (seconds, the action's text)
     pub script: Vec<(f64, String)>,
     pub size: (f32, f32),
@@ -61,9 +104,10 @@ pub fn parse_size(text: &str) -> (f32, f32) {
     (w.parse().expect("a width"), h.parse().expect("a height"))
 }
 
-fn options() -> Options {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let mut o = Options { project: repo.join("examples/polyglot-editor"), mode: Mode::Native, background: false, points: false, gallery: false, script: Vec::new(), size: (1280.0, 800.0), origin: None };
+/// The options, and the project named on the command line (none: the editor starts on its project page).
+fn options() -> (Options, Option<PathBuf>) {
+    let mut start = None;
+    let mut o = Options { project: PathBuf::new(), scene: None, mode: Mode::Native, background: false, points: false, gallery: false, read_only: std::env::var("AGPU_READ_ONLY").is_ok_and(|v| !v.is_empty() && v != "0"), script: Vec::new(), size: (1280.0, 800.0), origin: None };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -75,8 +119,12 @@ fn options() -> Options {
                 }
             }
             "--background" => o.background = true,
+            "--project" => start = Some(PathBuf::from(args.next().expect("--project FOLDER"))),
+            "--scene" => o.scene = Some(args.next().expect("--scene NAME")),
             "--points" => o.points = true,
             "--gallery" => o.gallery = true,
+            "--read-only" => o.read_only = true,
+            "--writable" => o.read_only = false,
             "--size" => o.size = parse_size(&args.next().expect("--size WxH")),
             "--origin" => {
                 let text = args.next().expect("--origin X,Y");
@@ -90,16 +138,17 @@ fn options() -> Options {
                 }
             }
             other if other.starts_with('-') => panic!("unknown option {other}"),
-            other => o.project = PathBuf::from(other),
+            other => start = Some(PathBuf::from(other)),
         }
     }
-    o.project = o.project.canonicalize().expect("the project folder");
-    o
+    // a path that is no project is not fatal: the window opens on a page that says why
+    (o, start.map(|path| std::path::absolute(&path).unwrap_or(path)))
 }
 
 fn main() {
-    let options = options();
+    let (options, start) = options();
     let background = options.background;
+    project::BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
     // a test's script may never get a frame (macOS does not draw a window that is fully covered): the clock ends it too
     if let Some((last, _)) = options.script.iter().rev().find(|(_, a)| a == "quit") {
         let limit = Duration::from_secs_f64(*last + 8.0);
@@ -133,7 +182,8 @@ fn main() {
         let window = cx
             .open_window(window_options, |window, cx| {
                 window.set_window_title("A&GPU editor");
-                cx.new(|cx| shell::Shell::new(options, window, cx))
+                let start = start.map(|path| (path, options.scene.clone()));
+                cx.new(|cx| welcome::Root::new(options, start, cx))
             })
             .expect("open the window");
         window
@@ -155,6 +205,15 @@ fn main() {
                 }
             })
             .ok();
+        // the close button asks about unsaved edits first (welcome::Root::should_close)
+        window
+            .update(cx, |_, window, cx| {
+                let root = cx.entity().downgrade();
+                window.on_window_should_close(cx, move |_, cx| root.update(cx, |root, cx| root.should_close(cx)).unwrap_or(true));
+            })
+            .ok();
+        // closing the window ends the editor (the root's shell is dropped with it: the layout is saved, the scene is not)
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
         if !background {
             cx.activate(true);
         }

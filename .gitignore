@@ -107,3 +107,7 @@ __pycache__/
 /examples/basedefense/textures/hud-kit.png
 # data baked from Synty Sidekick characters
 /examples/*/ragdoll/sidekick-*
+# the animation playground: Sidekick soldiers and Synty animation clips converted from the developer's packs
+# (examples/animation-playground/tools/build-assets.mjs rebuilds them), and the clip catalogue generated from them
+/examples/animation-playground/models/
+/examples/animation-playground/Code/ClipCatalog.gs

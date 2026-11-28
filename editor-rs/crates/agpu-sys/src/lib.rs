@@ -8,6 +8,8 @@
 
 use std::ffi::{c_char, c_void};
 
+pub mod components;
+
 pub type sg_result = i32;
 pub const SG_OK: sg_result = 0;
 pub const SG_ERROR: sg_result = -1;
@@ -117,4 +119,119 @@ unsafe extern "C" {
     pub fn sg_input_mouse_wheel(game: *mut sg_game, notches: f32);
     pub fn sg_input_mouse_delta(game: *mut sg_game, dx: f32, dy: f32);
     pub fn sg_input_focus_lost(game: *mut sg_game);
+}
+
+// ---------------------------------------------------------------- editor: camera, views, picking, drawing (scene view)
+
+pub const SG_RENDER_GRID: u32 = 1 << 0;
+pub const SG_RENDER_OUTLINE: u32 = 1 << 1;
+pub const SG_RENDER_LINES: u32 = 1 << 2;
+pub const SG_RENDER_GIZMOS: u32 = 1 << 3;
+pub const SG_RENDER_HIDE_EDITOR_ONLY: u32 = 1 << 4;
+pub const SG_RENDER_GAME_CAMERA: u32 = 1 << 5;
+pub const SG_RENDER_OVERLAY: u32 = 1 << 6;
+
+pub const SG_OVERLAY_LINES: u32 = 0;
+pub const SG_OVERLAY_TRIANGLES: u32 = 1;
+pub const SG_OVERLAY_SPRITES: u32 = 2;
+pub const SG_OVERLAY_ON_TOP: u32 = 1 << 0;
+pub const SG_OVERLAY_SPRITE_PIXELS: u32 = 1 << 3;
+
+pub const SG_TEXT_SCREEN: u32 = 1 << 4;
+pub const SG_TEXT_ALIGN_CENTER: u32 = 1 << 8;
+pub const SG_TEXT_VALIGN_CENTER: u32 = 1 << 10;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_render_camera {
+    pub size: u32,
+    pub valid: u32,
+    pub frame: u64,
+    pub view: [f32; 16],
+    pub projection: [f32; 16],
+    pub position: [f32; 3],
+    pub field_of_view: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_entity_pose {
+    pub size: u32,
+    pub id: u32,
+    pub valid: u32,
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+    pub scale: [f32; 3],
+}
+
+/// Colours are RGBA8 sRGB, bytes r, g, b, a (0xAABBGGRR as a little-endian u32).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_line {
+    pub a: [f32; 3],
+    pub color_a: u32,
+    pub b: [f32; 3],
+    pub color_b: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_overlay_vertex {
+    pub position: [f32; 3],
+    pub color: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct sg_overlay_batch {
+    pub size: u32,
+    pub primitive: u32,
+    pub first: u32,
+    pub count: u32,
+    pub flags: u32,
+    pub line_width: f32,
+    pub depth_bias: f32,
+    pub texture: i32,
+    pub sprite_size: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct sg_overlay_text {
+    pub size: u32,
+    pub flags: u32,
+    pub text: *const c_char,
+    pub position: [f32; 3],
+    pub offset: [f32; 2],
+    pub color: u32,
+    pub outline_color: u32,
+    pub font_size: f32,
+    pub outline: f32,
+    pub angle: f32,
+    pub weight: f32,
+    pub axis_x: [f32; 3],
+    pub axis_y: [f32; 3],
+}
+
+unsafe extern "C" {
+    pub fn sg_game_set_playing(game: *mut sg_game, playing: i32);
+    pub fn sg_game_step(game: *mut sg_game, ticks: u32) -> sg_result;
+    /// Used by `sg_game_render` only while the game is in edit mode (SG_GAME_EDITOR at load and not playing).
+    pub fn sg_game_set_editor_camera(game: *mut sg_game, view16: *const f32, proj16: *const f32);
+    pub fn sg_game_get_render_camera(game: *mut sg_game, camera: *mut sg_render_camera) -> sg_result;
+    pub fn sg_game_get_entity_poses(game: *mut sg_game, ids: *const u32, count: u32, poses: *mut sg_entity_pose) -> sg_result;
+    pub fn sg_game_set_authoring_overlay(game: *mut sg_game, enabled: i32);
+
+    /// The scene from any camera into a view of its own, without a simulation step. flags: SG_RENDER_*.
+    pub fn sg_game_render_view(game: *mut sg_game, view: *mut sg_view, view16: *const f32, proj16: *const f32, flags: u32) -> sg_result;
+    pub fn sg_game_release_view(game: *mut sg_game, view: *mut sg_view);
+    pub fn sg_game_pick_view(game: *mut sg_game, view: *mut sg_view, x: u32, y: u32, entity_id: *mut u32) -> sg_result;
+    pub fn sg_game_pick_view_async(game: *mut sg_game, view: *mut sg_view, x: u32, y: u32) -> sg_result;
+    /// SG_OK with the id once it is there, 1 before.
+    pub fn sg_game_pick_view_poll(game: *mut sg_game, view: *mut sg_view, entity_id: *mut u32) -> sg_result;
+    pub fn sg_game_pick_rect(game: *mut sg_game, view: *mut sg_view, x0: u32, y0: u32, x1: u32, y1: u32, ids: *mut u32, max_ids: u32, count: *mut u32) -> sg_result;
+
+    pub fn sg_game_set_lines(game: *mut sg_game, lines: *const sg_line, count: u32) -> sg_result;
+    pub fn sg_game_set_overlay(game: *mut sg_game, vertices: *const sg_overlay_vertex, vertex_count: u32, batches: *const sg_overlay_batch, batch_count: u32) -> sg_result;
+    pub fn sg_game_set_overlay_text(game: *mut sg_game, texts: *const sg_overlay_text, count: u32) -> sg_result;
 }

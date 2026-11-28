@@ -201,6 +201,18 @@ sealed class Unit
 		if ( description is not null ) sb.Append( "//@ description " ).Append( Translator.Quote( description ) ).Append( '\n' );
 		if ( orderAttr is not null && orderAttr.ConstructorArguments.Length > 0 )
 			sb.Append( "//@ order " ).Append( Convert.ToInt32( orderAttr.ConstructorArguments[0].Value, CultureInfo.InvariantCulture ) ).Append( '\n' );
+		// [Animation( Joints = 96, Poses = 8 )]: the scratch the native side gives a type with Animate (comp_parse.c)
+		var animAttr = Type.Attr( "Animation" );
+		if ( animAttr is not null )
+		{
+			int joints = 96, poses = 8;
+			foreach ( var na in animAttr.NamedArguments )
+			{
+				if ( na.Key == "Joints" ) joints = Convert.ToInt32( na.Value.Value, CultureInfo.InvariantCulture );
+				if ( na.Key == "Poses" ) poses = Convert.ToInt32( na.Value.Value, CultureInfo.InvariantCulture );
+			}
+			sb.Append( "//@ anim joints=" ).Append( joints ).Append( " poses=" ).Append( poses ).Append( '\n' );
+		}
 	}
 
 	void CollectFields()
@@ -461,7 +473,7 @@ sealed class Unit
 		if ( upImpl is not null && upImpl.InSource() ) Request( new FuncKey( upImpl, FuncMode.Self, null ), forcedName: "OnUpAt" );
 
 		// OnPhysicsBody( StepBody body ) and its cull box, ShouldDraw(): by name (GLSL detects them the same way)
-		foreach ( var name in new[] { "OnPhysicsBody", "PhysicsBodyBounds", "ShouldDraw" } )
+		foreach ( var name in new[] { "OnPhysicsBody", "PhysicsBodyBounds", "ShouldDraw", "Animate" } )
 		{
 			var virt = baseType.GetMembers( name ).OfType<IMethodSymbol>().FirstOrDefault();
 			var impl = virt is null ? null : Symbols.Implementation( Type, virt );

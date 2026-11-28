@@ -1,0 +1,4 @@
+newmtl wood
+Kd 0.8 0.6 0.4
+Ns 20
+map_Kd textures/wood.png

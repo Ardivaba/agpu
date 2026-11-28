@@ -182,6 +182,15 @@ bool sg_file_exists(const char* path)
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+bool sg_file_pending(const char* path)
+{
+    wchar_t* w = widen(path);
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, &d);
+    free(w);
+    return ok && !(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && d.nFileSizeHigh == 0 && d.nFileSizeLow == 0;
+}
+
 bool sg_dir_exists(const char* path)
 {
     wchar_t* w = widen(path);

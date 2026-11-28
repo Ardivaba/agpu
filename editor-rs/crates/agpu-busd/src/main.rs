@@ -17,6 +17,13 @@ const HELP: &str = "agpu-bus: the A&GPU editor's message hub, headless (bus prot
                                               services; exit code 0 when all pass; --verbose prints the host's log
   agpu-bus call <project> <service> <method> [params JSON]     call a plugin's service as the editor, print the answer
   agpu-bus event <project> <plugin> <view> <id> <kind> [value JSON]   send one UI event, print the tree after it
+  agpu-bus play <project> <step>...           one run with every view open, the steps in order:
+                                                <plugin>/<view>/<id>:<kind>[:<value JSON>]   a UI event; several joined
+                                                                with `+` are sent at the same moment
+                                                reload:<plugin> hot reload, as after an edit
+                                                command:<id>    run a command          wait:<ms>   let messages settle
+                                                kill:<host>     kill a host's process and wait until it runs again
+                                                show            every view's texts, one line per view
   agpu-bus bench [<project>] [--n 1000]       round-trip times; default project: the reference host's
   agpu-bus toolchains [<project>]             which runtimes are present (all of hosts.json, or the project's)
 
@@ -265,6 +272,80 @@ fn event(args: &Args) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Several steps against one running hub, with every view open as in the editor (so `ui.invalidate` renders).
+fn play(args: &Args) -> Result<bool, String> {
+    let project = args.words.get(1).ok_or("play needs <project> <step>...")?;
+    let hub = open(project, args)?;
+    let views = hub.views();
+    for view in &views {
+        hub.open_view(&view.plugin, &view.view);
+    }
+    let settle = |ms: u64| std::thread::sleep(Duration::from_millis(ms));
+    settle(500);
+    let mut ok = true;
+    for step in &args.words[2..] {
+        println!("> {step}");
+        let outcome: Result<(), String> = if step == "show" {
+            for view in &views {
+                match hub.render(&view.plugin, &view.view) {
+                    Ok(tree) => println!("  {:<14} {}", view.plugin, ui::texts(&tree).iter().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(" | ")),
+                    Err(e) => {
+                        println!("  {:<14} render failed: {e}", view.plugin);
+                        ok = false;
+                    }
+                }
+            }
+            Ok(())
+        } else if let Some(ms) = step.strip_prefix("wait:") {
+            ms.parse().map(settle).map_err(|_| "wait:<ms>".to_string())
+        } else if let Some(command) = step.strip_prefix("command:") {
+            hub.command(command).map_err(|e| e.to_string())
+        } else if let Some(host) = step.strip_prefix("kill:") {
+            let before = hub.hosts().into_iter().find(|h| h.host == host).and_then(|h| h.pid).ok_or(format!("no running host `{host}`"))?;
+            hub.kill_host(host);
+            let deadline = Instant::now() + Duration::from_secs(120);
+            loop {
+                settle(50);
+                match hub.hosts().into_iter().find(|h| h.host == host) {
+                    Some(h) if h.status == HostStatus::Running && h.pid.is_some() && h.pid != Some(before) => break Ok(println!("  {host}: pid {before} killed, runs again as pid {}", h.pid.unwrap_or(0))),
+                    Some(h) if matches!(h.status, HostStatus::Failed(_) | HostStatus::Disabled(_)) => break Err(status_text(&h.status)),
+                    _ if Instant::now() > deadline => break Err(format!("{host} did not come back")),
+                    _ => {}
+                }
+            }
+        } else if let Some(plugin) = step.strip_prefix("reload:") {
+            let reload = hub.reload_plugin(plugin);
+            println!("  {plugin}: {} in {:.0} ms", if reload.ok { "reloaded" } else { "NOT reloaded" }, reload.ms);
+            reload.error.map_or(Ok(()), Err)
+        } else {
+            let send = |event: &str| -> Result<(), String> {
+                let (address, rest) = event.split_once(':').ok_or("a step is <plugin>/<view>/<id>:<kind>[:<value JSON>], command:<id>, reload:<plugin>, kill:<host>, wait:<ms> or show")?;
+                let (kind, value) = rest.split_once(':').map_or((rest, None), |(k, v)| (k, Some(v.to_string())));
+                // a library plugin's id has a `/` in it (`<library>/<plugin>`): match the known views first
+                let known = views.iter().find_map(|v| Some((v.plugin.as_str(), v.view.as_str(), address.strip_prefix(&format!("{}/{}/", v.plugin, v.view))?)));
+                let (plugin, view, id) = match (known, &address.splitn(3, '/').collect::<Vec<_>>()[..]) {
+                    (Some(found), _) => found,
+                    (None, [plugin, view, id]) => (*plugin, *view, *id),
+                    _ => return Err(format!("`{address}` is not <plugin>/<view>/<id>")),
+                };
+                hub.event(plugin, view, id, kind, json_arg(value.as_ref(), Value::Null)?).map_err(|e| e.to_string())
+            };
+            std::thread::scope(|scope| {
+                let sent: Vec<_> = step.split('+').map(|event| scope.spawn(move || send(event))).collect();
+                sent.into_iter().map(|thread| thread.join().unwrap_or(Err("the sender panicked".into()))).collect()
+            })
+        };
+        if let Err(e) = outcome {
+            println!("  FAILED: {e}");
+            ok = false;
+        }
+        settle(150);
+    }
+    print_logs(&hub, args.verbose);
+    hub.shutdown();
+    Ok(ok)
+}
+
 /// Microseconds: median, 95th percentile, mean, minimum.
 fn stats(mut us: Vec<f64>) -> String {
     if us.is_empty() {
@@ -381,6 +462,7 @@ fn main() -> ExitCode {
         Some("conformance") => conformance_command(&args),
         Some("call") => call(&args),
         Some("event") => event(&args),
+        Some("play") => play(&args),
         Some("bench") => bench(&args),
         Some("toolchains") => toolchains(&args),
         Some("help") | None => {

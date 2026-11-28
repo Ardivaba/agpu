@@ -9,6 +9,7 @@
  * stays warm, so hot reload on save is fast), falling back to a one-shot `gsc` run.
  */
 #include "comp_gsharp.h"
+#include "cJSON.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -229,6 +230,32 @@ static bool compiler_stamp(char* out, size_t cap, const char* tools)
     return true;
 }
 
+
+/* The game code of the project's libraries: <project>/.sgpu/libraries.json, {"libraries": [{"name", "code": path |
+   null}]}, written by the libraries resolver (gsc reads the same file and compiles those roots with Code/). */
+#define GS_MAX_LIBRARIES 32
+static uint32_t library_roots(const char* project, char (*dirs)[1024], char (*names)[128], uint32_t max)
+{
+    char path[1200];
+    snprintf(path, sizeof path, "%s/.sgpu/libraries.json", project);
+    char* text = sg_file_exists(path) ? sg_read_file(path, NULL) : NULL;
+    if (!text) return 0;
+    cJSON* root = cJSON_Parse(text);
+    free(text);
+    uint32_t n = 0;
+    const cJSON* e;
+    cJSON_ArrayForEach(e, cJSON_GetObjectItem(root, "libraries")) {
+        const cJSON* code = cJSON_GetObjectItem(e, "code");
+        const cJSON* name = cJSON_GetObjectItem(e, "name");
+        if (n >= max || !cJSON_IsString(code) || !code->valuestring[0]) continue;
+        snprintf(dirs[n], 1024, "%s", code->valuestring);
+        snprintf(names[n], 128, "%s", cJSON_IsString(name) ? name->valuestring : "");
+        n++;
+    }
+    cJSON_Delete(root);
+    return n;
+}
+
 bool comp_source_stamp(const char* code_dir, const char* rel_prefix, uint64_t* stamp)
 {
     if (!code_dir || !code_dir[0] || !rel_prefix || !stamp) return false;
@@ -249,11 +276,26 @@ bool comp_source_stamp(const char* code_dir, const char* rel_prefix, uint64_t* s
     }
     free(list.items);
     sg_path_dir(root, project, sizeof project);
-    const char* extra[] = { "project.json", "ProjectSettings/Input.config", "../ProjectSettings/Input.config" };
-    for (int i = 0; i < 3; i++) {
+    const char* extra[] = { "project.json", "ProjectSettings/Input.config", "../ProjectSettings/Input.config", ".sgpu/libraries.json" };
+    for (int i = 0; i < 4; i++) {
         char path[1100];
         int length = snprintf(path, sizeof path, "%s/%s", project, extra[i]);
         if (length < 0 || (size_t)length >= sizeof path || !stamp_file(path, extra[i], false, &hash)) return false;
+    }
+    {   /* the libraries' game code: a change there is a change of the sources */
+        static char dirs[GS_MAX_LIBRARIES][1024], names[GS_MAX_LIBRARIES][128];
+        uint32_t nl = library_roots(project, dirs, names, GS_MAX_LIBRARIES);
+        for (uint32_t k = 0; k < nl; k++) {
+            gs_meta_list ll = { 0 };
+            if (!walk_metadata(dirs[k], "", &ll)) { free(ll.items); return false; }
+            if (ll.count > 1) qsort(ll.items, ll.count, sizeof *ll.items, cmp_rel);
+            hash = sg_hash64(names[k], strlen(names[k]) + 1, hash);
+            for (uint32_t i = 0; i < ll.count; i++) {
+                hash = sg_hash64(ll.items[i].rel, strlen(ll.items[i].rel) + 1, hash);
+                hash = hash_metadata(hash, &ll.items[i].write_time, ll.items[i].size_low, ll.items[i].size_high);
+            }
+            free(ll.items);
+        }
     }
     bool found = false;
     if (!compiler_metadata(&hash, &found, sg_process_tool_dir())) return false;
@@ -540,11 +582,15 @@ static bool prepare(const char* code_dir, const char* rel_prefix, const char* to
     *result = SG_OK;
     gs_list l = { 0 };
     walk(code_dir, "", &l);
-    if (!l.gs_count) { free(l.rel); return false; }
-    qsort(l.rel, l.count, sizeof *l.rel, cmp_rel);
-
     char project[1024];
     sg_path_dir(code_dir, project, sizeof project);
+    static char lib_dirs[GS_MAX_LIBRARIES][1024], lib_names[GS_MAX_LIBRARIES][128];
+    uint32_t lib_count = library_roots(project, lib_dirs, lib_names, GS_MAX_LIBRARIES), lib_sources = 0;
+    gs_list libs[GS_MAX_LIBRARIES] = { 0 };
+    for (uint32_t k = 0; k < lib_count; k++) { walk(lib_dirs[k], "", &libs[k]); lib_sources += libs[k].gs_count; }
+    if (!l.gs_count && !lib_sources) { free(l.rel); for (uint32_t k = 0; k < lib_count; k++) free(libs[k].rel); return false; }
+    if (l.count > 1) qsort(l.rel, l.count, sizeof *l.rel, cmp_rel);
+
     uint64_t h = sg_hash64(GS_VERSION, strlen(GS_VERSION), 1469598103934665603ull);
     h = sg_hash64(rel_prefix, strlen(rel_prefix), h);
     for (uint32_t i = 0; i < l.count; i++) {
@@ -554,6 +600,17 @@ static bool prepare(const char* code_dir, const char* rel_prefix, const char* to
         h = hash_file(full, h);
     }
     free(l.rel);
+    for (uint32_t k = 0; k < lib_count; k++) {   /* the libraries' game code, compiled with the project's */
+        if (libs[k].count > 1) qsort(libs[k].rel, libs[k].count, sizeof *libs[k].rel, cmp_rel);
+        h = sg_hash64(lib_names[k], strlen(lib_names[k]) + 1, h);
+        for (uint32_t i = 0; i < libs[k].count; i++) {
+            char full[1600];
+            snprintf(full, sizeof full, "%s/%s", lib_dirs[k], libs[k].rel[i]);
+            h = sg_hash64(libs[k].rel[i], strlen(libs[k].rel[i]) + 1, h);
+            h = hash_file(full, h);
+        }
+        free(libs[k].rel);
+    }
     const char* extra[] = { "project.json", "ProjectSettings/Input.config", "../ProjectSettings/Input.config" };
     for (int i = 0; i < 3; i++) {
         char p[1100];

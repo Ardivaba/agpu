@@ -1,0 +1,131 @@
+{ "schema": 1,
+ "camera": { "position": [ 0, 2.2, -6.5 ], "target": [ 0, 1.1, 0 ], "fov": 55 },
+ "environment": { "sky_top": [ 0.16, 0.3, 0.62 ], "sky_horizon": [ 0.7, 0.78, 0.88 ],
+  "sun": { "direction": [ -0.45, -0.75, 0.5 ], "color": [ 1, 0.93, 0.82 ], "intensity": 3.2, "shadows": true }, "ambient": [ 0.3, 0.33, 0.38 ],
+  "shadows": { "distance": 70, "bias": 0.05, "normalBias": 0.04, "softness": 1, "strength": 1 } }, "materials": [
+  { "name": "ground", "color": [ 0.33, 0.35, 0.33, 1 ], "roughness": 0.92 },
+  { "name": "crate", "color": [ 0.78, 0.52, 0.2, 1 ], "roughness": 0.7 } ], "meshes": [
+  { "name": "ground", "primitive": "box", "size": [ 400, 2, 400 ] },
+  { "name": "crate", "primitive": "box", "size": [ 0.42, 0.42, 0.42 ] },
+  { "name": "soldier0", "gltf": "models/soldiers/ScifiSoldier_01.glb" },
+  { "name": "soldier1", "gltf": "models/soldiers/ScifiSoldier_02.glb" },
+  { "name": "soldier2", "gltf": "models/soldiers/ScifiSoldier_03.glb" },
+  { "name": "soldier3", "gltf": "models/soldiers/ScifiSoldier_04.glb" },
+  { "name": "soldier4", "gltf": "models/soldiers/ScifiSoldier_05.glb" },
+  { "name": "soldier5", "gltf": "models/soldiers/ScifiSoldier_06.glb" } ], "entities": [
+  { "id": 1, "name": "Ground", "mesh": "ground", "material": "ground", "position": [ 0, -1, 0 ],
+   "body": { "type": "static", "shape": "box", "size": [ 400, 2, 400 ] } },
+  { "id": 2, "name": "Director", "position": [ 0, 0, 0 ], "components": [
+    { "type": "Playground", "Crowd": 10, "MaxCrowd": 10, "Player": 10, "Ground": 1, "GroundThickness": 2, "Dust": 4, "Sparks": 5, "Crates": 24 } ] },
+  { "id": 3, "name": "Camera", "position": [ 0, 0, 0 ], "components": [
+    { "type": "OrbitCamera", "Target": 10, "Director": 2 } ] },
+  { "id": 4, "name": "Dust", "position": [ 0, 0, 0 ], "components": [
+    { "type": "ParticleEmitter", "Rate": 0, "Lifetime": [ 0.5, 1.1 ], "Shape": "Sphere", "Radius": 3, "Direction": [ 0, 0, 1 ], "ConeAngle": 70, "Speed": [ 10, 45 ], "Gravity": [ 0, 0, 18 ], "Drag": 2.2, "Size": [ 3, 9, 14, 18 ], "Color0": [ 0.62, 0.58, 0.5, 0 ], "Color1": [ 0.62, 0.58, 0.5, 0.42 ], "Color2": [ 0.6, 0.57, 0.5, 0.22 ], "Color3": [ 0.6, 0.57, 0.5, 0 ], "ColorTimes": [ 0, 0.15, 0.6, 1 ], "Blend": "Alpha", "Lighting": 1, "Brightness": 1 } ] },
+  { "id": 5, "name": "Sparks", "position": [ 0, 0, 0 ], "components": [
+    { "type": "ParticleEmitter", "Rate": 0, "Lifetime": [ 0.35, 0.9 ], "Shape": "Sphere", "Radius": 1, "Direction": [ 0, 0, 1 ], "ConeAngle": 55, "Speed": [ 120, 420 ], "Gravity": [ 0, 0, -500 ], "Drag": 0.6, "Size": [ 2.4, 2, 1.4, 0.6 ], "Color0": [ 1, 0.95, 0.7, 1 ], "Color1": [ 1, 0.7, 0.25, 1 ], "Color2": [ 1, 0.4, 0.1, 0.8 ], "Color3": [ 0.8, 0.2, 0.05, 0 ], "ColorTimes": [ 0, 0.2, 0.6, 1 ], "Blend": "Additive", "Lighting": 0, "Brightness": 6, "CollidePlane": true, "PlaneHeight": 0, "Bounce": 0.4, "Friction": 0.3, "CollisionRadius": 0.5 } ] },
+  { "id": 10, "name": "Player", "mesh": "soldier0", "position": [ 0, 0, 0 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 0 } ] },
+  { "id": 100, "name": "Soldier 1", "mesh": "soldier1", "position": [ 2.588, 0, 1.971 ], "rotation": [ 0, 0.355, 0, 0.935 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 1 } ] },
+  { "id": 101, "name": "Soldier 2", "mesh": "soldier2", "position": [ -0.163, 0, 3.77 ], "rotation": [ 0, 0.999, 0, -0.035 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 2 } ] },
+  { "id": 102, "name": "Soldier 3", "mesh": "soldier3", "position": [ 3.924, 0, 0.457 ], "rotation": [ 0, 0.289, 0, 0.957 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 3 } ] },
+  { "id": 103, "name": "Soldier 4", "mesh": "soldier4", "position": [ -1.788, 0, -3.842 ], "rotation": [ 0, 0.298, 0, 0.954 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 4 } ] },
+  { "id": 104, "name": "Soldier 5", "mesh": "soldier5", "position": [ 0.444, 0, -4.31 ], "rotation": [ 0, 0.601, 0, 0.8 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 5 } ] },
+  { "id": 105, "name": "Soldier 6", "mesh": "soldier0", "position": [ -4.356, 0, 0.322 ], "rotation": [ 0, 0.596, 0, -0.803 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 6 } ] },
+  { "id": 106, "name": "Soldier 7", "mesh": "soldier1", "position": [ 3.651, 0, -2.541 ], "rotation": [ 0, 0.387, 0, -0.922 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 7 } ] },
+  { "id": 107, "name": "Soldier 8", "mesh": "soldier2", "position": [ 4.041, 0, 2.159 ], "rotation": [ 0, 0.021, 0, 1 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 8 } ] },
+  { "id": 108, "name": "Soldier 9", "mesh": "soldier3", "position": [ 2.397, 0, -4.028 ], "rotation": [ 0, 0.988, 0, 0.157 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 9 } ] },
+  { "id": 109, "name": "Soldier 10", "mesh": "soldier4", "position": [ -4.556, 0, 1.681 ], "rotation": [ 0, 0.955, 0, 0.297 ],
+   "body": { "type": "kinematic", "shape": "capsule", "radius": 0.3, "height": 1.8, "center": [ 0, 0.9, 0 ] }, "components": [
+    { "type": "Soldier", "Index": 10 } ] },
+  { "id": 60, "name": "Crate 1", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.21, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 0 } ] },
+  { "id": 61, "name": "Crate 2", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.21, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 1 } ] },
+  { "id": 62, "name": "Crate 3", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.21, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 2 } ] },
+  { "id": 63, "name": "Crate 4", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.21, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 3 } ] },
+  { "id": 64, "name": "Crate 5", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.21, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 4 } ] },
+  { "id": 65, "name": "Crate 6", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.21, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 5 } ] },
+  { "id": 66, "name": "Crate 7", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.21, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 6 } ] },
+  { "id": 67, "name": "Crate 8", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.21, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 7 } ] },
+  { "id": 68, "name": "Crate 9", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.21, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 8 } ] },
+  { "id": 69, "name": "Crate 10", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.635, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 9 } ] },
+  { "id": 70, "name": "Crate 11", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.635, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 10 } ] },
+  { "id": 71, "name": "Crate 12", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.635, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 11 } ] },
+  { "id": 72, "name": "Crate 13", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.635, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 12 } ] },
+  { "id": 73, "name": "Crate 14", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.635, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 13 } ] },
+  { "id": 74, "name": "Crate 15", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.635, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 14 } ] },
+  { "id": 75, "name": "Crate 16", "mesh": "crate", "material": "crate", "position": [ -2.2, 0.635, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 15 } ] },
+  { "id": 76, "name": "Crate 17", "mesh": "crate", "material": "crate", "position": [ -1.76, 0.635, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 16 } ] },
+  { "id": 77, "name": "Crate 18", "mesh": "crate", "material": "crate", "position": [ -1.32, 0.635, -2.48 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 17 } ] },
+  { "id": 78, "name": "Crate 19", "mesh": "crate", "material": "crate", "position": [ -2.2, 1.06, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 18 } ] },
+  { "id": 79, "name": "Crate 20", "mesh": "crate", "material": "crate", "position": [ -1.76, 1.06, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 19 } ] },
+  { "id": 80, "name": "Crate 21", "mesh": "crate", "material": "crate", "position": [ -1.32, 1.06, -1.6 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 20 } ] },
+  { "id": 81, "name": "Crate 22", "mesh": "crate", "material": "crate", "position": [ -2.2, 1.06, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 21 } ] },
+  { "id": 82, "name": "Crate 23", "mesh": "crate", "material": "crate", "position": [ -1.76, 1.06, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 22 } ] },
+  { "id": 83, "name": "Crate 24", "mesh": "crate", "material": "crate", "position": [ -1.32, 1.06, -2.04 ],
+   "body": { "type": "dynamic", "shape": "box", "size": [ 0.42, 0.42, 0.42 ], "mass": 14, "friction": 0.6, "restitution": 0.15 }, "components": [
+    { "type": "Crate", "Index": 23 } ] } ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "library-demo",
+  "description": "A project that uses libraries/hello-library: its Pulse component in the scene, its editor plugins in the editor.",
+  "libraries": {
+    "hello-library": "path:../../libraries/hello-library"
+  }
+}

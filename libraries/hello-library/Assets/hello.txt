@@ -1,0 +1,2 @@
+hello-library
+An asset that ships with the library (Assets/hello.txt).

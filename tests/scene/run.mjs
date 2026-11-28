@@ -11,7 +11,7 @@ const native = path.resolve(here, "..", "..");
 const tc = path.join(native, ".toolchain");
 const exe = (p) => (process.platform === "win32" ? p + ".exe" : p);
 const zig = exe(path.join(tc, "zig", "zig"));
-const glslang = exe(path.join(tc, "glslang", "bin", "glslang"));
+const glslang = [exe(path.join(tc, "glslang", "bin", "glslang")), "/opt/homebrew/bin/glslang", "/usr/local/bin/glslang"].find((p) => fs.existsSync(p)) ?? "glslang";
 const out = path.join(here, "out");
 fs.mkdirSync(out, { recursive: true });
 
@@ -38,15 +38,30 @@ const sources = [
 const inc = ["include", "src", "src/core", "third_party/volk", "third_party/cjson", "third_party/stb", "third_party/miniaudio"].map((p) => "-I" + path.join(native, p));
 inc.push("-I" + path.join(tc, "vulkan-headers", "include"), "-I" + path.join(native, "build", "gen"));
 const testExe = path.join(out, exe("scene_test"));
-const args = ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", "-g", "-w", "-fno-strict-aliasing",
+// macOS: the system clang with the flags of build.mjs (mac/compat serves the Win32 calls, Metal surface, the .m sources)
+const mac = process.platform === "darwin";
+const brew = ["/opt/homebrew", "/usr/local"].find((p) => fs.existsSync(p)) ?? "/opt/homebrew";
+const fwk = (names) => names.flatMap((n) => ["-framework", n]);
+const args = mac
+    ? ["-std=gnu11", "-O2", "-g", "-w", "-fno-strict-aliasing", "-DSGPU_BUILD", "-D_CRT_SECURE_NO_WARNINGS", "-DNOMINMAX",
+        "-include", path.join(native, "mac", "compat", "sgpu_posix_prelude.h"), "-DVK_USE_PLATFORM_METAL_EXT",
+        "-I" + path.join(native, "mac", "compat"), ...inc, "-I" + path.join(brew, "include"), ...sources,
+        ...walk(path.join(native, "src")).filter((f) => f.endsWith(".m") && !f.includes(path.sep + "player" + path.sep)),
+        path.join(native, "mac", "compat", "win32_posix.c"), "-o", testExe,
+        ...fwk(["CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo", "CoreText", "CoreGraphics"]),
+        "-lpthread", "-lm"]
+    : ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", "-g", "-w", "-fno-strict-aliasing",
     "-DSGPU_BUILD", "-D_CRT_SECURE_NO_WARNINGS", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DVK_USE_PLATFORM_WIN32_KHR", "-D_WIN32_WINNT=0x0A00",
     ...inc, ...sources, "-o", testExe, "-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32"];
 console.log("building scene_test ...");
-const b = spawnSync(zig, args, { stdio: "inherit", cwd: native });
-if (b.status !== 0) process.exit(b.status ?? 1);
+// --no-build: run the test program built by the last run
+if (!(process.argv.includes("--no-build") && fs.existsSync(testExe))) {
+    const b = spawnSync(mac ? "cc" : zig, args, { stdio: "inherit", cwd: native });
+    if (b.status !== 0) process.exit(b.status ?? 1);
+}
 
 // 4. run with validation layers from the toolchain
-const env = { ...process.env, VK_ADD_LAYER_PATH: path.join(tc, "vvl"), VK_INSTANCE_LAYERS: "" };
+const env = mac ? { ...process.env, DYLD_FALLBACK_LIBRARY_PATH: [process.env.DYLD_FALLBACK_LIBRARY_PATH, path.join(brew, "lib"), "/usr/local/lib", "/usr/lib"].filter(Boolean).join(":") } : { ...process.env, VK_ADD_LAYER_PATH: path.join(tc, "vvl"), VK_INSTANCE_LAYERS: "" };   /* macOS: the Homebrew layer, found by the loader */
 const argsRun = [native, out, path.join(out, "move_entity.spv"), path.join(out, "set_camera.spv")];
 if (process.argv.includes("--bloom-only")) argsRun.push("--bloom-only");
 const r = spawnSync(testExe, argsRun, { stdio: "inherit", env });

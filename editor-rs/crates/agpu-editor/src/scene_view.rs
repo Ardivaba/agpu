@@ -1,0 +1,1349 @@
+//! The Scene view: the game's scene from the editor's own camera, with selection, gizmos and the drawings that make
+//! a scene legible (selection boxes, the grid, world axes, the game's camera, the sun, colliders).
+//!
+//! Two panels show the game. **Game** (`editor/viewport`) is the game as the player sees it: `sg_game_render` into
+//! its surface, its input goes to the game. **Scene** (`editor/scene`) is `sg_game_render_view` into a surface of its
+//! own with the editor camera and the overlay: it never steps the simulation, so it works the same while the game
+//! runs, is paused or stopped. Only panels that are on screen are rendered. When the Game panel is hidden the
+//! simulation still needs `sg_game_render` to run its ticks, so it renders into a small offscreen view.
+//!
+//! Everything a pointer can do here is also a command (`scene.*`, `gizmo.*`: [`Shell::scene_command`]) and a script
+//! action ([`Shell::scene_script`]) that goes through the same event queue the real events use.
+use crate::camera::EditorCamera;
+use crate::ext::{CommandInfo, ViewKey};
+use crate::gizmo::{Delta, Drag, Draw, Frame, Handle, Mode, Pose, Snap, Space};
+use crate::math::*;
+use crate::native_input::{self, Kind, Mods, Panel, Synthetic, ViewEvent};
+use crate::shell::{ACCENT, DIM, LINE, PANEL, RAISED, Shell, TEXT};
+use crate::state::TransformEdit;
+use gpui::{AnyElement, Context, NativeView, SharedString, Window, div, prelude::*, px, rgb, rgba as gpui_rgba};
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::ffi::c_void;
+use std::cell::Cell;
+use std::ptr::NonNull;
+use std::rc::Rc;
+use std::time::Instant;
+
+const EDITOR: &str = "editor";
+const SELECTED: u32 = 0xff9f0a;
+
+/// A native surface the runtime presents into: an NSView (events into the queue) hosting a CAMetalLayer.
+pub struct Surface {
+    pub ns_view: Retained<AnyObject>,
+    pub layer: Retained<AnyObject>,
+    pub element: NativeView,
+}
+
+impl Surface {
+    /// Main thread; the view is new and in no hierarchy until GPUI attaches it.
+    pub fn new(panel: Panel, window: &mut Window, cx: &mut gpui::App) -> Surface {
+        // SAFETY: plain AppKit / QuartzCore calls on the main thread
+        let (ns_view, layer) = unsafe {
+            let layer: Retained<AnyObject> = msg_send![class!(CAMetalLayer), layer];
+            let _: () = msg_send![&*layer, setOpaque: true];
+            let ns_view = native_input::new_view(panel);
+            // a layer-hosting view: the layer is set before wantsLayer, and AppKit sizes it with the view
+            let _: () = msg_send![&*ns_view, setLayer: &*layer];
+            let _: () = msg_send![&*ns_view, setWantsLayer: true];
+            (ns_view, layer)
+        };
+        let element = unsafe { NativeView::new(NonNull::from(&*ns_view).cast(), window, cx) }.expect("GPUI composites native views on macOS");
+        element.set_background(rgb(0x101216), cx);
+        Surface { ns_view, layer, element }
+    }
+
+    pub fn layer_ptr(&self) -> *mut c_void {
+        Retained::as_ptr(&self.layer) as *mut c_void
+    }
+
+    /// The view's size in points.
+    pub fn size(&self) -> (f32, f32) {
+        native_input::view_size(&self.ns_view)
+    }
+
+    /// Makes the layer's drawable this many pixels.
+    pub fn set_drawable(&self, w: u32, h: u32, scale: f32) {
+        unsafe {
+            let _: () = msg_send![&*self.layer, setContentsScale: scale as f64];
+            let _: () = msg_send![&*self.layer, setDrawableSize: native_input::NSSize { width: w as f64, height: h as f64 }];
+        }
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        native_input::forget_view(&self.ns_view);
+    }
+}
+
+/// What the Scene view knows of one entity of the document.
+struct Entity {
+    id: u64,
+    name: String,
+    has_mesh: bool,
+    /// The mesh's half extents in its own space.
+    half: V3,
+    body: Option<Value>,
+}
+
+/// What the left button is doing since it went down.
+#[derive(Clone, Copy, Debug)]
+enum Press {
+    /// Not moved yet: a click on release.
+    Click { at: [f32; 2] },
+    /// A rectangle is being dragged.
+    Rect { from: [f32; 2] },
+    Orbit { pivot: V3 },
+    Gizmo,
+}
+
+/// One step of a script's pointer or key gesture; one runs per frame.
+struct Scripted {
+    panel: Panel,
+    what: ScriptedKind,
+    at: [f32; 2],
+    mods: Mods,
+}
+enum ScriptedKind {
+    Down(u8),
+    Up(u8),
+    Move(Option<u8>),
+    Wheel(f32),
+    Key(String, bool),
+    /// A frame without an event.
+    Wait,
+}
+
+#[derive(Default)]
+struct Counters {
+    events: u32,
+    picks: u32,
+    rect_selects: u32,
+    drags: u32,
+    pose_ms: Vec<f64>,
+    render_ms: Vec<f64>,
+    overlay_vertices: usize,
+}
+
+pub struct SceneView {
+    /// The device the views are made on (the game's own).
+    context: agpu::Context,
+    pub surface: Option<Surface>,
+    /// The surface's element as of its last paint, in the window (for a drop from another panel).
+    pub bounds: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
+    view: Option<agpu::View>,
+    /// Where `sg_game_render` goes while the Game panel is hidden (the simulation only advances in that call).
+    sim: Option<agpu::View>,
+    pub camera: EditorCamera,
+    pub mode: Mode,
+    pub space: Space,
+    pub snapping: bool,
+    pub snap: Snap,
+    /// The game has no scene module (shader passes only): nothing to draw here.
+    pub no_scene: bool,
+    /// The panels painted in the frame before this one.
+    pub scene_shown: bool,
+    pub game_shown: bool,
+    /// The panel the pointer last pressed in, or the one `scene.mode` chose.
+    pub front: Panel,
+
+    document_revision: Option<u64>,
+    /// Frames drawn, and how many of the next ones read the poses back whatever the schedule says.
+    frame: u64,
+    poses_due: u32,
+    entities: Vec<Entity>,
+    scene_camera: Option<(V3, V3, f32)>,
+    sun: Option<V3>,
+    poses: HashMap<u64, Pose>,
+    game_camera: Option<agpu::RenderCamera>,
+
+    mouse: [f32; 2],
+    buttons: [bool; 3],
+    keys: HashSet<u32>,
+    press: Option<Press>,
+    hover: Option<Handle>,
+    drag: Option<(Drag, Vec<(u64, Pose)>)>,
+    /// A click whose pick is on its way: add to the selection (shift) or replace it.
+    pending_pick: Option<bool>,
+    /// The rectangle being dragged, in the view's points.
+    pub rect: Option<[f32; 4]>,
+    game_mouse: [f32; 2],
+    game_buttons: [bool; 3],
+    scripted: VecDeque<Scripted>,
+    counters: Counters,
+}
+
+fn v3(value: &Value) -> Option<V3> {
+    let a = value.as_array()?;
+    Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32])
+}
+
+impl SceneView {
+    pub fn new(context: &agpu::Context, surface: Option<Surface>) -> SceneView {
+        SceneView {
+            context: context.clone(),
+            surface,
+            bounds: Rc::default(),
+            view: None,
+            sim: None,
+            camera: EditorCamera::default(),
+            mode: Mode::Translate,
+            space: Space::World,
+            snapping: false,
+            snap: Snap { translate: 0.25, angle: 15f32.to_radians(), scale: 0.1 },
+            no_scene: false,
+            scene_shown: false,
+            game_shown: false,
+            front: Panel::Scene,
+            document_revision: None,
+            frame: 0,
+            poses_due: 0,
+            entities: Vec::new(),
+            scene_camera: None,
+            sun: None,
+            poses: HashMap::new(),
+            game_camera: None,
+            mouse: [0.0; 2],
+            buttons: [false; 3],
+            keys: HashSet::new(),
+            press: None,
+            hover: None,
+            drag: None,
+            pending_pick: None,
+            rect: None,
+            game_mouse: [0.0; 2],
+            game_buttons: [false; 3],
+            scripted: VecDeque::new(),
+            counters: Counters::default(),
+        }
+    }
+
+    /// Before the game is dropped (a project switch, a reload from scratch): what the runtime keeps for the Scene
+    /// view's surface is freed and everything known about the old scene is forgotten. The surface itself stays.
+    pub fn game_closing(&mut self, game: &mut agpu::Game) {
+        if let Some(view) = self.view.as_mut() {
+            game.release_view(view);
+        }
+        self.view = None;
+        self.sim = None;
+        self.document_revision = None;
+        self.entities.clear();
+        self.poses.clear();
+        self.game_camera = None;
+        self.scene_camera = None;
+        self.sun = None;
+        (self.press, self.hover, self.drag, self.pending_pick, self.rect) = (None, None, None, None, None);
+        self.scripted.clear();
+    }
+
+    /// After a new game was loaded (on `context`, which may be a new device): the camera starts over.
+    pub fn game_opened(&mut self, context: &agpu::Context) {
+        self.context = context.clone();
+        self.camera = EditorCamera::default();
+    }
+
+    /// The view's size in points (a nominal size while it has none).
+    fn size(&self) -> (f32, f32) {
+        match self.surface.as_ref().map(|s| s.size()) {
+            Some((w, h)) if w >= 8.0 && h >= 8.0 => (w, h),
+            _ => (800.0, 600.0),
+        }
+    }
+
+    fn read_document(&mut self, document: &Value) {
+        let meshes: HashMap<&str, V3> = document["meshes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| {
+                let size = |i: usize| m["size"][i].as_f64().map(|v| v as f32 * 0.5);
+                let radius = m["radius"].as_f64().unwrap_or(0.5) as f32;
+                let half = match m["primitive"].as_str().unwrap_or("") {
+                    "plane" => [size(0).unwrap_or(0.5), 0.004, size(1).unwrap_or(0.5)],
+                    "box" => [size(0).unwrap_or(0.5), size(1).unwrap_or(0.5), size(2).unwrap_or(0.5)],
+                    "sphere" => [radius; 3],
+                    "cylinder" | "capsule" | "cone" => [radius, m["height"].as_f64().unwrap_or(1.0) as f32 * 0.5, radius],
+                    _ => [0.5; 3],
+                };
+                Some((m["name"].as_str()?, half))
+            })
+            .collect();
+        self.entities = document["entities"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| {
+                let mesh = e["mesh"].as_str();
+                Some(Entity {
+                    id: e["id"].as_u64()?,
+                    name: e["name"].as_str().unwrap_or("(unnamed)").to_string(),
+                    has_mesh: mesh.is_some(),
+                    half: mesh.and_then(|m| meshes.get(m).copied()).unwrap_or([0.5; 3]),
+                    body: e.get("body").filter(|b| b.is_object()).cloned(),
+                })
+            })
+            .collect();
+        let camera = &document["camera"];
+        self.scene_camera = v3(&camera["position"]).map(|p| (p, v3(&camera["target"]).unwrap_or(mad(p, Z, -1.0)), camera["fov"].as_f64().unwrap_or(60.0) as f32));
+        self.sun = v3(&document["environment"]["sun"]["direction"]).map(normalize).filter(|d| length(*d) > 0.5);
+    }
+
+    fn entity(&self, id: u64) -> Option<&Entity> {
+        self.entities.iter().find(|e| e.id == id)
+    }
+
+    /// The radius of a sphere around an entity's bounds.
+    fn radius(&self, id: u64, pose: &Pose) -> f32 {
+        let half = self.entity(id).map_or([0.5; 3], |e| e.half);
+        length([half[0] * pose.scale[0], half[1] * pose.scale[1], half[2] * pose.scale[2]])
+    }
+
+    fn snap(&self) -> Option<Snap> {
+        self.snapping.then_some(self.snap)
+    }
+}
+
+fn frustum(draw: &mut Draw, position: V3, right: V3, up: V3, forward: V3, fov_y: f32, aspect: f32, length_m: f32, color: u32) {
+    let t = (fov_y * 0.5).tan();
+    let corner = |d: f32, x: f32, y: f32| add(position, add(mul(forward, d), add(mul(right, x * t * aspect * d), mul(up, y * t * d))));
+    let (near, far) = (0.25, length_m);
+    let signs = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    for i in 0..4 {
+        let (a, b) = (signs[i], signs[(i + 1) % 4]);
+        draw.line(corner(near, a.0, a.1), corner(near, b.0, b.1), color, 1.5, false);
+        draw.line(corner(far, a.0, a.1), corner(far, b.0, b.1), color, 1.5, false);
+        draw.line(position, corner(far, a.0, a.1), color, 1.5, false);
+    }
+    // which way is up
+    let top = corner(far, 0.0, 1.0);
+    draw.triangle(corner(far, -0.25, 1.0), corner(far, 0.25, 1.0), mad(top, up, t * far * 0.3), color, false);
+}
+
+impl Shell {
+    fn scene_scale(&self, window: &Window) -> f32 {
+        if self.options.points { 1.0 } else { window.scale_factor() }
+    }
+
+    /// Live pose if the GPU has one, else the document's.
+    fn scene_pose(&self, id: u64) -> Option<Pose> {
+        self.scene.poses.get(&id).copied().or_else(|| self.state.transform(id).map(|(position, rotation, scale)| Pose { position, rotation, scale }))
+    }
+
+    /// The selection's transforms as the document has them: what an edit starts from. (In a running game an entity
+    /// may be somewhere else at the moment; an edit changes what the scene file says, not the simulation's result.)
+    fn selection_document_poses(&self) -> Vec<(u64, Pose)> {
+        self.state.selection().into_iter().filter_map(|id| self.state.transform(id).map(|(position, rotation, scale)| (id, Pose { position, rotation, scale }))).collect()
+    }
+
+    /// The selection's poses as they are drawn: live where the GPU has one.
+    fn selection_poses(&self) -> Vec<(u64, Pose)> {
+        self.state.selection().into_iter().filter_map(|id| self.scene_pose(id).map(|p| (id, p))).collect()
+    }
+
+    /// The gizmo's place for these poses: their shared pivot, world axes or the first one's own.
+    fn gizmo_frame(&self, poses: &[(u64, Pose)]) -> Option<Frame> {
+        let first = poses.first()?;
+        let origin = mul(poses.iter().fold([0.0; 3], |sum, (_, p)| add(sum, p.position)), 1.0 / poses.len() as f32);
+        let axes = match self.scene.space {
+            Space::World => AXES,
+            Space::Local => [rotate(first.1.rotation, X), rotate(first.1.rotation, Y), rotate(first.1.rotation, Z)],
+        };
+        Some(Frame::new(origin, axes, &self.scene.camera, self.scene.size().1))
+    }
+
+    /// Applies a delta to poses as one undo step (`commit`), or as the preview of a drag in progress.
+    fn apply_delta(&mut self, delta: Delta, frame: &Frame, starts: &[(u64, Pose)], commit: bool) {
+        let edits: Vec<TransformEdit> = starts
+            .iter()
+            .map(|(id, start)| {
+                let pose = delta.apply(start, frame);
+                TransformEdit {
+                    entity: *id,
+                    position: Some(pose.position),
+                    rotation: matches!(delta, Delta::Rotate { .. }).then_some(pose.rotation),
+                    scale: matches!(delta, Delta::Scale(_)).then_some(pose.scale),
+                }
+            })
+            .collect();
+        let result = if commit { self.state.set_transforms(&edits) } else { self.state.preview_transforms(&edits) };
+        if let Err(why) = result {
+            self.log(EDITOR, "error", format!("scene view: {why}"));
+        }
+        // what the gizmo and the boxes are drawn from until the GPU's poses catch up
+        for (id, start) in starts {
+            self.scene.poses.insert(*id, delta.apply(start, frame));
+        }
+    }
+
+    fn select_from_view(&mut self, ids: Vec<u64>, additive: bool) {
+        let mut selection = if additive { self.state.selection() } else { Vec::new() };
+        for id in ids {
+            match selection.iter().position(|s| *s == id) {
+                // shift-click on a selected entity takes it out
+                Some(at) if additive => {
+                    selection.remove(at);
+                }
+                Some(_) => {}
+                None => selection.push(id),
+            }
+        }
+        self.state.select(selection);
+    }
+
+    fn frame_selection(&mut self, ids: &[u64]) {
+        let ids: Vec<u64> = if ids.is_empty() { self.scene.entities.iter().filter(|e| e.has_mesh && e.half[0] < 10.0).map(|e| e.id).collect() } else { ids.to_vec() };
+        let poses: Vec<(u64, Pose)> = ids.iter().filter_map(|id| self.scene_pose(*id).map(|p| (*id, p))).collect();
+        if poses.is_empty() {
+            return;
+        }
+        let center = mul(poses.iter().fold([0.0; 3], |sum, (_, p)| add(sum, p.position)), 1.0 / poses.len() as f32);
+        let radius = poses.iter().map(|(id, p)| length(sub(p.position, center)) + self.scene.radius(*id, p)).fold(0.0, f32::max);
+        self.scene.camera.frame(center, radius);
+    }
+
+    /// Where a ray through a point of the Scene view (points from its top-left corner) meets the ground plane y = 0,
+    /// or a plane at another height; `None` when it looks away from it (or past 2 km).
+    pub(crate) fn scene_ground_point(&self, x: f32, y: f32, height: f32) -> Option<V3> {
+        let (w, h) = self.scene.size();
+        let ray = self.scene.camera.ray(x, y, w, h);
+        let hit = ray.hit_plane([0.0, height, 0.0], Y)?;
+        (dot(sub(hit, ray.origin), ray.dir) > 0.0 && length(sub(hit, ray.origin)) < 2000.0).then_some(hit)
+    }
+
+    /// The same for a point of the window (a GPUI mouse position): `None` outside the Scene view.
+    pub(crate) fn scene_ground_point_in_window(&self, at: gpui::Point<gpui::Pixels>, height: f32) -> Option<V3> {
+        let bounds = self.scene.bounds.get();
+        if !self.scene.scene_shown || !bounds.contains(&at) {
+            return None;
+        }
+        self.scene_ground_point(f32::from(at.x - bounds.origin.x), f32::from(at.y - bounds.origin.y), height)
+    }
+
+    /// For a drop from another panel (the asset browser): the ground point (y = 0) under a point of the window, `None`
+    /// outside the Scene view or when the ray misses the ground.
+    pub(crate) fn viewport_ground_point(&mut self, at: gpui::Point<gpui::Pixels>) -> Option<[f32; 3]> {
+        self.scene_ground_point_in_window(at, 0.0)
+    }
+
+    /// A point on the ground in front of the editor camera: where something placed without a position goes.
+    pub(crate) fn viewport_spawn_point(&self) -> [f32; 3] {
+        let (w, h) = self.scene.size();
+        match self.scene_ground_point(w * 0.5, h * 0.5, 0.0) {
+            Some(hit) if length(sub(hit, self.scene.camera.position)) < 60.0 => hit,
+            _ => {
+                let ahead = mad(self.scene.camera.position, self.scene.camera.forward(), 6.0);
+                [ahead[0], 0.0, ahead[2]]
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------ input
+
+    /// An event over the Game panel: to the game, as the player's own window would send it.
+    fn game_input(&mut self, event: ViewEvent, scale: f32) {
+        let height = self.surface.as_ref().map_or(0.0, |s| s.size().1);
+        let s = &mut self.scene;
+        if !matches!(event.kind, Kind::Key { .. }) {
+            let (dx, dy) = (event.x - s.game_mouse[0], event.y - s.game_mouse[1]);
+            s.game_mouse = [event.x, event.y];
+            // bottom-left origin, device pixels
+            self.game.mouse_move(event.x * scale, (height - event.y) * scale);
+            if matches!(event.kind, Kind::Move) && s.game_buttons.iter().any(|b| *b) {
+                self.game.mouse_delta(dx * scale, dy * scale);
+            }
+        }
+        match event.kind {
+            Kind::Down(button) | Kind::Up(button) => {
+                let down = matches!(event.kind, Kind::Down(_));
+                s.game_buttons[button.min(2) as usize] = down;
+                s.front = Panel::Game;
+                self.game.mouse_button([agpu::MouseButton::Left, agpu::MouseButton::Right, agpu::MouseButton::Middle][button.min(2) as usize], down);
+            }
+            Kind::Wheel(notches) => self.game.mouse_wheel(notches),
+            Kind::Key { code, down, .. } => self.game.key(code, down),
+            Kind::Move => {}
+        }
+    }
+
+    /// An event over the Scene panel: the editor camera, the selection, the gizmo.
+    fn scene_input(&mut self, event: ViewEvent, scale: f32) {
+        let (w, h) = self.scene.size();
+        let at = [event.x, event.y];
+        match event.kind {
+            Kind::Down(button) => {
+                self.scene.front = Panel::Scene;
+                self.scene.mouse = at;
+                self.scene.buttons[button.min(2) as usize] = true;
+                if button != 0 {
+                    return;
+                }
+                let poses = self.selection_poses();
+                let frame = self.gizmo_frame(&poses);
+                let hit = frame.and_then(|f| f.hit(self.scene.mode, &self.scene.camera, at, w, h));
+                self.scene.press = Some(if event.mods.alt {
+                    Press::Orbit { pivot: frame.map_or(mad(self.scene.camera.position, self.scene.camera.forward(), self.scene.camera.focus), |f| f.origin) }
+                } else if let (Some(handle), Some(_)) = (hit, frame) {
+                    // grabbed where it is drawn; the drag itself works on the document's transforms
+                    let starts = self.selection_document_poses();
+                    let frame = self.gizmo_frame(&starts).or(frame).unwrap();
+                    let ray = self.scene.camera.ray(at[0], at[1], w, h);
+                    self.scene.drag = Some((Drag::begin(handle, frame, ray, at, &self.scene.camera, w, h), starts));
+                    self.scene.counters.drags += 1;
+                    Press::Gizmo
+                } else {
+                    Press::Click { at }
+                });
+            }
+            Kind::Move => {
+                let (dx, dy) = (at[0] - self.scene.mouse[0], at[1] - self.scene.mouse[1]);
+                self.scene.mouse = at;
+                if self.scene.buttons[1] {
+                    self.scene.camera.look(dx, dy);
+                } else if self.scene.buttons[2] {
+                    self.scene.camera.pan(dx, dy, h);
+                }
+                match self.scene.press {
+                    Some(Press::Orbit { pivot }) => self.scene.camera.orbit(pivot, dx, dy),
+                    Some(Press::Click { at: from }) if (at[0] - from[0]).abs() + (at[1] - from[1]).abs() > 4.0 => self.scene.press = Some(Press::Rect { from }),
+                    Some(Press::Gizmo) => {
+                        let ray = self.scene.camera.ray(at[0], at[1], w, h);
+                        let snap = self.scene.snap();
+                        if let Some((drag, starts)) = self.scene.drag.as_mut() {
+                            drag.update(ray, at, snap);
+                            let (delta, frame, starts) = (drag.delta, drag.frame, starts.clone());
+                            self.apply_delta(delta, &frame, &starts, false);
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(Press::Rect { from }) = self.scene.press {
+                    self.scene.rect = Some([from[0].min(at[0]), from[1].min(at[1]), from[0].max(at[0]), from[1].max(at[1])]);
+                }
+                if self.scene.press.is_none() && !self.scene.buttons.iter().any(|b| *b) {
+                    let poses = self.selection_poses();
+                    self.scene.hover = self.gizmo_frame(&poses).and_then(|f| f.hit(self.scene.mode, &self.scene.camera, at, w, h));
+                }
+            }
+            Kind::Up(button) => {
+                self.scene.buttons[button.min(2) as usize] = false;
+                if button != 0 {
+                    return;
+                }
+                match self.scene.press.take() {
+                    Some(Press::Click { at }) => self.click_select(at, event.mods.shift, scale),
+                    Some(Press::Rect { .. }) => {
+                        if let Some(rect) = self.scene.rect.take() {
+                            self.rect_select(rect, event.mods.shift, scale);
+                        }
+                    }
+                    Some(Press::Gizmo) => {
+                        if let Some((drag, starts)) = self.scene.drag.take() {
+                            if drag.delta.is_nothing() {
+                                self.state.cancel_transform_preview();
+                            } else {
+                                self.apply_delta(drag.delta, &drag.frame, &starts, true);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Kind::Wheel(notches) => self.scene.camera.dolly(notches),
+            Kind::Key { code, down, repeat } => {
+                if down {
+                    self.scene.keys.insert(code);
+                } else {
+                    self.scene.keys.remove(&code);
+                }
+                // W / E / R are gizmo keys only while the right button is up: held, WASD / QE fly the camera
+                if !down || repeat || self.scene.buttons[1] {
+                    return;
+                }
+                match code {
+                    87 => self.scene.mode = Mode::Translate,
+                    69 => self.scene.mode = Mode::Rotate,
+                    82 => self.scene.mode = Mode::Scale,
+                    70 => {
+                        let selection = self.state.selection();
+                        self.frame_selection(&selection);
+                    }
+                    27 => {
+                        if self.scene.drag.take().is_some() {
+                            self.scene.press = None;
+                            self.state.cancel_transform_preview();
+                        } else if self.scene.rect.take().is_some() {
+                            self.scene.press = None;
+                        } else {
+                            self.state.select(Vec::new());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// A click: the marker of an entity without a mesh if one is under it, else the entity the runtime draws there.
+    fn click_select(&mut self, at: [f32; 2], additive: bool, scale: f32) {
+        let (w, h) = self.scene.size();
+        let marker = self.scene.entities.iter().filter(|e| !e.has_mesh).find(|e| {
+            self.scene_pose(e.id).and_then(|p| self.scene.camera.project(p.position, w, h)).is_some_and(|(s, _)| (s[0] - at[0]).abs().max((s[1] - at[1]).abs()) < 12.0)
+        });
+        if let Some(id) = marker.map(|e| e.id) {
+            self.select_from_view(vec![id], additive);
+            return;
+        }
+        let Some(view) = self.scene.view.as_ref() else { return };
+        let (vw, vh) = view.size();
+        let (x, y) = ((at[0] * scale) as u32, (at[1] * scale) as u32);
+        if x < vw && y < vh && self.game.pick_view_async(view, x, y).is_ok() {
+            self.scene.pending_pick = Some(additive);
+            self.scene.counters.picks += 1;
+        }
+    }
+
+    fn rect_select(&mut self, rect: [f32; 4], additive: bool, scale: f32) {
+        let (w, h) = self.scene.size();
+        let mut ids: Vec<u64> = Vec::new();
+        if let Some(view) = self.scene.view.as_ref() {
+            let (vw, vh) = view.size();
+            let px = |v: f32, max: u32| ((v * scale).max(0.0) as u32).min(max);
+            match self.game.pick_rect(view, px(rect[0], vw), px(rect[1], vh), px(rect[2], vw), px(rect[3], vh)) {
+                Ok(found) => ids.extend(found.into_iter().map(u64::from)),
+                Err(e) => self.log(EDITOR, "warn", format!("box select: {}", e.message)),
+            }
+        }
+        // a floor-sized thing behind everything is rarely what a rectangle is after
+        let small: Vec<u64> = ids.iter().copied().filter(|id| self.scene.entity(*id).is_none_or(|e| e.half[0].max(e.half[2]) < 10.0)).collect();
+        if !small.is_empty() {
+            ids = small;
+        }
+        for e in self.scene.entities.iter().filter(|e| !e.has_mesh) {
+            if let Some((s, _)) = self.scene_pose(e.id).and_then(|p| self.scene.camera.project(p.position, w, h)) {
+                if s[0] >= rect[0] && s[0] <= rect[2] && s[1] >= rect[1] && s[1] <= rect[3] {
+                    ids.push(e.id);
+                }
+            }
+        }
+        self.scene.counters.rect_selects += 1;
+        self.select_from_view(ids, additive);
+    }
+
+    // ------------------------------------------------------------------------------------------ the frame
+
+    /// The simulation's render while the Game panel is hidden.
+    pub(crate) fn render_sim(&mut self) -> agpu::Result<()> {
+        if self.scene.sim.is_none() {
+            self.scene.sim = Some(agpu::View::offscreen(&self.scene.context, 128, 72)?);
+        }
+        self.game.render(self.scene.sim.as_mut().unwrap())
+    }
+
+    /// One frame of the viewports' input and of the Scene view. Called after the game has advanced.
+    pub(crate) fn scene_frame(&mut self, window: &mut Window, dt: f64) {
+        let before = self.state.revisions();
+        let scale = self.scene_scale(window);
+
+        // a script's gesture: one step per frame, through the views' own event methods
+        if let Some(step) = self.scene.scripted.pop_front() {
+            let view = match step.panel {
+                Panel::Scene => self.scene.surface.as_ref().map(|s| s.ns_view.clone()),
+                Panel::Game => self.surface.as_ref().map(|s| s.ns_view.clone()),
+            };
+            if let Some(view) = view {
+                let what = match &step.what {
+                    ScriptedKind::Down(b) => Some(Synthetic::Down(*b)),
+                    ScriptedKind::Up(b) => Some(Synthetic::Up(*b)),
+                    ScriptedKind::Move(held) => Some(Synthetic::Move { held: *held }),
+                    ScriptedKind::Wheel(n) => Some(Synthetic::Wheel(*n)),
+                    ScriptedKind::Key(name, down) => Some(Synthetic::Key { name, down: *down }),
+                    ScriptedKind::Wait => None,
+                };
+                if let Some(what) = what {
+                    if !native_input::inject(&view, what, step.at[0], step.at[1], step.mods) {
+                        eprintln!("agpu-editor: a scripted event could not be made");
+                    }
+                }
+            }
+        }
+        for event in native_input::drain() {
+            self.scene.counters.events += 1;
+            match event.panel {
+                Panel::Game => self.game_input(event, scale),
+                Panel::Scene => self.scene_input(event, scale),
+            }
+        }
+
+        // a project of shader passes only has no scene to show from another camera
+        self.scene.no_scene |= self.project.scenes.is_empty();
+        if self.scene.scene_shown && self.scene.surface.is_some() && !self.scene.no_scene {
+            self.scene_draw(scale, dt);
+        }
+        self.scene.scene_shown = false;
+        self.publish_own_changes(before);
+    }
+
+    fn scene_draw(&mut self, scale: f32, dt: f64) {
+        // the surface follows the panel
+        let (w, h) = self.scene.surface.as_ref().map(|s| s.size()).unwrap_or((0.0, 0.0));
+        let (pw, ph) = ((w * scale).round() as u32, (h * scale).round() as u32);
+        if pw < 8 || ph < 8 {
+            return;
+        }
+        if self.scene.view.as_ref().map(|v| v.size()) != Some((pw, ph)) {
+            let surface = self.scene.surface.as_ref().unwrap();
+            surface.set_drawable(pw, ph, scale);
+            let result = match self.scene.view.as_mut() {
+                Some(view) => view.resize(pw, ph),
+                // SAFETY: the layer lives as long as the surface, which is dropped after the view (SceneView's Drop)
+                None => unsafe { agpu::View::for_surface(&self.scene.context, surface.layer_ptr(), pw, ph) }.and_then(|mut view| {
+                    view.set_vsync(false)?;
+                    self.scene.view = Some(view);
+                    Ok(())
+                }),
+            };
+            if let Err(e) = result {
+                eprintln!("agpu-editor: scene view: {e}");
+                return;
+            }
+        }
+
+        let mut lap = Instant::now();
+        let revision = self.state.revisions().0;
+        if self.scene.document_revision != Some(revision) {
+            self.scene.document_revision = Some(revision);
+            let document = self.state.document();
+            self.scene.read_document(&document);
+            // an edit reaches the GPU a frame or two later: look again then
+            self.scene.poses_due = 3;
+        }
+        self.scene.frame += 1;
+        lap = self.perf.lap("scene:document", lap);
+
+        // where things are on the GPU right now (a running game moves them)
+        // The readback waits for the GPU (about 3 ms): every other frame for a selection in a running game (its box
+        // and gizmo follow it), a few times a second otherwise (markers, colliders), and after every edit.
+        let start = Instant::now();
+        let follow = self.playing && !self.state.selection().is_empty();
+        let due = if follow { self.scene.frame % 2 == 0 } else { self.scene.frame % 30 == 0 } || self.scene.poses_due > 0 || self.scene.poses.is_empty();
+        self.scene.poses_due = self.scene.poses_due.saturating_sub(1);
+        let ids: Vec<u32> = if due { self.scene.entities.iter().take(1024).map(|e| e.id as u32).collect() } else { Vec::new() };
+        let dragged: Vec<u64> = self.scene.drag.as_ref().map(|(_, starts)| starts.iter().map(|(id, _)| *id).collect()).unwrap_or_default();
+        if let Ok(poses) = self.game.entity_poses(&ids) {
+            for (id, pose) in ids.iter().zip(poses) {
+                let id = *id as u64;
+                if dragged.contains(&id) {
+                    continue; // the drag's own value is ahead of the GPU's
+                }
+                match pose {
+                    Some(p) => self.scene.poses.insert(id, Pose { position: p.position, rotation: p.rotation, scale: p.scale }),
+                    None => self.scene.poses.remove(&id),
+                };
+            }
+        }
+        self.scene.game_camera = self.game.render_camera();
+        self.scene.counters.pose_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+        lap = self.perf.lap("scene:poses+camera", lap);
+
+        // fly: WASD / QE while the right button is held
+        if self.scene.buttons[1] {
+            let key = |code: u32| self.scene.keys.contains(&code) as i32 as f32;
+            let axes = [key(68) - key(65), key(69) - key(81), key(87) - key(83)];
+            if axes != [0.0; 3] {
+                let fast = self.scene.keys.contains(&16);
+                self.scene.camera.fly(axes, dt.min(0.1) as f32, fast);
+            }
+        }
+
+        // a click's answer
+        if let (Some(additive), Some(view)) = (self.scene.pending_pick, self.scene.view.as_ref()) {
+            if let Some(found) = self.game.pick_view_poll(view) {
+                self.scene.pending_pick = None;
+                self.select_from_view(found.map(u64::from).into_iter().collect(), additive);
+            }
+        }
+
+        let mut draw = Draw::new(scale);
+        self.scene_overlay(&mut draw, w, h, scale);
+        self.scene.counters.overlay_vertices = draw.vertex_count();
+        let (vertices, batches, labels) = draw.finish();
+        lap = self.perf.lap("scene:overlay build", lap);
+        let overlay = self.game.set_overlay(&vertices, &batches).and_then(|_| self.game.set_overlay_text(&labels));
+        if let Err(e) = overlay {
+            eprintln!("agpu-editor: scene overlay: {e}: the Scene view is off for this project");
+            self.scene.no_scene = true;
+            return;
+        }
+
+        self.perf.lap("scene:overlay upload", lap);
+        let start = Instant::now();
+        let (view16, proj16) = (self.scene.camera.view(), self.scene.camera.projection(w / h));
+        let flags = agpu::RENDER_GRID | agpu::RENDER_OVERLAY;
+        if let Err(e) = self.game.render_view(self.scene.view.as_mut().unwrap(), &view16, &proj16, flags) {
+            eprintln!("agpu-editor: scene view: {e}");
+        }
+        self.scene.counters.render_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+        self.perf.lap("scene:render_view", start);
+    }
+
+    /// Everything the Scene view draws over the scene this frame. `w`, `h`: the view in points; labels are in pixels.
+    fn scene_overlay(&mut self, draw: &mut Draw, w: f32, h: f32, scale: f32) {
+        let camera = self.scene.camera;
+        let selection = self.state.selection();
+        let label_at = |p: V3, lift: f32| camera.project(p, w, h).map(|(s, _)| [s[0] * scale, (s[1] - lift) * scale]);
+
+        // the game's own camera, and the scene file's when it is somewhere else
+        let mut game_eye = None;
+        if let Some(c) = &self.scene.game_camera {
+            let (right, up, back) = ([c.view[0], c.view[4], c.view[8]], [c.view[1], c.view[5], c.view[9]], [c.view[2], c.view[6], c.view[10]]);
+            let aspect = if c.projection[0].abs() > 1e-6 { (c.projection[5] / c.projection[0]).abs() } else { 16.0 / 9.0 };
+            let fov = if c.field_of_view > 1.0 { c.field_of_view.to_radians() } else { 2.0 * (1.0 / c.projection[5].abs().max(1e-6)).atan() };
+            frustum(draw, c.position, right, up, mul(back, -1.0), fov, aspect, 1.6, rgba(0xffd60a, 230));
+            if let Some(at) = label_at(c.position, 14.0) {
+                draw.label("Game camera", at, 12.0 * scale, rgba(0xffd60a, 255), true);
+            }
+            game_eye = Some(c.position);
+        }
+        if let Some((position, target, fov)) = self.scene.scene_camera {
+            if game_eye.is_none_or(|eye| length(sub(eye, position)) > 0.05) {
+                let forward = normalize(sub(target, position));
+                let right = normalize(cross(forward, Y));
+                frustum(draw, position, right, cross(right, forward), forward, fov.to_radians(), 16.0 / 9.0, 1.6, rgba(0xc8ccd4, 200));
+                if let Some(at) = label_at(position, 14.0) {
+                    draw.label("scene.json camera", at, 12.0 * scale, rgba(0xc8ccd4, 255), true);
+                }
+            }
+        }
+
+        // the sun: a disc up where the light comes from, and the way it shines
+        if let Some(direction) = self.sun_anchor() {
+            let (at, direction) = direction;
+            let color = rgba(0xffc53d, 255);
+            let towards = normalize(sub(camera.position, at));
+            draw.circle(at, towards, 0.35, color, 2.5, false);
+            let (u, v) = (perpendicular(direction), cross(direction, perpendicular(direction)));
+            for i in 0..6 {
+                let (s, c) = (i as f32 / 6.0 * std::f32::consts::TAU).sin_cos();
+                let from = add(at, add(mul(u, c * 0.3), mul(v, s * 0.3)));
+                draw.line(from, mad(from, direction, 1.6), color, 1.5, false);
+            }
+            draw.line(at, mad(at, direction, 2.4), color, 2.5, false);
+            draw.cone(mad(at, direction, 2.4), mad(at, direction, 2.9), 0.14, color, false);
+            if let Some(p) = label_at(at, 26.0) {
+                draw.label("Sun", p, 12.0 * scale, color, true);
+            }
+        }
+
+        // entities: colliders, markers for what has no mesh, boxes and names for the selection
+        for entity in &self.scene.entities {
+            let Some(pose) = self.scene.poses.get(&entity.id).copied().or_else(|| self.state.transform(entity.id).map(|(position, rotation, scale)| Pose { position, rotation, scale })) else { continue };
+            let axes = [rotate(pose.rotation, X), rotate(pose.rotation, Y), rotate(pose.rotation, Z)];
+            let selected = selection.contains(&entity.id);
+            if let Some(body) = &entity.body {
+                let green = rgba(0x30d158, 220);
+                let center = v3(&body["center"]).unwrap_or([0.0; 3]);
+                let at = add(pose.position, add(mul(axes[0], center[0] * pose.scale[0]), add(mul(axes[1], center[1] * pose.scale[1]), mul(axes[2], center[2] * pose.scale[2]))));
+                match body["shape"].as_str().unwrap_or("box") {
+                    "sphere" | "capsule" => {
+                        let r = body["radius"].as_f64().unwrap_or(0.5) as f32 * pose.scale[0];
+                        let half = if body["shape"] == "capsule" { (body["height"].as_f64().unwrap_or(2.0) as f32 * 0.5 * pose.scale[1] - r).max(0.0) } else { 0.0 };
+                        for end in [-1.0, 1.0] {
+                            draw.circle(mad(at, axes[1], end * half), axes[1], r, green, 1.5, false);
+                        }
+                        for axis in [axes[0], axes[2]] {
+                            draw.circle(mad(at, axes[1], half), axis, r, green, 1.5, false);
+                            if half > 0.0 {
+                                draw.circle(mad(at, axes[1], -half), axis, r, green, 1.5, false);
+                                let side = cross(axis, axes[1]);
+                                draw.line(add(mad(at, axes[1], half), mul(side, r)), add(mad(at, axes[1], -half), mul(side, r)), green, 1.5, false);
+                                draw.line(mad(mad(at, axes[1], half), side, -r), mad(mad(at, axes[1], -half), side, -r), green, 1.5, false);
+                            }
+                        }
+                    }
+                    _ => {
+                        let size = v3(&body["size"]).map(|s| mul(s, 0.5)).unwrap_or(entity.half);
+                        draw.wire_box(at, [mul(axes[0], size[0] * pose.scale[0]), mul(axes[1], size[1] * pose.scale[1]), mul(axes[2], size[2] * pose.scale[2])], green, 1.5, false);
+                    }
+                }
+            }
+            let color = if selected { rgba(SELECTED, 255) } else { rgba(0xaab2bd, 220) };
+            if !entity.has_mesh {
+                // a diamond where an entity without a shape is, with its name
+                let depth = dot(sub(pose.position, camera.position), camera.forward()).max(0.1);
+                let k = camera.units_per_pixel(depth, h) * 7.0;
+                let tips = [mad(pose.position, X, k), mad(pose.position, Z, k), mad(pose.position, X, -k), mad(pose.position, Z, -k)];
+                for i in 0..4 {
+                    draw.line(tips[i], tips[(i + 1) % 4], color, 2.0, true);
+                    draw.line(tips[i], mad(pose.position, Y, k), color, 2.0, true);
+                    draw.line(tips[i], mad(pose.position, Y, -k), color, 2.0, true);
+                }
+                if let Some(at) = label_at(pose.position, 18.0) {
+                    draw.label(&entity.name, at, 12.0 * scale, color, true);
+                }
+            } else if selected {
+                let half = [mul(axes[0], entity.half[0] * pose.scale[0]), mul(axes[1], entity.half[1] * pose.scale[1]), mul(axes[2], entity.half[2] * pose.scale[2])];
+                draw.wire_box(pose.position, half, rgba(SELECTED, 255), 2.0, false);
+                draw.wire_box(pose.position, half, rgba(SELECTED, 70), 1.0, true);
+                let top = mad(pose.position, Y, half.iter().map(|a| a[1].abs()).sum::<f32>());
+                if let Some(at) = label_at(top, 12.0) {
+                    draw.label(&entity.name, at, 12.0 * scale, rgba(SELECTED, 255), true);
+                }
+            }
+        }
+
+        // the gizmo on the selection's pivot
+        let poses: Vec<(u64, Pose)> = selection.iter().filter_map(|id| self.scene_pose(*id).map(|p| (*id, p))).collect();
+        if let Some(mut frame) = self.gizmo_frame(&poses) {
+            let hot = match &self.scene.drag {
+                Some((drag, _)) => {
+                    // the axes a drag began with stay put while it turns things
+                    frame.axes = drag.frame.axes;
+                    if let Delta::Rotate { .. } = drag.delta {
+                        frame.origin = drag.frame.origin;
+                    }
+                    Some(drag.handle)
+                }
+                None => self.scene.hover,
+            };
+            frame.draw(self.scene.mode, hot, &camera, draw);
+            if let Some((drag, _)) = &self.scene.drag {
+                let text = match drag.delta {
+                    Delta::Translate(d) => format!("{:+.2}  {:+.2}  {:+.2} m", d[0], d[1], d[2]),
+                    Delta::Rotate { radians, .. } => format!("{:+.1} deg", radians.to_degrees()),
+                    Delta::Scale(f) => format!("x {:.2}  {:.2}  {:.2}", f[0], f[1], f[2]),
+                };
+                if let Some(at) = label_at(frame.origin, -SIZE_LABEL_DROP) {
+                    draw.label(&text, at, 13.0 * scale, rgba(0xffffff, 255), true);
+                }
+            }
+        }
+
+        // the world's axes in the bottom-left corner: true directions, a fixed size
+        let corner = camera.ray(62.0, h - 58.0, w, h);
+        let center = mad(camera.position, corner.dir, 1.0 / dot(corner.dir, camera.forward()).max(0.1));
+        let k = camera.units_per_pixel(1.0, h);
+        for (axis, name) in ["X", "Y", "Z"].iter().enumerate() {
+            let tip = mad(center, AXES[axis], 34.0 * k);
+            let towards = dot(AXES[axis], camera.forward()) <= 0.0;
+            draw.line(center, tip, rgba(crate::gizmo::AXIS_COLORS[axis], if towards { 255 } else { 150 }), 3.0, true);
+            draw.line(center, mad(center, AXES[axis], -18.0 * k), rgba(crate::gizmo::AXIS_COLORS[axis], 70), 1.5, true);
+            if let Some((s, _)) = camera.project(mad(center, AXES[axis], 44.0 * k), w, h) {
+                draw.label(name, [s[0] * scale, s[1] * scale], 12.0 * scale, rgba(crate::gizmo::AXIS_COLORS[axis], 255), true);
+            }
+        }
+    }
+
+    /// Where the sun's drawing sits (above the scene's middle, towards the light) and the way the light travels.
+    fn sun_anchor(&self) -> Option<(V3, V3)> {
+        let direction = self.scene.sun?;
+        Some((mad([0.0, 0.5, 0.0], direction, -7.0), direction))
+    }
+
+    // ------------------------------------------------------------------------------------------ commands
+
+    pub(crate) fn scene_commands(&self) -> Vec<CommandInfo> {
+        let command = |id: &str, title: &str| CommandInfo { id: id.into(), title: title.into() };
+        vec![
+            command("scene.mode scene", "Scene: Show the Scene view (editor camera, gizmos)"),
+            command("scene.mode game", "Scene: Show the Game view (the game's camera, input to the game)"),
+            command("scene.frame", "Scene: Frame the selection (F)   [scene.frame ID ...]"),
+            command("scene.select", "Scene: Clear the selection (Esc)   [scene.select ID ... | all]"),
+            command("scene.move", "Scene: Move the selection   [scene.move X Y Z, metres]"),
+            command("scene.rotate", "Scene: Rotate the selection   [scene.rotate X Y Z, degrees]"),
+            command("scene.scale", "Scene: Scale the selection   [scene.scale F | X Y Z]"),
+            command("scene.camera", "Scene: Place the editor camera   [scene.camera X Y Z  TX TY TZ]"),
+            command("gizmo.mode translate", "Gizmo: Move (W)"),
+            command("gizmo.mode rotate", "Gizmo: Rotate (E)"),
+            command("gizmo.mode scale", "Gizmo: Scale (R)"),
+            command("gizmo.space world", "Gizmo: World axes"),
+            command("gizmo.space local", "Gizmo: Local axes"),
+            command("gizmo.snap on", "Gizmo: Snapping on   [gizmo.snap MOVE_M ANGLE_DEG SCALE]"),
+            command("gizmo.snap off", "Gizmo: Snapping off"),
+        ]
+    }
+
+    /// `scene.*` and `gizmo.*` commands: the name, then its arguments after spaces (or commas, or colons).
+    pub(crate) fn scene_command(&mut self, id: &str) -> bool {
+        if !id.starts_with("scene.") && !id.starts_with("gizmo.") {
+            return false;
+        }
+        let mut words = id.split(|c: char| c.is_whitespace() || c == ',' || c == ':').filter(|w| !w.is_empty());
+        let name = words.next().unwrap_or("");
+        let args: Vec<&str> = words.collect();
+        let numbers: Vec<f32> = args.iter().filter_map(|a| a.parse().ok()).collect();
+        let before = self.state.revisions();
+        let usage = |shell: &mut Shell, text: &str| shell.log(EDITOR, "warn", format!("usage: {text}"));
+        match name {
+            "scene.mode" => {
+                let panel = match args.first().copied() {
+                    Some("game") => Panel::Game,
+                    Some("scene") => Panel::Scene,
+                    _ => {
+                        if self.scene.front == Panel::Scene {
+                            Panel::Game
+                        } else {
+                            Panel::Scene
+                        }
+                    }
+                };
+                self.scene.front = panel;
+                let key = ViewKey::new(EDITOR, if panel == Panel::Scene { "scene" } else { "viewport" });
+                self.docks.layout.closed.retain(|c| *c != key);
+                if !self.docks.layout.contains(&key) {
+                    self.place_views();
+                }
+                if let Some(dock) = self.docks.layout.dock_of(&key).and_then(|d| self.docks.layout.dock_mut(d)) {
+                    dock.active = dock.tabs.iter().position(|t| *t == key).unwrap_or(0);
+                }
+                self.docks.dirty = true;
+            }
+            "scene.select" => {
+                let ids: Vec<u64> = if args.first() == Some(&"all") { self.state.entities()["entities"].as_array().map(|a| a.iter().filter_map(|e| e["id"].as_u64()).collect()).unwrap_or_default() } else { args.iter().filter_map(|a| a.parse().ok()).collect() };
+                self.state.select(ids);
+            }
+            "scene.frame" => {
+                let ids: Vec<u64> = if args.is_empty() { self.state.selection() } else { args.iter().filter_map(|a| a.parse().ok()).collect() };
+                self.frame_selection(&ids);
+            }
+            "scene.camera" => match numbers[..] {
+                [x, y, z, tx, ty, tz] => {
+                    self.scene.camera.position = [x, y, z];
+                    self.scene.camera.look_at([tx, ty, tz]);
+                }
+                [x, y, z] => self.scene.camera.position = [x, y, z],
+                _ => usage(self, "scene.camera X Y Z [TX TY TZ]"),
+            },
+            "scene.move" | "scene.rotate" | "scene.scale" => {
+                let poses = self.selection_document_poses();
+                let Some(frame) = self.gizmo_frame(&poses) else {
+                    self.log(EDITOR, "warn", format!("{name}: nothing is selected"));
+                    return true;
+                };
+                let deltas: Vec<Delta> = match (name, &numbers[..]) {
+                    ("scene.move", [x, y, z]) => vec![Delta::Translate(add(mul(frame.axes[0], *x), add(mul(frame.axes[1], *y), mul(frame.axes[2], *z))))],
+                    ("scene.rotate", [x, y, z]) => [*x, *y, *z].iter().enumerate().filter(|(_, a)| **a != 0.0).map(|(i, a)| Delta::Rotate { axis: frame.axes[i], radians: a.to_radians() }).collect(),
+                    ("scene.scale", [f]) => vec![Delta::Scale([*f; 3])],
+                    ("scene.scale", [x, y, z]) => vec![Delta::Scale([*x, *y, *z])],
+                    _ => {
+                        usage(self, "scene.move X Y Z | scene.rotate X Y Z (degrees) | scene.scale F | scene.scale X Y Z");
+                        return true;
+                    }
+                };
+                // several turns in a row are still one step: each applies to the result of the one before
+                let mut now = poses.clone();
+                for delta in &deltas {
+                    now = now.iter().map(|(id, p)| (*id, delta.apply(p, &frame))).collect();
+                }
+                let rotated = deltas.iter().any(|d| matches!(d, Delta::Rotate { .. }));
+                let scaled = deltas.iter().any(|d| matches!(d, Delta::Scale(_)));
+                let edits: Vec<TransformEdit> = now.iter().map(|(id, p)| TransformEdit { entity: *id, position: Some(p.position), rotation: rotated.then_some(p.rotation), scale: scaled.then_some(p.scale) }).collect();
+                if let Err(why) = self.state.set_transforms(&edits) {
+                    self.log(EDITOR, "error", format!("{name}: {why}"));
+                }
+                for (id, pose) in now {
+                    self.scene.poses.insert(id, pose);
+                }
+            }
+            "gizmo.mode" => match args.first().copied() {
+                Some("translate") | Some("move") => self.scene.mode = Mode::Translate,
+                Some("rotate") => self.scene.mode = Mode::Rotate,
+                Some("scale") => self.scene.mode = Mode::Scale,
+                _ => usage(self, "gizmo.mode translate|rotate|scale"),
+            },
+            "gizmo.space" => {
+                self.scene.space = match args.first().copied() {
+                    Some("world") => Space::World,
+                    Some("local") => Space::Local,
+                    _ => {
+                        if self.scene.space == Space::World {
+                            Space::Local
+                        } else {
+                            Space::World
+                        }
+                    }
+                }
+            }
+            "gizmo.snap" => match (args.first().copied(), &numbers[..]) {
+                (Some("on"), _) => self.scene.snapping = true,
+                (Some("off"), _) => self.scene.snapping = false,
+                (_, [first, rest @ ..]) => {
+                    self.scene.snapping = true;
+                    self.scene.snap.translate = *first;
+                    if let Some(angle) = rest.first() {
+                        self.scene.snap.angle = angle.to_radians();
+                    }
+                    if let Some(factor) = rest.get(1) {
+                        self.scene.snap.scale = *factor;
+                    }
+                }
+                _ => self.scene.snapping = !self.scene.snapping,
+            },
+            // not one of the scene view's (another module's `scene.*` command)
+            _ => return false,
+        }
+        self.publish_own_changes(before);
+        true
+    }
+
+    // ------------------------------------------------------------------------------------------ script
+
+    /// A test script's viewport actions. PANEL is `scene` or `game`; a coordinate is points from the view's top-left
+    /// corner, or a share of the view with `%` (`50%,50%`); MODS is `shift`, `alt`, `shift+alt`.
+    ///
+    ///   click:PANEL:X,Y[:MODS]                   press and release the left button
+    ///   sweep:PANEL:X0,Y0:X1,Y1[:BUTTON[:MODS]]  press, move in steps, release (BUTTON: left, right, middle)
+    ///   hover:PANEL:X,Y                          move without a button
+    ///   hold:PANEL:BUTTON:down|up:X,Y            a button alone (to hold the right button while keys fly the camera)
+    ///   wheel:PANEL:NOTCHES
+    ///   key:PANEL:NAME[:down|up|tap]             w, e, r, f, escape, shift, space, left ...
+    ///   click-entity:ID[:MODS]                   a click in the Scene view where that entity is
+    ///   scene-state                              print the AGPU_SCENE line now
+    ///   gizmo-drag:HANDLE:DX,DY[:MODS]           grab a gizmo handle (x y z xy yz xz rx ry rz sx sy sz su), drag it
+    pub(crate) fn scene_script(&mut self, verb: &str, rest: &str) -> bool {
+        let parts: Vec<&str> = rest.split(':').collect();
+        let part = |i: usize| parts.get(i).copied().unwrap_or("");
+        let panel = |name: &str| if name == "game" { Panel::Game } else { Panel::Scene };
+        let size = |shell: &Shell, panel: Panel| match panel {
+            Panel::Scene => shell.scene.size(),
+            Panel::Game => shell.surface.as_ref().map_or((800.0, 600.0), |s| s.size()),
+        };
+        let point = |text: &str, (w, h): (f32, f32)| -> [f32; 2] {
+            let one = |t: &str, full: f32| match t.trim().strip_suffix('%') {
+                Some(share) => share.parse::<f32>().unwrap_or(50.0) / 100.0 * full,
+                None => t.trim().parse().unwrap_or(full * 0.5),
+            };
+            let (x, y) = text.split_once(',').unwrap_or((text, ""));
+            [one(x, w), one(y, h)]
+        };
+        let button = |name: &str| match name {
+            "right" => 1u8,
+            "middle" => 2,
+            _ => 0,
+        };
+        let mut push = |shell: &mut Shell, panel: Panel, what: ScriptedKind, at: [f32; 2], mods: Mods| shell.scene.scripted.push_back(Scripted { panel, what, at, mods });
+        let sweep = |shell: &mut Shell, push: &mut dyn FnMut(&mut Shell, Panel, ScriptedKind, [f32; 2], Mods), panel: Panel, from: [f32; 2], to: [f32; 2], b: u8, mods: Mods| {
+            push(shell, panel, ScriptedKind::Move(None), from, mods);
+            push(shell, panel, ScriptedKind::Down(b), from, mods);
+            const STEPS: usize = 14;
+            for i in 1..=STEPS {
+                let t = i as f32 / STEPS as f32;
+                push(shell, panel, ScriptedKind::Move(Some(b)), [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t], mods);
+            }
+            // held for a moment, so a screenshot can show the drag
+            for _ in 0..70 {
+                push(shell, panel, ScriptedKind::Wait, to, mods);
+            }
+            push(shell, panel, ScriptedKind::Up(b), to, mods);
+        };
+        match verb {
+            "click" => {
+                let p = panel(part(0));
+                let (at, mods) = (point(part(1), size(self, p)), Mods::parse(part(2)));
+                push(self, p, ScriptedKind::Move(None), at, mods);
+                push(self, p, ScriptedKind::Down(0), at, mods);
+                push(self, p, ScriptedKind::Up(0), at, mods);
+            }
+            "sweep" => {
+                let p = panel(part(0));
+                let s = size(self, p);
+                sweep(self, &mut push, p, point(part(1), s), point(part(2), s), button(part(3)), Mods::parse(part(4)));
+            }
+            "hover" => {
+                let p = panel(part(0));
+                let at = point(part(1), size(self, p));
+                push(self, p, ScriptedKind::Move(None), at, Mods::default());
+            }
+            "hold" => {
+                let p = panel(part(0));
+                let at = point(part(3), size(self, p));
+                let what = if part(2) == "up" { ScriptedKind::Up(button(part(1))) } else { ScriptedKind::Down(button(part(1))) };
+                push(self, p, what, at, Mods::default());
+            }
+            "wheel" => {
+                let p = panel(part(0));
+                let s = size(self, p);
+                push(self, p, ScriptedKind::Wheel(part(1).parse().unwrap_or(1.0)), [s.0 * 0.5, s.1 * 0.5], Mods::default());
+            }
+            "key" => {
+                let p = panel(part(0));
+                let name = part(1).to_string();
+                if part(2) != "up" {
+                    push(self, p, ScriptedKind::Key(name.clone(), true), [0.0; 2], Mods::default());
+                }
+                if part(2) != "down" {
+                    push(self, p, ScriptedKind::Key(name, false), [0.0; 2], Mods::default());
+                }
+            }
+            "click-entity" => {
+                let (w, h) = self.scene.size();
+                let at = part(0).parse().ok().and_then(|id| self.scene_pose(id)).and_then(|p| self.scene.camera.project(p.position, w, h));
+                match at {
+                    Some((at, _)) => {
+                        let mods = Mods::parse(part(1));
+                        push(self, Panel::Scene, ScriptedKind::Move(None), at, mods);
+                        push(self, Panel::Scene, ScriptedKind::Down(0), at, mods);
+                        push(self, Panel::Scene, ScriptedKind::Up(0), at, mods);
+                    }
+                    None => eprintln!("agpu-editor: click-entity: entity {} is not in view", part(0)),
+                }
+            }
+            "gizmo-drag" => {
+                let (w, h) = self.scene.size();
+                let poses = self.selection_poses();
+                let at = Handle::parse(part(0)).and_then(|handle| {
+                    self.scene.mode = handle.mode();
+                    let frame = self.gizmo_frame(&poses)?;
+                    self.scene.camera.project(frame.handle_point(handle, &self.scene.camera), w, h)
+                });
+                match at {
+                    Some((from, _)) => {
+                        let (dx, dy) = part(1).split_once(',').unwrap_or(("0", "0"));
+                        let to = [from[0] + dx.trim().parse::<f32>().unwrap_or(0.0), from[1] + dy.trim().parse::<f32>().unwrap_or(0.0)];
+                        sweep(self, &mut push, Panel::Scene, from, to, 0, Mods::parse(part(2)));
+                    }
+                    None => eprintln!("agpu-editor: gizmo-drag: no such handle, or nothing selected"),
+                }
+            }
+            // prints the AGPU_SCENE line now (the camera, the selection and its transforms)
+            "scene-state" => self.scene_report(),
+            // frame timing by section: forget what was measured so far / print it now
+            "perf-reset" => self.perf.reset(),
+            "perf" => println!("AGPU_PERF {}", self.perf.report()),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The numbers of the scene view for a test's log, as one JSON line.
+    pub(crate) fn scene_report(&self) {
+        let mean = |v: &[f64]| if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 };
+        let c = &self.scene.counters;
+        let selection = self.state.selection();
+        let entities: Vec<Value> = selection
+            .iter()
+            .map(|id| {
+                let live = self.scene.poses.get(id);
+                serde_json::json!({ "id": id, "document": self.state.transform(*id).map(|(p, r, s)| serde_json::json!({ "position": p, "rotation": r, "scale": s })), "live": live.map(|p| serde_json::json!({ "position": p.position, "rotation": p.rotation, "scale": p.scale })) })
+            })
+            .collect();
+        println!(
+            "AGPU_SCENE {}",
+            serde_json::json!({
+                "front": format!("{:?}", self.scene.front), "mode": format!("{:?}", self.scene.mode), "space": format!("{:?}", self.scene.space), "snapping": self.scene.snapping,
+                "camera": { "position": self.scene.camera.position, "yaw": self.scene.camera.yaw, "pitch": self.scene.camera.pitch, "focus": self.scene.camera.focus },
+                "selection": selection, "entities": entities, "game_camera": self.scene.game_camera.map(|c| c.position),
+                "events": c.events, "picks": c.picks, "rect_selects": c.rect_selects, "drags": c.drags,
+                "scene_frames": c.render_ms.len(), "scene_render_ms": mean(&c.render_ms), "pose_readback_ms": mean(&c.pose_ms), "overlay_vertices": c.overlay_vertices,
+            })
+        );
+    }
+
+    // ------------------------------------------------------------------------------------------ the panels
+
+    fn chip(&self, id: &str, label: &str, on: bool, command: &'static str, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id(SharedString::from(id.to_string()))
+            .px_2()
+            .h(px(22.))
+            .flex()
+            .items_center()
+            .rounded_sm()
+            .text_xs()
+            .cursor_pointer()
+            .when(on, |d| d.bg(rgb(ACCENT)).text_color(rgb(0xffffff)))
+            .when(!on, |d| d.bg(rgb(RAISED)).text_color(rgb(TEXT)).hover(|d| d.bg(rgb(0x323843))))
+            .child(SharedString::from(label.to_string()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.run_command(command);
+                cx.notify();
+            }))
+    }
+
+    /// Scene | Game, and in the Scene view the gizmo's mode, space and snapping. `place`: a prefix for element ids.
+    pub(crate) fn scene_tools(&mut self, place: &str, with_gizmo: bool, cx: &mut Context<Self>) -> gpui::Div {
+        let s = &self.scene;
+        let (front, mode, space, snapping, snap) = (s.front, s.mode, s.space, s.snapping, s.snap);
+        let mut row = div().flex().items_center().gap_1().child(self.chip(&format!("{place}-scene"), "Scene", front == Panel::Scene, "scene.mode scene", cx)).child(self.chip(&format!("{place}-game"), "Game", front == Panel::Game, "scene.mode game", cx));
+        if with_gizmo {
+            row = row
+                .child(div().w(px(1.)).h(px(16.)).mx_1().bg(rgb(LINE)))
+                .child(self.chip(&format!("{place}-move"), "Move  W", mode == Mode::Translate, "gizmo.mode translate", cx))
+                .child(self.chip(&format!("{place}-rotate"), "Rotate  E", mode == Mode::Rotate, "gizmo.mode rotate", cx))
+                .child(self.chip(&format!("{place}-scale"), "Scale  R", mode == Mode::Scale, "gizmo.mode scale", cx))
+                .child(div().w(px(1.)).h(px(16.)).mx_1().bg(rgb(LINE)))
+                .child(self.chip(&format!("{place}-space"), if space == Space::World { "World" } else { "Local" }, space == Space::Local, "gizmo.space", cx))
+                .child(self.chip(&format!("{place}-snap"), &format!("Snap {} m  {:.0} deg", snap.translate, snap.angle.to_degrees()), snapping, "gizmo.snap", cx));
+        }
+        row
+    }
+
+    /// The Scene panel: its header and the scene's surface, with the selection rectangle drawn over it.
+    pub(crate) fn render_scene_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        self.scene.scene_shown = true;
+        let selection = self.state.selection();
+        let what = match selection.len() {
+            0 => "click selects   drag a rectangle   RMB look + WASD QE fly   MMB pan   Alt+LMB orbit   wheel dolly   F frame".to_string(),
+            1 => self.scene.entity(selection[0]).map_or(format!("entity {}", selection[0]), |e| format!("{}  (entity {})", e.name, e.id)),
+            n => format!("{n} entities, one pivot"),
+        };
+        let header = div()
+            .flex_none()
+            .h(px(30.))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .bg(rgb(PANEL))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(self.scene_tools("scene-head", true, cx))
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(DIM)).child(SharedString::from(what)));
+        let mut body = div().flex_1().min_h_0().relative().overflow_hidden();
+        body = match &self.scene.surface {
+            Some(_) if self.scene.no_scene => body.child(div().p_3().text_sm().text_color(rgb(DIM)).child("This project has no scene (shader passes only): there is nothing to show from the editor's camera. The Game view shows it.")),
+            Some(surface) => {
+                let bounds = self.scene.bounds.clone();
+                body.child(gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().size_full()).child(surface.element.clone())
+            }
+            None => body.child(div().p_3().text_sm().text_color(rgb(DIM)).child("The Scene view needs the native viewport (not --mode texture).")),
+        };
+        if let Some([x0, y0, x1, y1]) = self.scene.rect {
+            body = body.child(div().absolute().left(px(x0)).top(px(y0)).w(px(x1 - x0)).h(px(y1 - y0)).border_1().border_color(rgb(SELECTED)).bg(gpui_rgba(0xff9f0a22)));
+        }
+        div().size_full().flex().flex_col().child(header).child(body).into_any_element()
+    }
+
+    /// The Game panel's header (the body is the game's own surface).
+    pub(crate) fn game_panel_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        self.scene.game_shown = true;
+        let state = if self.playing { "playing: pointer and keys over this view go to the game" } else { "paused" };
+        div()
+            .flex_none()
+            .h(px(30.))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .bg(rgb(PANEL))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(self.scene_tools("game-head", false, cx))
+            .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(DIM)).child(state))
+            .into_any_element()
+    }
+}
+
+/// Below the gizmo's middle, in points.
+const SIZE_LABEL_DROP: f32 = 30.0;
+
+impl Drop for SceneView {
+    fn drop(&mut self) {
+        // the views go before the surface their swapchain presents into
+        self.view = None;
+        self.sim = None;
+    }
+}

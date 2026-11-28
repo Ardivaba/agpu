@@ -1443,7 +1443,11 @@ static sg_result load_meshes(sg_scene* s, const cJSON* doc)
         } else id = scene_mesh_add(s, key, true);
         if (id < 0) { free(sig); return sg_fail(SG_ERROR, "out of memory"); }
         scene_mesh* m = &s->meshes[id];
-        if (scene_mesh_build(s, e, m) != SG_OK) {
+        if (!replacing && scene_mesh_file_pending(s, e)) {
+            /* the file is on its way (the web's staged download): an empty mesh until sg_scene_file_changed */
+            scene_mesh_finalize(m);
+            m->pending = true;
+        } else if (scene_mesh_build(s, e, m) != SG_OK) {
             if (replacing) {
                 scene_diag(s, "mesh '%s': %s (keeping previous mesh)", key, sg_last_error());
                 scene_mesh_free_data(m);
@@ -1554,6 +1558,103 @@ static sg_result load_meshes(sg_scene* s, const cJSON* doc)
     free(s->mesh_signature);
     s->mesh_signature = retained_previous ? NULL : sig;
     if (retained_previous) free(sig);
+    s->pending_meshes = 0;
+    for (uint32_t i = 0; i < s->mesh_count; i++) if (s->meshes[i].alive && s->meshes[i].pending) s->pending_meshes++;
+    if (s->pending_meshes) sg_log(s->ctx, SG_LOG_INFO, "scene: %u model(s) are on their way (empty files): shown when they arrive", s->pending_meshes);
+    return SG_OK;
+}
+
+/* A mesh whose file was on its way at load (scene_mesh.pending) and is there now: built into its own slot, so every
+   entity that names it shows it from the next render. Rigid meshes only: a skin's joints and clips are part of the
+   shaders' text (scene_glsl_dir), so a skinned model has to be there from the start. */
+static sg_result mesh_arrived(sg_scene* s, uint32_t id, const cJSON* e)
+{
+    scene_mesh empty = s->meshes[id];
+    scene_mesh* m = &s->meshes[id];
+    const char* key = empty.key;
+    scene_mesh built;
+    memset(&built, 0, sizeof built);
+    snprintf(built.key, sizeof built.key, "%s", key);
+    built.skeleton = UINT32_MAX;
+    built.alive = built.from_json = true;
+    built.gen = empty.gen;
+    built.vtx_offset = empty.vtx_offset; built.vtx_alloc = empty.vtx_alloc;
+    built.idx_offset = empty.idx_offset; built.idx_alloc = empty.idx_alloc;
+    if (scene_mesh_build(s, e, &built) != SG_OK) {
+        scene_diag(s, "mesh '%s': %s (mesh left empty)", key, sg_last_error());
+        sg_log(s->ctx, SG_LOG_WARN, "scene: mesh '%s' arrived but can't be loaded: %s", key, sg_last_error());
+        scene_mesh_free_data(&built);
+        return SG_ERROR;
+    }
+    if (built.import_skeleton || built.skin) {
+        sg_log(s->ctx, SG_LOG_WARN, "scene: mesh '%s' is skinned: it has to be there when the game starts (left empty)", key);
+        if (built.import_skeleton) { scene_skeleton_free_data(built.import_skeleton); free(built.import_skeleton); built.import_skeleton = NULL; }
+        for (uint32_t k = 0; k < built.import_clip_count; k++) scene_clip_free_data(&built.import_clips[k]);
+        free(built.import_clips); built.import_clips = NULL; built.import_clip_count = 0;
+        scene_mesh_free_data(&built);
+        return SG_ERROR;
+    }
+    scene_mesh_free_data(m);
+    *m = built;
+    /* materials embedded in the asset become "<mesh>#<k>" materials, as load_meshes makes them */
+    for (uint32_t k = 0; k < m->submesh_count; k++) {
+        int32_t am = m->submeshes[k].asset_material;
+        if (am < 0 || (uint32_t)am >= m->asset_mat_count) continue;
+        char mkey[SCENE_KEY_MAX + 16];
+        snprintf(mkey, sizeof mkey, "%.100s#%d", key, am);
+        int32_t mid = scene_material_add(s, mkey, true);
+        if (mid < 0) continue;
+        m = &s->meshes[id];
+        m->submeshes[k].material = (uint32_t)mid;
+        const scene_asset_material* a = &m->asset_mats[am];
+        gpu_material* g = &s->materials[mid].gpu;
+        memset(g, 0, sizeof *g);
+        g->normal_texture = g->orm_texture = g->emissive_texture = -1;
+        memcpy(g->color, a->color, 16);
+        g->roughness = a->roughness;
+        g->metallic = a->metallic;
+        g->texture = a->texture[0] ? scene_texture_find(s, SCENE_TEX_BASE, a->texture) : -1;
+        g->normal_texture = a->normal_texture[0] ? scene_texture_find(s, SCENE_TEX_NORMAL, a->normal_texture) : -1;
+        g->orm_texture = a->orm_texture[0] ? scene_texture_find(s, SCENE_TEX_ORM, a->orm_texture) : -1;
+        memcpy(g->emissive, a->emissive, 12);
+        g->emissive_texture = a->emissive_texture[0] ? scene_texture_find(s, SCENE_TEX_BASE, a->emissive_texture) : -1;
+    }
+    s->materials_dirty = true;
+    s->late_textures = true;
+    sg_result r = scene_mesh_upload(s, id);
+    if (r) { sg_log(s->ctx, SG_LOG_WARN, "scene: mesh '%s' arrived but can't be uploaded: %s", key, sg_last_error()); return r; }
+    /* (an entity's bounds and draws come from the mesh table, rebuilt by the next flush) */
+    s->tables_dirty = s->draw_cap_dirty = true;
+    return SG_OK;
+}
+
+/* sgpu.h sg_game_file_changed: path NULL ends a batch */
+sg_result sg_scene_file_changed(sg_scene* s, const char* path)
+{
+    if (!s) return SG_OK;
+    if (!path) {
+        if (!s->late_textures) return SG_OK;
+        s->late_textures = false;
+        return scene_textures_sync(s);
+    }
+    if (!s->pending_meshes || !s->doc) return SG_OK;
+    const cJSON* arr = cJSON_GetObjectItemCaseSensitive(s->doc, "meshes");
+    uint32_t index = 0;
+    const cJSON* e;
+    cJSON_ArrayForEach(e, arr) {
+        const char* name = jstr(e, "name");
+        char key[SCENE_KEY_MAX], file[1024];
+        if (name) snprintf(key, sizeof key, "%s", name); else snprintf(key, sizeof key, "mesh%u", index);
+        index++;
+        scene_mesh_gltf_path(s, e, file, sizeof file);
+        if (!file[0] || _stricmp(file, path) != 0) continue;
+        int32_t id = mesh_find(s, key);
+        if (id < 0 || !s->meshes[id].pending) continue;
+        if (sg_file_pending(file)) continue;   /* still empty */
+        s->meshes[id].pending = false;
+        s->pending_meshes--;
+        mesh_arrived(s, (uint32_t)id, e);
+    }
     return SG_OK;
 }
 

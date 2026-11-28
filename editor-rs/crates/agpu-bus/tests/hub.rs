@@ -173,11 +173,38 @@ fn starts_renders_routes_and_shuts_down() {
     assert_eq!(hub.render("hello-ref", "main").unwrap_err().code, "unavailable");
 }
 
+/// Protocol v0.1: a plugin lists, adds, sets, moves and removes components and creates / deletes entities.
+#[test]
+fn a_plugin_edits_components_and_entities() {
+    let f = fixture("components", |_, _| {});
+    let hub = &f.hub;
+    let ask = |method: &str, params: Value| hub.call_service("bench-ref", "editor", json!({ "method": method, "params": params }));
+    assert_eq!(ask("scene.components", json!({"entity": 3})).unwrap()["components"][0]["type"], "Spinner");
+    assert_eq!(ask("scene.addComponent", json!({"entity": 3, "type": "Bouncer", "values": {"Height": 80}})).unwrap(), json!({"index": 1}));
+    ask("scene.setComponent", json!({"entity": 3, "index": 1, "field": "Height", "value": 200})).unwrap();
+    ask("scene.moveComponent", json!({"entity": 3, "index": 1, "to": 0})).unwrap();
+    let list = ask("scene.components", json!({"entity": 3})).unwrap();
+    assert_eq!((list["components"][0]["type"].as_str(), list["components"][0]["values"]["Height"].as_i64()), (Some("Bouncer"), Some(200)));
+    ask("scene.removeComponent", json!({"entity": 3, "type": "Spinner"})).unwrap();
+    assert_eq!(f.scene.scene_entities().unwrap()["entities"][2]["components"], json!(["Bouncer"]));
+    assert!(ask("scene.componentTypes", json!({})).unwrap()["types"].as_array().unwrap().iter().any(|t| t["type"] == "Bouncer"));
+    let id = ask("scene.createEntity", json!({"name": "Made by a plugin", "position": [0, 2, 0]})).unwrap()["id"].as_u64().unwrap();
+    let copy = ask("scene.duplicateEntity", json!({"entity": id})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(f.scene.scene_get(copy).unwrap()["name"], "Made by a plugin (2)");
+    ask("scene.deleteEntity", json!({"entities": [id, copy]})).unwrap();
+    assert_eq!(f.scene.scene_entities().unwrap()["entities"].as_array().unwrap().len(), 3);
+    assert_eq!(ask("scene.removeComponent", json!({"entity": 3, "index": 9})).unwrap_err().code, "not-found");
+    // all of that is unsaved until the plugin (or the developer) saves
+    assert_eq!(ask("scene.isDirty", json!({})).unwrap()["dirty"], true);
+    assert_eq!(ask("scene.save", json!({})).unwrap()["saved"], true);
+    assert_eq!(ask("scene.isDirty", json!({})).unwrap()["dirty"], false);
+}
+
 #[test]
 fn capabilities_and_missing_runtime() {
     let f = fixture("caps", |project, _| {
         edit(&project.join("Editor/ref/hello-ref/plugin.json"), r#"["scene.read", "scene.write"]"#, "[]");
-        edit(&project.join("Editor/ref/bench-ref/plugin.json"), r#"["scene.write"]"#, "[]");
+        edit(&project.join("Editor/ref/bench-ref/plugin.json"), r#"["scene.write", "scene.read"]"#, "[]");
         let ghost = project.join("Editor/ghost/spooky");
         std::fs::create_dir_all(&ghost).unwrap();
         std::fs::write(ghost.join("plugin.json"), r#"{"id": "spooky", "views": [{"id": "main"}]}"#).unwrap();
@@ -358,4 +385,64 @@ fn conformance_passes_on_the_reference_host() {
         assert_eq!(report.checks.len(), 15);
         assert_eq!(std::fs::read(f.project.join(dir).join("main.py")).unwrap(), source, "the source is back as it was");
     }
+}
+
+/// Plugins of a library (`agpu.json` -> `path:`): found under the library's `Editor/`, on the bus as
+/// `<library>/<plugin id>`, in the same shared host process as the project's plugins, hot-reloaded by the watcher.
+#[test]
+fn plugins_come_from_libraries_too() {
+    let f = fixture("libraries", |project, config| {
+        config.watch_interval = Duration::from_millis(60);
+        // a library beside the project, holding copies of the two hello plugins (so the plugin.json ids clash on purpose)
+        let library = project.parent().unwrap().join("tools-lib");
+        for part in ["ref/hello-ref", "refproc/hello-refproc"] {
+            copy_dir(&project.join("Editor").join(part), &library.join("Editor").join(part));
+        }
+        std::fs::write(library.join("agpu.json"), r#"{ "name": "tools", "version": "0.3.0" }"#).unwrap();
+        std::fs::write(project.join("agpu.json"), r#"{ "name": "game", "libraries": { "tools": "path:../tools-lib" } }"#).unwrap();
+    });
+    let hub = &f.hub;
+    assert_eq!(hub.problems(), Vec::<String>::new());
+    let plugin = |id: &str| hub.plugins().into_iter().find(|p| p.id == id).unwrap_or_else(|| panic!("no plugin {id}"));
+    let library_dir = f.project.parent().unwrap().join("tools-lib").canonicalize().unwrap();
+    assert_eq!(plugin("tools/hello-ref").host, "ref", "a shared host loads plugins of several roots in one process");
+    assert_eq!(plugin("tools/hello-ref").dir, library_dir.join("Editor/ref/hello-ref"));
+    assert_eq!(plugin("tools/hello-refproc").host, "refproc:tools/hello-refproc");
+    assert!(plugin("tools/hello-ref").loaded && plugin("tools/hello-refproc").loaded && plugin("hello-ref").loaded);
+    assert_eq!(pid(hub, "ref"), hub.hosts().into_iter().find(|h| h.plugins.contains(&"tools/hello-ref".to_string())).unwrap().pid);
+    assert!(hub.views().iter().any(|v| v.plugin == "tools/hello-ref" && v.view == "main"));
+
+    // the library's plugin and the project's plugin of the same plugin.json id are two plugins with their own state
+    for id in ["tools/hello-ref", "tools/hello-refproc"] {
+        (0..2).for_each(|_| click(hub, id, "inc"));
+        assert_eq!(count(hub, id), "count: 2");
+    }
+    assert_eq!(count(hub, "hello-ref"), "count: 0");
+    assert_eq!(count(hub, "hello-refproc"), "count: 0");
+
+    // an edit inside the path: library reloads its plugin and keeps the state
+    for (id, file) in [("tools/hello-ref", "Editor/ref/hello-ref/main.py"), ("tools/hello-refproc", "Editor/refproc/hello-refproc/main.py")] {
+        hub.open_view(id, "main");
+        hub.watch(true);
+        std::thread::sleep(Duration::from_millis(200));
+        hub.poll();
+        edit(&library_dir.join(file), r#""text": "+1""#, r#""text": "from the library""#);
+        let mut reloaded = false;
+        wait_for("the watcher's reload of a library plugin", || {
+            hub.poll().into_iter().find_map(|e| match e {
+                BusEvent::Reload { plugin: p, ok, error, .. } if p == id => {
+                    assert!(ok, "{error:?}");
+                    reloaded = true;
+                    None
+                }
+                BusEvent::Tree { plugin: p, tree, .. } if p == id && reloaded => (ui::find(&tree, "inc")?["text"] == "from the library" && ui::texts(&tree)[1] == "count: 2").then_some(()),
+                _ => None,
+            })
+        });
+        hub.watch(false);
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    assert_eq!(ui::find(&hub.render("hello-ref", "main").unwrap(), "inc").unwrap()["text"], "+1", "the project's own plugin is untouched");
+    assert_eq!(hub.shutdown().len(), 4); // ref (shared, three plugins of two roots) and three per-plugin processes
+    assert!(f.project.join("agpu.lock").is_file());
 }

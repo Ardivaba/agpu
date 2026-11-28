@@ -2281,8 +2281,10 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
     ch.repeat = repeat;
     snprintf(ch.path, sizeof ch.path, "%s%s", data ? "data:" : "", full);
     sg_str ld = { 0 };
-    sg_image* img = st_texture_get(st->ctx, &st->tex_cache, sg_game_st_project(st->game), &ch, &ld);
-    bool failed = img == st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE);
+    /* an empty file is on its way (sgpu.h sg_game_file_changed): a slot of its own, black until it arrives */
+    bool pending = sg_file_pending(full);
+    sg_image* img = pending ? st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE) : st_texture_get(st->ctx, &st->tex_cache, sg_game_st_project(st->game), &ch, &ld);
+    bool failed = !pending && img == st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE);
     if (failed) {
         if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': %s", where, f->name, path, ld.data ? ld.data : "can't load (black stand-in)\n");
         sg_str_free(&ld);
@@ -2302,8 +2304,54 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
     VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = slot,
                                .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
     vkUpdateDescriptorSets(st->ctx->device, 1, &w, 0, NULL);
-    sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = %s (%ux%u%s)", slot, full, img->width, img->height, float32 ? " RGBA32F" : "");
+    if (pending) sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = %s (on its way: black until it arrives)", slot, full);
+    else sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = %s (%ux%u%s)", slot, full, img->width, img->height, float32 ? " RGBA32F" : "");
     return slot;
+}
+
+/* sgpu.h sg_game_file_changed: the file of a texture slot was written (one that was on its way, or new contents for
+   one already shown): every slot of that file reads it again. Between frames; waits for the frames in flight once. */
+static void comp_file_changed(sg_game* game, void* state, const char* path)
+{
+    comp_state* st = state;
+    (void)game;
+    if (!path || !st || !st->tex_set) return;
+    bool waited = false;
+    for (uint32_t i = 1; i < st->tex_count; i++) {
+        comp_tex_slot* t = &st->tex[i];
+        /* a file slot's key: "<data>|<filter>|<repeat>|<full path>" */
+        int data = 0, flt = 0, repeat = 0, used = 0;
+        if (t->owned || sscanf(t->key, "%d|%d|%d|%n", &data, &flt, &repeat, &used) != 3 || !used) continue;
+        const char* full = t->key + used;
+        if (_stricmp(full, path) != 0 || sg_file_pending(full)) continue;
+        st_channel ch;
+        memset(&ch, 0, sizeof ch);
+        ch.source = ST_CH_TEXTURE;
+        ch.filter = (st_filter)flt;
+        ch.repeat = repeat != 0;
+        snprintf(ch.path, sizeof ch.path, "%s%s", data ? "data:" : "", full);
+        sg_image old = { 0 };
+        bool had = st_texture_forget(&st->tex_cache, &ch, &old);
+        if (had && !waited) { sg_timeline_wait(st->ctx, sg_timeline_last_submitted(st->ctx)); waited = true; }
+        sg_str ld = { 0 };
+        sg_image* img = st_texture_get(st->ctx, &st->tex_cache, sg_game_st_project(st->game), &ch, &ld);
+        if (img == st_texture_black(st->ctx, &st->tex_cache, ST_CH_TEXTURE))
+            sg_log(st->ctx, SG_LOG_WARN, "components: texture slot %u: %s", i, ld.data ? ld.data : "can't load (black)");
+        sg_str_free(&ld);
+        bool float32 = img->format == VK_FORMAT_R32G32B32A32_SFLOAT;
+        sg_sampler_desc sd = { VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false };
+        if (flt == ST_FILTER_NEAREST || float32) sd.filter = VK_FILTER_NEAREST;
+        else if (flt == ST_FILTER_MIPMAP && img->mips > 1) { sd.mip = VK_SAMPLER_MIPMAP_MODE_LINEAR; sd.mipmaps = true; sd.anisotropy = 16.0f; }
+        /* every slot of this file (other filters share the image through the cache) */
+        t->image = img;
+        t->sampler = sg_sampler_get(st->ctx, &sd);
+        VkDescriptorImageInfo ii = { t->sampler, img->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = i,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
+        vkUpdateDescriptorSets(st->ctx->device, 1, &w, 0, NULL);
+        if (had) sg_image_destroy(st->ctx, &old);
+        sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = %s (%ux%u, arrived)", i, full, img->width, img->height);
+    }
 }
 
 /* the path a texture slot was loaded from ("" for slot 0) */
@@ -5877,6 +5925,13 @@ static void cpu_readback(comp_state* st, VkCommandBuffer cmd, comp_rt* rt)
     rt->cpu_rb[free_slot].value = sg_timeline_last_submitted(st->ctx) + 1;   /* this frame's submission (or one before it) */
 }
 
+/* animation as code on the CPU: the scene is the host of sgpu_anim.glsl's CPU back end (src/scene/scene_anim.c) */
+static bool     cpu_anim_begin(void* ctx, uint32_t entity, void* inst) { return sg_scene_anim_begin(ctx, entity, inst); }
+static bool     cpu_anim_clip(void* ctx, uint32_t clip, void* info) { return sg_scene_anim_clip_info(ctx, clip, info); }
+static uint32_t cpu_anim_rig(void* ctx, uint32_t skeleton) { return sg_scene_anim_rig(ctx, skeleton); }
+static void     cpu_anim_commit(void* ctx, uint32_t entity, const float* local12, uint32_t joints, const float* trs10, float dt) { sg_scene_anim_commit(ctx, entity, local12, joints, trs10, dt); }
+static bool     cpu_anim_bone(void* ctx, uint32_t entity, uint32_t hash, float* p, float* r, float* v) { return sg_scene_anim_bone(ctx, entity, hash, p, r, v); }
+
 static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
 {
     comp_cpu_lib* lib = NULL;
@@ -5885,6 +5940,12 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
     if (!any) return;
     lib = cpu_library(st);
     if (!lib) return;
+    {
+        static comp_cpu_anim_host host;   /* (one game's scene at a time: set before every run) */
+        sg_scene* scene = sg_scene_module_get(st->game);
+        host = (comp_cpu_anim_host){ scene, cpu_anim_begin, cpu_anim_clip, cpu_anim_rig, cpu_anim_commit, cpu_anim_bone };
+        comp_cpu_set_anim_host(lib, scene ? &host : NULL);   /* (a symbol lookup: cheap next to the calls that follow) */
+    }
 
     uint8_t keys[768];
     comp_cpu_frame frame;
@@ -5921,6 +5982,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
         if (!rt->cpu_xf) continue;
         comp_cpu_fn run = rt->cpu_fn[tick ? COMP_EV_FIXED : COMP_EV_UPDATE];
         comp_cpu_fn start = tick ? rt->cpu_fn[COMP_EV_START] : NULL;
+        comp_cpu_fn animate = tick ? NULL : rt->cpu_fn[COMP_EV_ANIMATE];   /* every frame, before OnUpdate */
         const comp_field* fp = cpu_field(f, "sgCpuPosition");
         const comp_field* fr = cpu_field(f, "sgCpuRotation");
         const comp_field* fs = cpu_field(f, "sgCpuScale");
@@ -5937,7 +5999,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
             int32_t cpu_started = 0;
             if (f->mixed && fst) memcpy(&cpu_started, d + fst->offset, 4);
             bool starting = tick && (f->mixed ? !cpu_started : !(hdr[2] & COMP_FLAG_STARTED));
-            if (!run && !starting) continue;
+            if (!run && !starting && !animate) continue;
             float* x = rt->cpu_xf + (size_t)i * 10;
             memcpy(frame.position, x, 12);
             memcpy(frame.rotation, x + 3, 16);
@@ -5950,6 +6012,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
                 if (f->mixed) { if (fst) { int32_t one = 1; memcpy(d + fst->offset, &one, 4); } }
                 else hdr[2] |= COMP_FLAG_STARTED;
             }
+            if (animate && (f->mixed || (hdr[2] & COMP_FLAG_STARTED) || !rt->cpu_fn[COMP_EV_START])) animate(d, &frame);
             if (run) run(d, &frame);
             if (!f->mixed) {
                 if (!frame.enabled) hdr[2] &= ~COMP_FLAG_ENABLED;
@@ -6080,6 +6143,8 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     }
     cpu_run(st, cmd, false);
     sched_begin(st, cmd);
+    /* animation as code first: every Animate commits its pose and bones, then the OnUpdates read them */
+    for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_ANIMATE);
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_UPDATE);
     /* twice: from the updated state for the Frame kernels (which load compute-safe invariants), then from the final
        state for rendering */
@@ -6453,6 +6518,7 @@ static const sg_module components_module = {
     .create = comp_create, .destroy = comp_destroy, .reset = comp_reset, .bind = comp_bind,
     .update = comp_update, .begin_frame = comp_begin_frame, .pre_tick = comp_pre_tick, .pre_frame = comp_pre_frame, .tick = comp_tick,
     .frame = comp_frame, .net_outgoing = comp_net_outgoing, .net_incoming = comp_net_incoming,
+    .file_changed = comp_file_changed,
 };
 SG_MODULE_REGISTER(components_module)
 
@@ -6519,13 +6585,25 @@ uint32_t sg_components_buffers(sg_game* game, sg_buffer** out, uint32_t* bytes, 
 }
 
 /* Reads instance values back as JSON: [{ "type", "entity", "enabled", "started", <fields> }...]. Blocking. */
-char* sg_components_dump_json(sg_game* game)
+static char* dump_json(sg_game* game, const char* only, bool buffers);
+char* sg_components_dump_json(sg_game* game) { return dump_json(game, NULL, true); }
+
+SG_API sg_result sg_game_component_json(sg_game* game, const char* type, char** out_json)
+{
+    if (!game || !type || !out_json) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_component_json: null argument");
+    *out_json = dump_json(game, type, false);
+    return *out_json ? SG_OK : sg_fail(SG_ERROR, "no components");
+}
+
+/* only: one type's instances (NULL: every type's, and the message counters); buffers: with [Buffer] fields */
+static char* dump_json(sg_game* game, const char* only, bool buffers)
 {
     comp_state* st = sg_game_module_state(game, "components");
     cJSON* arr = cJSON_CreateArray();
     for (uint32_t t = 0; st && t < st->type_count; t++) {
         comp_rt* rt = &st->types[t];
         if (!rt->count) continue;
+        if (only && strcmp(rt->f.name, only) != 0) continue;
         uint8_t* data = malloc((size_t)rt->count * rt->f.struct_size);
         if (!data || sg_immediate_download(st->ctx, &rt->buf, 0, data, (VkDeviceSize)rt->count * rt->f.struct_size) != SG_OK) { free(data); continue; }
         uint8_t* ldata = NULL;
@@ -6549,7 +6627,7 @@ char* sg_components_dump_json(sg_game* game)
                 if (fl->shared) continue;
                 if (fl->buffer) {
                     /* [Buffer] fields: up to the first 65536 elements, read from the GPU block */
-                    if (!rt->bbuf.buffer || i >= rt->bcap) continue;
+                    if (!buffers || !rt->bbuf.buffer || i >= rt->bcap) continue;
                     comp_field part = *fl;
                     if (part.array_len > 65536) { part.array_len = 65536; cJSON_AddTrueToObject(o, "#truncated"); }
                     part.offset = 0;
@@ -6574,7 +6652,7 @@ char* sg_components_dump_json(sg_game* game)
         free(data);
         free(ldata);
     }
-    if (st && st->msg_on && st->inbox[0].buffer) {
+    if (st && !only && st->msg_on && st->inbox[0].buffer) {
         /* message counters ride along as a pseudo instance (tests): inbox fill and lost counts */
         uint32_t h[2][4];
         if (sg_immediate_download(st->ctx, &st->inbox[0], 0, h[0], 16) == SG_OK && sg_immediate_download(st->ctx, &st->inbox[1], 0, h[1], 16) == SG_OK) {

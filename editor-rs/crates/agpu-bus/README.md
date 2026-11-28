@@ -18,6 +18,7 @@ $L target/debug/agpu-bus run <project> [--watch]     # start all hosts, print ev
 $L target/debug/agpu-bus conformance <plugin dir> [--eco E] [--verbose]
 $L target/debug/agpu-bus call <project> <service> <method> '{"text":"hi"}'
 $L target/debug/agpu-bus event <project> <plugin> <view> <id> <kind> ['"value"']
+$L target/debug/agpu-bus play <project> <step>...      # one run, every view open: events, command:, reload:, kill:, show
 $L target/debug/agpu-bus bench [<project>] [--n 1000]
 $L target/debug/agpu-bus toolchains [<project>]
 ```

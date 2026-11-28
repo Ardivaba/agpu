@@ -133,6 +133,13 @@ static void scene_destroy(sg_game* game, void* state)
     free(m);
 }
 
+static void scene_file_changed(sg_game* game, void* state, const char* path)
+{
+    (void)game;
+    scene_module* m = state;
+    sg_scene_file_changed(m->scene, path);
+}
+
 static void scene_reset(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     scene_module* m = state;
@@ -213,6 +220,7 @@ static const sg_module scene_module_desc = {
     .name = "scene", .order = 20,
     .glsl = scene_glsl, .glsl_dir = scene_glsl_dir, .layout = scene_layout,
     .create = scene_create, .destroy = scene_destroy, .reset = scene_reset, .begin_frame = scene_begin_frame, .pre_tick = scene_pre_tick, .bind = scene_bind, .frame = scene_module_frame,
+    .file_changed = scene_file_changed,
 };
 SG_MODULE_REGISTER(scene_module_desc)
 

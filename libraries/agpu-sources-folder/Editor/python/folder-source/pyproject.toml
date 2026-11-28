@@ -1,0 +1,6 @@
+[project]
+name = "folder-source"
+version = "0.1.0"
+description = "A&GPU asset source: a directory on disk"
+requires-python = ">=3.9"
+dependencies = ["pillow==10.4.0"]

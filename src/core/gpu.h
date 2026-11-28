@@ -225,6 +225,8 @@ bool sg_conditional_rendering_supported(sg_context* ctx);
 /* ------------------------------------------------------------ files */
 /* Reads a whole file (NUL terminated for convenience). Returns NULL on failure. Caller frees. */
 char* sg_read_file(const char* path, size_t* out_size);
+/* The file exists and is empty: an asset that is on its way (sgpu.h sg_game_file_changed). */
+bool sg_file_pending(const char* path);
 sg_result sg_write_file(const char* path, const void* data, size_t size);
 uint64_t sg_hash64(const void* data, size_t size, uint64_t seed);
 

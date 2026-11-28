@@ -1,0 +1,139 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0,
+   3.2,
+   8.5
+  ],
+  "target": [
+   0,
+   1.0,
+   0
+  ],
+  "fov": 50,
+  "near": 0.1,
+  "far": 200
+ },
+ "environment": {
+  "sky_top": [
+   0.2,
+   0.38,
+   0.72
+  ],
+  "sky_horizon": [
+   0.7,
+   0.8,
+   0.9
+  ],
+  "sky_ground": [
+   0.3,
+   0.28,
+   0.26
+  ],
+  "sun": {
+   "direction": [
+    -0.45,
+    -0.8,
+    -0.4
+   ],
+   "color": [
+    1,
+    0.94,
+    0.82
+   ],
+   "intensity": 3,
+   "shadows": true
+  },
+  "ambient": [
+   0.25,
+   0.28,
+   0.33
+  ]
+ },
+ "materials": [
+  {
+   "name": "floor",
+   "color": [
+    0.55,
+    0.56,
+    0.58,
+    1
+   ],
+   "roughness": 0.9
+  },
+  {
+   "name": "box",
+   "color": [
+    0.9,
+    0.45,
+    0.12,
+    1
+   ],
+   "roughness": 0.5
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitive": "plane",
+   "size": [
+    30,
+    30
+   ]
+  },
+  {
+   "name": "box",
+   "primitive": "box",
+   "size": [
+    1.5,
+    1.5,
+    1.5
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "mesh": "floor",
+   "material": "floor",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     30,
+     0.2,
+     30
+    ],
+    "offset": [
+     0,
+     -0.1,
+     0
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "name": "Box",
+   "mesh": "box",
+   "material": "box",
+   "position": [
+    0,
+    1.2,
+    0
+   ],
+   "components": [
+    {
+     "type": "Spinner",
+     "Speed": 90
+    }
+   ]
+  }
+ ]
+}

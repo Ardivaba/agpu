@@ -4,6 +4,10 @@
 //! The runtime is single-threaded: every handle belongs to the thread that made the context. The types here are
 //! `!Send` and `!Sync` (they hold raw pointers and an `Rc`), which is that rule in the type system. A game and a view
 //! keep their context alive, so drop order cannot go wrong.
+mod components;
+mod scenes;
+pub use components::{components_schema_json, particles_schema_json};
+
 use agpu_sys as sys;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fmt;
@@ -195,6 +199,44 @@ pub enum MouseButton {
     Middle = 2,
 }
 
+/// An entity's transform on the GPU: meters, Y up, rotation as a quaternion x, y, z, w.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+    pub scale: [f32; 3],
+}
+
+/// The camera of a finished frame: column-major matrices, world position, vertical field of view in degrees.
+#[derive(Clone, Copy, Debug)]
+pub struct RenderCamera {
+    pub view: [f32; 16],
+    pub projection: [f32; 16],
+    pub position: [f32; 3],
+    pub field_of_view: f32,
+}
+
+/// A text label in view pixels (top-left origin); `color` is RGBA8 with r in the low byte.
+#[derive(Clone, Debug)]
+pub struct ScreenLabel {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub color: u32,
+    pub centered: bool,
+}
+
+pub use sys::{sg_line as Line, sg_overlay_batch as OverlayBatch, sg_overlay_vertex as OverlayVertex};
+pub const RENDER_GRID: u32 = sys::SG_RENDER_GRID;
+pub const RENDER_OUTLINE: u32 = sys::SG_RENDER_OUTLINE;
+pub const RENDER_LINES: u32 = sys::SG_RENDER_LINES;
+pub const RENDER_GIZMOS: u32 = sys::SG_RENDER_GIZMOS;
+pub const RENDER_OVERLAY: u32 = sys::SG_RENDER_OVERLAY;
+pub const OVERLAY_LINES: u32 = sys::SG_OVERLAY_LINES;
+pub const OVERLAY_TRIANGLES: u32 = sys::SG_OVERLAY_TRIANGLES;
+pub const OVERLAY_ON_TOP: u32 = sys::SG_OVERLAY_ON_TOP;
+
 /// One loaded project.
 pub struct Game {
     raw: *mut sys::sg_game,
@@ -282,6 +324,106 @@ impl Game {
     /// Moves an entity (meters, Y up). A dynamic physics body keeps simulating from its own state.
     pub fn set_entity_position(&mut self, entity: u32, position: [f32; 3]) -> Result<()> {
         check(unsafe { sys::sg_game_set_entity_transform(self.raw, entity, position.as_ptr(), ptr::null(), ptr::null()) })
+    }
+
+    /// Moves, turns and scales an entity (meters, Y up; rotation is a quaternion x, y, z, w); `None` leaves a part alone.
+    pub fn set_entity_transform(&mut self, entity: u32, position: Option<[f32; 3]>, rotation: Option<[f32; 4]>, scale: Option<[f32; 3]>) -> Result<()> {
+        let p = |v: &Option<[f32; 3]>| v.as_ref().map_or(ptr::null(), |v| v.as_ptr());
+        check(unsafe { sys::sg_game_set_entity_transform(self.raw, entity, p(&position), rotation.as_ref().map_or(ptr::null(), |v| v.as_ptr()), p(&scale)) })
+    }
+
+    /// The raw handle, for the other modules of this crate.
+    #[allow(dead_code)]
+    pub(crate) fn raw(&self) -> *mut sys::sg_game {
+        self.raw
+    }
+
+    /// The scene from a camera of the caller's (column-major view and projection, world -> eye looking down -Z, clip y
+    /// up, depth 0..1 or reverse-Z) into a view of its own. No simulation step: [`Game::render`] does that.
+    pub fn render_view(&mut self, view: &mut View, view16: &[f32; 16], proj16: &[f32; 16], flags: u32) -> Result<()> {
+        check(unsafe { sys::sg_game_render_view(self.raw, view.raw, view16.as_ptr(), proj16.as_ptr(), flags) })
+    }
+
+    /// Frees what [`Game::render_view`] keeps for a view; call before that view is dropped.
+    pub fn release_view(&mut self, view: &mut View) {
+        unsafe { sys::sg_game_release_view(self.raw, view.raw) }
+    }
+
+    /// The entity under a pixel (top-left origin) of the view's last [`Game::render_view`]. Blocking.
+    pub fn pick_view(&mut self, view: &View, x: u32, y: u32) -> Result<Option<u32>> {
+        let mut id = 0u32;
+        check(unsafe { sys::sg_game_pick_view(self.raw, view.raw, x, y, &mut id) })?;
+        Ok((id != 0).then_some(id))
+    }
+
+    /// Asks for the entity under a pixel without waiting; [`Game::pick_view_poll`] has it two renders later.
+    pub fn pick_view_async(&mut self, view: &View, x: u32, y: u32) -> Result<()> {
+        check(unsafe { sys::sg_game_pick_view_async(self.raw, view.raw, x, y) })
+    }
+
+    /// `None`: not there yet. `Some(None)`: nothing under the pixel.
+    pub fn pick_view_poll(&mut self, view: &View) -> Option<Option<u32>> {
+        let mut id = 0u32;
+        (unsafe { sys::sg_game_pick_view_poll(self.raw, view.raw, &mut id) } == sys::SG_OK).then_some((id != 0).then_some(id))
+    }
+
+    /// The entities with a pixel inside the rectangle [x0, x1) x [y0, y1) of the view's last render. Blocking.
+    pub fn pick_rect(&mut self, view: &View, x0: u32, y0: u32, x1: u32, y1: u32) -> Result<Vec<u32>> {
+        let mut ids = vec![0u32; 4096];
+        let mut count = 0u32;
+        check(unsafe { sys::sg_game_pick_rect(self.raw, view.raw, x0, y0, x1, y1, ids.as_mut_ptr(), ids.len() as u32, &mut count) })?;
+        ids.truncate(count as usize);
+        Ok(ids)
+    }
+
+    /// Where entities are right now on the GPU (one small blocking readback). An id the scene does not have: `None`.
+    pub fn entity_poses(&mut self, ids: &[u32]) -> Result<Vec<Option<Pose>>> {
+        let mut out = vec![sys::sg_entity_pose { size: size_of::<sys::sg_entity_pose>() as u32, ..Default::default() }; ids.len()];
+        check(unsafe { sys::sg_game_get_entity_poses(self.raw, ids.as_ptr(), ids.len() as u32, out.as_mut_ptr()) })?;
+        Ok(out.iter().map(|p| (p.valid != 0).then_some(Pose { position: p.position, rotation: p.rotation, scale: p.scale })).collect())
+    }
+
+    /// The camera the game's own last finished frame was drawn with (the first call starts the capture).
+    pub fn render_camera(&mut self) -> Option<RenderCamera> {
+        let mut c = sys::sg_render_camera { size: size_of::<sys::sg_render_camera>() as u32, ..Default::default() };
+        let code = unsafe { sys::sg_game_get_render_camera(self.raw, &mut c) };
+        (code == sys::SG_OK && c.valid != 0).then_some(RenderCamera { view: c.view, projection: c.projection, position: c.position, field_of_view: c.field_of_view })
+    }
+
+    /// World-space lines, depth tested (the hidden part at a quarter of the alpha). Replaces the list.
+    pub fn set_lines(&mut self, lines: &[sys::sg_line]) -> Result<()> {
+        check(unsafe { sys::sg_game_set_lines(self.raw, lines.as_ptr(), lines.len() as u32) })
+    }
+
+    /// The editor overlay of [`Game::render_view`] with `RENDER_OVERLAY`: batches of lines (pixel width), triangles
+    /// or sprites over one vertex list, drawn in order, each depth tested or on top. Replaces the overlay.
+    pub fn set_overlay(&mut self, vertices: &[sys::sg_overlay_vertex], batches: &[sys::sg_overlay_batch]) -> Result<()> {
+        check(unsafe { sys::sg_game_set_overlay(self.raw, vertices.as_ptr(), vertices.len() as u32, batches.as_ptr(), batches.len() as u32) })
+    }
+
+    /// Text labels of the overlay, in view pixels (top-left origin). Replaces the list.
+    pub fn set_overlay_text(&mut self, labels: &[ScreenLabel]) -> Result<()> {
+        let strings: Vec<CString> = labels.iter().map(|l| CString::new(l.text.as_str()).unwrap_or_default()).collect();
+        let texts: Vec<sys::sg_overlay_text> = labels
+            .iter()
+            .zip(&strings)
+            .map(|(l, s)| sys::sg_overlay_text {
+                size: size_of::<sys::sg_overlay_text>() as u32,
+                flags: sys::SG_OVERLAY_ON_TOP | sys::SG_TEXT_SCREEN | if l.centered { sys::SG_TEXT_ALIGN_CENTER | sys::SG_TEXT_VALIGN_CENTER } else { 0 },
+                text: s.as_ptr(),
+                position: [l.x, l.y, 0.0],
+                offset: [0.0, 0.0],
+                color: l.color,
+                outline_color: 0xff00_0000,
+                font_size: l.size,
+                outline: 1.5,
+                angle: 0.0,
+                weight: 600.0,
+                axis_x: [1.0, 0.0, 0.0],
+                axis_y: [0.0, 1.0, 0.0],
+            })
+            .collect();
+        check(unsafe { sys::sg_game_set_overlay_text(self.raw, texts.as_ptr(), texts.len() as u32) })
     }
 
     /// A key by its JavaScript keyCode (the runtime's convention, as Shadertoy).

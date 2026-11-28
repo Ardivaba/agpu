@@ -29,6 +29,9 @@ void st_noise_volume(uint8_t* data, int size, bool gray);
 sg_image* st_texture_get(sg_context* ctx, st_texture_cache* cache, const st_project* p, const st_channel* ch, sg_str* diag);
 sg_image* st_texture_black(sg_context* ctx, st_texture_cache* cache, st_source kind);
 void      st_texture_cache_clear(sg_context* ctx, st_texture_cache* cache, bool keep_blacks);
+/* Takes a file texture out of the cache (the channel as st_texture_get got it), so the next st_texture_get reads the
+   file again. The image is NOT destroyed: true = *out is the caller's to destroy once no frame uses it. */
+bool      st_texture_forget(st_texture_cache* cache, const st_channel* ch, sg_image* out);
 
 /* Data and generated textures are never flipped (the s&box runtime's IsGeneratedNoise). */
 bool st_texture_never_flipped(const char* path);

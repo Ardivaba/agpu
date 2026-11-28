@@ -16,4 +16,4 @@ pub use host::kill_all_hosts;
 pub use hub::{BusEvent, CommandInfo, EDITOR_TOPICS, HostInfo, HostStatus, Hub, HubConfig, LocalService, PluginInfo, ReloadReport, ShutdownReport, ViewInfo};
 pub use manifest::{HostDef, HostMode, HostsConfig, Manifest, Plugin, ToolchainStatus, discover};
 pub use protocol::{BusError, RpcResult};
-pub use services::{EditorServices, JsonScene};
+pub use services::{EditorServices, JsonScene, component_index};

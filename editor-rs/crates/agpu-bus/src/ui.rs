@@ -26,17 +26,22 @@ impl Node {
 }
 
 /// The node types of v0 that send events (they need an `id`).
-pub const INTERACTIVE: &[&str] = &["button", "toggle", "field", "number", "slider", "dropdown", "list"];
+pub const INTERACTIVE: &[&str] = &["button", "toggle", "field", "number", "slider", "dropdown", "list", "section", "picker", "vector", "color"];
 /// The whole v0 vocabulary.
 pub const VOCABULARY: &[&str] =
-    &["column", "row", "scroll", "text", "button", "toggle", "field", "number", "slider", "dropdown", "list", "separator"];
+    &["column", "row", "scroll", "text", "button", "toggle", "field", "number", "slider", "dropdown", "list", "separator",
+      // v0.1
+      "section", "picker", "vector", "color", "badge", "value", "spacer"];
 
 /// Visits every node, parents first.
 pub fn walk<'a>(tree: &'a Value, visit: &mut dyn FnMut(&'a Value)) {
     visit(tree);
-    if let Some(children) = tree.get("children").and_then(Value::as_array) {
-        for child in children {
-            walk(child, visit);
+    // a section's `header` holds nodes too (v0.1)
+    for key in ["header", "children"] {
+        if let Some(children) = tree.get(key).and_then(Value::as_array) {
+            for child in children {
+                walk(child, visit);
+            }
         }
     }
 }

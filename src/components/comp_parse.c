@@ -14,7 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-const char* const comp_event_names[COMP_EV_COUNT] = { "OnStart", "OnFixedUpdate", "OnUpdate", "OnDestroy", "OnPhysicsStep" };
+const char* const comp_event_names[COMP_EV_COUNT] = { "OnStart", "OnFixedUpdate", "OnUpdate", "OnDestroy", "OnPhysicsStep", "OnAnimate" };
 
 static const comp_type_info k_types[] = {
     { "float", "float", COMP_FLOAT, 1, 4, 4 },   { "int", "int", COMP_INT, 1, 4, 4 },
@@ -719,17 +719,82 @@ static sg_result mixed_split(comp_file* f, const char* rel, sg_str* diag)
     return f->cpu_code ? SG_OK : SG_ERROR;
 }
 
+/* ---- animation as code (shaders/components/sgpu_anim.glsl, docs/animation.md)
+   A file with "SgPoseRef Animate(uint sk, float dt)" animates its GameObject's skinned mesh. The parser gives it the
+   library (an #include in front, line numbers kept), the per-instance scratch the library works in ([Buffer] fields:
+   poses, kept state, the debug record) and an OnAnimate that runs it. "//@ anim joints=N poses=M" sizes the scratch
+   (defaults 96 and 8). A CPU component gets the wrapper only: its scratch is the host's (comp_cpu.c appends the
+   library to the C++ source). */
+#define COMP_ANIM_JOINTS 96u
+#define COMP_ANIM_POSES 8u
+
+static bool text_has_animate(const char* text)
+{
+    for (const char* p = strstr(text, "SgPoseRef"); p; p = strstr(p + 9, "SgPoseRef")) {
+        if (p > text && is_ident(p[-1])) continue;
+        const char* q = p + 9;
+        if (is_ident(*q)) continue;
+        while (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n') q++;
+        if (strncmp(q, "Animate", 7) != 0 || is_ident(q[7])) continue;
+        q += 7;
+        while (*q == ' ' || *q == '\t') q++;
+        if (*q == '(') return true;
+    }
+    return false;
+}
+
+/* "//@ anim joints=96 poses=8" */
+static void anim_sizes(const char* text, uint32_t* joints, uint32_t* poses)
+{
+    *joints = COMP_ANIM_JOINTS; *poses = COMP_ANIM_POSES;
+    for (const char* p = strstr(text, "//@"); p; p = strstr(p + 3, "//@")) {
+        const char* q = p + 3;
+        while (*q == ' ' || *q == '\t') q++;
+        if (strncmp(q, "anim", 4) != 0 || is_ident(q[4])) continue;
+        const char* e = strchr(q, '\n');
+        size_t n = e ? (size_t)(e - q) : strlen(q);
+        char line[200];
+        if (n >= sizeof line) n = sizeof line - 1;
+        memcpy(line, q, n); line[n] = 0;
+        const char* j = strstr(line, "joints=");
+        const char* k = strstr(line, "poses=");
+        if (j) *joints = (uint32_t)strtoul(j + 7, NULL, 10);
+        if (k) *poses = (uint32_t)strtoul(k + 6, NULL, 10);
+    }
+    if (*joints < 1) *joints = 1;
+    if (*joints > 1024) *joints = 1024;
+    if (*poses < 2) *poses = 2;
+    if (*poses > 64) *poses = 64;
+}
+
 sg_result comp_parse_text(const char* text, const char* name, const char* rel, comp_file* f, sg_str* diag)
 {
     bool mixed = text_has_meta(text, "mixed"), cpu = !mixed && text_has_meta(text, "cpu");
-    if (!cpu && !mixed) return parse_text(text, name, rel, f, diag);
-    size_t n = strlen(text), extra = strlen(COMP_CPU_FIELDS);
-    char* with = malloc(n + extra + 1);
-    if (!with) { memset(f, 0, sizeof *f); return sg_fail(SG_ERROR, "out of memory"); }
-    memcpy(with, text, n);
-    memcpy(with + n, COMP_CPU_FIELDS, extra + 1);
-    sg_result r = parse_text(with, name, rel, f, diag);
-    free(with);
+    bool anim = text_has_animate(text);
+    if (!cpu && !mixed && !anim) return parse_text(text, name, rel, f, diag);
+    uint32_t joints = 0, poses = 0;
+    sg_str with = { 0 };
+    if (anim) {
+        anim_sizes(text, &joints, &poses);
+        /* (one line, then the file's own numbering again) */
+        if (!cpu) sg_str_appendf(&with, "#define SG_ANIM_JOINTS %u\n#define SG_ANIM_POSES %u\n#include \"sgpu_anim.glsl\"\n#line 1\n", joints, poses);
+    }
+    sg_str_append(&with, text);
+    if (cpu || mixed) sg_str_append(&with, COMP_CPU_FIELDS);
+    if (anim && cpu)
+        sg_str_append(&with, "\nvoid OnAnimate() { if (!saBegin(EntityId, iTimeDelta)) return; saEnd(Animate(EntityId, saDelta())); }\n");
+    else if (anim)
+        sg_str_appendf(&with,
+            "\n%s[Buffer] vec4 sgAnimScratch[%u];\n[Buffer] vec4 sgAnimKeep[%u];\n[Buffer] uint sgAnimDbg[256];\n"
+            "void OnAnimate() { if (!saBegin(_sgSlot, iTimeDelta)) return; saEnd(Animate(_sgSlot, saDelta())); }\n%s",
+            mixed ? "#ifndef SGPU_CPU\n" : "", poses * joints * 3u, 4u + joints * 10u, mixed ? "#endif\n" : "");
+    if (!with.data) { memset(f, 0, sizeof *f); return sg_fail(SG_ERROR, "out of memory"); }
+    sg_result r = parse_text(with.data, name, rel, f, diag);
+    sg_str_free(&with);
+    f->has_anim = anim;
+    f->anim_joints = joints;
+    f->anim_poses = poses;
+    if (!cpu && !mixed) return r;
     f->cpu = true;
     f->mixed = mixed;
     sg_result sr = mixed ? mixed_split(f, rel, diag) : cpu_split(f, rel, diag);
