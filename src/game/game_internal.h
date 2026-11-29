@@ -8,7 +8,7 @@
 #include "shadertoy/textures.h"
 
 #define SG_RING          3        /* upload/readback slots (>= frames in flight + 1) */
-#define SG_UNIFORM_SIZE  208
+#define SG_UNIFORM_SIZE  240
 /* iPlatform (GPU# Platform.IsWeb): 0 native, 1 the web build (WebGPU) */
 #ifdef __EMSCRIPTEN__
 #define SG_GAME_PLATFORM 1
@@ -46,6 +46,10 @@ typedef struct sg_uniforms {
     float    tick_alpha;    /* frame passes: how far the frame is between the last tick and the next, 0..1 */
     int32_t  platform;      /* iPlatform: SG_GAME_PLATFORM */
     float    load_done, load_total;   /* iLoadDone, iLoadTotal: sg_game_set_load_progress */
+    float    safe_area[4];  /* iSafeArea: insets left, top, right, bottom in pixels (sg_view_set_display) */
+    float    screen_scale;  /* iScreenScale: pixels per point */
+    int32_t  orientation;   /* iOrientation: SG_ORIENTATION_* */
+    float    pad_[2];
 } sg_uniforms;
 _Static_assert(sizeof(sg_uniforms) == SG_UNIFORM_SIZE, "SG_Uniforms layout");
 
@@ -184,6 +188,8 @@ struct sg_game {
     uint32_t         step_ticks;
     uint64_t         ticks_dropped;   /* backlog dropped by the tickBacklog guard (sg_game_update) */
     bool             paused;
+    bool             suspended;        /* sg_game_set_suspended: no updates or renders, audio stopped, the clock held */
+    sg_display_desc  display;          /* the display of the view last rendered (sg_view_set_display; sg_game_display) */
     bool             playing;
     bool             no_draw;          /* inside sg_game_simulate: no scene render, no Image, no present */
 
@@ -197,6 +203,7 @@ struct sg_game {
     float            drag_dx, drag_dy;
     uint32_t         view_w, view_h;
     remote_input     remote[64];
+    struct sg_touch* touch;           /* fingers, gestures, motion, on-screen controls (touch.c), NULL until used */
 
     /* net / physics status */
     int32_t          net_role;

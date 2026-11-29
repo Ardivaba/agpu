@@ -2,7 +2,7 @@
 //
 //   node tools/package.mjs <project dir> --out <dir> [--name "My Game"] [--layout app|folder] [--platform macos|windows]
 //                          [--all] [--allow-non-redistributable] [--no-physics] [--frames 30] [--no-verify]
-//                          [--player <sgpu-player>] [--bundle-id com.you.game] [--json]
+//                          [--player <sgpu-player>] [--bundle-id com.you.game] [--json] [--keep-cpu-source]
 //
 // What goes in:
 //   the player and the runtime   macOS: sgpu-player, libsgpu.dylib and MoltenVK (libMoltenVK.dylib beside libsgpu: the
@@ -174,6 +174,25 @@ if (PLATFORM === "macos") {
 step("files", 0.15, `${files.length} game files`);
 let gameBytes = 0;
 for (const f of files) { copy(path.join(SRC, f), path.join(GAME, f)); gameBytes += fs.statSync(path.join(GAME, f)).size; }
+// fingers (and device motion: readsMotion, which turns a phone's sensors on): whether the game's own code reads them (then the first finger is not also the mouse) is a build-time fact the
+// runtime reads from .sgpu/touch.json (src/game/touch.c): GPU# sources are baked and a phone can't list packed files
+{
+  const TOUCH_NAMES = /sgTouch|Input\.(Touches|Tap|Swipe|Pinch|Pan|LongPress)\b/;
+  const MOTION_NAMES = /sgGravity|sgAcceleration|sgRotationRate|sgTilt|sgHasMotion|Input\.(Tilt|RotationRate|Acceleration|HasMotion)\b/;
+  const scan = (dir, depth, names = TOUCH_NAMES) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const e of entries) {
+      if (e.name.startsWith(".") || ["node_modules", "build", "out"].includes(e.name)) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth > 0 && scan(full, depth - 1, names)) return true; }
+      else if (/\.(gs|glsl|gsx|cs|hpp|comp|frag)$/.test(e.name)) { try { if (names.test(fs.readFileSync(full, "utf8"))) return true; } catch { } }
+    }
+    return false;
+  };
+  fs.mkdirSync(path.join(GAME, ".sgpu"), { recursive: true });
+  fs.writeFileSync(path.join(GAME, ".sgpu", "touch.json"), JSON.stringify({ readsTouches: scan(SRC, 2), readsMotion: scan(SRC, 2, MOTION_NAMES) }) + "\n");
+}
 if (setReport && setReport.attribution.length) {
   fs.writeFileSync(path.join(D.res, "CREDITS.txt"), "This game includes assets from:\n\n" + setReport.attribution.map((a) => { const l = a.license || {}; return `${a.source}: ${l.name || l.id || "licence not stated"}${l.url ? ` <${l.url}>` : ""}\n${l.attribution ? `  ${l.attribution}\n` : ""}  ${a.items.join(", ")}\n`; }).join("\n"));
 }
@@ -225,12 +244,16 @@ const gsc = process.env.SGPU_GSC || path.join(BUILD, "gsharp", "gsc" + exe);
 scenes.forEach((scene, i) => {
   step("compile", 0.35 + 0.35 * (i / scenes.length), `compiling the game's code and shaders${scene ? `: scene ${scene}` : ""}`);
   // SGPU_AUTOTUNE_FINISH: every plain-or-optimised decision is finished here, so players never compile both
-  play("compiling with the packaged player", scene, { SGPU_GSC: gsc, SGPU_AUTOTUNE_FINISH: "1" }, ["--tools", TOOLCHAIN]);
+  // SGPU_DATA_DIR=0: this step fills the bundle's own cache (a player of the .app never writes into it: it keeps what a
+  // run makes in ~/Library/Application Support/<bundle id>, sgpu.h sg_set_file_system)
+  play("compiling with the packaged player", scene, { SGPU_GSC: gsc, SGPU_AUTOTUNE_FINISH: "1", SGPU_DATA_DIR: "0" }, ["--tools", TOOLCHAIN]);
 });
 // what the compile leaves behind that a player has no use for
 const CACHE = path.join(GAME, ".sgpu", "cache");
 const SCRATCH = /\.(miss|failed)\.glsl$|\.tmp(\.|$)|(^|\/)cpu\/[0-9a-f]+\/(game\.cpp|sgpu_cpu\.hpp)$|(^|\/)compiler\.stamp$/;
-if (fs.existsSync(CACHE)) for (const f of walk(CACHE)) if (SCRATCH.test(f)) fs.rmSync(path.join(CACHE, f));
+// (--keep-cpu-source: the CPU components' C++ stays, for a platform that compiles it into the app: tools/ios/package.mjs)
+const keepCpu = (f) => flag("--keep-cpu-source") && /(^|\/)cpu\/[0-9a-f]+\/(game\.cpp|sgpu_cpu\.hpp)$/.test(f);
+if (fs.existsSync(CACHE)) for (const f of walk(CACHE)) if (SCRATCH.test(f) && !keepCpu(f)) fs.rmSync(path.join(CACHE, f));
 fs.rmSync(path.join(GAME, ".sgpu", "assets"), { recursive: true, force: true });
 if (PLATFORM === "macos") {
   // CPU components: the library the compile made is code too
@@ -240,8 +263,15 @@ if (PLATFORM === "macos") {
 
 // ---------------------------------------------------------------- 6. the check: no compilers, another directory, no machine cache
 const verify = [];
+// the check runs as a player would (baked-only, the bundle read-only) with its writable data in a folder of its own
+const verifyData = fs.mkdtempSync(path.join(os.tmpdir(), "agpu-verify-"));
 if (!flag("--no-verify")) {
-  const listing = () => (fs.existsSync(CACHE) ? walk(CACHE).filter((f) => !/pipelines\.bin$|(^|\/)autotune/.test(f)).sort().join("\n") : "");
+  // macOS: the whole bundle stays as it was, byte for byte (its signature): the player keeps what it makes in its data
+  // folder (sgpu.h sg_set_file_system); Windows: the cache, apart from what a run updates
+  const stamp = (f) => { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; };
+  const listing = () => PLATFORM === "macos"
+    ? walk(ROOT).sort().map((f) => `${f} ${stamp(path.join(ROOT, f))}`).join("\n")
+    : (fs.existsSync(CACHE) ? walk(CACHE).filter((f) => !/pipelines\.bin$|(^|\/)autotune/.test(f)).sort().join("\n") : "");
   scenes.forEach((scene, i) => {
     step("verify", 0.75 + 0.2 * (i / scenes.length), `checking the package without compilers${scene ? `: scene ${scene}` : ""}`);
     const before = listing();
@@ -249,13 +279,15 @@ if (!flag("--no-verify")) {
     const cmd = PLATFORM === "windows" ? null : LAUNCHER;
     // through the launcher where there is one (macOS), as a player starts it
     const r = cmd
-      ? run(cmd, ["--headless", "--frames", FRAMES, "--width", "640", "--height", "360", ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0", SGPU_PHYSICS_SHADER_DIR: "", SGPU_VULKAN_LIB: "" }, cwd: os.tmpdir() })
+      ? run(cmd, ["--headless", "--frames", FRAMES, "--width", "640", "--height", "360", "--baked", ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0", SGPU_PHYSICS_SHADER_DIR: "", SGPU_VULKAN_LIB: "", SGPU_DATA_DIR: verifyData }, cwd: os.tmpdir() })
       : run(playerOut, [GAME, "--headless", "--frames", FRAMES, ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0" }, cwd: os.tmpdir() });
     const text = `${r.stdout || ""}\n${r.stderr || ""}`;
     const result = /SGPU_RESULT (\{.*\})/.exec(text), errors = errorsOf(text);
     if (r.status !== 0 || !result || errors.length) fail(`the packaged game does not run by itself${scene ? ` (scene ${scene})` : ""} (exit ${r.status}):\n${(errors.length ? errors.join("\n") : text.slice(-3000)).trim()}`);
     const after = listing();
-    if (after !== before) { const was = new Set(before.split("\n")); fail(`the packaged game compiled something when it ran without compilers${scene ? ` (scene ${scene})` : ""}: ${after.split("\n").filter((f) => !was.has(f)).slice(0, 8).join(", ")}`); }
+    if (after !== before) { const was = new Set(before.split("\n")); fail(`the packaged game ${PLATFORM === "macos" ? "wrote into its bundle" : "compiled something"} when it ran without compilers${scene ? ` (scene ${scene})` : ""}: ${after.split("\n").filter((f) => !was.has(f)).slice(0, 8).join(", ")}`); }
+    const made = fs.existsSync(verifyData) ? walk(verifyData).filter((f) => /\.spv$|\.glsl$|\.dylib$/.test(f)) : [];
+    if (made.length) fail(`the packaged game compiled something when it ran without compilers${scene ? ` (scene ${scene})` : ""}: ${made.slice(0, 8).join(", ")}`);
     verify.push({ scene, seconds: (Date.now() - t0) / 1000, ...JSON.parse(result[1]) });
   });
 }

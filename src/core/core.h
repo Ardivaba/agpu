@@ -21,6 +21,11 @@ typedef struct sg_core_state {
     uint32_t        sampler_count;
     uint32_t        validation_errors;
     uint32_t        max_push_descriptors;
+    bool            emulate_indirect;    /* indirect draws read on the CPU and drawn plainly (indirect_emu.c: the iOS simulator) */
+    bool            split_image_set;     /* set 0's images in a set of their own (pipeline.c: the iOS simulator) */
+    bool            emulate_base;        /* draws' base instance / vertex through push constants (base_emu.c: the iOS simulator) */
+    bool            trim_layouts;        /* pipeline layouts hold only the set-0 bindings the modules use (pipeline.c: iOS) */
+    bool            has_push_descriptor; /* VK_KHR_push_descriptor enabled (optional: transient sets otherwise, pipeline.c) */
     bool            has_swapchain;
     bool            has_debug_utils;
     bool            has_metal_objects;   /* VK_EXT_metal_objects (macOS): IOSurface-backed views, sg_view_create_shared */
@@ -46,6 +51,13 @@ typedef struct sg_core_state {
     sg_pipeline     present;            /* fullscreen: sample, clamp, vertical flip */
     bool            present_ready;
     char            pipeline_cache_path[1100];
+    /* mobile capabilities (sgpu.h SG_FEATURE_*, sg_context_get_limits; docs/mobile.md) */
+    bool            bc_textures;        /* textureCompressionBC (SGPU_NO_BC=1 turns it off: the phone path on a desktop) */
+    bool            astc_textures, etc2_textures;
+    uint32_t        features;           /* SG_FEATURE_* for sg_context_features */
+    char            missing[512];       /* what the device lacks that the runtime would use (sg_context_limits.missing) */
+    uint32_t        api;                /* the Vulkan version the device is driven at (1.2 or 1.3; SGPU_VULKAN_API=1.2 forces) */
+    uint32_t        spirv_minor;        /* the newest SPIR-V 1.x it takes (6 at 1.3, 5 at 1.2): newer modules are rewritten */
 } sg_core_state;
 
 /* ------------------------------------------------------------ submission */
@@ -54,6 +66,11 @@ typedef struct sg_core_state {
 sg_result sg_submit(sg_context* ctx, VkCommandBuffer cmd, VkSemaphore wait, VkPipelineStageFlags2 wait_stage,
                     VkSemaphore signal, uint64_t* out_value);
 bool      sg_timeline_reached(sg_context* ctx, uint64_t value);
+/* pipeline.c: bind through descriptor sets from per-command-buffer pools (true) or push descriptors (false); chosen once
+   by the device (context.c), before any pipeline exists */
+void      sg_pipeline_set_transient_sets(bool on);
+/* pipeline.c: the device's maxStorageBufferRange; bindings of larger buffers are clamped to it (context.c sets it) */
+void      sg_pipeline_set_storage_range(uint64_t bytes);
 /* macOS: takes over the destruction of a buffer (true) until every command buffer submitted while it existed has
    finished; false elsewhere (the caller destroys it now). See the comment at its definition. */
 bool      sg_defer_buffer_destroy(sg_context* ctx, VkBuffer buffer, VkDeviceMemory memory);
@@ -218,5 +235,64 @@ bool      sg_find_tool(const char* tool_dir, const char* name, char* out, size_t
 /* The tool folder of the most recently created context ("" = none: shipped mode). For code without a context at hand
    (module glsl_dir hooks, schema queries) that may need a compiler, e.g. GPU#. */
 const char* sg_process_tool_dir(void);
+
+/* ------------------------------------------------------------ mobile: files (vfs.c), baked-only, display, lifecycle */
+/* SG_CONTEXT_BAKED_ONLY (process-wide once a context asked for it): nothing spawns a compiler. */
+bool      sg_baked_only(void);
+void      sg_pipeline_split_install(void);   /* pipeline.c: binds of left-out sets dropped (split_image_set) */
+/* base_emu.c: base instance / base vertex on a device without them (core->emulate_base) */
+#define SG_BASE_EMU_OFFSET 256u
+sg_result sg_base_emu_install(sg_context* ctx);
+bool      sg_base_emu_on(void);
+bool      sg_spirv_patch_bases(const sg_spirv* s, sg_spirv* out);
+/* indirect_emu.c: indirect draws on a device without them (core->emulate_indirect) */
+void      sg_indirect_emu_install(void);
+bool      sg_indirect_emu_on(void);
+void      sg_indirect_emu_register(VkBuffer buffer, const void* mapped, VkDeviceSize size);
+void      sg_indirect_emu_unregister(VkBuffer buffer);
+void      sg_set_baked_only(bool on);
+/* sg_set_file_system's map of a path under the game root (see vfs.c): SG_VFS_READ the overlay copy when there is one
+   (callbacks: fetched into it), SG_VFS_WRITE always the overlay (parent folders made), SG_VFS_OVERLAY the overlay path
+   without side effects, SG_VFS_LIST a folder about to be listed (callbacks: its entries fetched). Returns 1 when the
+   path is under the root (out = the mapped path), 0 otherwise (out = path). out may be path itself only when 0 is
+   certain; pass a buffer of its own. */
+enum { SG_VFS_READ = 0, SG_VFS_WRITE = 1, SG_VFS_OVERLAY = 2, SG_VFS_LIST = 3 };
+int       sg_vfs_map(const char* path, char* out, size_t cap, int mode);
+bool      sg_vfs_active(void);
+const char* sg_vfs_kernel_dir(void);   /* the physics kernels' folder of sg_set_file_system, NULL = the usual places */
+/* The display of a view (sg_view_set_display): 1 when the host set it, 0 for the defaults (scale 1, no insets,
+   orientation from the aspect); out is filled either way, width/height = the view's colour target. */
+int       sg_view_get_display(const sg_view* v, sg_display_desc* out);
+/* BC textures where the device can't sample them (texfmt.c): the same blocks decoded to RGBA8 / RG8 / R8 texels. */
+bool      sg_bc_supported(sg_context* ctx);
+bool      sg_format_is_bc(VkFormat f);
+VkFormat  sg_bc_fallback_format(VkFormat f);
+uint32_t  sg_bc_fallback_texel_bytes(VkFormat f);
+bool      sg_bc_decode(VkFormat f, const void* blocks, uint32_t w, uint32_t h, void* out);   /* w*h*texel bytes into out */
+/* ... or, where the device samples ASTC, BC1 blocks rewritten as ASTC 4x4 blocks (16 bytes each, same block count) */
+bool      sg_astc_supported(sg_context* ctx);
+VkFormat  sg_bc_astc_format(VkFormat bc);   /* the ASTC format a BC format becomes, VK_FORMAT_UNDEFINED = decode instead */
+bool      sg_bc1_to_astc(const void* blocks, uint32_t w, uint32_t h, void* out);
+/* SPIR-V for an older device (spv_level.c): a copy of `in` at 1.<target_minor> (>= 4) in *out (free with sg_spirv_free);
+   false when nothing needs changing or the module is not SPIR-V. */
+bool      sg_spirv_downlevel(const sg_spirv* in, uint32_t target_minor, sg_spirv* out);
+uint32_t  sg_spirv_minor(const sg_spirv* s);
+/* Pipelines on worker threads (pipeline_batch.c): between begin and end, this thread's pipeline creations are queued
+   (SG_OK, *out zeroed) and created by workers after end; nothing may use them before poll returns 1. */
+typedef struct sg_pipe_batch sg_pipe_batch;
+sg_pipe_batch* sg_pipe_batch_begin(sg_context* ctx);
+void      sg_pipe_batch_end(sg_pipe_batch* b);
+int       sg_pipe_batch_poll(sg_pipe_batch* b, uint32_t* done, uint32_t* total);   /* 1 done, 0 going, -1 failed */
+double    sg_pipe_batch_ms(sg_pipe_batch* b);   /* begin to finished, once poll saw it finish */
+void      sg_pipe_batch_free(sg_pipe_batch* b);   /* waits for the running jobs; drops the others */
+sg_pipe_batch* sg_pipe_batch_current(void);
+sg_result sg_pipe_batch_add_compute(sg_pipe_batch* b, const sg_spirv* spirv, const char* entry, const sg_binding_layout* bindings,
+                                    uint32_t binding_count, uint32_t push_bytes, VkDescriptorSetLayout set1,
+                                    VkDescriptorSetLayout set2, sg_pipeline* out);
+sg_result sg_pipe_batch_add_graphics(sg_pipe_batch* b, const sg_graphics_desc* d, sg_pipeline* out);
+/* Writes the driver's pipeline cache now (suspend, low memory) unless the saver thread is running (then it is woken). */
+void      sg_pipeline_cache_save_now(sg_context* ctx);
+/* Frame pacing (sg_view_set_frame_rate): sleeps until the view's next frame is due; called by sg_view_begin. */
+void      sg_view_pace(sg_view* v);
 
 #endif

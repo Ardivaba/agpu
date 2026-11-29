@@ -142,8 +142,11 @@ namespace Sandbox.Gpu
 		[Glsl( "sgUiEnd()" )] public static void End() { }
 
 		// ---------------------------------------------------------------- state
-		/// <summary>The whole space: the screen (width depends on the aspect) or the world panel.</summary>
+		/// <summary>The space to lay out in: the screen's safe area (all of it on a desktop; on a phone what the notch,
+		/// corners and home indicator leave: Sandbox.Screen.SafeArea in UI units) or the world panel.</summary>
 		[Glsl( "sgUiScreen()" )] public static Rect Screen => default;
+		/// <summary>The whole screen, under a phone's notch too (backgrounds, full-bleed pictures).</summary>
+		[Glsl( "sgUiFullScreen()" )] public static Rect FullScreen => default;
 		[Glsl( "sgUiMouse()" )] public static Vector2 MousePosition => default;
 		[Glsl( "sgUiMouseOver({0})" )] public static bool IsMouseOver( Rect rect ) => false;
 		/// <summary>The mouse was over UI last frame (don't shoot through a menu).</summary>
@@ -198,6 +201,11 @@ namespace Sandbox.Gpu
 		[Glsl( "sgUiFill({0}, {1}, {2})" )] public static void Fill( Rect rect, Color color, float radius = 0f ) { }
 		[Glsl( "sgUiOutline({0}, {1}, {2}, {3})" )] public static void Outline( Rect rect, Color color, float width = 1f, float radius = 0f ) { }
 		[Glsl( "sgUiText({0}, {1}, {2})" )] public static void Text( Rect rect, string text, UiStyle style ) { }
+		/// <summary>Responsive text: one line at the style's size, or smaller so it fits the rect's width (never under
+		/// minSize). Titles and buttons that must fit a phone in portrait. Long text wraps instead: TextAlign.Wrap.</summary>
+		[Glsl( "sgUiTextFit({0}, {1}, {2}, {3})" )] public static void FitText( Rect rect, string text, UiStyle style, float minSize = 12f ) { }
+		/// <summary>The font size FitText would use (to size what goes around the text).</summary>
+		[Glsl( "sgUiFitFontSize({0}, {1}, {2}, {3})" )] public static float FitFontSize( Rect rect, string text, UiStyle style, float minSize = 12f ) => 0;
 		[Glsl( "sgUiText({0}, {1}, sgUiStyleText())" )] public static void Text( Rect rect, string text ) { }
 		/// <summary>Text in the next rect of the current layout.</summary>
 		[Glsl( "sgUiTextAuto({0}, {1})" )] public static void Text( string text, UiStyle style ) { }

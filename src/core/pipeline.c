@@ -28,20 +28,23 @@ typedef struct layout_info {
     VkDescriptorSetLayoutBinding b[32];
     VkDescriptorSetLayoutCreateInfo lci;
     VkPushConstantRange pr;
-    VkDescriptorSetLayout sets[3];
+    VkDescriptorSetLayout sets[4];
     VkPipelineLayoutCreateInfo pci;
 } layout_info;
+
+/* the set the images of set 0 move to where core->split_image_set (see spirv_move_images) */
+#define SG_IMAGE_SET 3
 
 /* ------------------------------------------------------------------ descriptors without push descriptors (macOS)
  * MoltenVK binds every push descriptor to its own Metal slot, and Metal has 31 buffer slots per stage: the game-wide
  * binding table (state, events, physics, scene, components...) doesn't fit. Ordinary descriptor sets go into one Metal
  * argument buffer each, so here a bind allocates a set from a pool that belongs to the command buffer being recorded
  * and is reset when that command buffer is begun again (its last submission has finished by then). */
-#ifdef __APPLE__
-#define SG_TRANSIENT_SETS 1
-#else
-#define SG_TRANSIENT_SETS 0
-#endif
+/* Also where the device has no push descriptors (or fewer than a binding table needs: some Android GPUs). Decided once
+   per process by the device (context.c: sg_pipeline_set_transient_sets). */
+static bool g_transient_sets;
+#define SG_TRANSIENT_SETS g_transient_sets
+void sg_pipeline_set_transient_sets(bool on) { g_transient_sets = on; }
 
 #define SG_SET_POOL_SETS 256u
 typedef struct set_arena {
@@ -146,19 +149,186 @@ void sg_cmd_draw_indexed_indirect_count(sg_context* ctx, VkCommandBuffer cmd, Vk
 
 bool sg_draw_lists_need_clear(sg_context* ctx) { return !ctx->core->draw_indirect_count; }
 
+/* ------------------------------------------------------------------ trimmed layouts (Metal argument buffers tier 1)
+ *
+ * MoltenVK puts a descriptor set into one Metal argument buffer, except where the GPU's argument buffers are tier 1
+ * (the iOS simulator, A11 / A12 iPhones) and the set holds a storage image: then every binding of the set takes its own
+ * Metal slot, and the game-wide binding table (up to 32) runs past Metal's 31 buffers per stage. A trimmed layout holds
+ * only the set-0 bindings the pipeline's modules use, which fits. Binds to bindings outside the layout are skipped by
+ * sg_cmd_bind, so nothing else changes. On for iOS builds (core->trim_layouts, context.c; SGPU_TRIM_LAYOUTS=0/1). */
+
+/* the set-0 bindings a module uses, as a mask (bit b = binding b; ~0 = can't tell: keep every binding). SPIR-V 1.4+
+   lists every global an entry point references in its interface, unused declarations included only when used. */
+static uint64_t spirv_set0_bindings(const sg_spirv* s)
+{
+    if (!s || !s->words || s->bytes < 20) return ~0ull;
+    const uint32_t* w = s->words;
+    const size_t n = s->bytes / 4;
+    if (w[0] != 0x07230203u || w[1] < 0x00010400u) return ~0ull;
+    uint32_t bound = w[3];
+    if (!bound || bound > (1u << 24)) return ~0ull;
+    uint8_t* in_iface = calloc(bound, 1);
+    int32_t* set = malloc(bound * sizeof *set);
+    int32_t* binding = malloc(bound * sizeof *binding);
+    if (!in_iface || !set || !binding) { free(in_iface); free(set); free(binding); return ~0ull; }
+    for (uint32_t i = 0; i < bound; i++) set[i] = binding[i] = -1;
+    for (size_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if (op == 15 /* OpEntryPoint */ && len > 3) {
+            size_t k = i + 3;   /* the name: a nul-terminated string in words */
+            while (k < i + len) { uint32_t word = w[k++]; if (!(word & 0xff000000u) || !(word & 0xff0000u) || !(word & 0xff00u) || !(word & 0xffu)) break; }
+            for (; k < i + len; k++) if (w[k] < bound) in_iface[w[k]] = 1;
+        } else if (op == 71 /* OpDecorate */ && len >= 4 && w[i + 1] < bound) {
+            if (w[i + 2] == 34 /* DescriptorSet */) set[w[i + 1]] = (int32_t)w[i + 3];
+            else if (w[i + 2] == 33 /* Binding */) binding[w[i + 1]] = (int32_t)w[i + 3];
+        }
+        i += len;
+    }
+    uint64_t mask = 0;
+    for (uint32_t id = 0; id < bound; id++) {
+        if (!in_iface[id] || set[id] != 0 || binding[id] < 0) continue;
+        if (binding[id] >= 64) { mask = ~0ull; break; }
+        mask |= 1ull << binding[id];
+    }
+    free(in_iface); free(set); free(binding);
+    return mask;
+}
+
+/* bindings[] without the ones no module uses (into out[]); returns the count */
+static uint32_t trim_bindings(const sg_binding_layout* bindings, uint32_t count, uint64_t used, sg_binding_layout* out)
+{
+    uint32_t m = 0;
+    for (uint32_t i = 0; i < count && i < 32; i++)
+        if (used == ~0ull || bindings[i].binding >= 64 || (used >> bindings[i].binding) & 1u) out[m++] = bindings[i];
+    return m;
+}
+
+static uint64_t module_set0_bindings(const sg_spirv* s)
+{
+    uint64_t used = spirv_set0_bindings(s);
+    sg_spirv other = { 0 };
+    if (used != ~0ull && sg_autotune_alternate(s, &other, NULL, NULL)) used |= spirv_set0_bindings(&other);   /* the -O twin */
+    other = (sg_spirv){ 0 };
+    if (used != ~0ull && sg_compile_plain_of(s, &other)) used |= spirv_set0_bindings(&other);                /* the plain one */
+    return used;
+}
+
+/* the descriptor sets a module's entry point uses (bit n = set n; ~0 = can't tell) */
+static uint32_t spirv_sets_used(const sg_spirv* s)
+{
+    if (!s || !s->words || s->bytes < 20) return ~0u;
+    const uint32_t* w = s->words;
+    const size_t n = s->bytes / 4;
+    if (w[0] != 0x07230203u || w[1] < 0x00010400u) return ~0u;
+    uint32_t bound = w[3];
+    if (!bound || bound > (1u << 24)) return ~0u;
+    uint8_t* in_iface = calloc(bound, 1);
+    int32_t* set = malloc(bound * sizeof *set);
+    if (!in_iface || !set) { free(in_iface); free(set); return ~0u; }
+    for (uint32_t i = 0; i < bound; i++) set[i] = -1;
+    for (size_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if (op == 15 && len > 3) {
+            size_t k = i + 3;
+            while (k < i + len) { uint32_t word = w[k++]; if (!(word & 0xff000000u) || !(word & 0xff0000u) || !(word & 0xff00u) || !(word & 0xffu)) break; }
+            for (; k < i + len; k++) if (w[k] < bound) in_iface[w[k]] = 1;
+        } else if (op == 71 && len >= 4 && w[i + 2] == 34 && w[i + 1] < bound) set[w[i + 1]] = (int32_t)w[i + 3];
+        i += len;
+    }
+    uint32_t mask = 0;
+    for (uint32_t id = 0; id < bound; id++) if (in_iface[id] && set[id] >= 0) mask |= set[id] < 32 ? 1u << set[id] : ~0u;
+    free(in_iface); free(set);
+    return mask;
+}
+
+static uint32_t module_sets_used(const sg_spirv* s)
+{
+    uint32_t used = spirv_sets_used(s);
+    sg_spirv other = { 0 };
+    if (used != ~0u && sg_autotune_alternate(s, &other, NULL, NULL)) used |= spirv_sets_used(&other);
+    other = (sg_spirv){ 0 };
+    if (used != ~0u && sg_compile_plain_of(s, &other)) used |= spirv_sets_used(&other);
+    return used;
+}
+
+/* Sets 1 / 2 a pipeline's modules never use, left out of its layout where images can't go into argument buffers (the
+   iOS simulator): the components' texture set alone (256 samplers and storage images) is more than Metal gives a
+   stage. The caller still binds them: the binds of a left-out set are dropped (split_bind_sets). */
+typedef struct dropped_sets { VkPipelineLayout layout; uint32_t mask; } dropped_sets;
+static SRWLOCK            g_drop_lock = SRWLOCK_INIT;
+static dropped_sets*      g_drops;
+static uint32_t           g_drop_count, g_drop_cap;
+static PFN_vkCmdBindDescriptorSets real_bind_sets;
+
+static void drops_add(VkPipelineLayout layout, uint32_t mask)
+{
+    if (!layout || !mask) return;
+    AcquireSRWLockExclusive(&g_drop_lock);
+    if (g_drop_count == g_drop_cap) {
+        uint32_t cap = g_drop_cap ? g_drop_cap * 2 : 64;
+        dropped_sets* d = realloc(g_drops, cap * sizeof *d);
+        if (d) { g_drops = d; g_drop_cap = cap; }
+    }
+    if (g_drop_count < g_drop_cap) g_drops[g_drop_count++] = (dropped_sets){ layout, mask };
+    ReleaseSRWLockExclusive(&g_drop_lock);
+}
+
+static void drops_remove(VkPipelineLayout layout)
+{
+    if (!layout || !g_drop_count) return;
+    AcquireSRWLockExclusive(&g_drop_lock);
+    for (uint32_t i = 0; i < g_drop_count; i++) if (g_drops[i].layout == layout) { g_drops[i] = g_drops[--g_drop_count]; break; }
+    ReleaseSRWLockExclusive(&g_drop_lock);
+}
+
+static void VKAPI_CALL split_bind_sets(VkCommandBuffer cmd, VkPipelineBindPoint bp, VkPipelineLayout layout, uint32_t first, uint32_t count,
+                                       const VkDescriptorSet* sets, uint32_t dyn_count, const uint32_t* dyn)
+{
+    uint32_t mask = 0;
+    AcquireSRWLockShared(&g_drop_lock);
+    for (uint32_t i = 0; i < g_drop_count; i++) if (g_drops[i].layout == layout) { mask = g_drops[i].mask; break; }
+    ReleaseSRWLockShared(&g_drop_lock);
+    if (!mask) { real_bind_sets(cmd, bp, layout, first, count, sets, dyn_count, dyn); return; }
+    for (uint32_t i = 0; i < count;) {
+        if (first + i < 32 && ((mask >> (first + i)) & 1u)) { i++; continue; }
+        uint32_t j = i;
+        while (j < count && !(first + j < 32 && ((mask >> (first + j)) & 1u))) j++;
+        real_bind_sets(cmd, bp, layout, first + i, j - i, sets + i, 0, NULL);
+        i = j;
+    }
+}
+
+void sg_pipeline_split_install(void)
+{
+    if (real_bind_sets) return;
+    real_bind_sets = vkCmdBindDescriptorSets;
+    vkCmdBindDescriptorSets = split_bind_sets;
+}
+
 static sg_result create_layout(sg_context* ctx, const sg_binding_layout* bindings, uint32_t count, uint32_t push_bytes,
                                VkShaderStageFlags stages, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2, sg_pipeline* out,
                                layout_info* info)
 {
     if (count > 32) return sg_fail(SG_ERROR_INVALID_ARG, "too many bindings (%u > 32)", count);
+    if (push_bytes > ctx->props.limits.maxPushConstantsSize)   /* a phone's 128 bytes (docs/mobile.md) */
+        return sg_fail(SG_ERROR_INVALID_ARG, "%u bytes of push constants exceed the device's %u (maxPushConstantsSize)",
+                       push_bytes, ctx->props.limits.maxPushConstantsSize);
     if (!SG_TRANSIENT_SETS && ctx->core->max_push_descriptors && count > ctx->core->max_push_descriptors)
         return sg_fail(SG_ERROR_INVALID_ARG, "%u bindings exceed maxPushDescriptors (%u)", count, ctx->core->max_push_descriptors);
     VkDescriptorSetLayoutBinding* b = info->b;
+    /* split (the iOS simulator): set 0 keeps the buffers (one Metal argument buffer), the images go to SG_IMAGE_SET */
+    const bool split = ctx->core->split_image_set && SG_TRANSIENT_SETS;
+    VkDescriptorSetLayoutBinding imgs[32];
+    uint32_t nb = 0, ni = 0;
     for (uint32_t i = 0; i < count; i++) {
-        b[i] = (VkDescriptorSetLayoutBinding){
+        VkDescriptorSetLayoutBinding lb = {
             .binding = bindings[i].binding, .descriptorType = descriptor_type(bindings[i].kind),
             .descriptorCount = 1, .stageFlags = stages,
         };
+        bool image = bindings[i].kind == SG_BIND_SAMPLED_IMAGE || bindings[i].kind == SG_BIND_STORAGE_IMAGE;
+        if (split && image) imgs[ni++] = lb; else b[nb++] = lb;
         out->bindings[i] = bindings[i];
     }
     out->binding_count = count;
@@ -166,11 +336,17 @@ static sg_result create_layout(sg_context* ctx, const sg_binding_layout* binding
     *lci = (VkDescriptorSetLayoutCreateInfo){
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .flags = SG_TRANSIENT_SETS ? 0 : VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
-        .bindingCount = count, .pBindings = b,
+        .bindingCount = nb, .pBindings = b,
     };
     SG_VK(vkCreateDescriptorSetLayout(ctx->device, lci, NULL, &out->set_layout));
-    info->pr = (VkPushConstantRange){ .stageFlags = stages, .offset = 0, .size = push_bytes };
-    if (set2 && !set1) {
+    if (split) {   /* every pipeline gets the image set (maybe empty): the modules' images were moved there (create_module) */
+        VkDescriptorSetLayoutCreateInfo ici = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = ni, .pBindings = imgs };
+        SG_VK(vkCreateDescriptorSetLayout(ctx->device, &ici, NULL, &out->image_set_layout));
+    }
+    /* base_emu.c: the vertex stage's base instance / vertex sit past the pipeline's own push constants */
+    const bool bases = ctx->core->emulate_base && (stages & VK_SHADER_STAGE_VERTEX_BIT);
+    info->pr = (VkPushConstantRange){ .stageFlags = stages, .offset = 0, .size = bases ? SG_BASE_EMU_OFFSET + 8 : push_bytes };
+    if ((set2 || split) && !set1) {
         /* a pipeline layout can't skip set 1: an empty placeholder (one per context) */
         if (!ctx->core->empty_set_layout) {
             VkDescriptorSetLayoutCreateInfo eci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
@@ -178,13 +354,15 @@ static sg_result create_layout(sg_context* ctx, const sg_binding_layout* binding
         }
         set1 = ctx->core->empty_set_layout;
     }
+    if (split && !set2) set2 = ctx->core->empty_set_layout;   /* set 3 needs sets 1 and 2 to exist */
     info->sets[0] = out->set_layout;   /* sets 1 and 2: the caller's (not owned by the pipeline) */
     info->sets[1] = set1;
     info->sets[2] = set2;
+    info->sets[3] = out->image_set_layout;
     info->pci = (VkPipelineLayoutCreateInfo){
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = set2 ? 3 : set1 ? 2 : 1, .pSetLayouts = info->sets,
-        .pushConstantRangeCount = push_bytes ? 1 : 0, .pPushConstantRanges = &info->pr,
+        .setLayoutCount = split ? 4 : set2 ? 3 : set1 ? 2 : 1, .pSetLayouts = info->sets,
+        .pushConstantRangeCount = info->pr.size ? 1 : 0, .pPushConstantRanges = &info->pr,
     };
     SG_VK(vkCreatePipelineLayout(ctx->device, &info->pci, NULL, &out->layout));
     out->push_bytes = push_bytes;
@@ -234,6 +412,51 @@ static bool spirv_writes_through_addresses(const sg_spirv* s)
 }
 #endif
 
+/* Images out of descriptor set 0 (into SG_IMAGE_SET): where MoltenVK can't put images into a Metal argument buffer
+   (the iOS simulator: no native texture swizzle, tier-1 argument buffers), a set holding any image takes a Metal slot per
+   binding, and the game's 20-odd buffers then overflow Metal's 31. With the images in a set of their own, set 0 is one
+   argument buffer again. Returns true with a malloc'd copy when something moved. */
+static bool spirv_move_images(const sg_spirv* s, sg_spirv* out)
+{
+    const uint32_t* w = s->words;
+    const size_t n = s->bytes / 4;
+    if (n < 5 || w[0] != 0x07230203u) return false;
+    uint32_t bound = w[3];
+    if (!bound || bound > (1u << 24)) return false;
+    uint8_t* kind = calloc(bound, 1);      /* 1: an image / sampler / sampled image type (through arrays) */
+    uint32_t* elem = calloc(bound, sizeof *elem);   /* array / pointer: what it holds (+1) */
+    uint32_t* var_type = calloc(bound, sizeof *var_type);
+    if (!kind || !elem || !var_type) { free(kind); free(elem); free(var_type); return false; }
+    for (size_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if ((op == 25 || op == 26 || op == 27) && w[i + 1] < bound) kind[w[i + 1]] = 1;
+        else if ((op == 28 || op == 29) && len >= 3 && w[i + 1] < bound) elem[w[i + 1]] = w[i + 2] + 1;
+        else if (op == 32 && len >= 4 && w[i + 1] < bound) elem[w[i + 1]] = w[i + 3] + 1;
+        else if (op == 59 && len >= 4 && w[i + 2] < bound) var_type[w[i + 2]] = w[i + 1] + 1;
+        i += len;
+    }
+    uint32_t* copy = NULL;
+    for (size_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if (op == 71 && len >= 4 && w[i + 2] == 34 /* DescriptorSet */ && w[i + 3] == 0 && w[i + 1] < bound && var_type[w[i + 1]]) {
+            uint32_t t = var_type[w[i + 1]] - 1;
+            for (int depth = 0; depth < 8 && t < bound && !kind[t] && elem[t]; depth++) t = elem[t] - 1;
+            if (t < bound && kind[t]) {
+                if (!copy) { copy = malloc(s->bytes); if (!copy) break; memcpy(copy, w, s->bytes); }
+                copy[i + 3] = SG_IMAGE_SET;
+            }
+        }
+        i += len;
+    }
+    free(kind); free(elem); free(var_type);
+    if (!copy) return false;
+    out->words = copy;
+    out->bytes = s->bytes;
+    return true;
+}
+
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
 {
     if (!s || !s->words || s->bytes < 20 || (s->bytes & 3)) return sg_fail(SG_ERROR_INVALID_ARG, "invalid SPIR-V");
@@ -242,8 +465,21 @@ static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModul
     sg_spirv plain = { 0 };
     if (sg_compile_plain_of(s, &plain) && plain.words && plain.bytes >= 20 && !(plain.bytes & 3) && spirv_writes_through_addresses(s)) s = &plain;
 #endif
+    /* the iOS simulator: set 0's images in SG_IMAGE_SET (create_layout) */
+    sg_spirv moved = { 0 };
+    if (ctx->core->split_image_set && SG_TRANSIENT_SETS && spirv_move_images(s, &moved)) s = &moved;
+    /* no base instance / vertex (the iOS simulator): the vertex module reads them from push constants (base_emu.c) */
+    sg_spirv based = { 0 };
+    if (ctx->core->emulate_base && sg_spirv_patch_bases(s, &based)) s = &based;
+    /* a Vulkan 1.2 device: the 1.6 module rewritten for it (spv_level.c) */
+    sg_spirv lower = { 0 };
+    if (ctx->core->spirv_minor && sg_spirv_minor(s) > ctx->core->spirv_minor && sg_spirv_downlevel(s, ctx->core->spirv_minor, &lower)) s = &lower;
     VkShaderModuleCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = s->bytes, .pCode = s->words };
-    SG_VK(vkCreateShaderModule(ctx->device, &ci, NULL, out));
+    VkResult r = vkCreateShaderModule(ctx->device, &ci, NULL, out);
+    sg_spirv_free(&lower);   /* (plain is borrowed from compile.c's registry) */
+    free((void*)moved.words);
+    free((void*)based.words);
+    if (r != VK_SUCCESS) return sg_fail(SG_ERROR, "vkCreateShaderModule failed: %d", (int)r);
     return SG_OK;
 }
 
@@ -697,6 +933,8 @@ sg_result sg_compute_pipeline_create_sets(sg_context* ctx, const sg_spirv* spirv
                                           uint32_t push_bytes, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2,
                                           sg_pipeline* out)
 {
+    sg_pipe_batch* batch = sg_pipe_batch_current();   /* a progressive load (pipeline_batch.c): a worker creates it */
+    if (batch) return sg_pipe_batch_add_compute(batch, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
     if (!sg_spirv_pending(spirv)) return compute_pipeline_create(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
     sg_spirv real;
     sg_result r = sg_spirv_resolve(spirv, &real);
@@ -714,7 +952,19 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
     memset(out, 0, sizeof *out);
     out->bind_point = VK_PIPELINE_BIND_POINT_COMPUTE;
     layout_info li;
+    sg_binding_layout trimmed[32];
+    if (ctx->core->trim_layouts && binding_count <= 32) {
+        binding_count = trim_bindings(bindings, binding_count, module_set0_bindings(spirv), trimmed);
+        bindings = trimmed;
+    }
+    uint32_t dropped = 0;
+    if (ctx->core->split_image_set && (set1 || set2)) {
+        uint32_t used = module_sets_used(spirv);
+        if (set1 && !(used & 2u)) { set1 = VK_NULL_HANDLE; dropped |= 2u; }
+        if (set2 && !(used & 4u)) { set2 = VK_NULL_HANDLE; dropped |= 4u; }
+    }
     sg_result r = create_layout(ctx, bindings, binding_count, push_bytes, VK_SHADER_STAGE_COMPUTE_BIT, set1, set2, out, &li);
+    if (!r) drops_add(out->layout, dropped);
     if (r) { sg_pipeline_destroy(ctx, out); return r; }
     const bool stub = sg_pipeline_dump_stub();
     sg_spirv stub_spv;
@@ -804,6 +1054,8 @@ static sg_result graphics_pipeline_create(sg_context* ctx, const sg_graphics_des
 
 sg_result sg_graphics_pipeline_create(sg_context* ctx, const sg_graphics_desc* d, sg_pipeline* out)
 {
+    sg_pipe_batch* batch = sg_pipe_batch_current();   /* a progressive load (pipeline_batch.c): a worker creates it */
+    if (batch) return sg_pipe_batch_add_graphics(batch, d, out);
     const bool pv = sg_spirv_pending(d->vs), pf = d->fs && sg_spirv_pending(d->fs);
     if (!pv && !pf) return graphics_pipeline_create(ctx, d, out);
     sg_graphics_desc copy = *d;
@@ -825,9 +1077,27 @@ static sg_result graphics_pipeline_create(sg_context* ctx, const sg_graphics_des
     memset(out, 0, sizeof *out);
     out->bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
     layout_info li;
-    sg_result r = create_layout(ctx, d->bindings, d->binding_count, d->push_bytes,
-                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, d->set1, d->set2, out, &li);
+    const sg_binding_layout* gb = d->bindings;
+    uint32_t gcount = d->binding_count;
+    sg_binding_layout trimmed[32];
+    if (ctx->core->trim_layouts && gcount <= 32) {
+        uint64_t used = module_set0_bindings(d->vs);
+        if (used != ~0ull && d->fs) used |= module_set0_bindings(d->fs);
+        gcount = trim_bindings(gb, gcount, used, trimmed);
+        gb = trimmed;
+    }
+    VkDescriptorSetLayout gset1 = d->set1, gset2 = d->set2;
+    uint32_t dropped = 0;
+    if (ctx->core->split_image_set && (gset1 || gset2)) {
+        uint32_t used = module_sets_used(d->vs);
+        if (used != ~0u && d->fs) used |= module_sets_used(d->fs);
+        if (gset1 && !(used & 2u)) { gset1 = VK_NULL_HANDLE; dropped |= 2u; }
+        if (gset2 && !(used & 4u)) { gset2 = VK_NULL_HANDLE; dropped |= 4u; }
+    }
+    sg_result r = create_layout(ctx, gb, gcount, d->push_bytes,
+                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, gset1, gset2, out, &li);
     if (r) { sg_pipeline_destroy(ctx, out); return r; }
+    drops_add(out->layout, dropped);
     const bool stub = sg_pipeline_dump_stub();
     sg_spirv stub_vs, stub_fs;
     VkShaderModule vs = VK_NULL_HANDLE, fs = VK_NULL_HANDLE;
@@ -966,13 +1236,43 @@ void sg_pipeline_destroy(sg_context* ctx, sg_pipeline* p)
 {
     if (!p) return;
     if (p->pipeline) vkDestroyPipeline(ctx->device, p->pipeline, NULL);
-    if (p->layout) vkDestroyPipelineLayout(ctx->device, p->layout, NULL);
+    if (p->layout) { drops_remove(p->layout); vkDestroyPipelineLayout(ctx->device, p->layout, NULL); }
     if (p->set_layout) vkDestroyDescriptorSetLayout(ctx->device, p->set_layout, NULL);
+    if (p->image_set_layout) vkDestroyDescriptorSetLayout(ctx->device, p->image_set_layout, NULL);
     free(p->access);
     memset(p, 0, sizeof *p);
 }
 
 /* ------------------------------------------------------------------ command helpers */
+
+/* The device's maxStorageBufferRange (a phone's can be 128 MB): a binding of a larger buffer is clamped to it, so the
+   descriptor stays valid; what lies past it is reached through the buffer's device address (sg_buffer.address), which
+   has no such limit. The first few clamps are logged (SGPU_MAX_STORAGE_RANGE=bytes simulates a phone's limit). */
+static uint64_t g_max_storage_range = 0xFFFFFFFFull;
+void sg_pipeline_set_storage_range(uint64_t bytes)
+{
+    const char* e = getenv("SGPU_MAX_STORAGE_RANGE");
+    if (e && e[0]) { uint64_t v = strtoull(e, NULL, 10); if (v && v < bytes) bytes = v; }
+    g_max_storage_range = bytes ? bytes : 0xFFFFFFFFull;
+}
+static VkDeviceSize storage_range(const sg_bind* b, sg_binding_kind kind)
+{
+    VkDeviceSize whole = b->buffer->size > b->offset ? b->buffer->size - b->offset : 0;
+    VkDeviceSize want = b->range ? b->range : whole;
+    if (kind != SG_BIND_STORAGE_BUFFER || want <= g_max_storage_range) return b->range ? b->range : VK_WHOLE_SIZE;
+    static volatile LONG logged;   /* the first eight different ones */
+    static uint64_t seen[8];
+    const uint64_t key = ((uint64_t)b->binding << 48) ^ want;
+    bool again = false;
+    for (int i = 0; i < 8; i++) again |= seen[i] == key;
+    LONG k = again ? 9 : InterlockedIncrement(&logged);
+    if (k <= 8) seen[k - 1] = key;
+    if (k <= 8)
+        fprintf(stderr, "[sgpu warn] a %llu MB storage buffer is bound with the device's limit of %llu MB (binding %u): "
+                        "shaders reach the rest through its address\n", (unsigned long long)(want >> 20),
+                (unsigned long long)(g_max_storage_range >> 20), b->binding);
+    return g_max_storage_range & ~(VkDeviceSize)15;
+}
 
 void sg_cmd_bind(VkCommandBuffer cmd, sg_pipeline* p, const sg_bind* binds, uint32_t count, const void* push, uint32_t push_bytes)
 {
@@ -996,7 +1296,7 @@ void sg_cmd_bind(VkCommandBuffer cmd, sg_pipeline* p, const sg_bind* binds, uint
             };
             if (kind == SG_BIND_STORAGE_BUFFER || kind == SG_BIND_UNIFORM_BUFFER) {
                 if (!b->buffer) continue;
-                bufs[n] = (VkDescriptorBufferInfo){ b->buffer->buffer, b->offset, b->range ? b->range : VK_WHOLE_SIZE };
+                bufs[n] = (VkDescriptorBufferInfo){ b->buffer->buffer, b->offset, storage_range(b, kind) };
                 w->pBufferInfo = &bufs[n];
             } else {
                 if (!b->image) continue;
@@ -1008,7 +1308,20 @@ void sg_cmd_bind(VkCommandBuffer cmd, sg_pipeline* p, const sg_bind* binds, uint
             }
             n++;
         }
-        if (n && SG_TRANSIENT_SETS) {
+        if (n && SG_TRANSIENT_SETS && p->image_set_layout) {
+            /* split (the iOS simulator): the buffers in set 0, the images in SG_IMAGE_SET */
+            set_arena* a = arena_find(cmd);
+            VkDescriptorSet set = a ? arena_alloc(a, p->set_layout) : VK_NULL_HANDLE;
+            VkDescriptorSet iset = a ? arena_alloc(a, p->image_set_layout) : VK_NULL_HANDLE;
+            if (set && iset) {
+                for (uint32_t i = 0; i < n; i++)
+                    writes[i].dstSet = writes[i].descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
+                                       writes[i].descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE ? iset : set;
+                vkUpdateDescriptorSets(a->device, n, writes, 0, NULL);
+                vkCmdBindDescriptorSets(cmd, p->bind_point, p->layout, 0, 1, &set, 0, NULL);
+                vkCmdBindDescriptorSets(cmd, p->bind_point, p->layout, SG_IMAGE_SET, 1, &iset, 0, NULL);
+            }
+        } else if (n && SG_TRANSIENT_SETS) {
             set_arena* a = arena_find(cmd);
             VkDescriptorSet set = a ? arena_alloc(a, p->set_layout) : VK_NULL_HANDLE;
             if (set) {

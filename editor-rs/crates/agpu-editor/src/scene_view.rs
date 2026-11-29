@@ -66,6 +66,14 @@ impl Surface {
         native_input::view_size(&self.ns_view)
     }
 
+    /// Rounds the layer's corners (points; 0 = square): the device preview's screen.
+    pub fn set_corner_radius(&self, radius: f32) {
+        unsafe {
+            let _: () = msg_send![&*self.layer, setCornerRadius: radius as f64];
+            let _: () = msg_send![&*self.layer, setMasksToBounds: radius > 0.0];
+        }
+    }
+
     /// Makes the layer's drawable this many pixels.
     pub fn set_drawable(&self, w: u32, h: u32, scale: f32) {
         unsafe {
@@ -580,10 +588,16 @@ impl Shell {
     /// An event over the Game panel: to the game, as the player's own window would send it.
     fn game_input(&mut self, event: ViewEvent, scale: f32) {
         let height = self.surface.as_ref().map_or(0.0, |s| s.size().1);
+        // the device preview: the game's pixels per point of the letterboxed view; the mouse may be a finger there
+        let scale = self.game_px_per_point(scale);
+        if self.device.on && self.device_game_input(&event, scale) {
+            return;
+        }
         // a click in the Game view while the game plays captures the pointer, as the player does; that click is not
         // the game's. While captured, moves are raw motion (an endless drag) and the pointer stays where it is.
         if let Kind::Down(_) = event.kind {
-            if self.playing && !self.scene.game_lock && !self.game.ui_modal() {
+            // (a phone has no pointer lock: none in the device preview)
+            if self.playing && !self.scene.game_lock && !self.game.ui_modal() && !self.device.on {
                 let took = self.surface.as_ref().is_some_and(|surface| native_input::capture_lock(&surface.ns_view));
                 if took {
                     self.set_game_lock(true, "a click in the Game view");
@@ -1494,7 +1508,8 @@ impl Shell {
     ///   click:PANEL:X,Y[:MODS]                   press and release the left button
     ///   sweep:PANEL:X0,Y0:X1,Y1[:BUTTON[:MODS]]  press, move in steps, release (BUTTON: left, right, middle)
     ///   hover:PANEL:X,Y                          move without a button
-    ///   hold:PANEL:BUTTON:down|up:X,Y            a button alone (to hold the right button while keys fly the camera)
+    ///   hold:PANEL:BUTTON:down|up:X,Y[:MODS]     a button alone (to hold the right button while keys fly the camera; in
+    ///                                            the device preview, alt holds a pinch's two fingers)
     ///   wheel:PANEL:NOTCHES
     ///   key:PANEL:NAME[:down|up|tap]             w, e, r, f, escape, shift, space, left ...
     ///   click-entity:ID[:MODS]                   a click in the Scene view where that entity is
@@ -1559,7 +1574,7 @@ impl Shell {
                 let p = panel(part(0));
                 let at = point(part(3), size(self, p));
                 let what = if part(2) == "up" { ScriptedKind::Up(button(part(1))) } else { ScriptedKind::Down(button(part(1))) };
-                push(self, p, what, at, Mods::default());
+                push(self, p, what, at, Mods::parse(part(4)));
             }
             "wheel" => {
                 let p = panel(part(0));
@@ -1727,6 +1742,8 @@ impl Shell {
         self.scene.game_shown = true;
         let state = if !self.playing {
             "paused"
+        } else if self.device.on {
+            if self.device.touch { "the mouse is a finger" } else { "the mouse is a mouse" }
         } else if self.scene.game_lock {
             "mouse captured: Esc to release"
         } else {
@@ -1743,6 +1760,7 @@ impl Shell {
             .border_b_1()
             .border_color(rgb(LINE))
             .child(self.scene_tools("game-head", false, cx))
+            .child(self.chip("game-head-device", "Device", self.device.on, "device.preview", cx))
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(DIM)).child(state))
             .into_any_element()
     }

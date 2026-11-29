@@ -47,6 +47,10 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
         want = fallback = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
         break;
     }
+    /* indirect_emu.c reads the draw arguments on the CPU: they live where the CPU sees them */
+    const bool emu = kind == SG_MEM_GPU && (usage & VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT) && ctx->core->emulate_indirect;
+    if (emu) { want = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+               fallback = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT; }
     /* Every memory type that fits, in preference order: an upload can land in the small device-local host-visible
        heap (256 MiB without resizable BAR) and fail there while the host heap would take it, so a failed allocation
        moves on to the next type. */
@@ -83,6 +87,10 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
     if (req.size >= (8u << 20) && getenv("SGPU_MEM_LOG")) fprintf(stderr, "[mem] buffer %llu MiB kind %d usage 0x%x type %u\n", (unsigned long long)(req.size >> 20), (int)kind, (unsigned)usage, ai.memoryTypeIndex);
     vkBindBufferMemory(ctx->device, out->buffer, out->memory, 0);
     if (kind != SG_MEM_GPU) vkMapMemory(ctx->device, out->memory, 0, VK_WHOLE_SIZE, 0, &out->mapped);
+    if (emu) {
+        void* p = NULL;
+        if (vkMapMemory(ctx->device, out->memory, 0, VK_WHOLE_SIZE, 0, &p) == VK_SUCCESS) sg_indirect_emu_register(out->buffer, p, size);
+    }
     VkBufferDeviceAddressInfo bda = { .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = out->buffer };
     out->address = vkGetBufferDeviceAddress(ctx->device, &bda);
     out->size = size;
@@ -92,6 +100,7 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
 void sg_buffer_destroy(sg_context* ctx, sg_buffer* buf)
 {
     if (!buf) return;
+    if (buf->buffer && sg_indirect_emu_on()) sg_indirect_emu_unregister(buf->buffer);
     if (buf->buffer && sg_defer_buffer_destroy(ctx, buf->buffer, buf->memory)) { memset(buf, 0, sizeof *buf); return; }
     if (buf->buffer) vkDestroyBuffer(ctx->device, buf->buffer, NULL);
     if (buf->memory) vkFreeMemory(ctx->device, buf->memory, NULL);
@@ -346,7 +355,8 @@ void sg_cmd_generate_mips(VkCommandBuffer cmd, sg_image* img)
 sg_result sg_immediate_image_upload(sg_context* ctx, sg_image* img, const void* pixels, VkDeviceSize bytes, bool gen_mips)
 {
     bool blocks = img->format == VK_FORMAT_BC1_RGB_UNORM_BLOCK || img->format == VK_FORMAT_BC1_RGB_SRGB_BLOCK;   /* 4x4 texels in 8 bytes */
-    VkDeviceSize expect = blocks ? (VkDeviceSize)((img->width + 3) / 4) * ((img->height + 3) / 4) * img->depth * img->layers * 8
+    bool astc = img->format == VK_FORMAT_ASTC_4x4_UNORM_BLOCK || img->format == VK_FORMAT_ASTC_4x4_SRGB_BLOCK;      /* 4x4 texels in 16 */
+    VkDeviceSize expect = blocks || astc ? (VkDeviceSize)((img->width + 3) / 4) * ((img->height + 3) / 4) * img->depth * img->layers * (astc ? 16 : 8)
                                  : (VkDeviceSize)img->width * img->height * img->depth * img->layers * format_texel_bytes(img->format);
     if (bytes < expect) return sg_fail(SG_ERROR_INVALID_ARG, "image upload: %llu bytes given, %llu needed",
                                        (unsigned long long)bytes, (unsigned long long)expect);

@@ -246,8 +246,11 @@ struct SgCpuFrame {
     vec4  mouse;
     vec2  mouseDelta;
     void (*log)(const char* text);
+    const float* touch;          // the touch block (src/game/touch.h): 40 texels of 4 floats
+    void* host;
+    void (*keyboard)(void* host, int show);
 };
-static_assert(sizeof(SgCpuFrame) == 136, "SgCpuFrame is comp_cpu_frame (comp_cpu.h)");
+static_assert(sizeof(SgCpuFrame) == 160, "SgCpuFrame is comp_cpu_frame (comp_cpu.h)");
 extern thread_local SgCpuFrame* sg_frame;
 
 #define iTime        (sg_frame->time)
@@ -325,3 +328,48 @@ inline vec3 sgPerpendicular(const vec3& v) { vec3 a = std::fabs(v.x) < 0.9f ? ve
 inline vec3 sgAnalogMove(int, int forward, int back, int left, int right) { return vec3(sgKey(forward) - sgKey(back), sgKey(left) - sgKey(right), 0.0f); }
 inline vec3 sgLookDelta(int) { return vec3(-sg_frame->mouseDelta.y, -sg_frame->mouseDelta.x, 0.0f) * 0.15f; }
 inline void sgLogText(const char* text) { if (sg_frame->log) sg_frame->log(text); }
+
+// ---- touch (sgpu.glsl has the same functions for the GPU; docs/touch.md)
+#define SG_TOUCH_BEGAN 0
+#define SG_TOUCH_MOVED 1
+#define SG_TOUCH_ENDED 2
+#define SG_TOUCH_CANCELLED 3
+inline vec4  sgTouchTexel(int k) { const float* t = sg_frame->touch; return t && k >= 0 && k < 40 ? vec4(t[k * 4], t[k * 4 + 1], t[k * 4 + 2], t[k * 4 + 3]) : vec4(0.0f); }
+inline int   sgTouchCount() { return (int)sgTouchTexel(0).x; }
+inline int   sgTouchFlags() { return (int)sgTouchTexel(0).y; }
+inline bool  sgTouchScreen() { return (sgTouchFlags() & 1) != 0; }
+inline bool  sgTouchControls() { return (sgTouchFlags() & 2) != 0; }
+inline vec2  sgTouchStick() { vec4 v = sgTouchTexel(0); return vec2(v.z, v.w); }
+inline vec2  sgTouchPos(int i) { vec4 v = sgTouchTexel(10 + 3 * i); return vec2(v.x, v.y); }
+inline int   sgTouchId(int i) { return (int)sgTouchTexel(10 + 3 * i).z; }
+inline int   sgTouchPhase(int i) { return (int)sgTouchTexel(10 + 3 * i).w; }
+inline bool  sgTouchDown(int i) { return i < sgTouchCount() && sgTouchPhase(i) <= SG_TOUCH_MOVED; }
+inline vec2  sgTouchStart(int i) { vec4 v = sgTouchTexel(11 + 3 * i); return vec2(v.x, v.y); }
+inline vec2  sgTouchDelta(int i) { vec4 v = sgTouchTexel(11 + 3 * i); return vec2(v.z, v.w); }
+inline float sgTouchPressure(int i) { return sgTouchTexel(12 + 3 * i).x; }
+inline float sgTouchRadius(int i) { return sgTouchTexel(12 + 3 * i).y; }
+inline float sgTouchTime(int i) { return sgTouchTexel(12 + 3 * i).z; }
+inline vec3  sgGravity() { vec4 v = sgTouchTexel(1); return vec3(v.x, v.y, v.z); }
+inline vec3  sgAcceleration() { vec4 v = sgTouchTexel(2); return vec3(v.x, v.y, v.z); }
+inline vec3  sgRotationRate() { vec4 v = sgTouchTexel(3); return vec3(v.x, v.y, v.z); }
+inline bool  sgHasMotion() { return sgTouchTexel(1).w > 0.5f; }
+inline vec3  sgTilt() { return sgGravity() / 9.81f; }
+inline bool  sgTapped() { return sgTouchTexel(4).z > 0.5f; }
+inline vec2  sgTapPos() { vec4 v = sgTouchTexel(4); return vec2(v.x, v.y); }
+inline int   sgTapCount() { return (int)sgTouchTexel(4).z; }
+inline bool  sgSwiped() { return sgTouchTexel(5).w > 0.5f; }
+inline vec2  sgSwipeDir() { vec4 v = sgTouchTexel(5); return vec2(v.x, v.y); }
+inline float sgSwipeSpeed() { return sgTouchTexel(5).z; }
+inline bool  sgPanning() { return sgTouchTexel(6).w > 0.5f; }
+inline vec2  sgPanDelta() { vec4 v = sgTouchTexel(6); return vec2(v.x, v.y); }
+inline int   sgPanFingers() { return (int)sgTouchTexel(6).z; }
+inline bool  sgPinching() { return sgTouchTexel(7).w > 0.5f; }
+inline float sgPinchDelta() { return sgTouchTexel(7).x; }
+inline float sgPinchScale() { return sgTouchTexel(7).y; }
+inline float sgPinchRotation() { return sgTouchTexel(7).z; }
+inline vec2  sgPinchCenter() { vec4 v = sgTouchTexel(8); return vec2(v.x, v.y); }
+inline bool  sgLongPressed() { return sgTouchTexel(9).z > 0.5f; }
+inline vec2  sgLongPressPos() { vec4 v = sgTouchTexel(9); return vec2(v.x, v.y); }
+inline int   sgTypedChar() { return (int)sgTouchTexel(9).w; }
+inline bool  sgKeyboardShown() { return (sgTouchFlags() & 24) != 0; }
+inline void  sgShowKeyboard(bool on) { if (sg_frame->keyboard) sg_frame->keyboard(sg_frame->host, on ? 1 : 0); }

@@ -1,5 +1,6 @@
 /* game.c — sg_game lifecycle (load, reload, reset), clock, input, events and the module accessors. */
 #include "game/game_internal.h"
+#include "game/touch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -217,6 +218,7 @@ SG_API void sg_game_destroy(sg_game* g)
     free(g->diag_copy);
     free(g->queue);
     free(g->sound_prev);
+    sg_touch_free(g);
     free(g);
 }
 
@@ -394,6 +396,7 @@ static void scene_switch(sg_game* g)
 SG_API sg_result sg_game_update(sg_game* g, double dt)
 {
     if (!g) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_update: game is NULL");
+    if (g->suspended) return SG_OK;   /* the clock holds while the app is in the background */
     if (g->prog) { sg_game_scene_index(g); if (g->scene_pending >= 0) scene_switch(g); }
     if (!(dt >= 0)) dt = 0;          /* also catches NaN */
     if (dt > 0.25) dt = 0.25;
@@ -430,6 +433,38 @@ SG_API sg_result sg_game_update(sg_game* g, double dt)
         if (g->modules[i].state && g->modules[i].m->update) g->modules[i].m->update(g, g->modules[i].state, dt);
     return SG_OK;
 }
+
+/* The app goes to the background / comes back (sgpu.h). Suspend: keys released, every module told (audio stops its
+   device, acoustics its GPU work), the GPU drained (the host may destroy its surface next), the pipeline cache written
+   (a phone ends a background app without a word). Resume: modules start again; the first update's dt is the host's,
+   clamped to 0.25 s as always, so no burst of ticks catches up the time spent away. */
+SG_API sg_result sg_game_set_suspended(sg_game* g, int32_t suspended)
+{
+    if (!g) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_set_suspended: game is NULL");
+    bool on = suspended != 0;
+    if (on == g->suspended) return SG_OK;
+    if (on) {
+        sg_input_focus_lost(g);
+        g->suspended = true;
+        sg_timeline_wait(g->ctx, sg_timeline_last_submitted(g->ctx));
+        for (uint32_t i = 0; i < g->module_count; i++)
+            if (g->modules[i].state && g->modules[i].m->suspend) g->modules[i].m->suspend(g, g->modules[i].state, 1);
+        sg_timeline_wait(g->ctx, sg_timeline_last_submitted(g->ctx));
+        vkQueueWaitIdle(g->ctx->queue);
+        sg_pipeline_cache_save_now(g->ctx);
+        g->tick_acc = 0;
+        sg_log(g->ctx, SG_LOG_INFO, "suspended at frame %llu", (unsigned long long)g->frame);
+    } else {
+        for (uint32_t i = 0; i < g->module_count; i++)
+            if (g->modules[i].state && g->modules[i].m->suspend) g->modules[i].m->suspend(g, g->modules[i].state, 0);
+        g->suspended = false;
+        g->tick_acc = 0;
+        sg_log(g->ctx, SG_LOG_INFO, "resumed at frame %llu", (unsigned long long)g->frame);
+    }
+    return SG_OK;
+}
+
+SG_API int32_t sg_game_suspended(sg_game* g) { return g && g->suspended ? 1 : 0; }
 
 SG_API sg_result sg_game_render(sg_game* g, sg_view* view)
 {
@@ -529,6 +564,7 @@ SG_API void sg_input_focus_lost(sg_game* g)
     if (!g) return;
     for (int i = 0; i < 256; i++) g->held[i] = 0;
     g->mouse_down = false;
+    sg_touch_cancel_all(g);
 }
 
 /* ------------------------------------------------------------------ events */

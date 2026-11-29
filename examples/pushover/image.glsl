@@ -15,8 +15,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 uv = fragCoord / iResolution.xy;
     vec3 col = texture(iChannel0, uv).rgb;
-    float px = max(2.0, floor(iResolution.y / 270.0));   // font pixel size scales with the window
+    // font pixel size scales with the window, and with its width too (a phone in portrait)
+    float px = max(2.0, floor(min(iResolution.y / 270.0, iResolution.x / 200.0)));
     vec2 c = iResolution.xy * 0.5;
+    // the safe area (a phone's notch, corners, home indicator: sg_view_set_display), in pixels from each edge
+    float sl = iSafeArea.x, st = iSafeArea.y, sr = iSafeArea.z, sb = iSafeArea.w;
+    bool touch = sgTouchControls();   // the engine's on-screen stick and buttons are up: no key hints, FPS out of their way
+    float lx = sl + (touch ? 66.0 * max(iScreenScale, 1.0) : 8.0 * px);   // right of the engine's menu button (44 pt + margins)
 
     int phase = poPhase();
     float left = poTimeLeft();
@@ -38,7 +43,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float big = px * 2.0;
     int secs = int(ceil(max(left, 0.0)));
     if (phase == PO_PHASE_PLAY) {
-        vec2 at = vec2(c.x - 2.5 * 8.0 * big, iResolution.y - 14.0 * big);
+        vec2 at = vec2(c.x - 2.5 * 8.0 * big, iResolution.y - st - 14.0 * big);
         float t = max(sgPrintInt(fragCoord, at, big, secs / 60, 1), max(sgChar(fragCoord, at + vec2(8.0 * big, 0.0), big, 58),
                       sgPrintInt(fragCoord, at + vec2(16.0 * big, 0.0), big, secs % 60, 2)));
         col = over(col, left < 10.0 ? vec3(1.0, 0.4, 0.3) : vec3(1.0), t);
@@ -54,17 +59,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // top left: title; bottom: controls
     {
         const int title[] = int[](80, 85, 83, 72, 79, 86, 69, 82);           // PUSHOVER
-        SHADOWED(col, fragCoord, vec2(8.0 * px, iResolution.y - 12.0 * px), px * 1.5, title, vec3(1.0, 0.75, 0.2));
+        SHADOWED(col, fragCoord, vec2(lx, iResolution.y - st - 14.0 * px), px * 1.5, title, vec3(1.0, 0.75, 0.2));
         const int hint[] = int[](87, 65, 83, 68, 32, 77, 79, 86, 69, 32, 32, 76, 77, 66, 32, 80, 85, 83, 72, 32, 32, 82, 77, 66, 32, 67, 72, 65, 82, 71, 69);
-        float h = 0.0;
-        SG_PRINT(h, fragCoord, vec2(8.0 * px, 8.0 * px), px, hint);
-        col = over(col, vec3(0.85), h * 0.8);
+        if (!touch) {
+            float h = 0.0;
+            SG_PRINT(h, fragCoord, vec2(sl + 8.0 * px, sb + 8.0 * px), px, hint);
+            col = over(col, vec3(0.85), h * 0.8);
+        }
     }
 
     // bottom right: frames per second and frame time
     if (poHasRound()) {
         float fps = uintBitsToFloat(sg_state[PO_LOCAL_FPS]);
-        vec2 at = vec2(iResolution.x - 152.0 * px, 20.0 * px);   // one line above the control hints
+        // one line above the control hints; under the title while the touch controls hold the bottom corners
+        vec2 at = touch ? vec2(lx, iResolution.y - st - 36.0 * px) : vec2(iResolution.x - sr - 152.0 * px, sb + 20.0 * px);
         const int lbl[] = int[](70, 80, 83);                                  // FPS
         const int ms[] = int[](77, 83);                                       // MS
         float t = 0.0;
@@ -86,7 +94,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         uint p = poFindPlayer(slot);
         if (p == SG_NONE || !PushoverPlayer_Get_Connected(p)) continue;
         int score = p != SG_NONE ? PushoverPlayer_Get_Score(p) : 0;
-        vec2 at = vec2(iResolution.x - 11.0 * 8.0 * px, iResolution.y - (14.0 + float(row) * 11.0) * px);
+        vec2 at = vec2(iResolution.x - sr - 11.0 * 8.0 * px, iResolution.y - st - (14.0 + float(row) * 11.0) * px);
         vec2 q = fragCoord - at;
         if (q.x > -2.0 * px && q.x < 10.5 * 8.0 * px && q.y > -2.0 * px && q.y < 10.0 * px) col = mix(col, vec3(0.0), 0.35);
         if (q.x >= 0.0 && q.x < 6.0 * px && q.y >= 0.0 && q.y < 8.0 * px) col = poColor(slot);

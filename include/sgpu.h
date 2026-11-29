@@ -187,7 +187,10 @@ SG_API const char* sg_game_diagnostics(sg_game* game);
 
 SG_API void      sg_game_set_paused(sg_game* game, int32_t paused);
 /* How fast game time runs: 1 as the clock, 0 holds time, ticks and Time.Delta still while frames (and the interface)
-   go on. A game asks for it with a user event of type 1110 (x = the scale), which the player applies. */
+   go on. A game asks for it with a user event of type 1110 (x = the scale), which the player applies. A game asks for
+   another render scale (its settings menu: fewer pixels, a cooler phone) with a user event of type 1112 (x = 0.25 .. 1,
+   the share of the window's pixels each side): the host renders its view at that size and lets the compositor scale it
+   up (the Android, iOS and web hosts; project.json "sgpu.mobile.renderScale" is the starting value). */
 SG_API void      sg_game_set_time_scale(sg_game* game, double scale);
 SG_API void      sg_game_set_playing(sg_game* game, int32_t playing); /* editor: 0 = edit mode (iEditor=1) */
 SG_API sg_result sg_game_step(sg_game* game, uint32_t ticks);       /* advance N fixed ticks while paused */
@@ -1100,6 +1103,170 @@ SG_API sg_result sg_audio_acoustics_debug(sg_game* game, uint32_t index, sg_acou
    old user pointer is no longer used. One tap at a time: sg_view_record_start sets it too. (The function pointer type
    is spelled out so this declaration matches src/audio/audio.h's sg_audio_tap_fn.) */
 SG_API void sg_audio_set_tap(void (*fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate), void* user);
+
+/* ================================================================ mobile: files, lifecycle, display (append-only)
+ * Platform-neutral support a phone host (android/, ios/) needs; desktop hosts may use it as well (docs/mobile.md). */
+
+/* ---- files. Process-wide; call before sg_context_create (a later call takes effect for files opened after it).
+   game_root: the read-only folder the game ships in (a bundle's Resources/game, an extracted APK folder, or a name the
+   callbacks serve, e.g. "/assets/game"). data_dir: a writable folder of the host's (saves, logs). cache_dir: writable,
+   for what the runtime makes and keeps (SPIR-V, pipelines.bin, autotune, the GPU# GLSL); NULL = <data_dir>/cache.
+   With them set, nothing is ever written under game_root: a write to <game_root>/<rel> goes to <cache_dir>/root/<rel>
+   instead, and a read of <game_root>/<rel> looks there first, then in the root (or through the callbacks). This makes
+   a signed bundle stay signed and lets an APK's assets be read in place. The read callbacks serve paths under
+   game_root when the root is not a real folder (Android AAssetManager): `rel` is relative to game_root with '/'
+   separators. read_file returns a malloc'd buffer (the runtime frees it with free()) and its size, or NULL when the
+   file is not there; exists returns 1 for a file, 2 for a folder, 0 for nothing. Every callback may be NULL except
+   read_file when callbacks are used at all; they may be called from any runtime thread. NULL desc clears it all. */
+typedef struct sg_file_callbacks {
+    void*  user;
+    void*  (*read_file)(void* user, const char* rel, size_t* out_size);
+    int32_t (*exists)(void* user, const char* rel);
+    /* list the entries of a folder: calls emit(emit_user, name, is_dir) for each; returns 0 when the folder is unknown */
+    int32_t (*list_dir)(void* user, const char* rel, void (*emit)(void* emit_user, const char* name, int32_t is_dir), void* emit_user);
+} sg_file_callbacks;
+typedef struct sg_file_system_desc {
+    uint32_t    size;              /* sizeof(sg_file_system_desc) */
+    uint32_t    flags;             /* reserved, 0 */
+    const char* game_root;         /* read-only root (copied) */
+    const char* data_dir;          /* writable data folder (copied, created) */
+    const char* cache_dir;         /* writable cache folder, NULL = <data_dir>/cache (copied, created) */
+    const sg_file_callbacks* callbacks;   /* NULL: game_root is a real folder (copied) */
+    const char* kernel_dir;        /* the physics kernels (sgpu-shaders/physics); NULL = <game_root>/../sgpu-shaders/physics
+                                      when it exists, else the usual places */
+    const char* version;           /* the game's build (Android versionCode, CFBundleVersion); when it differs from the
+                                      overlay's, the overlay (what callbacks fetched and runs made) starts over */
+} sg_file_system_desc;
+SG_API sg_result   sg_set_file_system(const sg_file_system_desc* desc);
+/* The data folder of sg_set_file_system ("" when none): where a game's saves go. */
+SG_API const char* sg_data_dir(void);
+
+/* ---- baked-only: sg_context_desc.flags. Nothing spawns gsc / glslang / dxc / a C++ compiler, whatever tool_dir and
+   the SGPU_* variables say: every shader, component and physics kernel comes from the baked SPIR-V (the export's
+   game/.sgpu/cache and sgpu-shaders/). A module that is not baked fails the load with SG_ERROR_COMPILE, and
+   sg_game_diagnostics lists every missing one ("baked: missing <name> (<stage>, <key>.spv)"). Phones always use it. */
+enum { SG_CONTEXT_BAKED_ONLY = 1u << 2 };
+
+/* ---- lifecycle. Suspended (an app sent to the background, a phone call, the editor's "background" button): the game
+   stops updating and rendering (sg_game_update / sg_game_render return SG_OK without doing anything), its audio device is
+   stopped (the mix and the acoustics GPU work pause), the game clock holds (no catch-up burst of ticks on resume), all
+   keys are released, and the call waits for the GPU to go idle, so the host may then destroy its views (the surface is
+   going away). Every GPU resource and all game state stay. Resume (0): the audio device starts again and the clock
+   continues from where it stopped; create the new view first. */
+SG_API sg_result sg_game_set_suspended(sg_game* game, int32_t suspended);
+SG_API int32_t   sg_game_suspended(sg_game* game);
+/* Low memory (Android onTrimMemory / onLowMemory, iOS didReceiveMemoryWarning). level 0: a warning (drop what can be
+   rebuilt: transient staging, the driver pipeline cache's in-memory copy is written out), 1: critical (also waits for
+   the GPU and frees deferred-destroy and pooled resources). Safe at any time between frames. */
+SG_API sg_result sg_context_trim_memory(sg_context* ctx, int32_t level);
+
+/* ---- display. What the host knows about the screen the view is on: its scale (view pixels per point / dp: Android
+   density / 160, iOS nativeScale, macOS backingScaleFactor), the safe area as insets in view pixels as the screen is
+   seen (a notch, rounded corners, the home indicator), and the orientation. sg_game_render reads it from the view each
+   frame: GLSL iSafeArea (vec4 left, top, right, bottom insets in pixels), iScreenScale, iOrientation; GPU# Screen.Size,
+   Screen.SafeArea (a Rect in pixels, top-left origin), Screen.Insets, Screen.Scale, Screen.Orientation; the UI module
+   lays out inside the safe area (Ui.Screen; Ui.FullScreen is the whole view). A view never set: scale 1, no insets,
+   orientation from its aspect. width/height: 0 = the view's size (a resize keeps the rest). */
+enum { SG_ORIENTATION_UNKNOWN = 0, SG_ORIENTATION_PORTRAIT = 1, SG_ORIENTATION_LANDSCAPE = 2 /* landscape left: home
+       button / indicator on the right */, SG_ORIENTATION_PORTRAIT_UPSIDE_DOWN = 3, SG_ORIENTATION_LANDSCAPE_RIGHT = 4 };
+typedef struct sg_display_desc {
+    uint32_t size;                 /* sizeof(sg_display_desc) */
+    uint32_t width, height;        /* view pixels, 0 = the view's */
+    float    scale;                /* view pixels per point; 0 = 1 */
+    float    safe_left, safe_top, safe_right, safe_bottom;   /* insets, view pixels */
+    uint32_t orientation;          /* SG_ORIENTATION_* (0 = from the aspect) */
+    float    refresh_hz;           /* the display's refresh rate, 0 = unknown (frame pacing) */
+} sg_display_desc;
+SG_API sg_result sg_view_set_display(sg_view* view, const sg_display_desc* desc);
+/* Frame pacing: the rate the view presents at. 0 = the display's rate (FIFO: vsync); 30 / 60 / 120 (any value) =
+   present at most that often: on FIFO a frame is held for whole refresh intervals (no tearing, and a phone's GPU
+   rests in between: thermal-friendly), and sg_game_render returns at once without rendering while a frame is not yet
+   due (the game's clock keeps real time). Overrides sg_view_set_vsync(0) for capped rates. */
+SG_API sg_result sg_view_set_frame_rate(sg_view* view, float hz);
+/* The view's surface went away (Android: the ANativeWindow is destroyed, the app goes to the background) / came back
+   with a new native handle (ANativeWindow* / CAMetalLayer* / HWND). Lost: the swapchain and surface are destroyed, the
+   rest of the view (its render targets) stays and renders do nothing. Recreated: a new surface and swapchain at the given
+   size. The alternative is destroying the view and creating a new one; this keeps the game's per-view targets. */
+SG_API sg_result sg_view_surface_lost(sg_view* view);
+SG_API sg_result sg_view_surface_recreated(sg_view* view, void* native_window, uint32_t width, uint32_t height);
+
+/* ---- device capabilities a mobile GPU may lack (docs/mobile.md, the matrix). The runtime starts without them and
+   takes the fallback; this says which it took. */
+enum {
+    SG_FEATURE_BC_TEXTURES    = 1u << 1,   /* textureCompressionBC: BC1-7 sampled as is; else decoded to RGBA8 on load */
+    SG_FEATURE_ASTC_TEXTURES  = 1u << 2,   /* textureCompressionASTC_LDR */
+    SG_FEATURE_ETC2_TEXTURES  = 1u << 3,   /* textureCompressionETC2 */
+    SG_FEATURE_INT64          = 1u << 4,   /* shaderInt64 */
+    SG_FEATURE_FLOAT64        = 1u << 5,   /* shaderFloat64 */
+    SG_FEATURE_ATOMIC_INT64   = 1u << 6,   /* shaderBufferInt64Atomics */
+    SG_FEATURE_DRAW_INDIRECT_COUNT = 1u << 7,
+    SG_FEATURE_MOBILE_LIMITS  = 1u << 8,   /* the device is below the desktop limits the runtime was tuned for
+                                              (sg_context_limits says which); budgets are scaled down */
+};
+typedef struct sg_context_limits {
+    uint32_t size;                         /* sizeof(sg_context_limits) */
+    uint32_t api_version;                  /* the device's Vulkan version (VK_MAKE_API_VERSION) */
+    uint32_t max_storage_buffer_range;     /* bytes */
+    uint32_t max_push_constants;           /* bytes */
+    uint32_t max_per_stage_storage_buffers, max_per_stage_sampled_images, max_per_stage_storage_images;
+    uint32_t max_bound_sets;
+    uint32_t max_compute_invocations, max_compute_shared;   /* per workgroup; bytes */
+    uint32_t max_image_2d;
+    uint32_t subgroup_size, subgroup_ops;  /* VkSubgroupFeatureFlags supported in compute */
+    uint64_t device_local_bytes;           /* the largest device-local heap */
+    uint32_t vendor_id, device_id;
+    char     missing[512];                 /* what the device lacks that the runtime would use, comma separated */
+} sg_context_limits;
+SG_API sg_result sg_context_get_limits(sg_context* ctx, sg_context_limits* out);
+
+/* ---- progressive load. sg_game_load returns once the game can run its frames; what is still being created on worker
+   threads (the components' pipelines, the scene's pipelines: minutes on a phone's cold driver) goes live as it
+   finishes. Meanwhile the scene draws nothing and the game's passes see iLoadDone / iLoadTotal (a loading screen).
+   Returns 1 while something is loading, with done / total pipelines; 0 when everything runs. */
+SG_API int32_t sg_game_loading(sg_game* game, uint32_t* done, uint32_t* total);
+
+/* ---------------------------------------------------------------- input: touch, motion, on-screen keyboard (docs/touch.md) */
+
+/* Fingers, in the same space as sg_input_mouse_move: view pixels, bottom-left origin (a host flips the OS's y).
+   id: any value that stays the same for one finger from began to ended (Android pointer id, a UITouch pointer); up to
+   SG_TOUCH_MAX fingers at once. pressure 0..1 and radius (view pixels): 0 when the device doesn't say.
+   The engine does the rest: fingers on its on-screen controls (project.json "sgpu.touch") press the configured keys,
+   the first other finger is the mouse (iMouse + the left button, so older games work) unless the game reads touches or
+   project.json says "mouse": false, and games read every finger and the gestures (GPU# Input.Touches, Input.Tap ...).
+   A host that calls this sends no mouse events for fingers. sg_input_focus_lost cancels every finger. */
+enum { SG_TOUCH_BEGAN = 0, SG_TOUCH_MOVED = 1, SG_TOUCH_ENDED = 2, SG_TOUCH_CANCELLED = 3 };
+#define SG_TOUCH_MAX 10
+SG_API void      sg_input_touch(sg_game* game, uint64_t id, int32_t phase, float x, float y, float pressure, float radius);
+/* The device has a touch screen (a phone, a tablet, the editor's mobile preview): the engine draws the on-screen
+   controls project.json asks for (stick, buttons, menu button) into the view, inside the safe area and scaled by the
+   display scale of sg_view_set_display. Off by default (a desktop never shows them). */
+SG_API void      sg_input_set_touch_screen(sg_game* game, int32_t on);
+/* Device motion in screen axes (x right, y up, z out of the screen, already turned to the interface orientation):
+   gravity and user acceleration in m/s^2 (iOS: g * 9.81), rotation rate in rad/s. Call when the sensor updates. */
+enum { SG_MOTION_GRAVITY = 1u << 0, SG_MOTION_ACCELERATION = 1u << 1, SG_MOTION_ROTATION = 1u << 2 };
+typedef struct sg_motion {
+    uint32_t size;               /* sizeof(sg_motion) */
+    uint32_t flags;              /* SG_MOTION_*: which fields are valid */
+    float    gravity[3];
+    float    acceleration[3];
+    float    rotation_rate[3];
+} sg_motion;
+SG_API void      sg_input_motion(sg_game* game, const sg_motion* motion);
+/* On-screen keyboard: 1 while the game wants text typed (GPU# Input.ShowKeyboard), read a frame late. A host shows its
+   soft keyboard while it is 1 and hides it at 0. Typed text goes to sg_input_text (UTF-8; each character becomes a key
+   press of its JavaScript key code, one per frame, and GPU# Input.TypedChar); Backspace / Enter as sg_input_key 8 / 13. */
+/* (the request travels as GPU event SG_EVENT_KEYBOARD, a = 1 show / 0 hide; it is also in sg_game_poll_events) */
+enum { SG_EVENT_KEYBOARD = 34 };
+SG_API int32_t   sg_input_text_requested(sg_game* game);
+SG_API void      sg_input_text(sg_game* game, const char* utf8);
+
+/* ---------------------------------------------------------------- CPU components linked into the app (iOS)
+   A platform that may not load code at run time gets the game's CPU components (C++ made from CpuComponent classes)
+   compiled into the app at export (tools/ios/package.mjs). Each such library registers itself, from a constructor that
+   runs before main, under the hash it was baked as (<cache>/cpu/<hash>): names[i] is an entry point ("sgcpu_<Type>_
+   <event>", "sgcpu_set_anim_host"), fns[i] its address. The arrays must live as long as the process. A registered
+   library is used in place of compiling or loading one, on any platform. Returns 1, or 0 when the table is full. */
+SG_API int32_t sg_cpu_register_static(uint64_t hash, const char* const* names, void* const* fns, uint32_t count);
 
 #ifdef __cplusplus
 }

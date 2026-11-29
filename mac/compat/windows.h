@@ -97,10 +97,17 @@ typedef struct {
     DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime; DWORD nFileSizeHigh, nFileSizeLow;
     char cFileName[MAX_PATH];
 } WIN32_FIND_DATAA;
-typedef struct { pthread_mutex_t m; } SRWLOCK;
-#define SRWLOCK_INIT { PTHREAD_MUTEX_INITIALIZER }
-typedef struct { pthread_cond_t c; } CONDITION_VARIABLE;
-#define CONDITION_VARIABLE_INIT { PTHREAD_COND_INITIALIZER }
+/* SRWLOCK: a reader-writer lock, as on Windows (shared holders run together: the physics kernel loaders, pipeline
+   creations against the cache saver). A condition variable carries its own mutex and a wake count, since a pthread
+   condition can't wait on an rwlock: a sleeper takes the count under that mutex before it lets the SRW lock go, so a
+   wake that comes after is never lost. */
+typedef struct { pthread_rwlock_t rw; } SRWLOCK;
+#define SRWLOCK_INIT { PTHREAD_RWLOCK_INITIALIZER }
+typedef struct { pthread_mutex_t m; pthread_cond_t c; unsigned seq; } CONDITION_VARIABLE;
+#define CONDITION_VARIABLE_INIT { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0 }
+#ifndef CONDITION_VARIABLE_LOCKMODE_SHARED
+#define CONDITION_VARIABLE_LOCKMODE_SHARED 0x1
+#endif
 typedef size_t SIZE_T;
 typedef uint64_t ULONGLONG;
 typedef unsigned long ULONG;
@@ -199,17 +206,17 @@ BOOL QueryPerformanceCounter(LARGE_INTEGER* t);
 BOOL QueryPerformanceFrequency(LARGE_INTEGER* f);
 void GetLocalTime(SYSTEMTIME* t);
 void OutputDebugStringA(const char* s);
-static inline void AcquireSRWLockExclusive(SRWLOCK* l) { pthread_mutex_lock(&l->m); }
-static inline void ReleaseSRWLockExclusive(SRWLOCK* l) { pthread_mutex_unlock(&l->m); }
-static inline BOOL TryAcquireSRWLockExclusive(SRWLOCK* l) { return pthread_mutex_trylock(&l->m) == 0; }
-static inline BOOL TryAcquireSRWLockShared(SRWLOCK* l) { return pthread_mutex_trylock(&l->m) == 0; }
-static inline void AcquireSRWLockShared(SRWLOCK* l) { pthread_mutex_lock(&l->m); }
-static inline void ReleaseSRWLockShared(SRWLOCK* l) { pthread_mutex_unlock(&l->m); }
-static inline void InitializeSRWLock(SRWLOCK* l) { pthread_mutex_init(&l->m, NULL); }
-static inline void InitializeConditionVariable(CONDITION_VARIABLE* c) { pthread_cond_init(&c->c, NULL); }
+static inline void AcquireSRWLockExclusive(SRWLOCK* l) { pthread_rwlock_wrlock(&l->rw); }
+static inline void ReleaseSRWLockExclusive(SRWLOCK* l) { pthread_rwlock_unlock(&l->rw); }
+static inline BOOL TryAcquireSRWLockExclusive(SRWLOCK* l) { return pthread_rwlock_trywrlock(&l->rw) == 0; }
+static inline BOOL TryAcquireSRWLockShared(SRWLOCK* l) { return pthread_rwlock_tryrdlock(&l->rw) == 0; }
+static inline void AcquireSRWLockShared(SRWLOCK* l) { pthread_rwlock_rdlock(&l->rw); }
+static inline void ReleaseSRWLockShared(SRWLOCK* l) { pthread_rwlock_unlock(&l->rw); }
+static inline void InitializeSRWLock(SRWLOCK* l) { pthread_rwlock_init(&l->rw, NULL); }
+static inline void InitializeConditionVariable(CONDITION_VARIABLE* c) { pthread_mutex_init(&c->m, NULL); pthread_cond_init(&c->c, NULL); c->seq = 0; }
 BOOL SleepConditionVariableSRW(CONDITION_VARIABLE* c, SRWLOCK* l, DWORD ms, ULONG flags);
-static inline void WakeAllConditionVariable(CONDITION_VARIABLE* c) { pthread_cond_broadcast(&c->c); }
-static inline void WakeConditionVariable(CONDITION_VARIABLE* c) { pthread_cond_signal(&c->c); }
+static inline void WakeAllConditionVariable(CONDITION_VARIABLE* c) { pthread_mutex_lock(&c->m); c->seq++; pthread_cond_broadcast(&c->c); pthread_mutex_unlock(&c->m); }
+static inline void WakeConditionVariable(CONDITION_VARIABLE* c) { pthread_mutex_lock(&c->m); c->seq++; pthread_cond_signal(&c->c); pthread_mutex_unlock(&c->m); }
 static inline void Sleep(DWORD ms) { usleep((useconds_t)ms * 1000); }
 
 typedef struct { pthread_mutex_t m; int done; } INIT_ONCE, *PINIT_ONCE;

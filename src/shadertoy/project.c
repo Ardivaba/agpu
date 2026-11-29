@@ -755,6 +755,7 @@ char* st_pass_source(const st_project* p, const st_pass* pass, const char* modul
         "#extension GL_GOOGLE_cpp_style_line_directive : require\n"
         "#define SGPU 1\n"
         "#define SGPU_PLATFORM 1\n"   /* iPlatform exists: 0 native, 1 the web build (GPU# Platform.IsWeb) */
+        "#define SGPU_SAFE_AREA 1\n"  /* iSafeArea, iScreenScale, iOrientation exist (sgpu.h sg_view_set_display) */
         "#define HW_PERFORMANCE 1\n");
     sg_str_append(&s, compute ? "#define SGPU_COMPUTE 1\n" : "#define SGPU_FRAGMENT 1\n");
     sg_str_append(&s,
@@ -780,6 +781,9 @@ char* st_pass_source(const st_project* p, const st_pass* pass, const char* modul
         "    float iTickAlpha;\n"
         "    int   iPlatform;\n"
         "    float iLoadDone, iLoadTotal;\n"   /* the first load's programs: created / all, both 0 once everything runs */
+        "    vec4  iSafeArea;\n"      /* the screen's safe area: insets left, top, right, bottom in pixels (sgpu.h sg_view_set_display) */
+        "    float iScreenScale;\n"   /* pixels per point (DPI) */
+        "    int   iOrientation;\n"   /* 0 unknown, 1 portrait, 2 landscape, 3 portrait upside down, 4 landscape right */
         "};\n"
         "#define iChannelTime float[4](sg_ChannelTime.x, sg_ChannelTime.y, sg_ChannelTime.z, sg_ChannelTime.w)\n"
         "#define iChannelResolution vec3[4](sg_ChannelRes[0].xyz, sg_ChannelRes[1].xyz, sg_ChannelRes[2].xyz, sg_ChannelRes[3].xyz)\n");

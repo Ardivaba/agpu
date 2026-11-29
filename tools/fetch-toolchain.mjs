@@ -12,6 +12,10 @@
 // On macOS / Linux the Windows binaries (zig, glslang, dxc, vvl, the embeddable Python) are skipped: the native build
 // there uses the system's compilers (mac/README.md), and only the portable parts and --web are fetched.
 //
+// With --ios, also what the iOS build needs (docs/ios.md):
+// moltenvk  MoltenVK's release (static MoltenVK.xcframework: ios-arm64 and ios-arm64_x86_64-simulator, plus its Vulkan
+//           headers) → .toolchain/moltenvk; build.mjs --ios / --ios-sim link it statically (no loader on iOS)
+//
 // With --web, also what the web (WebGPU) build needs (web/README.md):
 // python    embeddable CPython, only to bootstrap emsdk (emsdk then installs its own); elsewhere the system python3
 // emsdk     emscripten SDK (emcc + the emdawnwebgpu port for webgpu.h); `emsdk install/activate` run after unpacking
@@ -29,6 +33,7 @@ const root = process.env.SGPU_TOOLCHAIN_DIR || join(native, '.toolchain');
 const dl = join(root, 'dl');
 const force = process.argv.includes('--force');
 const web = process.argv.includes('--web');
+const ios = process.argv.includes('--ios');
 const EMSCRIPTEN = '6.0.13';
 const WIN = process.platform === 'win32';
 
@@ -87,6 +92,16 @@ const tools = [
     },
   },
   {
+    // the whole release is one 180 MB tar; only the iOS static slices and the headers are kept
+    name: 'moltenvk', ios: true, check: 'moltenvk/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a',
+    file: 'MoltenVK-all-1.4.2.tar',
+    url: 'https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar',
+    sha256: '562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276',
+    unpack: 'tar', strip: 'MoltenVK/MoltenVK', dest: 'moltenvk', keep: { 'MoltenVK/LICENSE': 'LICENSE' },
+    members: ['MoltenVK/LICENSE', 'MoltenVK/MoltenVK/include', 'MoltenVK/MoltenVK/static/MoltenVK.xcframework/Info.plist',
+      'MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64', 'MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator'],
+  },
+  {
     name: 'spirv-headers', web: true, check: 'spirv-headers/include/spirv/unified1/spirv.core.grammar.json',
     file: 'spirv-headers-vulkan-sdk-1.4.363.0.tar.gz',
     url: 'https://github.com/KhronosGroup/SPIRV-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz',
@@ -125,17 +140,18 @@ async function download(url, file) {
   writeFileSync(file, Buffer.from(await res.arrayBuffer()));
 }
 
-function unpack(kind, archive, into) {
+function unpack(kind, archive, into, members = []) {
   mkdirSync(into, { recursive: true });
   // Windows 10+ ships bsdtar as tar.exe, which reads both zip and tar.gz.
   const tar = process.platform === 'win32' ? 'C:\\Windows\\System32\\tar.exe' : 'tar';
-  execFileSync(tar, [kind === 'zip' ? '-xf' : '-xzf', archive, '-C', into], { stdio: 'inherit' });
+  execFileSync(tar, [kind === 'tgz' ? '-xzf' : '-xf', archive, '-C', into, ...members], { stdio: 'inherit' });
 }
 
 mkdirSync(dl, { recursive: true });
 let failed = false;
 for (const t of tools) {
   if (t.web && !web) continue;
+  if (t.ios && !ios) continue;
   if (t.win && !WIN) continue;
   if (!force && existsSync(join(root, t.check))) { console.log(`${t.name}: present`); continue; }
   const archive = join(dl, t.file || t.url.split('/').pop());
@@ -153,8 +169,9 @@ for (const t of tools) {
     if (t.strip) {
       const tmp = join(root, `.unpack-${t.name}`);
       rmSync(tmp, { recursive: true, force: true });
-      unpack(t.unpack, archive, tmp);
+      unpack(t.unpack, archive, tmp, t.members);
       renameSync(join(tmp, t.strip), dest);
+      for (const [from, to] of Object.entries(t.keep || {})) renameSync(join(tmp, from), join(dest, to));
       rmSync(tmp, { recursive: true, force: true });
     } else {
       unpack(t.unpack, archive, dest);

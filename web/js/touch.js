@@ -47,12 +47,14 @@ export function createTouch({ game, canvas, config = {}, root = document.body, o
   const show = () => { if (!sent.shown) { sent.shown = true; layer.classList.add("on"); document.documentElement.classList.add("sg-touching"); onUse("touch"); } };
 
   // ---- the stick
-  if (Array.isArray(config.stick) && config.stick.length === 4) {
-    const [UP, LEFT, DOWN, RIGHT] = config.stick;
+  // the stick's keys: [up, left, down, right], or the engine-wide form { "keys": [...], "mode": ... } (docs/touch.md)
+  const stickKeys = Array.isArray(config.stick) ? config.stick : config.stick && Array.isArray(config.stick.keys) ? config.stick.keys : null;
+  if (stickKeys && stickKeys.length === 4) {
+    const [UP, LEFT, DOWN, RIGHT] = stickKeys;
     const stick = document.createElement("div"); stick.className = "sg-stick"; stick.setAttribute("aria-label", "Move");
     stick.append(document.createElement("i"));
     let id = null, centre = [0, 0];
-    const release = () => { id = null; for (const k of config.stick) key(k, false); stick.style.setProperty("--x", "0px"); stick.style.setProperty("--y", "0px"); };
+    const release = () => { id = null; for (const k of stickKeys) key(k, false); stick.style.setProperty("--x", "0px"); stick.style.setProperty("--y", "0px"); };
     const push = (e) => {
       let dx = e.clientX - centre[0], dy = e.clientY - centre[1];
       const d = Math.hypot(dx, dy);
@@ -106,6 +108,38 @@ export function createTouch({ game, canvas, config = {}, root = document.body, o
     button(el, +config.menu); layer.append(el);
   }
   root.append(layer);
+
+  // ---- every finger on the picture also goes to the engine as a finger (GPU# Input.Touches, the gestures: docs/touch.md);
+  // the page keeps the finger-as-mouse below, so the engine is told not to do its own (web_main.c sgw_touch)
+  if (canvas && M && typeof M._sgw_touch === "function") {
+    const finger = (phase) => (e) => {
+      if (e.pointerType === "mouse") return;
+      const r = canvas.getBoundingClientRect();
+      M._sgw_touch(e.pointerId, phase, (e.clientX - r.left) * canvas.width / r.width, canvas.height - (e.clientY - r.top) * canvas.height / r.height, e.pressure || 0);
+    };
+    canvas.addEventListener("pointerdown", finger(0)); canvas.addEventListener("pointermove", finger(1));
+    canvas.addEventListener("pointerup", finger(2)); canvas.addEventListener("pointercancel", finger(3));
+    // gravity in screen axes (x right, y up, z out of the screen), from the device's frame turned by the screen's angle.
+    // accelerationIncludingGravity is the reaction to gravity: +9.81 on z lying face up in browsers that follow the spec
+    // (Chrome, Firefox, Samsung); iOS WebKit reports the opposite sign. Gravity is its negation, or itself on iOS.
+    if (typeof M._sgw_motion === "function" && window.DeviceMotionEvent) {
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const sign = ios ? 1 : -1;
+      const listen = () => window.addEventListener("devicemotion", (e) => {
+        const a = e.accelerationIncludingGravity;
+        if (!a || a.x == null) return;
+        const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
+        const gx = sign * a.x, gy = sign * a.y, gz = sign * a.z;
+        // screen turned by ang (landscape-primary: 90, the device turned counter-clockwise): screen up = device +x
+        M._sgw_motion(gx * Math.cos(ang) - gy * Math.sin(ang), gx * Math.sin(ang) + gy * Math.cos(ang), gz);
+      });
+      // iOS 13+: motion needs a permission asked for from a user gesture: the first finger that lifts
+      if (typeof DeviceMotionEvent.requestPermission === "function") {
+        const ask = () => { DeviceMotionEvent.requestPermission().then((r) => { if (r === "granted") listen(); }).catch(() => { }); };
+        window.addEventListener("touchend", ask, { once: true });
+      } else listen();
+    }
+  }
 
   // ---- a finger on the picture is the mouse: where it is, and the left button while it is down
   if (config.pointer !== false && canvas) {

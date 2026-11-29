@@ -194,7 +194,21 @@ static sg_result load_dds_file(sg_context* ctx, const char* file, sg_image* img,
         free(bytes);
         return SG_ERROR_IO;
     }
-    sg_result r = make_image(ctx, img, w, h, 1, 1, VK_FORMAT_BC1_RGB_UNORM_BLOCK, VK_IMAGE_VIEW_TYPE_2D, 1, bytes + 128, length);
+    sg_result r;
+    if (sg_bc_supported(ctx)) r = make_image(ctx, img, w, h, 1, 1, VK_FORMAT_BC1_RGB_UNORM_BLOCK, VK_IMAGE_VIEW_TYPE_2D, 1, bytes + 128, length);
+    else if (sg_astc_supported(ctx)) {   /* a phone with ASTC: the same blocks as ASTC 4x4 (texfmt.c) */
+        uint8_t* a = malloc(length * 2);
+        r = a && sg_bc1_to_astc(bytes + 128, w, h, a)
+          ? make_image(ctx, img, w, h, 1, 1, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, VK_IMAGE_VIEW_TYPE_2D, 1, a, length * 2)
+          : sg_fail(SG_ERROR, "out of memory");
+        free(a);
+    } else {   /* a phone: no BC sampling, the same texels decoded (texfmt.c) */
+        uint8_t* px = malloc((size_t)w * h * 4);
+        r = px && sg_bc_decode(VK_FORMAT_BC1_RGB_UNORM_BLOCK, bytes + 128, w, h, px)
+          ? make_image(ctx, img, w, h, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_VIEW_TYPE_2D, 1, px, (size_t)w * h * 4)
+          : sg_fail(SG_ERROR, "out of memory");
+        free(px);
+    }
     free(bytes);
     return r;
 }

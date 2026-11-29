@@ -6,7 +6,12 @@
 #extension GL_GOOGLE_include_directive : require
 #include "acoustics_probes_common.glsl"
 
-layout(local_size_x = 1024) in;
+/* AC_WG threads: 1024, or 512 on devices whose workgroups are smaller (older Mali: the _wg512 variant, build.mjs) */
+/* sgpu-variant: wg512 AC_WG=512 */
+#ifndef AC_WG
+#define AC_WG 1024
+#endif
+layout(local_size_x = AC_WG) in;
 
 shared uint changed;
 
@@ -17,7 +22,7 @@ void main()
     uint tid = gl_LocalInvocationID.x;
     vec3 L = sources[AC_LISTENER].pos.xyz;
     ivec3 lc = ivec3(floor(L / AC_CELL)) - acGridOrigin();
-    for (uint p = tid; p < AC_PROBES; p += 1024u) {
+    for (uint p = tid; p < AC_PROBES; p += uint(AC_WG)) {
         float d = 1e30;
         uint par = AC_NONE;
         uint mask = scratch[AC_PROBE_MASK + p];
@@ -38,7 +43,7 @@ void main()
     for (int it = 0; it < 160; it++) {
         if (tid == 0u) changed = 0u;
         barrier();
-        for (uint p = tid; p < AC_PROBES; p += 1024u) {
+        for (uint p = tid; p < AC_PROBES; p += uint(AC_WG)) {
             uint mask = scratch[AC_PROBE_MASK + p];
             float best = uintBitsToFloat(scratch[src + p]);
             uint par = scratch[AC_PROBE_PARENT + p];
@@ -63,5 +68,5 @@ void main()
     }
     /* the result in AC_PROBE_DIST */
     if (src != AC_PROBE_DIST)
-        for (uint p = tid; p < AC_PROBES; p += 1024u) scratch[AC_PROBE_DIST + p] = scratch[src + p];
+        for (uint p = tid; p < AC_PROBES; p += uint(AC_WG)) scratch[AC_PROBE_DIST + p] = scratch[src + p];
 }

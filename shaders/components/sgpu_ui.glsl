@@ -371,6 +371,7 @@ struct SgUiState {
     uint  panel;          /* 0 = screen, k + 1 = world panel k */
     float scale;          /* target units per UI unit */
     vec2  size;           /* the space, UI units */
+    vec4  safe;           /* the part of it a phone's notch, corners and home indicator leave free (x, y, w, h; UI units) */
     vec2  mouse;
     bool  mouseOk, down, pressed, released;
     uint  seed, seq, nextId, key;
@@ -428,7 +429,7 @@ uint sgUiContext_(uint key)
 
 void sgUiReset_(float scale, vec2 size)
 {
-    _sgUi.on = false; _sgUi.ctx = 0u; _sgUi.panel = 0u; _sgUi.scale = scale; _sgUi.size = size;
+    _sgUi.on = false; _sgUi.ctx = 0u; _sgUi.panel = 0u; _sgUi.scale = scale; _sgUi.size = size; _sgUi.safe = vec4(0.0, 0.0, size);
     _sgUi.mouse = vec2(-1e6); _sgUi.mouseOk = false; _sgUi.down = false; _sgUi.pressed = false; _sgUi.released = false;
     _sgUi.seed = 0u; _sgUi.seq = 0u; _sgUi.nextId = 0u; _sgUi.hot = 0u; _sgUi.hotNext = 0u; _sgUi.activeId = 0u;
     _sgUi.focusSeq = 0u; _sgUi.focus = 0u; _sgUi.focusCount = 0u; _sgUi.modalBase = 0u; _sgUi.modalStart = 0xFFFFFFFFu;
@@ -504,6 +505,15 @@ void sgUiBegin(uint key, float unitsTall)
     if (res.x <= 0.0 || res.y <= 0.0) res = max(iResolution.xy, vec2(1.0));
     float scale = res.y / max(unitsTall, 1.0);
     sgUiReset_(scale, res / scale);
+#ifdef SGPU_SAFE_AREA
+    /* the safe area (sgpu.h sg_view_set_display: iSafeArea, insets in render pixels): Ui.Screen and the top-level layout
+       keep out of a phone's notch and home indicator; Ui.FullScreen is still the whole screen */
+    {
+        vec2 k = res / max(iResolution.xy, vec2(1.0)) / scale;
+        vec4 ins = max(iSafeArea, vec4(0.0)) * vec4(k.x, k.y, k.x, k.y);
+        _sgUi.safe = vec4(ins.x, ins.y, max(_sgUi.size.x - ins.x - ins.z, 1.0), max(_sgUi.size.y - ins.y - ins.w, 1.0));
+    }
+#endif
     if (!sgUiOn_()) return;
     uint mf = sg_ui[SG_UI_MFLAGS];
     vec2 m = vec2(sgUiF_(SG_UI_MOUSE), sgUiF_(SG_UI_MOUSE + 1u)) / scale;
@@ -752,6 +762,20 @@ void sgUiText(vec4 r, SgText t, SgUiStyle s)
     if (s.textShadow.a > 0.0) sgUiTextRun_(vec4(r.xy + s.textShadowOffset, r.zw), t, s, true);
     sgUiTextRun_(r, t, s, false);
 }
+/* responsive text: the style's font size, or smaller so the text fits on one line in r's width (a title on a phone in
+   portrait); sgUiTextFit draws it. minSize keeps it readable (then it is clipped as plain text would be). */
+float sgUiFitFontSize(vec4 r, SgText t, SgUiStyle s, float minSize)
+{
+    vec2 m = sgUiMeasure(t, s);
+    float room = r.z - s.padding.x - s.padding.z, used = m.x - s.padding.x - s.padding.z;
+    if (used <= room || used <= 0.0) return s.fontSize;
+    return max(s.fontSize * room / used, minSize);
+}
+void sgUiTextFit(vec4 r, SgText t, SgUiStyle s, float minSize)
+{
+    s.fontSize = sgUiFitFontSize(r, t, s, minSize);
+    sgUiText(r, t, s);
+}
 void sgUiTextRun_(vec4 r, SgText t, SgUiStyle s, bool shadow)
 {
     vec4 col = shadow ? s.textShadow : s.text;
@@ -813,7 +837,7 @@ void sgUiEndLayout() { _sgUi.depth = max(_sgUi.depth - 1, 0); }
 /* the space left in the current layout (the whole space without one) */
 vec4 sgUiRemaining()
 {
-    if (_sgUi.depth == 0) return vec4(0.0, 0.0, _sgUi.size);
+    if (_sgUi.depth == 0) return _sgUi.safe;
     int d = _sgUi.depth - 1;
     vec4 r = _sgUi.lr[d];
     return _sgUi.lk[d] == 0 ? sgRectSkipTop(r, _sgUi.lc[d]) : sgRectSkipLeft(r, _sgUi.lc[d]);
@@ -821,7 +845,7 @@ vec4 sgUiRemaining()
 /* the next rect of the current layout: `size` tall in a column, wide in a row (<= 0: the rest) */
 vec4 sgUiNext(float size)
 {
-    if (_sgUi.depth == 0) return vec4(0.0, 0.0, _sgUi.size);
+    if (_sgUi.depth == 0) return _sgUi.safe;
     int d = _sgUi.depth - 1;
     vec4 rest = sgUiRemaining();
     vec4 r;
@@ -1039,7 +1063,7 @@ float sgUiSliderLabeled(vec4 r, SgText label, float value, float lo, float hi, f
     SgUiStyle ts = sgUiStyleText();
     ts.text = vec4(vec3(0.92), 1.0);
     float lw = r.z * 0.38, vw = 90.0;
-    sgUiText(sgRectTakeLeft(r, lw), label, ts);
+    sgUiTextFit(sgRectTakeLeft(r, lw - 8.0), label, ts, 14.0);   /* a narrow panel (a phone in portrait): the label shrinks to fit */
     value = sgUiSliderEx(vec4(r.x + lw, r.y, r.z - lw - vw, r.w), value, lo, hi, step);
     ts.align = SG_UI_RIGHT | SG_UI_MIDDLE;
     ts.text = vec4(vec3(0.75), 1.0);
@@ -1170,16 +1194,21 @@ void sgUiTitleCard(SgText title, SgText line, float y, float opacity, SgUiStyle 
 {
     float o = _sgUi.opacity;
     _sgUi.opacity *= clamp(opacity, 0.0, 1.0);
+    /* a narrow screen (a phone in portrait): the title shrinks to fit the width, the line wraps */
+    float big = s.fontSize;
+    s.fontSize = sgUiFitFontSize(vec4(40.0, 0.0, _sgUi.size.x - 80.0, 1.0), title, s, 28.0);
     float h = s.fontSize * 1.3;
     sgUiText(vec4(0.0, y - h * 0.5, _sgUi.size.x, h), title, s);
     SgUiStyle l = s;
-    l.fontSize = s.fontSize * 0.36; l.weight = 0.2; l.tracking = s.tracking * 0.5; l.text.a *= 0.8;
-    sgUiText(vec4(0.0, y + h * 0.5, _sgUi.size.x, l.fontSize * 1.6), line, l);
+    l.fontSize = big * 0.36; l.weight = 0.2; l.tracking = s.tracking * 0.5; l.text.a *= 0.8;
+    l.align |= SG_UI_WRAP;
+    sgUiText(vec4(40.0, y + h * 0.5, _sgUi.size.x - 80.0, l.fontSize * 3.4), line, l);
     _sgUi.opacity = o;
 }
 
 /* ---------------------------------------------------------------- state for game code */
-vec4  sgUiScreen() { return vec4(0.0, 0.0, _sgUi.size); }
+vec4  sgUiScreen() { return _sgUi.safe; }                     /* the safe area of the screen (all of it on a desktop) */
+vec4  sgUiFullScreen() { return vec4(0.0, 0.0, _sgUi.size); }   /* the whole screen, under the notch too (backgrounds) */
 vec2  sgUiMouse() { return _sgUi.mouse; }
 bool  sgUiMouseOver(vec4 r) { return _sgUi.on && _sgUi.mouseOk && sgRectContains(r, _sgUi.mouse); }
 bool  sgUiBack() { return _sgUi.back; }

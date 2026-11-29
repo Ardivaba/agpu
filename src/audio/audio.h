@@ -146,6 +146,7 @@ void      sg_audio_destroy(sg_audio* audio);
 
 void sg_audio_set_volume(sg_audio* audio, float volume);   /* master, 0..1 */
 void sg_audio_set_paused(sg_audio* audio, int paused);
+void sg_audio_suspend(sg_audio* audio, int suspended);    /* app in the background: the output device stops / starts */
 void sg_audio_stop_all(sg_audio* audio);                    /* restart/new shader: forget everything */
 
 /* Slot rows: `data` is slots*12 floats: (sound, mode, volume, pitch) (x, y, z, stamp) (cut, fade, mono, -).

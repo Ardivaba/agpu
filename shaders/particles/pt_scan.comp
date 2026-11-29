@@ -4,18 +4,23 @@
    blocks of 1024 bins (push mode): 0 block sums (one workgroup per block), 1 scan of the block sums + draw arguments
    (one workgroup), 2 each block's scan plus its block offset. Block sums live after the offsets (bins[2 * PT_BINS..]). */
 #include "pt_common.glsl"
-layout(local_size_x = 1024) in;
+/* PT_SCAN_WG threads a workgroup and bins a block: 1024, or 512 on devices whose workgroups are smaller (older Mali;
+   particles.c picks the variant) */
+#ifndef PT_SCAN_WG
+#define PT_SCAN_WG 1024
+#endif
+layout(local_size_x = PT_SCAN_WG) in;
 layout(std430, binding = PT_B_BINS) buffer Bins { uint bins[]; };
 layout(std430, binding = PT_B_COUNTERS) buffer Counters { uint counters[]; };
 layout(push_constant) uniform Push { uint mode; } pc;
-shared uint sums[1024];
-#define BLOCKS (PT_BINS / 1024u)
+shared uint sums[PT_SCAN_WG];
+#define BLOCKS (PT_BINS / uint(PT_SCAN_WG))
 
 uint scanShared(uint t, uint v)   /* inclusive scan of v over the workgroup */
 {
     sums[t] = v;
     barrier();
-    for (uint off = 1u; off < 1024u; off <<= 1) {
+    for (uint off = 1u; off < uint(PT_SCAN_WG); off <<= 1) {
         uint x = t >= off ? sums[t - off] : 0u;
         barrier();
         sums[t] += x;
@@ -28,14 +33,14 @@ void main()
 {
     uint t = gl_LocalInvocationID.x, g = gl_WorkGroupID.x;
     if (pc.mode == 0u) {
-        uint v = bins[g * 1024u + t];
+        uint v = bins[g * uint(PT_SCAN_WG) + t];
         uint s = scanShared(t, v);
-        if (t == 1023u) bins[2u * PT_BINS + g] = s;
+        if (t == uint(PT_SCAN_WG) - 1u) bins[2u * PT_BINS + g] = s;
     } else if (pc.mode == 1u) {
         uint v = t < BLOCKS ? bins[2u * PT_BINS + t] : 0u;
         uint s = scanShared(t, v);
         if (t < BLOCKS) bins[2u * PT_BINS + BLOCKS + t] = s - v;
-        if (t == 1023u) {
+        if (t == uint(PT_SCAN_WG) - 1u) {
             counters[PT_C_DRAWN] = s;
             counters[PT_C_DRAW_ARGS + 0u] = s * 3u;
             counters[PT_C_DRAW_ARGS + 1u] = 1u;
@@ -43,8 +48,8 @@ void main()
             counters[PT_C_DRAW_ARGS + 3u] = 0u;
         }
     } else {
-        uint v = bins[g * 1024u + t];
+        uint v = bins[g * uint(PT_SCAN_WG) + t];
         uint s = scanShared(t, v);
-        bins[PT_BINS + g * 1024u + t] = bins[2u * PT_BINS + BLOCKS + g] + s - v;
+        bins[PT_BINS + g * uint(PT_SCAN_WG) + t] = bins[2u * PT_BINS + BLOCKS + g] + s - v;
     }
 }

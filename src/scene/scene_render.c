@@ -2,6 +2,10 @@
    sky + opaque → translucent + overlays → composite), picking, stats, target readback. */
 #include "scene_internal.h"
 #include "../game/module.h"
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>   /* Sleep (mac/compat on macOS / Android / iOS, web/compat on the web) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -297,7 +301,13 @@ sg_result scene_render_init(sg_scene* s)
     VkFormatProperties fp;
     vkGetPhysicalDeviceFormatProperties(ctx->physical, VK_FORMAT_R16G16B16A16_UNORM, &fp);
     s->gnormal_format = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) ? VK_FORMAT_R16G16B16A16_UNORM : VK_FORMAT_R16G16B16A16_SFLOAT;
+    /* Progressive (the default): the pipelines are created on worker threads while the game starts; the scene draws
+       nothing until they are all there (sg_scene_loading; a cold driver can take minutes on a phone). SGPU_SCENE_SYNC=1:
+       created here, before the load returns, as before. */
+    const char* sync = getenv("SGPU_SCENE_SYNC");
+    s->pipe_batch = sync && sync[0] == '1' ? NULL : sg_pipe_batch_begin(ctx);
     sg_result r = create_pipelines(s);
+    if (s->pipe_batch) sg_pipe_batch_end(s->pipe_batch);
     if (r) return r;
     s->samp_linear = sg_sampler_get(ctx, &(sg_sampler_desc){ VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT, true });
     s->samp_nearest = sg_sampler_get(ctx, &(sg_sampler_desc){ VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
@@ -317,8 +327,32 @@ sg_result scene_render_init(sg_scene* s)
     s->tables_dirty = true;
     s->materials_dirty = true;
     s->lights_dirty = true;
-    s->pipelines_ready = true;
+    s->pipelines_ready = s->pipe_batch == NULL;
     return SG_OK;
+}
+
+/* 1 when the scene can draw; 0 while its pipelines are still being created (done / total), -1 when one failed */
+int sg_scene_loading_poll(sg_scene* s, uint32_t* done, uint32_t* total)
+{
+    if (done) *done = 0;
+    if (total) *total = 0;
+    if (!s) return 1;
+    if (s->pipelines_ready) return 1;
+    if (s->pipe_failed) return -1;
+    int st = sg_pipe_batch_poll(s->pipe_batch, done, total);
+    if (st == 0) return 0;
+    if (st < 0) {
+        sg_log(s->ctx, SG_LOG_ERROR, "scene: pipelines: %s", sg_last_error());
+        sg_pipe_batch_free(s->pipe_batch);
+        s->pipe_batch = NULL;
+        s->pipe_failed = true;
+        return -1;
+    }
+    sg_log(s->ctx, SG_LOG_INFO, "scene: %u pipelines ready in %.0f ms (created while the game started)", total ? *total : 0, sg_pipe_batch_ms(s->pipe_batch));
+    sg_pipe_batch_free(s->pipe_batch);
+    s->pipe_batch = NULL;
+    s->pipelines_ready = true;
+    return 1;
 }
 
 static void rt_destroy_bloom(sg_scene* s, scene_rt* rt, bool deferred)
@@ -361,6 +395,8 @@ static void rt_destroy_images(sg_scene* s, scene_rt* rt, bool deferred)
 void scene_render_destroy(sg_scene* s)
 {
     sg_context* ctx = s->ctx;
+    sg_pipe_batch_free(s->pipe_batch);   /* (a load still creating pipelines: the running ones finish first) */
+    s->pipe_batch = NULL;
     for (uint32_t i = 0; i < SCENE_MAX_VIEWS; i++) rt_destroy_images(s, &s->rts[i], false);
     sg_pipeline* pipes[] = { &s->camera_pipe, &s->cull, &s->composite, &s->taa_pipe, &s->forward, &s->forward_2s, &s->forward_blend, &s->shadow_pipe,
                              &s->sky, &s->grid, &s->lines_pipe, &s->lines_xray, &s->gizmo_depth_pipe, &s->gizmo_top_pipe,
@@ -1895,6 +1931,17 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
 sg_result sg_scene_render_ex(sg_scene* s, VkCommandBuffer cmd, const sg_scene_render_params* rp)
 {
     if (!s || !cmd || !rp || !rp->width || !rp->height) return sg_fail(SG_ERROR_INVALID_ARG, "sg_scene_render: bad arguments");
+    /* a progressive load: nothing is drawn until every pipeline is there (the game's own passes, its loading screen
+       through iLoadDone / iLoadTotal, go on); a failure is logged once and the scene stays empty */
+    if (!s->pipelines_ready) {
+        int st = sg_scene_loading_poll(s, NULL, NULL);
+        /* headless (tests, recordings: a frame count is a promise of pictures) waits for them at the first render
+           instead; SGPU_SCENE_WAIT=1 / 0 says so either way */
+        const char* we = getenv("SGPU_SCENE_WAIT");
+        bool wait = we && we[0] ? we[0] == '1' : (s->ctx->flags & SG_CONTEXT_HEADLESS) != 0;
+        while (st == 0 && wait) { Sleep(1); st = sg_scene_loading_poll(s, NULL, NULL); }
+        if (st <= 0) return SG_OK;
+    }
     bool outer = !scene_vg_frame_active(s);
     if (outer) {
         scene_collect_garbage(s, false);

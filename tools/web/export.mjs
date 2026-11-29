@@ -346,6 +346,56 @@ for (const f of spvFiles) {
   try { wgsl[spirvHash(words)] = translate(words, naga, { fakeAtomics: flag("--fake-atomics"), subgroups: !flag("--no-subgroups") }).wgsl; }
   catch (e) { const r = path.relative(gameDir, f); failures.push(`${r.startsWith("..") ? path.relative(NATIVE, f) : r}: ${String(e.message || e).split("\n")[0]}`); }
 }
+// The engine's own shaders (embedded in the runtime, build/spv) the page would otherwise translate itself, made valid
+// for WGSL's barrier uniformity here: a kernel that branches on a workgroup value before a barrier (uniform by
+// construction in Vulkan: the acoustics TLAS / SSSP / paths) is rejected by the browser until the branch reads its
+// condition through workgroupUniformLoad (web/spvweb/uniformity.js, which needs the browser's own compiler to find
+// the sites: headless Chrome, a few seconds). Without a browser the page translates them as before.
+if (!flag("--no-uniformity-fix")) {
+  const engineSpv = path.join(NATIVE, "build", "spv");
+  const engine = new Map();
+  if (fs.existsSync(engineSpv)) for (const f of fs.readdirSync(engineSpv).filter((n) => n.endsWith(".spv"))) {
+    const b = fs.readFileSync(path.join(engineSpv, f));
+    const words = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    const key = spirvHash(words);
+    if (wgsl[key] || engine.has(key)) continue;
+    try { const w = translate(words, naga, { fakeAtomics: flag("--fake-atomics"), subgroups: !flag("--no-subgroups") }).wgsl; if (/workgroupBarrier/.test(w)) engine.set(key, { name: f, wgsl: w }); } catch { }
+  }
+  if (engine.size) {
+    try {
+      const { launch, serve } = await import("./browser.mjs");
+      const { fixUniformity } = await import("../../web/spvweb/uniformity.js");
+      const srv = await serve(here);
+      const browser = await launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(`${srv.url}/export.mjs`).catch(() => {});
+        await page.setContent("<p>uniformity</p>");
+        await page.evaluate(async () => {
+          const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+          const req = ["subgroups", "shader-f16", "float32-filterable", "float32-blendable", "texture-formats-tier2"].filter((f) => a.features.has(f));
+          const limits = {};
+          for (const k in a.limits) if (typeof a.limits[k] === "number") limits[k] = a.limits[k];
+          window.dev = await a.requestDevice({ requiredFeatures: req, requiredLimits: limits });
+        });
+        const compile = (code) => page.evaluate(async (code) => {
+          const m = dev.createShaderModule({ code });
+          const info = await m.getCompilationInfo();
+          return info.messages.map((x) => ({ type: x.type, lineNum: x.lineNum, linePos: x.linePos, message: x.message }));
+        }, code);
+        let fixed = 0;
+        for (const [key, e] of engine) {
+          // (a fragment shader's second, depth-less WGSL after //@@NODEPTH: kernels have none, which is what this is for)
+          if (e.wgsl.includes("//@@NODEPTH")) continue;
+          const r = await fixUniformity(e.wgsl, compile);
+          if (r.ok && r.fixes) { wgsl[key] = r.wgsl; fixed++; }
+          else if (!r.ok) log(`  ${e.name}: ${r.error}`);
+        }
+        log(`shaders: ${fixed} engine kernel(s) made uniform for WGSL's barriers`);
+      } finally { await browser.close(); srv.close(); }
+    } catch (err) { log(`shaders: no browser for the engine kernels' barrier uniformity (${String(err.message || err).split("\n")[0]}); the page translates them itself`); }
+  }
+}
 fs.mkdirSync(path.join(out, "shaders"), { recursive: true });
 fs.writeFileSync(path.join(out, "shaders", "wgsl.json.gz"), zlib.gzipSync(JSON.stringify(wgsl), { level: 9 }));
 log(`shaders: ${Object.keys(wgsl).length}/${spvFiles.length} translated to WGSL${failures.length ? ` (${failures.length} failed; the page will report them if the game uses them)` : ""}`);
@@ -399,7 +449,9 @@ function defaultTouch(list) {
   if (buttons.length) t.buttons = buttons.slice(0, 3);
   return t;
 }
-const touch = web.touch === false ? null : web.touch && typeof web.touch === "object" ? web.touch : defaultTouch(controls);
+// sgpu.web.touch, else the engine-wide sgpu.touch (docs/touch.md: the same schema; the web draws it with touch.js)
+const touchCfg = web.touch !== undefined ? web.touch : projectJson.sgpu && projectJson.sgpu.touch;
+const touch = touchCfg === false ? null : touchCfg && typeof touchCfg === "object" ? touchCfg : defaultTouch(controls);
 let page = fs.readFileSync(path.join(NATIVE, "web", "index.html"), "utf8");
 // --loading <file>: the game's own loading screen, an HTML fragment (its <style> and elements; #bar, #status and #note are
 // the ones the page drives) in place of the default card

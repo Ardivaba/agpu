@@ -338,6 +338,10 @@ void BroadCount( uint3 id : SV_DispatchThreadID )
 
     bool alive = IsAlive( b );
     bool awake = alive && IsDynamic( b ) && !IsAsleep( b );
+#ifdef SGPU_NO_WAVE   /* a GPU without subgroup operations (the iOS simulator): one atomic per lane */
+    if ( alive ) InterlockedAdd( BpCounters[SGC_ALIVE], 1u );
+    if ( awake ) InterlockedAdd( BpCounters[SGC_AWAKE], 1u );
+#else
     uint na = WaveActiveCountBits( alive );
     uint nw = WaveActiveCountBits( awake );
     if ( WaveIsFirstLane() )
@@ -345,6 +349,7 @@ void BroadCount( uint3 id : SV_DispatchThreadID )
         InterlockedAdd( BpCounters[SGC_ALIVE], na );
         InterlockedAdd( BpCounters[SGC_AWAKE], nw );
     }
+#endif
 
     float4 extra = BodyExtra[b * 2];
     if ( !alive )
@@ -761,9 +766,13 @@ void NarrowphaseImpl( uint3 id, uint cls )
             }
         }
     }
+#ifdef SGPU_NO_WAVE
+    if ( touching ) InterlockedAdd( BpCounters[SGC_CONTACTS], 1u );
+#else
     uint n = WaveActiveCountBits( touching );
     if ( WaveIsFirstLane() && n > 0 )
         InterlockedAdd( BpCounters[SGC_CONTACTS], n );
+#endif
 }
 
 [numthreads( TG, 1, 1 )]

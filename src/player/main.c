@@ -340,6 +340,15 @@ typedef struct options {
     double   pace;           /* --pace S: headless frames start every S wall seconds (a slowed --realtime, for recording networked runs) */
     bool     catch_up;       /* --catch-up: realtime headless frames slower than --dt advance by the time they took */
     bool     validation, headless, fullscreen, no_lock, vsync;
+    bool     touch;          /* --touch: a touch screen (the engine's on-screen controls, docs/touch.md) */
+    /* a phone on this PC (docs/mobile.md): --scale, --safe-area, --orientation, --suspend-at F[:N], --baked, --data-dir,
+       --frame-rate */
+    float    display_scale, safe[4];
+    uint32_t orientation;
+    int64_t  suspend_at, suspend_frames;
+    bool     baked;
+    char     data_dir[1024];
+    float    frame_rate;
     uint32_t width, height, frames;
     double   dt;
     file_edit edits[MAX_EDITS];
@@ -414,12 +423,26 @@ static bool parse_args(options* o, int argc, char** argv)
     o->width = 1280; o->height = 720; o->frames = 0; o->dt = 1.0 / 60.0;
     o->host_port = -1;
     o->record_start = o->record_stop = -1;
+    o->suspend_at = -1;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         const char* next = i + 1 < argc ? argv[i + 1] : NULL;
 #define NEED() do { if (!next) { outf(1, "%s needs a value\n", a); return false; } i++; } while (0)
         if (!strcmp(a, "--validation")) o->validation = true;
+        else if (!strcmp(a, "--scale") || !strcmp(a, "--display-scale")) { NEED(); o->display_scale = (float)atof(next); }
+        else if (!strcmp(a, "--safe-area")) { NEED(); sscanf(next, "%f,%f,%f,%f", &o->safe[0], &o->safe[1], &o->safe[2], &o->safe[3]); }
+        else if (!strcmp(a, "--orientation")) {
+            NEED();
+            o->orientation = !strcmp(next, "portrait") ? SG_ORIENTATION_PORTRAIT : !strcmp(next, "landscape") ? SG_ORIENTATION_LANDSCAPE
+                           : !strcmp(next, "portrait-upside-down") ? SG_ORIENTATION_PORTRAIT_UPSIDE_DOWN
+                           : !strcmp(next, "landscape-right") ? SG_ORIENTATION_LANDSCAPE_RIGHT : (uint32_t)atoi(next);
+        }
+        else if (!strcmp(a, "--suspend-at")) { NEED(); o->suspend_at = atoll(next); const char* c = strchr(next, ':'); o->suspend_frames = c ? atoll(c + 1) : 30; }
+        else if (!strcmp(a, "--baked")) o->baked = true;
+        else if (!strcmp(a, "--data-dir")) { NEED(); snprintf(o->data_dir, sizeof o->data_dir, "%s", next); }
+        else if (!strcmp(a, "--frame-rate")) { NEED(); o->frame_rate = (float)atof(next); }
         else if (!strcmp(a, "--headless")) o->headless = true;
+        else if (!strcmp(a, "--touch")) o->touch = true;
         else if (!strcmp(a, "--fullscreen")) o->fullscreen = true;
         else if (!strcmp(a, "--no-pointer-lock")) o->no_lock = true;
         else if (!strcmp(a, "--vsync")) o->vsync = true;
@@ -575,7 +598,8 @@ static void find_tools(options* o)
 
 /* "F:KEY:DOWN" (key 1000-1002 = mouse buttons), "F:m:DX:DY" (raw mouse motion, y down) or "F:p:X:Y" (the pointer at
    view pixel X, Y from the top left: UI tests) at frame F */
-typedef struct key_action { uint32_t frame, key; int down; float dx, dy; bool motion, point; } key_action;
+/* "F:T:ID:PHASE:X:Y": a finger (PHASE b m e c or 0-3, X Y view pixels from the top left: docs/touch.md) */
+typedef struct key_action { uint32_t frame, key; int down; float dx, dy; bool motion, point, touch; uint32_t id; int phase; } key_action;
 
 static int parse_input(const char* s, key_action* out, int max)
 {
@@ -584,8 +608,12 @@ static int parse_input(const char* s, key_action* out, int max)
         unsigned f, k;
         int d, used = 0;
         float dx, dy;
+        char ph;
         if (sscanf(s, "%u:m:%f:%f", &f, &dx, &dy) == 3) out[n++] = (key_action){ .frame = f, .dx = dx, .dy = dy, .motion = true };
         else if (sscanf(s, "%u:p:%f:%f", &f, &dx, &dy) == 3) out[n++] = (key_action){ .frame = f, .dx = dx, .dy = dy, .point = true };
+        else if (sscanf(s, "%u:T:%u:%c:%f:%f", &f, &k, &ph, &dx, &dy) == 5)
+            out[n++] = (key_action){ .frame = f, .dx = dx, .dy = dy, .point = true, .touch = true, .id = k,
+                                     .phase = ph == 'b' ? 0 : ph == 'm' ? 1 : ph == 'e' ? 2 : ph == 'c' ? 3 : ph - '0' };
         else if (sscanf(s, "%u:w:%f", &f, &dx) == 2) out[n++] = (key_action){ .frame = f, .key = 1003, .dx = dx };   /* the wheel, in notches */
         else {
             char word[16] = { 0 };
@@ -1153,9 +1181,14 @@ static int run(options* o)
         exe_dir(dir, sizeof dir);
         snprintf(o->project, sizeof o->project, "%s\\game", dir);
     }
+    /* --data-dir: the project is a read-only game root, as on a phone (sgpu.h sg_set_file_system) */
+    if (o->data_dir[0]) {
+        sg_file_system_desc fs = { .size = sizeof fs, .game_root = o->project, .data_dir = o->data_dir };
+        if (sg_set_file_system(&fs) != SG_OK) { outf(1, "sgpu: --data-dir: %s\n", sg_last_error()); return 1; }
+    }
     sg_context_desc cd = {
         .size = sizeof cd,
-        .flags = (o->validation ? SG_CONTEXT_VALIDATION : 0) | (o->headless ? SG_CONTEXT_HEADLESS : 0),
+        .flags = (o->validation ? SG_CONTEXT_VALIDATION : 0) | (o->headless ? SG_CONTEXT_HEADLESS : 0) | (o->baked ? SG_CONTEXT_BAKED_ONLY : 0),
         .log = log_cb,
         .tool_dir = o->tools[0] ? o->tools : NULL,
         .cache_dir = o->cache[0] ? o->cache : NULL,
@@ -1225,6 +1258,13 @@ static int run(options* o)
     if (o->headless) {
         r = sg_view_create_offscreen(a->ctx, o->width, o->height, &a->view);
         if (r != SG_OK) { outf(1, "sgpu: %s\n", sg_last_error()); return 1; }
+        if (o->touch) sg_input_set_touch_screen(a->game, 1);
+        if (o->display_scale > 0 || o->safe[0] || o->safe[1] || o->safe[2] || o->safe[3] || o->orientation) {
+            sg_display_desc d = { .size = sizeof d, .scale = o->display_scale > 0 ? o->display_scale : 1, .safe_left = o->safe[0],
+                                  .safe_top = o->safe[1], .safe_right = o->safe[2], .safe_bottom = o->safe[3], .orientation = o->orientation };
+            sg_view_set_display(a->view, &d);
+        }
+        if (o->frame_rate > 0) sg_view_set_frame_rate(a->view, o->frame_rate);
         recorder_setup(a, o);
         LARGE_INTEGER freq, start, now;
         QueryPerformanceFrequency(&freq);
@@ -1311,11 +1351,15 @@ static int run(options* o)
                     }
                     else if (actions[i].key == 'N' && !actions[i].motion && !actions[i].point) { if (actions[i].down) sg_game_reset(a->game); }
                     else if (actions[i].motion) sg_input_mouse_delta(a->game, actions[i].dx, actions[i].dy);
+                    else if (actions[i].touch) sg_input_touch(a->game, actions[i].id, actions[i].phase, actions[i].dx, (float)view_h - actions[i].dy, 0, 0);
                     else if (actions[i].point) sg_input_mouse_move(a->game, actions[i].dx, (float)view_h - actions[i].dy);
                     else if (actions[i].key == 1003) sg_input_mouse_wheel(a->game, actions[i].dx);
                     else if (actions[i].key >= 1000 && actions[i].key <= 1002) sg_input_mouse_button(a->game, (int)actions[i].key - 1000, actions[i].down);
                     else sg_input_key(a->game, actions[i].key, actions[i].down);
                 }
+            /* --suspend-at F[:N]: in the background before frame F for N frames (update and render do nothing meanwhile) */
+            if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
+            if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
             sg_game_update(a->game, frame_dt);
             if (minimized) continue;   /* as the windowed loop: the game updates, nothing renders */
             r = sg_game_render(a->game, a->view);

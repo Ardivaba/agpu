@@ -5,6 +5,7 @@
   },
   "renderpass": [],
   "sgpu": {
+    "touch": {"stick": [87, 65, 83, 68], "look": {"sensitivity": 1.4}, "buttons": [{"label": "JUMP", "key": 32, "main": true}, {"label": "RUN", "key": 16}, {"label": "DUCK", "key": 17}], "menu": 27},
     "tickRate": 60,
     "components": "Code",
     "scenes": {

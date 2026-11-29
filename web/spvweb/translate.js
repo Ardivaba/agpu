@@ -67,6 +67,46 @@ export function hoistConstTables(wgsl) {
   return at < 0 ? wgsl : wgsl.slice(0, at) + consts.join("\n") + "\n\n" + wgsl.slice(at);
 }
 
+// [input, 29 Nov 2026] Constant tables indexed at run time become module constants, shared.
+// A GLSL `const` array (GPU#'s `static readonly` tables: names, atlas rectangles) indexed by a variable reaches WGSL as
+// a function variable initialised from literals, one per ACCESS (naga's "indexable", "indexable_1", ...): Base
+// Defense's TechTree had 47 of them, three copies of a 72-string table (9.5 KB each) among them. Metal inlines every
+// call into the kernel and keeps each copy on the thread's stack, so the pipeline failed with "Compute function
+// exceeds available stack space" (Dawn, Apple GPUs) while native Vulkan was fine. A `var NAME: T = INIT;` whose
+// initialiser is a constant expression (literals, type and struct constructors, module constants) and that is never
+// written, never taken by address, becomes one module `const` per distinct initialiser; its uses read the constant.
+export function hoistConstInits(wgsl) {
+  const structs = new Set([...wgsl.matchAll(/^struct (\w+)/gm)].map((m) => m[1]));
+  const moduleConsts = new Set([...wgsl.matchAll(/^const (\w+)/gm)].map((m) => m[1]));
+  const okWord = (w) => TABLE_WORDS.has(w) || structs.has(w) || moduleConsts.has(w) || /^(e\d+[uif]?|[uif]|x[0-9a-fA-F]+[ui]?|h)$/.test(w) || /^(f16|vec[234][uifh]|mat\dx\d[fh])$/.test(w);
+  const decl = /^[ \t]+var (\w+): ([^=;\n]+) = ((?:array|[A-Z]\w*)(?:<[^;\n]*?>)?\([^;\n]*\));\n/gm;
+  const found = [];
+  for (let m; (m = decl.exec(wgsl));) found.push({ name: m[1], type: m[2].trim(), init: m[3], line: m[0] });
+  if (!found.length) return wgsl;
+  const byInit = new Map();
+  const consts = [];
+  let n = 0;
+  for (const t of found) {
+    if (!/^array</.test(t.type) && !structs.has(t.type)) continue;                       // tables (arrays, structs of them)
+    if (!(t.init.match(/[A-Za-z_]\w*/g) || []).every(okWord)) continue;                 // a constant expression
+    const name = t.name.replace(/[$]/g, "\\$&");
+    const count = (re) => (wgsl.match(re) || []).length;
+    if (count(new RegExp(`\\b(var|let|const|fn|struct|alias)\\s*(<[^>]*>)?\\s*${name}\\b`, "g")) !== 1) continue;   // the name is unique
+    if (count(new RegExp(`&\\s*${name}\\b`, "g"))) continue;                           // never taken by address
+    if (count(new RegExp(`(^|[^\\w.])${name}\\b(\\[[^\\]]*\\]|\\.\\w+)*\\s*([-+*/%&|^]|<<|>>)?=[^=]`, "gm"))) continue;   // never written
+    const key = t.type + "=" + t.init;
+    let c = byInit.get(key);
+    if (!c) { c = `sg_table_${n++}`; byInit.set(key, c); consts.push(`const ${c}: ${t.type} = ${t.init};`); }
+    wgsl = wgsl.replace(t.line, "").replace(new RegExp(`(^|[^\\w.])${name}\\b`, "gm"), `$1${c}`);
+  }
+  if (!consts.length) return wgsl;
+  const at = wgsl.search(/^(struct |alias |const |var<|@group|@compute|@vertex|@fragment|fn )/m);
+  // after the structs the constants may use
+  const afterStructs = (() => { let last = -1; for (const m of wgsl.matchAll(/^struct \w+ \{[^}]*\n\}\n/gm)) last = m.index + m[0].length; return last; })();
+  const pos = afterStructs >= 0 ? afterStructs : at;
+  return pos < 0 ? wgsl : wgsl.slice(0, pos) + "\n" + consts.join("\n") + "\n\n" + wgsl.slice(pos);
+}
+
 function translateOne(words, naga, options) {
   // the barrier rewrite makes the browser analyse the whole function; for kernels this size (a 1.5 MB SPIR-V physics
   // query kernel) Chrome's compiler runs out of resources and loses the device, so huge modules are left alone
@@ -76,7 +116,7 @@ function translateOne(words, naga, options) {
   try {
     module = naga.parseSpirv(low.words);
     info = naga.validate(module);
-    wgsl = hoistConstTables(naga.writeWgsl(module, info, {}));
+    wgsl = hoistConstInits(hoistConstTables(naga.writeWgsl(module, info, {})));
   } finally {
     if (module && module.free) module.free();
     if (info && info.free) info.free();

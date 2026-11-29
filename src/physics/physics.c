@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32) || defined(__APPLE__)   /* macOS: mac/compat */
+#if defined(_WIN32) || defined(__APPLE__) || defined(__ANDROID__)   /* macOS, Android: mac/compat */
 #include <windows.h>
 #endif
 
@@ -268,6 +268,7 @@ static void kernels_prepare(sg_physics* p)
     const char* from_source = getenv("SGPU_PHYSICS_FROM_SOURCE");
     p->k_prefer_source = from_source && from_source[0] == '1' && p->ctx->tool_dir[0];
     if (env_dir && env_dir[0]) snprintf(p->k_spv_dir, sizeof p->k_spv_dir, "%s", env_dir);
+    else if (sg_vfs_kernel_dir()) snprintf(p->k_spv_dir, sizeof p->k_spv_dir, "%s", sg_vfs_kernel_dir());   /* sg_set_file_system */
     else {
         char dir[1024];
         module_dir(dir, sizeof dir);

@@ -510,6 +510,9 @@ typedef struct sg_scene_stats {
 } sg_scene_stats;
 /* Blocking: reads the draw counters of the last submitted render. */
 sg_result sg_scene_get_stats(sg_scene* scene, sg_scene_stats* out);
+/* A progressive load (scene_render_init): 1 when the scene's pipelines are all created (it draws), 0 while workers still
+   create them (done / total; the scene draws nothing meanwhile), -1 when one failed (logged; the scene stays empty). */
+int       sg_scene_loading_poll(sg_scene* scene, uint32_t* done, uint32_t* total);
 /* Blocking copy of a target to CPU memory, tightly packed rows, bottom-up as stored. */
 sg_result sg_scene_read_target(sg_scene* scene, const sg_image* target, void* dst, size_t bytes);
 

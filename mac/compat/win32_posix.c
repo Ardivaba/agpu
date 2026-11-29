@@ -1,11 +1,13 @@
-/* win32_posix.c — POSIX implementations of the Win32 subset in mac/compat/windows.h (macOS build only). */
+/* win32_posix.c — POSIX implementations of the Win32 subset in mac/compat/windows.h (the macOS and Android builds). */
 #include "windows.h"
 
 #include <fnmatch.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <dlfcn.h>
+#ifdef __APPLE__
 #include <mach/mach_time.h>
+#endif
 
 static _Thread_local DWORD g_last_error;
 DWORD GetLastError(void) { return g_last_error; }
@@ -74,24 +76,58 @@ static void narrow(const wchar_t* w, char* out, size_t cap)
 /* Backslashes from Windows-style path building become slashes. */
 static void fix_slashes(char* p) { for (; *p; p++) if (*p == '\\') *p = '/'; }
 
+/* sg_set_file_system (src/core/vfs.c): paths under a read-only game root are read from / written to its overlay. Weak,
+   so whatever links this file without the runtime still links. mode: 0 read, 1 write, 3 a folder about to be listed. */
+extern int sg_vfs_map(const char* path, char* out, size_t cap, int mode) __attribute__((weak));
+static void vfs(char* p, size_t cap, int mode)
+{
+    if (!sg_vfs_map) return;
+    char m[MAX_PATH * 4];
+    if (sg_vfs_map(p, m, sizeof m, mode)) snprintf(p, cap, "%s", m);
+}
+static int fopen_mode_writes(const char* m) { return strchr(m, 'w') || strchr(m, 'a') || strchr(m, '+'); }
+
+/* fopen of every runtime source (sgpu_posix_prelude.h): miniaudio, cgltf, stb read through here, so they see the map */
+__attribute__((visibility("default"))) FILE* sg_compat_fopen(const char* path, const char* mode)
+{
+    if (!path || !mode) return NULL;
+    char p[MAX_PATH * 4];
+    snprintf(p, sizeof p, "%s", path);
+    vfs(p, sizeof p, fopen_mode_writes(mode) ? 1 : 0);
+#undef fopen
+    return fopen(p, mode);
+}
+
 FILE* _wfopen(const wchar_t* path, const wchar_t* mode)
 {
     char p[MAX_PATH * 4], m[16];
     narrow(path, p, sizeof p);
     narrow(mode, m, sizeof m);
     fix_slashes(p);
+    vfs(p, sizeof p, fopen_mode_writes(m) ? 1 : 0);
     return fopen(p, m);
 }
 
-int _wremove(const wchar_t* path) { char p[MAX_PATH * 4]; narrow(path, p, sizeof p); return remove(p); }
+int _wremove(const wchar_t* path) { char p[MAX_PATH * 4]; narrow(path, p, sizeof p); fix_slashes(p); vfs(p, sizeof p, 1); return remove(p); }
 
 /* ------------------------------------------------------------------ files */
-typedef struct find_state { DIR* dir; char dirpath[MAX_PATH]; char pattern[MAX_PATH]; } find_state;
+/* A folder under the game root of sg_set_file_system lists its overlay first, then the root itself (names the overlay
+   had are skipped): dir2 / dirpath2 are the second listing. */
+typedef struct find_state {
+    DIR* dir; char dirpath[MAX_PATH * 2]; char pattern[MAX_PATH];
+    DIR* dir2; char dirpath2[MAX_PATH * 2];
+    char** seen; int seen_count, seen_cap;
+} find_state;
 
 static void fill_times(const struct stat* st, FILETIME* ft)
 {
     /* 100 ns ticks since 1601 like Windows (only compared and hashed by the runtime) */
-    uint64_t t = (uint64_t)st->st_mtimespec.tv_sec * 10000000ull + (uint64_t)st->st_mtimespec.tv_nsec / 100ull + 116444736000000000ull;
+#ifdef __APPLE__
+    const struct timespec* mt = &st->st_mtimespec;
+#else
+    const struct timespec* mt = &st->st_mtim;
+#endif
+    uint64_t t = (uint64_t)mt->tv_sec * 10000000ull + (uint64_t)mt->tv_nsec / 100ull + 116444736000000000ull;
     ft->dwLowDateTime = (DWORD)t;
     ft->dwHighDateTime = (DWORD)(t >> 32);
 }
@@ -99,8 +135,28 @@ static void fill_times(const struct stat* st, FILETIME* ft)
 static BOOL find_next(find_state* f, WIN32_FIND_DATAA* fd)
 {
     struct dirent* e;
-    while ((e = readdir(f->dir)) != NULL) {
+    for (;;) {
+        e = f->dir ? readdir(f->dir) : NULL;
+        if (!e && f->dir2) {   /* the overlay is done: on to the root */
+            if (f->dir) closedir(f->dir);
+            f->dir = f->dir2;
+            f->dir2 = NULL;
+            snprintf(f->dirpath, sizeof f->dirpath, "%s", f->dirpath2);
+            f->seen_count = -f->seen_count - 1;   /* negative: now skipping the names seen (count = -n - 1) */
+            continue;
+        }
+        if (!e) break;
         if (fnmatch(f->pattern, e->d_name, FNM_CASEFOLD) != 0) continue;
+        if (f->seen) {
+            if (f->seen_count >= 0) {   /* the overlay: remember the name */
+                if (f->seen_count == f->seen_cap) { f->seen_cap = f->seen_cap ? f->seen_cap * 2 : 32; f->seen = realloc(f->seen, (size_t)f->seen_cap * sizeof *f->seen); }
+                f->seen[f->seen_count++] = strdup(e->d_name);
+            } else {
+                int n = -f->seen_count - 1, dup = 0;
+                for (int i = 0; i < n && !dup; i++) dup = strcmp(f->seen[i], e->d_name) == 0;
+                if (dup) continue;
+            }
+        }
         memset(fd, 0, sizeof *fd);
         snprintf(fd->cFileName, sizeof fd->cFileName, "%s", e->d_name);
         char full[MAX_PATH * 2];
@@ -128,12 +184,23 @@ HANDLE FindFirstFileA(const char* pattern, WIN32_FIND_DATAA* fd)
     if (slash) { snprintf(f->pattern, sizeof f->pattern, "%s", slash + 1); *slash = 0; }
     else { snprintf(f->pattern, sizeof f->pattern, "%s", f->dirpath); snprintf(f->dirpath, sizeof f->dirpath, "."); }
     if (!f->dirpath[0]) snprintf(f->dirpath, sizeof f->dirpath, "/");
-    f->dir = opendir(f->dirpath);
+    if (sg_vfs_map) {
+        char ov[MAX_PATH * 4];
+        if (sg_vfs_map(f->dirpath, ov, sizeof ov, 3)) {
+            DIR* od = opendir(ov);
+            if (od) {
+                f->dir2 = opendir(f->dirpath);   /* the root's own listing (none for a callbacks root) */
+                if (f->dir2) { snprintf(f->dirpath2, sizeof f->dirpath2, "%s", f->dirpath); f->seen = calloc(1, sizeof *f->seen); }
+                snprintf(f->dirpath, sizeof f->dirpath, "%s", ov);
+                f->dir = od;
+            }
+        }
+    }
+    if (!f->dir) f->dir = opendir(f->dirpath);
     if (!f->dir) g_last_error = errno == ENOENT || errno == ENOTDIR ? ERROR_PATH_NOT_FOUND : ERROR_ACCESS_DENIED;
     else if (!find_next(f, fd)) g_last_error = ERROR_FILE_NOT_FOUND;   /* an empty listing */
     else return f;
-    if (f->dir) closedir(f->dir);
-    free(f);
+    FindClose(f);
     return INVALID_HANDLE_VALUE;
 }
 
@@ -143,7 +210,11 @@ BOOL FindClose(HANDLE h)
 {
     if (!h || h == INVALID_HANDLE_VALUE) return FALSE;
     find_state* f = h;
-    closedir(f->dir);
+    if (f->dir) closedir(f->dir);
+    if (f->dir2) closedir(f->dir2);
+    int n = f->seen_count < 0 ? -f->seen_count - 1 : f->seen_count;
+    for (int i = 0; i < n; i++) free(f->seen[i]);
+    free(f->seen);
     free(f);
     return TRUE;
 }
@@ -153,6 +224,7 @@ static BOOL attrs(const char* path0, WIN32_FILE_ATTRIBUTE_DATA* d)
     char p[MAX_PATH * 4];
     snprintf(p, sizeof p, "%s", path0);
     fix_slashes(p);
+    vfs(p, sizeof p, 0);
     struct stat st;
     if (stat(p, &st) != 0) { g_last_error = error_from_errno(); return FALSE; }
     memset(d, 0, sizeof *d);
@@ -179,11 +251,12 @@ BOOL CreateDirectoryA(const char* path, void* sa)
     char p[MAX_PATH * 4];
     snprintf(p, sizeof p, "%s", path);
     fix_slashes(p);
+    vfs(p, sizeof p, 1);
     return mkdir(p, 0777) == 0;
 }
 BOOL CreateDirectoryW(const wchar_t* path, void* sa) { char p[MAX_PATH * 4]; narrow(path, p, sizeof p); return CreateDirectoryA(p, sa); }
-BOOL RemoveDirectoryA(const char* path) { char p[MAX_PATH * 4]; snprintf(p, sizeof p, "%s", path); fix_slashes(p); return rmdir(p) == 0; }
-BOOL DeleteFileA(const char* path) { char p[MAX_PATH * 4]; snprintf(p, sizeof p, "%s", path); fix_slashes(p); return unlink(p) == 0; }
+BOOL RemoveDirectoryA(const char* path) { char p[MAX_PATH * 4]; snprintf(p, sizeof p, "%s", path); fix_slashes(p); vfs(p, sizeof p, 1); return rmdir(p) == 0; }
+BOOL DeleteFileA(const char* path) { char p[MAX_PATH * 4]; snprintf(p, sizeof p, "%s", path); fix_slashes(p); vfs(p, sizeof p, 1); return unlink(p) == 0; }
 BOOL DeleteFileW(const wchar_t* path) { char p[MAX_PATH * 4]; narrow(path, p, sizeof p); return DeleteFileA(p); }
 
 BOOL MoveFileExW(const wchar_t* from, const wchar_t* to, DWORD flags)
@@ -192,6 +265,7 @@ BOOL MoveFileExW(const wchar_t* from, const wchar_t* to, DWORD flags)
     char a[MAX_PATH * 4], b[MAX_PATH * 4];
     narrow(from, a, sizeof a); narrow(to, b, sizeof b);
     fix_slashes(a); fix_slashes(b);
+    vfs(a, sizeof a, 1); vfs(b, sizeof b, 1);
     return rename(a, b) == 0;
 }
 
@@ -249,6 +323,7 @@ HANDLE CreateFileW(const wchar_t* path, DWORD access, DWORD share, void* sa, DWO
     char p[MAX_PATH * 4];
     narrow(path, p, sizeof p);
     fix_slashes(p);
+    vfs(p, sizeof p, (access & GENERIC_WRITE) ? 1 : 0);
     int oflags = (access & GENERIC_WRITE) ? ((access & GENERIC_READ) ? O_RDWR : O_WRONLY) : O_RDONLY;
     if (disposition == CREATE_ALWAYS) oflags |= O_CREAT | O_TRUNC;
     if (disposition == CREATE_NEW) oflags |= O_CREAT | O_EXCL;
@@ -373,6 +448,20 @@ HANDLE CreateThread(void* sa, size_t stack, LPTHREAD_START_ROUTINE fn, void* arg
     return m;
 }
 
+#ifndef __APPLE__
+/* Linux / Android: pthread_cond_timedwait takes an absolute CLOCK_REALTIME time */
+#include <sys/syscall.h>
+static int pthread_cond_timedwait_relative_np(pthread_cond_t* c, pthread_mutex_t* m, const struct timespec* rel)
+{
+    struct timespec abs;
+    clock_gettime(CLOCK_REALTIME, &abs);
+    abs.tv_sec += rel->tv_sec;
+    abs.tv_nsec += rel->tv_nsec;
+    if (abs.tv_nsec >= 1000000000L) { abs.tv_sec++; abs.tv_nsec -= 1000000000L; }
+    return pthread_cond_timedwait(c, m, &abs);
+}
+#endif
+
 DWORD WaitForSingleObject(HANDLE h, DWORD ms)
 {
     mac_handle* m = as_handle(h, H_THREAD);
@@ -393,17 +482,36 @@ DWORD WaitForSingleObject(HANDLE h, DWORD ms)
 
 DWORD GetCurrentThreadId(void)
 {
+#ifdef __APPLE__
     uint64_t tid = 0;
     pthread_threadid_np(NULL, &tid);
     return (DWORD)tid;
+#else
+    return (DWORD)gettid();
+#endif
 }
 
+/* (see SRWLOCK in windows.h) the wake count is read before the SRW lock is let go: a wake after that is always seen */
 BOOL SleepConditionVariableSRW(CONDITION_VARIABLE* c, SRWLOCK* l, DWORD ms, ULONG flags)
 {
-    (void)flags;
-    if (ms == INFINITE) return pthread_cond_wait(&c->c, &l->m) == 0;
-    struct timespec rel = { .tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L };
-    return pthread_cond_timedwait_relative_np(&c->c, &l->m, &rel) == 0;
+    pthread_mutex_lock(&c->m);
+    const unsigned seq = c->seq;
+    pthread_rwlock_unlock(&l->rw);
+    int r = 0;
+    if (ms == INFINITE) { while (c->seq == seq && r == 0) r = pthread_cond_wait(&c->c, &c->m); }
+    else {
+        struct timespec end;
+        clock_gettime(CLOCK_REALTIME, &end);   /* pthread_cond_timedwait's clock */
+        end.tv_sec += ms / 1000;
+        end.tv_nsec += (long)(ms % 1000) * 1000000L;
+        if (end.tv_nsec >= 1000000000L) { end.tv_sec++; end.tv_nsec -= 1000000000L; }
+        while (c->seq == seq && r == 0) r = pthread_cond_timedwait(&c->c, &c->m, &end);
+    }
+    const BOOL woke = c->seq != seq;
+    pthread_mutex_unlock(&c->m);
+    if (flags & CONDITION_VARIABLE_LOCKMODE_SHARED) pthread_rwlock_rdlock(&l->rw); else pthread_rwlock_wrlock(&l->rw);
+    if (!woke) g_last_error = 1460;   /* ERROR_TIMEOUT */
+    return woke;
 }
 
 /* ------------------------------------------------------------------ processes: not through Win32 here */
@@ -466,7 +574,11 @@ BOOL SetEnvironmentVariableA(const char* name, const char* value)
     return (value ? setenv(name, value, 1) : unsetenv(name)) == 0;
 }
 
+#ifdef __APPLE__
 BOOL QueryPerformanceCounter(LARGE_INTEGER* t) { t->QuadPart = (LONGLONG)clock_gettime_nsec_np(CLOCK_UPTIME_RAW); return TRUE; }
+#else
+BOOL QueryPerformanceCounter(LARGE_INTEGER* t) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); t->QuadPart = (LONGLONG)ts.tv_sec * 1000000000LL + ts.tv_nsec; return TRUE; }
+#endif
 BOOL QueryPerformanceFrequency(LARGE_INTEGER* f) { f->QuadPart = 1000000000; return TRUE; }
 
 void GetLocalTime(SYSTEMTIME* t)

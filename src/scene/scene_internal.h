@@ -481,6 +481,8 @@ struct sg_scene {
     sg_pipeline vg_debug, vg_debug_two_sided, vg_debug_blend; /* created only when geometry debugging is enabled */
     uint32_t    vg_debug_failed;
     bool        pipelines_ready;
+    struct sg_pipe_batch* pipe_batch;   /* a progressive load: the pipelines still being created on workers (core.h) */
+    bool        pipe_failed;       /* one of them failed (logged once): the scene stays empty */
     VkSampler   samp_linear, samp_nearest;
     VkSampler   samp_bloom;
     VkSampler   samp_clamp;       /* linear, clamp to edge, no mips (history colour) */

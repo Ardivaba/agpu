@@ -226,7 +226,8 @@ static sg_result make_pipe(ac_state* st, const uint32_t* words, size_t bytes, sg
 
 static sg_result buf(ac_state* st, VkDeviceSize bytes, sg_mem_kind kind, sg_buffer* b)
 {
-    return sg_buffer_create(st->ctx, bytes < 16 ? 16 : bytes, SG_BUFFER_USAGE_WEB_ATOMICS, kind, b);
+    /* (the web's atomics arena is GPU memory: a host-visible readback can't be in it, and no shader touches one) */
+    return sg_buffer_create(st->ctx, bytes < 16 ? 16 : bytes, kind == SG_MEM_GPU ? SG_BUFFER_USAGE_WEB_ATOMICS : 0u, kind, b);
 }
 
 static void ac_destroy(sg_game* game, void* state);
@@ -293,12 +294,18 @@ static sg_result ac_create(sg_game* game, const cJSON* project, void** out)
     sg_result r = SG_OK;
 #define PIPE(field, name) if (!r) r = make_pipe(st, sg_spv_##name, sizeof sg_spv_##name, &st->field)
     PIPE(p_events, acoustics_events_comp);
-    PIPE(p_tlas, acoustics_tlas_comp);
+    /* acoustics_tlas / _sssp run one 1024-thread workgroup; 512 where the device's workgroups are smaller (older Mali;
+       SGPU_WG_512=1 tests it) */
+    const char* wg512 = getenv("SGPU_WG_512");
+    const bool small_wg = sg_game_context(game)->props.limits.maxComputeWorkGroupInvocations < 1024 || (wg512 && wg512[0] == '1');
+    if (small_wg) { PIPE(p_tlas, acoustics_tlas_comp_wg512); }   /* (braces: PIPE is an if, an else would bind to it) */
+    else { PIPE(p_tlas, acoustics_tlas_comp); }
     PIPE(p_direct, acoustics_direct_comp);
     PIPE(p_reflect, acoustics_reflect_comp);
     PIPE(p_gather, acoustics_gather_comp);
     PIPE(p_probes, acoustics_probes_comp);
-    PIPE(p_sssp, acoustics_sssp_comp);
+    if (small_wg) { PIPE(p_sssp, acoustics_sssp_comp_wg512); }
+    else { PIPE(p_sssp, acoustics_sssp_comp); }
     PIPE(p_paths, acoustics_paths_comp);
 #undef PIPE
     st->hist_bytes = (size_t)AC_SLOTS * st->bins * AC_BANDS * 4 * 4;

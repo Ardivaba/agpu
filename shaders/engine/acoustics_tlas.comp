@@ -6,7 +6,12 @@
 #extension GL_GOOGLE_include_directive : require
 #include "acoustics_probes_common.glsl"
 
-layout(local_size_x = 1024) in;
+/* AC_WG threads: 1024, or 512 on devices whose workgroups are smaller (older Mali: the _wg512 variant, build.mjs) */
+/* sgpu-variant: wg512 AC_WG=512 */
+#ifndef AC_WG
+#define AC_WG 1024
+#endif
+layout(local_size_x = AC_WG) in;
 
 #define MAXN 4096u
 shared uint keys[MAXN];
@@ -23,7 +28,7 @@ void bitonic(uint N, uint tid)
 {
     for (uint k = 2u; k <= N; k <<= 1u) {
         for (uint j = k >> 1; j > 0u; j >>= 1u) {
-            for (uint i = tid; i < N; i += 1024u) {
+            for (uint i = tid; i < N; i += uint(AC_WG)) {
                 uint l = i ^ j;
                 if (l > i) {
                     uint a = keys[i], b = keys[l];
@@ -43,7 +48,7 @@ void main()
     barrier();
     vec3 L = camPosition.xyz;
     /* 1. gather: slots into scratch, AABBs into the leaf node area later */
-    for (uint i = tid; i < pc.instCap; i += 1024u) {
+    for (uint i = tid; i < pc.instCap; i += uint(AC_WG)) {
         SgInstanceRec inst = instances[i];
         if ((inst.flags & 3u) != 3u || inst.mesh >= pc.meshCount) continue;
         if ((inst.flags & 32u) != 0u) continue;   /* editor-only */
@@ -72,14 +77,14 @@ void main()
     uint N = 2u;
     while (N < n) N <<= 1u;
     /* the gather's order depends on the atomics: sort the slots first, so the rest is deterministic */
-    for (uint i = tid; i < N; i += 1024u) keys[i] = i < n ? scratch[i] : 0xFFFFFFFFu;
+    for (uint i = tid; i < N; i += uint(AC_WG)) keys[i] = i < n ? scratch[i] : 0xFFFFFFFFu;
     barrier();
     bitonic(N, tid);
-    for (uint i = tid; i < n; i += 1024u) scratch[i] = keys[i];
+    for (uint i = tid; i < n; i += uint(AC_WG)) scratch[i] = keys[i];
     memoryBarrierBuffer();
     barrier();
     /* 2. keys: Morton code (7, 6, 7 bits) of the centre in the listener's range box | index (12 bits) */
-    for (uint i = tid; i < N; i += 1024u) {
+    for (uint i = tid; i < N; i += uint(AC_WG)) {
         if (i >= n) { keys[i] = 0xFFFFFFFFu; continue; }
         vec3 wc;
         if (scratch[i] == AC_NONE) { AcMesh m = meshes[pc.meshCount]; wc = 0.5 * (m.bmin.xyz + m.bmax.xyz); }
@@ -97,7 +102,7 @@ void main()
     /* 3. sort by Morton code */
     bitonic(N, tid);
     /* 4. leaves */
-    for (uint i = tid; i < N; i += 1024u) {
+    for (uint i = tid; i < N; i += uint(AC_WG)) {
         AcNode node;
         if (i < n && scratch[keys[i] & 0xFFFu] == AC_NONE) {
             /* the static world: identity, its materials already resolved per triangle */
@@ -139,7 +144,7 @@ void main()
     barrier();
     /* 5. inner nodes, level by level */
     for (uint lev = N >> 1; lev >= 1u; lev >>= 1u) {
-        for (uint k = lev + tid; k < 2u * lev; k += 1024u) {
+        for (uint k = lev + tid; k < 2u * lev; k += uint(AC_WG)) {
             AcNode a = tlas[2u * k], b = tlas[2u * k + 1u];
             AcNode o;
             o.mn = vec4(min(a.mn.xyz, b.mn.xyz), 0.0);

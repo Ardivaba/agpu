@@ -851,6 +851,12 @@ impl Shell {
         let gap = px(number("gap").unwrap_or(4.0) as f32);
         match kind {
             "column" => div().flex().flex_col().gap(gap).children(children(self, window, cx)).into_any_element(),
+            // a picture from a file (a device screenshot): `{"t": "image", "path", "height"?}`
+            "image" => {
+                let path = std::path::PathBuf::from(text("path"));
+                let height = number("height").unwrap_or(240.0) as f32;
+                div().h(px(height)).child(gpui::img(path).h(px(height)).object_fit(gpui::ObjectFit::Contain)).into_any_element()
+            }
             "row" => div().flex().flex_row().items_center().gap(px(number("gap").unwrap_or(8.0) as f32)).children(children(self, window, cx)).into_any_element(),
             "scroll" => div().id(element_id(view, &id, "scroll")).flex().flex_col().gap(gap).max_h(px(260.)).overflow_y_scroll().children(children(self, window, cx)).into_any_element(),
             "text" => {
