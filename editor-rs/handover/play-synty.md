@@ -72,3 +72,10 @@ peak 0 dB). One headless take of the beat-driven walk: `build/sgpu-player exampl
 Contact sheet (1 frame / 4 s): session scratchpad final-sheet.png.
 Known: a few door-stop frames are mostly door/wall (the closet is tiny); the walk passes props / gags only if level's
 placements stay on the tour line (tools/tour.mjs comments list each beat).
+
+## Doors fix + re-take (29 Nov, 04:50)
+The doors didn't open in the first final: every Door has a kinematic body and the physics writes the body's pose back
+over the entity each step, so Door.gs's WorldPosition/Rotation writes were undone. Door.gs now moves a door with a body
+through Rigidbody.SetKinematicTarget (entity transform only for doors without a body). Level moved the diner batwing
+halves' hinges to the outer jambs. Re-recorded the same way; stills checked at the diner batwings, the boarding-house
+door and the church doors (all visibly swing). Desktop file replaced.
