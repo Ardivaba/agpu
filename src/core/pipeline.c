@@ -457,6 +457,59 @@ static bool spirv_move_images(const sg_spirv* s, sg_spirv* out)
     return true;
 }
 
+/* Image arrays longer than SG_SIM_IMAGE_ARRAY, shortened to it (the iOS simulator: Metal family Apple 2 gives a stage 16
+   samplers, and a set holding images is never an argument buffer there, so the UI's 64-slot and the components'
+   256-slot texture arrays can't be bound). The components module gives its texture set as many slots on such a device
+   (comp_module.c comp_tex_slots). Returns true with a malloc'd copy when an array was shortened. */
+static bool spirv_clamp_image_arrays(const sg_spirv* s, sg_spirv* out)
+{
+    const uint32_t* w = s->words;
+    const size_t n = s->bytes / 4;
+    if (n < 5 || w[0] != 0x07230203u) return false;
+    uint32_t bound = w[3];
+    if (!bound || bound > (1u << 24)) return false;
+    uint8_t* image = calloc(bound, 1);
+    uint32_t* const_value = calloc(bound, sizeof *const_value);
+    uint32_t* const_type = calloc(bound, sizeof *const_type);
+    if (!image || !const_value || !const_type) { free(image); free(const_value); free(const_type); return false; }
+    bool any = false;
+    for (size_t i = 5; i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if ((op == 25 || op == 26 || op == 27) && w[i + 1] < bound) image[w[i + 1]] = 1;
+        else if (op == 43 && len >= 4 && w[i + 2] < bound) { const_type[w[i + 2]] = w[i + 1]; const_value[w[i + 2]] = w[i + 3]; }
+        else if (op == 28 && len >= 4 && w[i + 2] < bound && image[w[i + 2]] && w[i + 3] < bound && const_value[w[i + 3]] > SG_SIM_IMAGE_ARRAY) any = true;
+        i += len;
+    }
+    if (!any) { free(image); free(const_value); free(const_type); return false; }
+    uint32_t* o = malloc(s->bytes + 4 * 4 * 64);
+    size_t m = 0, cap = s->bytes / 4 + 4 * 64;
+    uint32_t next = bound;
+    bool ok = o != NULL;
+    for (size_t i = 0; ok && i < 5; i++) o[m++] = w[i];
+    for (size_t i = 5; ok && i < n;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > n) break;
+        if (m + len + 4 > cap) { ok = false; break; }
+        if (op == 28 && len >= 4 && w[i + 2] < bound && image[w[i + 2]] && w[i + 3] < bound && const_value[w[i + 3]] > SG_SIM_IMAGE_ARRAY) {
+            uint32_t c = next++;
+            o[m++] = 43u | (4u << 16); o[m++] = const_type[w[i + 3]]; o[m++] = c; o[m++] = SG_SIM_IMAGE_ARRAY;
+            o[m++] = w[i]; o[m++] = w[i + 1]; o[m++] = w[i + 2]; o[m++] = c;
+            for (uint32_t k = 4; k < len; k++) o[m++] = w[i + k];
+        } else {
+            memcpy(o + m, w + i, len * 4);
+            m += len;
+        }
+        i += len;
+    }
+    free(image); free(const_value); free(const_type);
+    if (!ok) { free(o); return false; }
+    o[3] = next;
+    out->words = o;
+    out->bytes = m * 4;
+    return true;
+}
+
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
 {
     if (!s || !s->words || s->bytes < 20 || (s->bytes & 3)) return sg_fail(SG_ERROR_INVALID_ARG, "invalid SPIR-V");
@@ -468,16 +521,30 @@ static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModul
     /* the iOS simulator: set 0's images in SG_IMAGE_SET (create_layout) */
     sg_spirv moved = { 0 };
     if (ctx->core->split_image_set && SG_TRANSIENT_SETS && spirv_move_images(s, &moved)) s = &moved;
+    sg_spirv clamped = { 0 };
+    if (ctx->core->split_image_set && spirv_clamp_image_arrays(s, &clamped)) s = &clamped;
     /* no base instance / vertex (the iOS simulator): the vertex module reads them from push constants (base_emu.c) */
     sg_spirv based = { 0 };
     if (ctx->core->emulate_base && sg_spirv_patch_bases(s, &based)) s = &based;
     /* a Vulkan 1.2 device: the 1.6 module rewritten for it (spv_level.c) */
     sg_spirv lower = { 0 };
     if (ctx->core->spirv_minor && sg_spirv_minor(s) > ctx->core->spirv_minor && sg_spirv_downlevel(s, ctx->core->spirv_minor, &lower)) s = &lower;
+    /* a big program: its shared functions stay functions (spv_level.c sg_spirv_noinline) */
+    sg_spirv flat = { 0 };
+    uint32_t marked = 0;
+    if (sg_spirv_noinline(s, &flat, &marked)) s = &flat;
+    sg_spirv salted = { 0 };
+    if (getenv("SGPU_SPIRV_SALT") && s->bytes >= 96 * 1024) {   /* (measurements: a cold compile of the big programs) */
+        salted.words = malloc(s->bytes);
+        if (salted.words) { memcpy(salted.words, s->words, s->bytes); salted.bytes = s->bytes; sg_spirv_salt(&salted); s = &salted; }
+    }
     VkShaderModuleCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = s->bytes, .pCode = s->words };
     VkResult r = vkCreateShaderModule(ctx->device, &ci, NULL, out);
     sg_spirv_free(&lower);   /* (plain is borrowed from compile.c's registry) */
+    sg_spirv_free(&flat);
+    sg_spirv_free(&salted);
     free((void*)moved.words);
+    free((void*)clamped.words);
     free((void*)based.words);
     if (r != VK_SUCCESS) return sg_fail(SG_ERROR, "vkCreateShaderModule failed: %d", (int)r);
     return SG_OK;
@@ -1039,6 +1106,11 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
             vkDestroyShaderModule(ctx->device, mod_plain, NULL);
             fprintf(stderr, "[pipeline] the driver refused a -O compute module (%d): the plain module %s\n", (int)refused, vr == VK_SUCCESS ? "is used" : "is refused too");
         }
+    } else if (vr != VK_SUCCESS && !stub) {
+        /* nothing else to try (the module is glslang's plain output): say which and how big, the usual reason on a phone
+           being a program its driver can't build (android: a 226 KB UI program, 12.5 min on the emulator, then -1000012000) */
+        fprintf(stderr, "[pipeline] the driver refused a compute module (%d, %zu KB of SPIR-V, no other module to fall back to)\n",
+                (int)vr, spirv->bytes / 1024);
     }
     vkDestroyShaderModule(ctx->device, mod, NULL);
     if (mod_alt) vkDestroyShaderModule(ctx->device, mod_alt, NULL);

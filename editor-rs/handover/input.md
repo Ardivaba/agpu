@@ -76,6 +76,13 @@ Screenshots: `out/touch/touch-lab.png`, `touch-lab-gestures.png`, `topdown-still
   `const`. Both failing pipelines create in headless Chrome; Base Defense web export (298 shaders, 0 failures) opens the
   Research tree (Started / Open / Shown) with 0 WebGPU errors; playground 138/138 + 23/23.
 
+- **Web: a quick finger tap lost** (Base Defense RESEARCH in device mode): touch.js pressed two animation frames after
+  the finger landed and dropped the press when the finger had already lifted; a 10-15 fps game also saw pointer and
+  press in one frame. Now counted in the game's frames (game.frame): pointer, press 2 frames later, release 2 frames
+  after the press, whatever the finger's timing. CDP tap at RESEARCH (844x390 @3): old 0 ms hold Open false, new 0 ms /
+  90 ms Open true; playground 138/138. (basedefense's web-shot.mjs phoneL tap hit the open build sheet: in landscape
+  an open sheet covers the dock; not a scale problem, per basedefense-responsive.)
+
 ## Next
 
 - The Android host: sg_input_motion (ASensorManager) and the soft keyboard (sg_input_text_requested) — android's list.

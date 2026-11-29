@@ -39,13 +39,36 @@ pub struct DeviceRun {
 impl Drop for DeviceRun {
     fn drop(&mut self) {
         if let Some((child, ..)) = self.job.as_mut() {
-            crate::export_panel::stop(child);
+            stop_patiently(child);
         }
         if let Some((child, _)) = self.shot_job.as_mut() {
             let _ = child.kill();
             let _ = child.wait();
         }
     }
+}
+
+/// A runner is asked to stop (SIGTERM) and given time: it stops the app and an emulator / simulator it booted
+/// itself, which takes seconds. A thread waits for it (killed after 60 s); the editor never blocks on it, and a
+/// runner outlives an editor that quits meanwhile, finishing its own clean-up.
+fn stop_patiently(child: &mut Child) {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    unsafe { kill(child.id() as i32, 15) };
+    // the Child moves to the thread (a placeholder that has exited stays behind)
+    let mut owned = std::mem::replace(child, Command::new("/usr/bin/true").spawn().expect("/usr/bin/true"));
+    std::thread::spawn(move || {
+        for _ in 0..600 {
+            if matches!(owned.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = owned.kill();
+        let _ = owned.wait();
+    });
+    let _ = child.wait();
 }
 
 // ------------------------------------------------------------------------------------------ the toolchains
@@ -212,7 +235,7 @@ impl Shell {
             "export.device-run" => self.mobile_run_start(),
             "export.device-stop" => {
                 if let Some((mut child, _, _, target)) = self.export.device.job.take() {
-                    crate::export_panel::stop(&mut child);
+                    stop_patiently(&mut child);
                     self.export.device.status = "stopped".into();
                     self.log("mobile", "info", format!("{target} run stopped"));
                 }
@@ -262,7 +285,7 @@ impl Shell {
             return;
         }
         if let Some((mut child, ..)) = self.export.device.job.take() {
-            crate::export_panel::stop(&mut child);
+            stop_patiently(&mut child);
         }
         let app = result["out"].as_str().unwrap_or("").to_string();
         let repo = crate::project::repo();
@@ -361,6 +384,10 @@ impl Shell {
                         let level = event["level"].as_str().unwrap_or("info").to_string();
                         self.log(&target, &level, text.clone());
                         self.export.device.log.push(text);
+                        // the app talks: it runs (the runner's result line may only come when it ends)
+                        if self.export.device.info.is_none() && self.export.device.log.len() > 4 {
+                            self.export.device.status = format!("running: {} log lines", self.export.device.log.len());
+                        }
                     }
                     "error" => {
                         let text = event["message"].as_str().unwrap_or("").to_string();

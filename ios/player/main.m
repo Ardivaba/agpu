@@ -259,7 +259,12 @@ static uint32_t js_key(long hid)
     sg_display_desc d = { .size = sizeof d, .width = w, .height = h, .scale = (float)scale,
         .safe_left = (float)(s.left * scale), .safe_top = (float)(s.top * scale), .safe_right = (float)(s.right * scale),
         .safe_bottom = (float)(s.bottom * scale), .orientation = [self orientation], .refresh_hz = (float)screen.maximumFramesPerSecond };
-    sg_view_set_display(g_view, &d);
+    const char* ds = getenv("SGPU_DISPLAY_SCALE");   /* A/B tests */
+    if (ds && atof(ds) > 0) d.scale = (float)atof(ds);
+    const char* dr = getenv("SGPU_DISPLAY_HZ");
+    if (dr && dr[0]) d.refresh_hz = (float)atof(dr);
+    const char* sd = getenv("SGPU_SET_DISPLAY");   /* 0: the engine is not told the display (A/B tests) */
+    if (!(sd && sd[0] == '0')) sg_view_set_display(g_view, &d);
 }
 
 - (void)setRunning:(BOOL)running
@@ -482,7 +487,8 @@ static uint32_t js_key(long hid)
                 if (loaded) { sg_game_destroy(loaded); loaded = NULL; }
             } else {
                 if (g_opt.scene[0] && sg_game_load_scene(loaded, g_opt.scene) != SG_OK) fprintf(stderr, "sgpu-player: --scene: %s\n", sg_last_error());
-                sg_input_set_touch_screen(loaded, 1);
+                const char* ts = getenv("SGPU_TOUCH_SCREEN");   /* 0: no on-screen controls (A/B tests) */
+            sg_input_set_touch_screen(loaded, !(ts && ts[0] == '0'));
                 char v[32];
                 if (g_opt.fps <= 0 && sg_game_project_value(loaded, "sgpu.ios.fps", v, sizeof v)) g_opt.fps = atof(v);
                 fprintf(stderr, "[sgpu info] %s on %s\n", sg_game_name(loaded), sg_context_device_name(ctx));

@@ -100,3 +100,81 @@ bool sg_spirv_downlevel(const sg_spirv* in, uint32_t target_minor, sg_spirv* out
     out->bytes = o * 4;
     return true;
 }
+
+/* ------------------------------------------------------------------ big programs: functions not to inline
+ * A GPU# UI program is ~150 functions called from ~500 places (226 KB of SPIR-V for UI Kit's GameUi.OnUpdate). Shader
+ * compilers inline everything (MoltenVK's MSL marks every function inline; spirv-opt -O makes the same program 611 KB
+ * in one function), and a phone's compiler then spends minutes on it (android: 12.5 min on the emulator's host Metal,
+ * then a failure). DontInline on the functions that are both called from several places and not tiny keeps the
+ * program the size it was written. SGPU_NOINLINE=1: modules of SG_NOINLINE_MIN_BYTES and more; =1a: every module. */
+#define SG_NOINLINE_MIN_BYTES (96 * 1024)
+enum { OP_NAME = 5, OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_FUNCTION_CALL = 57, OP_ENTRY_POINT = 15 };
+
+bool sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked)
+{
+    memset(out, 0, sizeof *out);
+    if (marked) *marked = 0;
+    if (!in || !in->words || in->bytes < 20 || (in->bytes & 3) || in->words[0] != 0x07230203u) return false;
+    /* opt-in (SGPU_NOINLINE=1): measured on MoltenVK, a cold compile of UI Kit's GameUi.OnUpdate took 2.05 s without and
+       2.26 s with it (MoltenVK / Metal don't keep the functions apart), so it stays off until a driver shows a gain */
+    const char* env = getenv("SGPU_NOINLINE");
+    if (!(env && env[0] == '1')) return false;
+    if (in->bytes < SG_NOINLINE_MIN_BYTES && !(env[1] == 'a')) return false;   /* "1a": every module */
+    const size_t n = in->bytes / 4;
+    const uint32_t bound = in->words[3];
+    if (bound > (1u << 24)) return false;
+    uint32_t* calls = calloc(bound, sizeof *calls);
+    uint32_t* size = calloc(bound, sizeof *size);
+    uint8_t* entry = calloc(bound, 1);
+    if (!calls || !size || !entry) { free(calls); free(size); free(entry); return false; }
+    uint32_t cur = 0;
+    for (size_t i = 5; i < n;) {
+        uint32_t len = in->words[i] >> 16, op = in->words[i] & 0xffff;
+        if (!len || i + len > n) { free(calls); free(size); free(entry); return false; }
+        if (op == OP_ENTRY_POINT && len >= 3 && in->words[i + 2] < bound) entry[in->words[i + 2]] = 1;
+        else if (op == OP_FUNCTION && len >= 5) cur = in->words[i + 2] < bound ? in->words[i + 2] : 0;
+        else if (op == OP_FUNCTION_END) cur = 0;
+        else if (op == OP_FUNCTION_CALL && len >= 4 && in->words[i + 3] < bound) calls[in->words[i + 3]]++;
+        if (cur) size[cur] += len;
+        i += len;
+    }
+    uint32_t* w = malloc(in->bytes);
+    if (!w) { free(calls); free(size); free(entry); return false; }
+    memcpy(w, in->words, in->bytes);
+    uint32_t count = 0;
+    for (size_t i = 5; i < n;) {
+        uint32_t len = w[i] >> 16, op = w[i] & 0xffff;
+        if (op == OP_FUNCTION && len >= 5) {
+            uint32_t id = w[i + 2];
+            if (id < bound && !entry[id] && calls[id] >= 2 && size[id] >= 48) {
+                w[i + 3] = (w[i + 3] & ~1u) | 2u;   /* FunctionControl: DontInline (not Inline) */
+                count++;
+            }
+        }
+        i += len;
+    }
+    free(calls); free(size); free(entry);
+    if (!count) { free(w); return false; }
+    out->words = w;
+    out->bytes = in->bytes;
+    if (marked) *marked = count;
+    return true;
+}
+
+/* SGPU_SPIRV_SALT=c (measurements only): the first function name's first letter becomes c, so a driver that caches
+   compiled shaders by their text (Metal) compiles the module again: a cold compile on demand. In place. */
+void sg_spirv_salt(sg_spirv* s)
+{
+    const char* salt = getenv("SGPU_SPIRV_SALT");
+    if (!salt || !salt[0] || !s || !s->words || s->bytes < 20) return;
+    const size_t n = s->bytes / 4;
+    for (size_t i = 5; i < n;) {
+        uint32_t len = s->words[i] >> 16, op = s->words[i] & 0xffff;
+        if (!len || i + len > n) return;
+        if (op == OP_NAME && len >= 3) {
+            char* str = (char*)(s->words + i + 2);
+            if (str[0] && strchr(str, '(')) { str[0] = salt[0]; return; }   /* a function's mangled name: "f(u1;" */
+        }
+        i += len;
+    }
+}

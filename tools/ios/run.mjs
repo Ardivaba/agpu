@@ -12,6 +12,7 @@
 //               a simulator this script booted is shut down (--keep-booted leaves it).
 //   catalyst    the executable inside the bundle runs here; --screenshot is the engine's own (--screenshot to the app).
 //
+// SGPU_* environment variables are passed on to the app (both kinds).
 // App arguments after "--" go to the player (--scene NAME, --orientation landscape, --quit-after N, --log-fps ...).
 // App files written with relative paths (--dump-components d.json, --screenshot s.png) land in <container>/Documents:
 // the result's "container" names the app's data folder.
@@ -77,7 +78,8 @@ if (catalyst) {
   // lands in it. Its output comes back through two files.
   const outFile = path.join(path.dirname(APP), `.${path.basename(APP)}.out`), errFile = outFile.replace(/\.out$/, ".err");
   for (const f of [outFile, errFile]) fs.writeFileSync(f, "");
-  child = spawn("open", ["-g", "-n", "-W", "--stdout", outFile, "--stderr", errFile, "--env", `SGPU_AUDIO_SILENT=${process.env.SGPU_AUDIO_SILENT ?? "1"}`, APP, "--args", ...args], { stdio: "ignore" });
+  child = spawn("open", ["-g", "-n", "-W", "--stdout", outFile, "--stderr", errFile, "--env", `SGPU_AUDIO_SILENT=${process.env.SGPU_AUDIO_SILENT ?? "1"}`,
+    ...Object.entries(process.env).filter(([k]) => /^SGPU_/.test(k) && k !== "SGPU_AUDIO_SILENT").flatMap(([k, v]) => ["--env", `${k}=${v}`]), APP, "--args", ...args], { stdio: "ignore" });
   const tails = [outFile, errFile].map((f) => { let at = 0, rest = ""; return () => { const b = fs.readFileSync(f); if (b.length > at) { const t = rest + b.subarray(at).toString("utf8"); at = b.length; const ls = t.split("\n"); rest = ls.pop(); ls.forEach(onLine); } }; });
   const poll = setInterval(() => tails.forEach((t) => t()), 200);
   child.on("close", () => { clearInterval(poll); tails.forEach((t) => t()); for (const f of [outFile, errFile]) fs.rmSync(f, { force: true }); });
@@ -134,6 +136,8 @@ if (!container) fail(`simctl get_app_container ${bundleId}: not installed?`);
 fs.mkdirSync(path.join(container, "tmp"), { recursive: true });
 const outFile = path.join(container, "tmp", "sgpu-run.out"), errFile = path.join(container, "tmp", "sgpu-run.err");
 for (const f of [outFile, errFile]) fs.writeFileSync(f, "");
+// SGPU_* variables reach the app (simctl passes SIMCTL_CHILD_<name> on as <name>)
+for (const [k, v] of Object.entries(process.env)) if (/^SGPU_/.test(k)) process.env["SIMCTL_CHILD_" + k] = v;
 child = spawn("xcrun", ["simctl", "launch", "--terminate-running-process", `--stdout=${outFile}`, `--stderr=${errFile}`, udid, bundleId, ...appArgs], { stdio: ["ignore", "pipe", "pipe"] });
 let pid = null;
 const onSimLine = (l) => { const m = /^[\w.-]+: (\d+)$/.exec(l.trim()); if (!pid && m) { pid = +m[1]; return; } if (l.trim()) emit({ event: "log", message: l }); };
