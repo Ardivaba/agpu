@@ -23,6 +23,37 @@ Screenshots: the scratchpad of this session (`.../scratchpad/ios/{topdown-cataly
 An app baked by an older runtime fails with "baked: missing ..." on screen (and exits under --quit-after): export
 again after engine changes. Re-make with `node tools/ios/run.mjs <App> --screenshot f.png -- --quit-after N`.
 
+## Virtual geometry on the simulator (written, NOT verified)
+
+Same pattern as the scene's lists: scene_vg.c / scene_vg_render.inl keep draw_info_prev / draw_aux_prev on emulation
+devices (core->emulate_indirect), copied from the live buffers before the frame's first selection (vg->prev_epoch), and
+the draws read them (scene_vg_bindings binding 18, sg_scene_get_virtual_draw_data). Builds on macOS. Unverified: the
+check (island-gs headless with SGPU_NO_BC=1 SGPU_EMULATE_INDIRECT=1 SGPU_EMULATE_BASE=1 SGPU_SPLIT_IMAGES=1
+SGPU_TRIM_LAYOUTS=1 against a reference) was stopped at the developer's request (Mac kept quiet). Also unverified: VG
+selects several times a frame (shadow, camera, corrective post pass); the copy is of the state after last frame's final
+pass, so draws of earlier passes may use later passes' records (overdraw, not wrong materials). Run that comparison next.
+
+## Simulator: wrong textures on scene meshes (fixed)
+
+Office Blast's floor showed other textures (an atlas) on the simulator. Cause: the scene's draw records set
+firstInstance = draw index d and the vertex shader reads draw_info[d] = (instance slot, material), which the cull writes
+in atomic-append order. Emulated indirect draws (indirect_emu.c) use last frame's records, but draw_info was this
+frame's: a record got another draw's material. Fix: on emulation devices the scene keeps draw_info_prev (copied from
+draw_info before the frame's cull, scene_render.c cull_dispatch / the main cull), and the draws read it; and
+sg_view_begin waits for everything submitted (view.c) so the records read are complete. Reproduced and checked on macOS
+(office-blast tools/shot.mjs --play with SGPU_NO_BC=1 SGPU_EMULATE_INDIRECT=1), then on the iPhone 17 simulator.
+Not covered: virtual geometry's own draw_info (scene_vg) — same pattern if a game uses it on the simulator.
+Debug switches left in: SGPU_EMU_SKIP=plain|indexed, SGPU_EMU_NOHOOK=1 (macOS bisecting).
+
+## Office Blast on the simulator (lead's bug, fixed)
+
+"cannot reserve 'texture'/'sampler' resource locations ... array<..., 256> sg_comp_textures" came while the context was
+created: MoltenVK reloading the driver pipeline cache (pipelines.bin in Library/Caches) written by an older build, whose
+MSL had the 256/64 arrays (before the 12-slot cap). The cache file now has its own name where modules are rewritten
+(context.c: pipelines-rw2.bin; bump it when the rewrites change). Re-exported Office Blast: iPhone 17 and iPhone 18 Pro
+Max simulators show the menu and a match (--tap "F:X:Y" in the iOS player presses PLAY), no such errors. Silenced runs:
+SGPU_AUDIO_BACKEND=null SGPU_AUDIO_SILENT=1 (run.mjs passes SGPU_* on).
+
 ## Latest (measured with slot --exclusive, nothing else on the GPU)
 
 - Office Blast "slowdown": none. macOS headless 3000 frames flat at ~12 ms GPU (with and without the audio mix); the

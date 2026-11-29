@@ -394,6 +394,99 @@ struct SgUiState {
 };
 SgUiState _sgUi;
 
+/* A UI in parts (GPU#: a big OnUpdate whose last calls draw whole screens is split by the compiler into the event and
+   one [Kernel(Stage = Frame)] program per screen, so no one GPU program is huge: some drivers take minutes on a 200 KB
+   module): the event stashes the thread's UI state into a [Local] array of the instance, the part's kernel takes it
+   back and carries on where the event stopped, in the same frame, with the same context, reservations and layout. */
+#define SG_UI_STASH_WORDS 128
+void sgUiPack_(out uint w[SG_UI_STASH_WORDS])
+{
+    for (int j = 0; j < SG_UI_STASH_WORDS; j++) w[j] = 0u;
+    w[0] = _sgUi.on ? 1u : 0u;
+    w[1] = _sgUi.ctx;
+    w[2] = _sgUi.panel;
+    w[3] = floatBitsToUint(_sgUi.scale);
+    for (int j = 0; j < 2; j++) w[4 + j] = floatBitsToUint(_sgUi.size[j]);
+    for (int j = 0; j < 4; j++) w[6 + j] = floatBitsToUint(_sgUi.safe[j]);
+    for (int j = 0; j < 2; j++) w[10 + j] = floatBitsToUint(_sgUi.mouse[j]);
+    w[12] = _sgUi.mouseOk ? 1u : 0u;
+    w[13] = _sgUi.down ? 1u : 0u;
+    w[14] = _sgUi.pressed ? 1u : 0u;
+    w[15] = _sgUi.released ? 1u : 0u;
+    w[16] = _sgUi.seed;
+    w[17] = _sgUi.seq;
+    w[18] = _sgUi.nextId;
+    w[19] = _sgUi.key;
+    w[20] = _sgUi.kbd ? 1u : 0u;
+    w[21] = _sgUi.hot;
+    w[22] = _sgUi.hotNext;
+    w[23] = _sgUi.activeId;
+    w[24] = _sgUi.focusSeq;
+    w[25] = _sgUi.focus;
+    w[26] = _sgUi.focusCount;
+    w[27] = _sgUi.modalBase;
+    w[28] = _sgUi.modalStart;
+    w[29] = _sgUi.nav ? 1u : 0u;
+    w[30] = _sgUi.accept ? 1u : 0u;
+    w[31] = _sgUi.back ? 1u : 0u;
+    w[32] = _sgUi.modalLast ? 1u : 0u;
+    w[33] = uint(_sgUi.navX);
+    w[34] = _sgUi.textFocus;
+    for (int j = 0; j < 4; j++) w[35 + j] = floatBitsToUint(_sgUi.clip[j]);
+    w[39] = floatBitsToUint(_sgUi.opacity);
+    for (int j = 0; j < 4; j++) w[40 + j] = floatBitsToUint(_sgUi.accent[j]);
+    w[44] = _sgUi.rNext;
+    w[45] = _sgUi.rEnd;
+    w[46] = _sgUi.kNext;
+    w[47] = _sgUi.kEnd;
+    w[48] = uint(_sgUi.depth);
+    for (int j = 0; j < 8; j++) { for (int c = 0; c < 4; c++) w[49 + j * 4 + c] = floatBitsToUint(_sgUi.lr[j][c]); w[81 + j] = floatBitsToUint(_sgUi.lc[j]); w[89 + j] = uint(_sgUi.lk[j]); w[97 + j] = floatBitsToUint(_sgUi.lg[j]); }
+}
+void sgUiUnpack_(uint w[SG_UI_STASH_WORDS])
+{
+    _sgUi.on = w[0] != 0u;
+    _sgUi.ctx = w[1];
+    _sgUi.panel = w[2];
+    _sgUi.scale = uintBitsToFloat(w[3]);
+    for (int j = 0; j < 2; j++) _sgUi.size[j] = uintBitsToFloat(w[4 + j]);
+    for (int j = 0; j < 4; j++) _sgUi.safe[j] = uintBitsToFloat(w[6 + j]);
+    for (int j = 0; j < 2; j++) _sgUi.mouse[j] = uintBitsToFloat(w[10 + j]);
+    _sgUi.mouseOk = w[12] != 0u;
+    _sgUi.down = w[13] != 0u;
+    _sgUi.pressed = w[14] != 0u;
+    _sgUi.released = w[15] != 0u;
+    _sgUi.seed = w[16];
+    _sgUi.seq = w[17];
+    _sgUi.nextId = w[18];
+    _sgUi.key = w[19];
+    _sgUi.kbd = w[20] != 0u;
+    _sgUi.hot = w[21];
+    _sgUi.hotNext = w[22];
+    _sgUi.activeId = w[23];
+    _sgUi.focusSeq = w[24];
+    _sgUi.focus = w[25];
+    _sgUi.focusCount = w[26];
+    _sgUi.modalBase = w[27];
+    _sgUi.modalStart = w[28];
+    _sgUi.nav = w[29] != 0u;
+    _sgUi.accept = w[30] != 0u;
+    _sgUi.back = w[31] != 0u;
+    _sgUi.modalLast = w[32] != 0u;
+    _sgUi.navX = int(w[33]);
+    _sgUi.textFocus = w[34];
+    for (int j = 0; j < 4; j++) _sgUi.clip[j] = uintBitsToFloat(w[35 + j]);
+    _sgUi.opacity = uintBitsToFloat(w[39]);
+    for (int j = 0; j < 4; j++) _sgUi.accent[j] = uintBitsToFloat(w[40 + j]);
+    _sgUi.rNext = w[44];
+    _sgUi.rEnd = w[45];
+    _sgUi.kNext = w[46];
+    _sgUi.kEnd = w[47];
+    _sgUi.depth = int(w[48]);
+    for (int j = 0; j < 8; j++) { for (int c = 0; c < 4; c++) _sgUi.lr[j][c] = uintBitsToFloat(w[49 + j * 4 + c]); _sgUi.lc[j] = uintBitsToFloat(w[81 + j]); _sgUi.lk[j] = int(w[89 + j]); _sgUi.lg[j] = uintBitsToFloat(w[97 + j]); }
+}
+#define SG_UI_STASH_SAVE(A) { uint sgw_[SG_UI_STASH_WORDS]; sgUiPack_(sgw_); for (int sgi_ = 0; sgi_ < SG_UI_STASH_WORDS; sgi_++) A[sgi_] = sgw_[sgi_]; }
+#define SG_UI_STASH_LOAD(A) { uint sgw_[SG_UI_STASH_WORDS]; for (int sgi_ = 0; sgi_ < SG_UI_STASH_WORDS; sgi_++) sgw_[sgi_] = A[sgi_]; sgUiUnpack_(sgw_); }
+
 /* the context record of key: found, claimed (atomically: instances run in parallel) or a stale one taken over */
 uint sgUiContext_(uint key)
 {

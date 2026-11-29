@@ -127,8 +127,9 @@ static void VKAPI_CALL emu_draw_indexed_indirect_count(VkCommandBuffer cmd, VkBu
 /* after volkLoadDevice: the indirect draw commands become the emulation (volk's pointers are the runtime's calls) */
 void sg_indirect_emu_install(void)
 {
-    vkCmdDrawIndirect = emu_draw_indirect;
-    vkCmdDrawIndexedIndirect = emu_draw_indexed_indirect;
+    const char* skip = getenv("SGPU_EMU_SKIP");   /* debugging on macOS: "plain" / "indexed" keep the real ones */
+    if (!(skip && strstr(skip, "plain"))) vkCmdDrawIndirect = emu_draw_indirect;
+    if (!(skip && strstr(skip, "indexed"))) vkCmdDrawIndexedIndirect = emu_draw_indexed_indirect;
     vkCmdDrawIndirectCount = emu_draw_indirect_count;
     vkCmdDrawIndexedIndirectCount = emu_draw_indexed_indirect_count;
     g_installed = true;

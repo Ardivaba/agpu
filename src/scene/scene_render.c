@@ -830,6 +830,18 @@ static VkRenderingAttachmentInfo depth_att(sg_image* img, bool clear)
     };
 }
 
+/* the cull writes the live draw_info, where the draws read last frame's (draw_info_prev: the iOS simulator) */
+static void cull_dispatch(sg_scene* s, VkCommandBuffer cmd, const sg_bind* binds, uint32_t nb, const void* push, uint32_t push_bytes)
+{
+    sg_bind b[64];
+    if (s->draw_info_prev.buffer && nb <= 64) {
+        memcpy(b, binds, nb * sizeof *b);
+        for (uint32_t i = 0; i < nb; i++) if (b[i].binding == B_DRAWINFO) b[i].buffer = &s->draw_info;
+        binds = b;
+    }
+    sg_cmd_dispatch(cmd, &s->cull, binds, nb, push, push_bytes, (s->capacity + 63) / 64, 1, 1);
+}
+
 static void draw_list(sg_scene* s, VkCommandBuffer cmd, uint32_t list)
 {
     sg_cmd_draw_indexed_indirect_count(s->ctx, cmd, s->draws.buffer, (VkDeviceSize)list * s->draw_cap * DRAW_STRIDE, s->counts.buffer,
@@ -1319,7 +1331,7 @@ static sg_result render_direct_views(sg_scene* s, VkCommandBuffer cmd, scene_rt*
         /* c. cull from the view camera */
         reset_lists(s, cmd);
         global_barrier(cmd);
-        sg_cmd_dispatch(cmd, &s->cull, vb, nb, cull_push, cull_push_bytes, (s->capacity + 63) / 64, 1, 1);
+        cull_dispatch(s, cmd, vb, nb, cull_push, cull_push_bytes);
         global_barrier(cmd);
         if ((result = prepare_virtual_camera(s, cmd, rt, k + 1, &info, vb, nb))) return result;
         /* d. sky + opaque (+ the hooks' meshes), then translucent */
@@ -1359,7 +1371,7 @@ static sg_result render_direct_views(sg_scene* s, VkCommandBuffer cmd, scene_rt*
     /* the main camera's lists again (translucent pass, overlays) */
     reset_lists(s, cmd);
     global_barrier(cmd);
-    sg_cmd_dispatch(cmd, &s->cull, binds, nb, cull_push, cull_push_bytes, (s->capacity + 63) / 64, 1, 1);
+    cull_dispatch(s, cmd, binds, nb, cull_push, cull_push_bytes);
     global_barrier(cmd);
     /* Shared indirect lists now belong to the last portal. Rebuild the main camera's translucent cut;
        VIEW suppresses duplicate primary telemetry without changing its camera or draw ownership. */
@@ -1428,7 +1440,7 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
         { .binding = B_OUT_LIN, .image = &rt->linear_depth },
         { .binding = B_CAMERA, .buffer = &s->camera_gpu },
         { .binding = B_SUBMESHES, .buffer = &s->submeshes_gpu },
-        { .binding = B_DRAWINFO, .buffer = &s->draw_info },
+        { .binding = B_DRAWINFO, .buffer = s->draw_info_prev.buffer ? &s->draw_info_prev : &s->draw_info },   /* the cull: cull_dispatch */
         { .binding = B_GIZMOS, .buffer = &s->gizmos_gpu },
         { .binding = B_OVERLAY, .buffer = &s->overlay_gpu },
         { .binding = B_SKINS, .buffer = &s->skins_gpu },
@@ -1522,7 +1534,12 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
         s->lod.force, rt->lod_state.buffer ? rt->lod_state.address : 0, { s->lod.screen[0], s->lod.screen[1], s->lod.screen[2] },
         s->lod.hysteresis, s->lod.on ? 1u : 0u, 0 };
     _Static_assert(sizeof push == 64, "cull.comp Push");
-    sg_cmd_dispatch(cmd, &s->cull, binds, nb, &push, sizeof push, (s->capacity + 63) / 64, 1, 1);
+    if (s->draw_info_prev.buffer) {   /* last frame's draw_info, before this frame's cull rewrites it (draw_info_prev) */
+        VkBufferCopy c = { 0, 0, s->draw_info.size < s->draw_info_prev.size ? s->draw_info.size : s->draw_info_prev.size };
+        vkCmdCopyBuffer(cmd, s->draw_info.buffer, s->draw_info_prev.buffer, 1, &c);
+        global_barrier(cmd);
+    }
+    cull_dispatch(s, cmd, binds, nb, &push, sizeof push);
     global_barrier(cmd);
 
     /* the ray scene (BLAS / TLAS) for this render's drawn transforms; texture views keep the last main render's */

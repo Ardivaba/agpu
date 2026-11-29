@@ -201,7 +201,11 @@ static void load_pipeline_cache(sg_context* ctx)
     size_t size = 0;
     char* data = NULL;
     if (ctx->cache_dir[0]) {
-        snprintf(core->pipeline_cache_path, sizeof core->pipeline_cache_path, "%s/pipelines.bin", ctx->cache_dir);
+        /* where modules are rewritten on their way to the driver (the iOS simulator: pipeline.c, base_emu.c), the driver's
+           cache holds what the rewrites made: its own file, renamed when they change, so an older build's entries (MSL
+           that no longer compiles) are never loaded back */
+        const bool rewritten = core->split_image_set || core->emulate_base || core->trim_layouts;
+        snprintf(core->pipeline_cache_path, sizeof core->pipeline_cache_path, "%s/%s", ctx->cache_dir, rewritten ? "pipelines-rw2.bin" : "pipelines.bin");
         core->pipeline_cache_state = calloc(1, sizeof *core->pipeline_cache_state);
         if (core->pipeline_cache_state) {
             InitializeSRWLock(&core->pipeline_cache_state->lock);
@@ -746,7 +750,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
         const char* sp = getenv("SGPU_SPLIT_IMAGES");
         if (sp && sp[0]) core->split_image_set = sp[0] == '1';
         if (core->split_image_set) sg_pipeline_split_install();
-        if (core->emulate_indirect) { sg_indirect_emu_install(); sg_log(ctx, SG_LOG_INFO, "device: indirect draws emulated (arguments read on the CPU, a frame late)"); }
+        if (core->emulate_indirect) { if (!getenv("SGPU_EMU_NOHOOK")) sg_indirect_emu_install(); sg_log(ctx, SG_LOG_INFO, "device: indirect draws emulated (arguments read on the CPU, a frame late)"); }
     }
     if (api < VK_API_VERSION_1_3) {
         /* Vulkan 1.2: the runtime calls the 1.3 names; the KHR extensions' functions are the same functions */

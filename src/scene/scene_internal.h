@@ -444,6 +444,8 @@ struct sg_scene {
     sg_buffer pool_gpu;                   /* SgSceneAlloc: top, size, base, pad, stack[size] */
     char*     camera_signature;
     sg_buffer draws, counts, draw_info;   /* draw_lists lists x draw_cap (4 + 2 per draw variant when variants are on) */
+    sg_buffer draw_info_prev;   /* indirect draws read on the CPU (core indirect_emu.c: the iOS simulator) draw last frame's
+                                   lists: the draws read last frame's draw_info too (copied before the cull), else 0 */
     uint32_t  draw_lists, draw_variants;  /* allocated lists; variants requested (sg_scene_set_draw_variants) */
     sg_buffer claims;  uint32_t claims_cap;   /* per instance slot: variant << 24 | user index, 0 = the scene draws it */
     uint32_t  draw_cap;

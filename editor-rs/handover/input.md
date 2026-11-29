@@ -83,6 +83,20 @@ Screenshots: `out/touch/touch-lab.png`, `touch-lab-gestures.png`, `topdown-still
   90 ms Open true; playground 138/138. (basedefense's web-shot.mjs phoneL tap hit the open build sheet: in landscape
   an open sheet covers the dock; not a scale problem, per basedefense-responsive.)
 
+- **Big UIs compile in parts** (gsc, `tools/gsharp/GSharp.Compiler/UiParts.cs`, source to source before compiling): an
+  OnUpdate ending `... if ( Page == 2 ) Hud(); else Menu(); Ui.End();` becomes the event plus one
+  [Kernel(Threads 1, Stage Frame)] program per screen, recursively for a page a screen ends with (args in hidden [Local]
+  fields; a Rect as a Vector4); the UI state (SgUiState, 105 words) travels in a hidden [Local] stash
+  (`SG_UI_STASH_SAVE/LOAD`, sgpu_ui.glsl). Rules.cs lets those kernels use Ui. UI Kit: 226 KB in one program -> event
+  27-65 KB + parts 98 / 115 / 142 / 143 KB. macOS pictures pixel-identical with SGPU_UI_PARTS=0 vs on (menu, HUD,
+  settings + typing, scoreboard, phone portrait); Base Defense compiles (no split there); playground 138/138 + 23/23.
+  Android: the 2-part version went live on the emulator (menu shown); the final 4-part cold run was stopped when the
+  developer moved focus to iOS. Only a big UI splits (code OnUpdate reaches >= 4 500 chars, about 128 KB
+  SPIR-V; GameUi 8 100) or `[UiParts]`; `[UiParts( false )]` never. Of gsx, ui-kit, animation-playground, audio-showcase,
+  audio-town, demolition, hypercube, island-gs and basedefense only ui-kit's GameUi splits. (Correction: the gsharp
+  output was never stale across gsc builds: compiler.stamp, a hash of gsc and its assemblies, regenerates it; the stamp
+  now also covers SGPU_UI_PARTS.)
+
 ## Next
 
 - The Android host: sg_input_motion (ASensorManager) and the soft keyboard (sg_input_text_requested) — android's list.
