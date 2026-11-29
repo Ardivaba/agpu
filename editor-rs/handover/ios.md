@@ -23,6 +23,50 @@ Screenshots: the scratchpad of this session (`.../scratchpad/ios/{topdown-cataly
 An app baked by an older runtime fails with "baked: missing ..." on screen (and exits under --quit-after): export
 again after engine changes. Re-make with `node tools/ios/run.mjs <App> --screenshot f.png -- --quit-after N`.
 
+## Latest (measured with slot --exclusive, nothing else on the GPU)
+
+- Office Blast "slowdown": none. macOS headless 3000 frames flat at ~12 ms GPU (with and without the audio mix); the
+  Catalyst app 100 s at 60 fps, 12.3-12.9 ms GPU. The earlier 2 s/frame came from other jobs on the GPU at the same time.
+- Simulator, iPhone 18 Pro Max: touch-lab 60 fps with its UI text (texture arrays shortened to 12 on the simulator:
+  pipeline.c spirv_clamp_image_arrays + comp_module.c comp_tex_slots); frontier 60 fps, view correct (the odd camera
+  earlier was a frame caught during the contended 0.4 fps run); pushover 8-25 fps; cpu-components values check.
+- examples/touch-lab: the last stats line split in two (it ran off the right edge in portrait).
+- Launch screen black: tools/ios/package.mjs compiles a one-colour asset catalog (LaunchBlack) with actool into
+  Assets.car and names it in UILaunchScreen.UIColorName (device + simulator). Checked: launch screenshot black with the
+  loading spinner.
+- MoltenVK's "Blending is enabled for attachment with format R32G32_UINT" warning: a MoltenVK 1.4.2 false positive (it
+  warns for any non-blendable attachment whatever blendEnable says; pipeline.c format_blends already keeps blending off
+  on integer targets). Dropped in context.c debug_callback; tests/components: 0 of them (was 68), all pass.
+- tools/ios/run.mjs passes SGPU_* env vars to the app (Catalyst: open --env; simulator: SIMCTL_CHILD_).
+
+## Simulator: the full engine (2026-11-29 evening; paused at the developer's request)
+
+The simulator's Metal is GPU family Apple 2. Four fallbacks, all OFF on real devices (TARGET_OS_SIMULATOR, or env):
+- `core->trim_layouts` (pipeline.c, TARGET_OS_IPHONE; SGPU_TRIM_LAYOUTS=0/1): set-0 layouts hold only the bindings the
+  modules use (SPIR-V entry-point interface, -O and plain twins included).
+- `core->split_image_set` (pipeline.c, simulator; SGPU_SPLIT_IMAGES): set 0's images move to set 3 (SPIR-V decoration
+  rewrite in create_module, a second set layout, sg_cmd_bind binds both) so set 0 stays one argument buffer; sets 1/2
+  that the modules never use are left out of the layout and their binds dropped (vkCmdBindDescriptorSets hook).
+- `core->emulate_indirect` (src/core/indirect_emu.c, simulator; SGPU_EMULATE_INDIRECT): indirect-usage buffers live in
+  host-visible memory and indirect draws are read on the CPU at record time (a frame late) and issued plainly.
+- `core->emulate_base` (src/core/base_emu.c, simulator; SGPU_EMULATE_BASE): vertex modules get base instance / base
+  vertex as push constants at offset 256 (SPIR-V patch), every draw pushes them and draws from 0.
+- physics: `shaders/physics/physics.hlsl` SGPU_NO_WAVE; tools/ios/package.mjs (--sdk simulator) recompiles the kernels
+  that use subgroups (BroadCount, Narrowphase) with it.
+All four forced on, on macOS: tests/cpu all pass (validation on, 0 errors), pushover and frontier render the same.
+On the iPhone 18 Pro Max simulator: cpu-components runs with no errors and its values check (Spun 636 = 120 x 318 / 60,
+Follower.Seen 636, Comet started/moved); pushover runs (physics, scene, controls; picture looked at) but at 0.4-5 fps
+(GPU-bound: the main thread waits on the frame fence); frontier renders but slow (0.4 fps); touch-lab: scene and controls,
+its UI text missing: the components' texture array (set 1, 64 samplers) exceeds Apple 2's 16 samplers per stage
+("cannot reserve 'sampler' resource locations") — next: a smaller texture array on the simulator.
+The four example apps (fresh builds) are installed on the developer's simulator (4B434831...).
+
+Office Blast on Catalyst (lead's ask): NOT iOS-specific. It runs 60 fps / 9 ms GPU for ~30 s, then degrades to ~2 s GPU
+a frame (measured with --log-fps). The macOS headless player degrades too (4000 frames took > 3 min instead of ~40 s),
+so it's something in the game / engine growing over time, not the iOS player. Next: find what grows (draw / dispatch
+counts per frame over time). Player A/B env added: SGPU_TOUCH_SCREEN=0, SGPU_SET_DISPLAY=0, SGPU_DISPLAY_SCALE,
+SGPU_DISPLAY_HZ.
+
 ## Simulator results (Xcode 27.2, iOS 27.2 runtime, iPhone 18 Pro, headless)
 
 - iOS 27 requires the UIScene life cycle: the player now has SgSceneDelegate + UIApplicationSceneManifest (package.mjs).
@@ -34,7 +78,6 @@ again after engine changes. Re-make with `node tools/ios/run.mjs <App> --screens
   no indirect draws, no subgroups): compute pipelines and indirect draws are refused (logged by MoltenVK / the
   engine). Not a phone limit (iOS 16 devices are Apple 4+). These ran fully as Mac Catalyst (above). A real device run
   is the next check.
-- Launch screen is white (UILaunchScreen without a color asset); a black one needs an asset catalog (actool) — later.
 
 ## CpuComponent on iOS (lead's ask: "Do mobile games support CpuComponent?" — yes)
 

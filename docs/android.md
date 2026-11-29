@@ -153,6 +153,13 @@ adb emu kill
 
 ## Not there yet
 
+- `examples/ui-kit` does not run on the emulator: its one big UI compute shader (GameUi, 226 KB of SPIR-V) keeps the
+  host's Metal compiler busy for 12.5 minutes through the emulator's MoltenVK and then fails
+  (`vkCreateComputePipelines` -1000012000), and every other pipeline of the app waits behind it meanwhile (Metal compiles
+  one at a time per process). Natively on the Mac it compiles in 7.5 s cold; a phone's own driver compiles it (not yet
+  run on a device). Runtime follow-ups: retry a failed component pipeline with the plain SPIR-V; don't let
+  `sg_game_load` wait behind queued component pipelines.
+
 - The first start of a game on a device builds every driver pipeline inside `sg_game_load` before the first frame
   (physics kernels already build in the background). On the emulator that is the host compiling Metal: 2-3 minutes cold
   for animation-playground, ~11 s once the pipeline cache in `<files>/data/cache` is warm (a `-read-only` emulator

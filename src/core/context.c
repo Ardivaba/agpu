@@ -70,6 +70,12 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverity
                                                      const VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
 {
     sg_context* ctx = user;
+    /* MoltenVK (1.4.2, MVKPipeline.mm addFragmentOutputToPipeline) warns for every attachment whose format can't blend,
+       whether or not blendEnable is set. The runtime never enables blending on one (pipeline.c format_blends: integer
+       targets such as the scene's R32G32_UINT entity ids), so this one says nothing: dropped. */
+    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT && data && data->pMessage &&
+        strstr(data->pMessage, "Blending is enabled for attachment with format") && strstr(data->pMessage, "which does not support it"))
+        return VK_FALSE;
     int level = SG_LOG_DEBUG;
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) level = SG_LOG_ERROR;
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) level = SG_LOG_WARN;

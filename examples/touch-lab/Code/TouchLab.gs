@@ -129,7 +129,8 @@ public sealed class TouchLab : GpuComponent
 		Ui.Text( Ui.Next( 26 ), $"swipe {SwipeDir.x:F2}, {SwipeDir.y:F2}  {SwipeSpeed:F0} px/s" );
 		Ui.Text( Ui.Next( 26 ), $"tilt {tilt.x:F2} {tilt.y:F2} {tilt.z:F2}" );
 		Ui.Text( Ui.Next( 26 ), $"stick {Input.Stick.x:F2}, {Input.Stick.y:F2}   K {(Players.Input( Players.Local ).KeyDown( 75 ) ? 1 : 0)}" );
-		Ui.Text( Ui.Next( 26 ), $"touch screen {(Input.HasTouchScreen ? 1 : 0)}   keyboard {(Input.KeyboardVisible ? 1 : 0)}   typed {Typed}" );
+		Ui.Text( Ui.Next( 26 ), $"touch screen {(Input.HasTouchScreen ? 1 : 0)}   keyboard {(Input.KeyboardVisible ? 1 : 0)}" );
+		Ui.Text( Ui.Next( 26 ), $"typed {Typed}" );
 		Ui.EndLayout();
 		Ui.End();
 	}

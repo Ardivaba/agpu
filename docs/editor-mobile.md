@@ -56,3 +56,6 @@ Before a long build the editor checks the toolchain and says what is missing in 
 Xcode (only the Command Line Tools) or no simctl. `mobile.devices` prints what is connected (`AGPU_MOBILE_DEVICES`).
 The device field picks one by serial / UDID; empty runs on the first, and the runners start a headless emulator or
 simulator when nothing is there.
+
+The Android emulator compiles shaders through the host's Metal (gfxstream): a very large compute shader can take
+minutes there or fail (examples/ui-kit's UI shader does). Check such a game on a phone, or on the iOS simulator.

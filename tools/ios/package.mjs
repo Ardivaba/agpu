@@ -215,6 +215,21 @@ const iconFiles = [];
   }
 }
 
+// ---------------------------------------------------------------- 3b. the launch screen's colour: black
+// UILaunchScreen takes a colour only by name from the app's asset catalog: a catalog of one colour set, compiled by actool
+let launchColor = null;
+if (SDK !== "catalyst") {
+  const cat = path.join(STAGE, "Launch.xcassets"), set = path.join(cat, "LaunchBlack.colorset");
+  fs.mkdirSync(set, { recursive: true });
+  fs.writeFileSync(path.join(cat, "Contents.json"), JSON.stringify({ info: { author: "xcode", version: 1 } }));
+  fs.writeFileSync(path.join(set, "Contents.json"), JSON.stringify({ info: { author: "xcode", version: 1 },
+    colors: [{ idiom: "universal", color: { "color-space": "srgb", components: { red: "0.000", green: "0.000", blue: "0.000", alpha: "1.000" } } }] }));
+  const r = run("xcrun", ["actool", cat, "--compile", APP, "--platform", SDK === "device" ? "iphoneos" : "iphonesimulator", "--minimum-deployment-target", "16.0",
+    "--target-device", "iphone", "--target-device", "ipad", "--output-partial-info-plist", path.join(STAGE, "actool.plist"), "--errors", "--warnings"]);
+  if (r.status === 0 && fs.existsSync(path.join(APP, "Assets.car"))) launchColor = "LaunchBlack";
+  else notes.push(`the launch screen stays the system's colour: actool failed (${((r.stderr || "") + (r.stdout || "")).trim().split("\n").pop()})`);
+}
+
 // ---------------------------------------------------------------- 4. Info.plist
 const x = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const orient = String(opt("--orientation", sg.orientation || "any"));
@@ -257,7 +272,7 @@ ${SDK === "catalyst" ? `  <key>CFBundleSupportedPlatforms</key>${arr(["MacOSX"])
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key>${arr([1, 2])}
   <key>UIRequiredDeviceCapabilities</key>${arr(["arm64", "metal"])}
-  <key>UILaunchScreen</key><dict><key>UIColorName</key><string></string></dict>
+  <key>UILaunchScreen</key><dict>${launchColor ? `<key>UIColorName</key><string>${launchColor}</string>` : ""}</dict>
   <key>UIRequiresFullScreen</key><true/>
   <key>UIStatusBarHidden</key><true/>
   <key>UIApplicationSupportsIndirectInputEvents</key><true/>

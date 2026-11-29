@@ -139,6 +139,31 @@ The simulator's GPU allows only 31 buffers per stage and has no argument buffers
 be fine. A pipeline-level check that splits or warns on more than 31 storage buffers would help A11-class devices
 (Tier 1 argument buffers).
 
+## Big UI programs on the Android emulator (android's UI Kit trace)
+
+**(a) Retry with plain SPIR-V.** This already existed: `pipeline.c` retries with the plain module when a `-O` one is
+refused. UI Kit's modules have no other variant: they are glslang's plain output, and no `.plain.spv` or `.alt.spv`
+exists. A refusal with nothing to fall back to is now logged with its size: `[pipeline] the driver refused a compute
+module (-1000012000, 221 KB of SPIR-V, no other module to fall back to)`, seen on the emulator.
+
+**(b) The load waiting behind the big program.** `components.Copy` is now created before `rebuild` queues the game's
+programs. On the emulator (emulator-5582, which I started and stopped myself), `sg_game_load` still returned only when
+the GameUi compile failed, 717 s in. gfxstream appears to serialize the guest's Vulkan calls behind one long host
+compile, so no ordering inside the runtime avoids it.
+
+**(c) Shrinking the program.**
+
+- The 226 KB GameUi.OnUpdate has 152 functions, all live, and no per-call table copies (0 stores of constant arrays).
+- `spirv-opt -O` inlines it to 611 KB.
+- Natively, cold (`SGPU_SPIRV_SALT` forces a cold Metal compile), it compiles in:
+  - 2.0 s with the stock MoltenVK;
+  - 3.7 s with the emulator's own MoltenVK 1.4.0;
+  - 2.2 s with gfxstream's `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` / `USE_MTLHEAP=1`.
+- The 12 minutes are gfxstream's, not the shader's or MoltenVK's.
+- `sg_spirv_noinline` (DontInline on shared functions) measured 2.26 s against 2.05 s, so it is opt-in only
+  (`SGPU_NOINLINE=1`).
+- A real phone's time is the next measurement.
+
 ## Next
 
 1. Vulkan 1.1 drivers need a render-pass backend.

@@ -99,7 +99,7 @@ Catalyst build loads Homebrew's `libMoltenVK.dylib` as macOS does (development o
    drops the Mac's `pipelines.bin` and any CPU-component dylib (macOS code; see below);
 4. icons: project.json `"sgpu.icon"` (a square PNG) or, when there is none, a picture of the game rendered headless
    at 1024x1024, scaled with `sips` to the iPhone / iPad sizes (`CFBundleIconFiles`, no asset catalog needed);
-5. Info.plist: `UILaunchScreen` (no storyboard), iPhone + iPad, iOS 16+, full screen, orientations, arm64 + metal;
+5. Info.plist: `UILaunchScreen` (no storyboard; black: a one-colour asset catalog compiled with `actool`), iPhone + iPad, iOS 16+, full screen, orientations, arm64 + metal;
 6. signs: simulator and Catalyst ad hoc; a device build with `--identity` (or `--team TEAMID`: the first Apple
    Development identity of that team in the keychain) and `--profile <file.mobileprovision>`, whose entitlements are
    used (`security cms -D`). Environment: `SGPU_IOS_TEAM`, `SGPU_IOS_IDENTITY`, `SGPU_IOS_PROFILE`. No identity,

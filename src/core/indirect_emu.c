@@ -65,12 +65,28 @@ static bool emu_read(VkBuffer buffer, VkDeviceSize offset, void* out, size_t byt
 /* a record the GPU never finished writing (or garbage) is not drawn */
 #define EMU_SANE(n) ((n) <= (1u << 26))
 
+/* the mapping of a registered buffer (one lookup per call: lists hold thousands of records) */
+static const uint8_t* emu_find(VkBuffer buffer, VkDeviceSize* size)
+{
+    const uint8_t* p = NULL;
+    AcquireSRWLockShared(&g_lock);
+    for (uint32_t i = 0; i < g_count; i++)
+        if (g_buffers[i].buffer == buffer) { p = g_buffers[i].mapped; *size = g_buffers[i].size; break; }
+    ReleaseSRWLockShared(&g_lock);
+    return p;
+}
+
 static void VKAPI_CALL emu_draw_indirect(VkCommandBuffer cmd, VkBuffer buffer, VkDeviceSize offset, uint32_t draws, uint32_t stride)
 {
     if (!stride) stride = sizeof(VkDrawIndirectCommand);
+    VkDeviceSize size = 0;
+    const uint8_t* base = emu_find(buffer, &size);
+    if (!base) return;
     for (uint32_t i = 0; i < draws; i++) {
+        VkDeviceSize at = offset + (VkDeviceSize)i * stride;
+        if (at + sizeof(VkDrawIndirectCommand) > size) break;
         VkDrawIndirectCommand c;
-        if (!emu_read(buffer, offset + (VkDeviceSize)i * stride, &c, sizeof c)) return;
+        memcpy(&c, base + at, sizeof c);
         if (c.vertexCount && c.instanceCount && EMU_SANE(c.vertexCount) && EMU_SANE(c.instanceCount))
             vkCmdDraw(cmd, c.vertexCount, c.instanceCount, c.firstVertex, c.firstInstance);
     }
@@ -79,9 +95,14 @@ static void VKAPI_CALL emu_draw_indirect(VkCommandBuffer cmd, VkBuffer buffer, V
 static void VKAPI_CALL emu_draw_indexed_indirect(VkCommandBuffer cmd, VkBuffer buffer, VkDeviceSize offset, uint32_t draws, uint32_t stride)
 {
     if (!stride) stride = sizeof(VkDrawIndexedIndirectCommand);
+    VkDeviceSize size = 0;
+    const uint8_t* base = emu_find(buffer, &size);
+    if (!base) return;
     for (uint32_t i = 0; i < draws; i++) {
+        VkDeviceSize at = offset + (VkDeviceSize)i * stride;
+        if (at + sizeof(VkDrawIndexedIndirectCommand) > size) break;
         VkDrawIndexedIndirectCommand c;
-        if (!emu_read(buffer, offset + (VkDeviceSize)i * stride, &c, sizeof c)) return;
+        memcpy(&c, base + at, sizeof c);
         if (c.indexCount && c.instanceCount && EMU_SANE(c.indexCount) && EMU_SANE(c.instanceCount))
             vkCmdDrawIndexed(cmd, c.indexCount, c.instanceCount, c.firstIndex, c.vertexOffset, c.firstInstance);
     }

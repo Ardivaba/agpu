@@ -239,6 +239,7 @@ const char* sg_process_tool_dir(void);
 /* ------------------------------------------------------------ mobile: files (vfs.c), baked-only, display, lifecycle */
 /* SG_CONTEXT_BAKED_ONLY (process-wide once a context asked for it): nothing spawns a compiler. */
 bool      sg_baked_only(void);
+#define SG_SIM_IMAGE_ARRAY 12u   /* image arrays on the iOS simulator (pipeline.c, comp_module.c) */
 void      sg_pipeline_split_install(void);   /* pipeline.c: binds of left-out sets dropped (split_image_set) */
 /* base_emu.c: base instance / base vertex on a device without them (core->emulate_base) */
 #define SG_BASE_EMU_OFFSET 256u
@@ -277,6 +278,10 @@ bool      sg_bc1_to_astc(const void* blocks, uint32_t w, uint32_t h, void* out);
    false when nothing needs changing or the module is not SPIR-V. */
 bool      sg_spirv_downlevel(const sg_spirv* in, uint32_t target_minor, sg_spirv* out);
 uint32_t  sg_spirv_minor(const sg_spirv* s);
+/* A big module (spv_level.c): DontInline on its functions called from several places, so a driver's compiler doesn't
+   multiply it; a copy in *out, *marked = how many. false when nothing changes. */
+bool      sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked);
+void      sg_spirv_salt(sg_spirv* s);   /* SGPU_SPIRV_SALT: measurements of cold driver compiles */
 /* Pipelines on worker threads (pipeline_batch.c): between begin and end, this thread's pipeline creations are queued
    (SG_OK, *out zeroed) and created by workers after end; nothing may use them before poll returns 1. */
 typedef struct sg_pipe_batch sg_pipe_batch;

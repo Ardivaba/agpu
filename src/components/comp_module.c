@@ -2059,6 +2059,12 @@ static const char* attr_string(const comp_field* f, const char* name)
     return NULL;
 }
 
+/* the slots of the texture set: all of them, or what the iOS simulator's GPU can bind (core.h SG_SIM_IMAGE_ARRAY) */
+static uint32_t comp_tex_slots(const comp_state* st)
+{
+    return st->ctx->core->split_image_set ? SG_SIM_IMAGE_ARRAY : COMP_MAX_TEXTURES;
+}
+
 static sg_result textures_init(comp_state* st)
 {
     VkDevice dev = st->ctx->device;
@@ -2070,14 +2076,14 @@ static sg_result textures_init(comp_state* st)
                                                        .bindingCount = 2, .pBindingFlags = bf };
     /* binding 0: every slot as a sampler; binding 1: the same slots as storage images, for kernels writing "image:" textures */
     VkDescriptorSetLayoutBinding b[2] = {
-        { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, COMP_MAX_TEXTURES,
+        { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, comp_tex_slots(st),
           VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
-        { 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, COMP_MAX_TEXTURES, VK_SHADER_STAGE_COMPUTE_BIT, NULL } };
+        { 1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, comp_tex_slots(st), VK_SHADER_STAGE_COMPUTE_BIT, NULL } };
     VkDescriptorSetLayoutCreateInfo lci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .pNext = &bfi,
                                             .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT, .bindingCount = 2, .pBindings = b };
     SG_VK(vkCreateDescriptorSetLayout(dev, &lci, NULL, &st->tex_layout));
     sg_pipeline_dump_set_layout(st->tex_layout, &lci);
-    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, COMP_MAX_TEXTURES }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, COMP_MAX_TEXTURES } };
+    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, comp_tex_slots(st) }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, comp_tex_slots(st) } };
     VkDescriptorPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
                                        .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT, .maxSets = 1, .poolSizeCount = 2, .pPoolSizes = ps };
     SG_VK(vkCreateDescriptorPool(dev, &pci, NULL, &st->tex_pool));
@@ -2089,7 +2095,7 @@ static sg_result textures_init(comp_state* st)
     VkSampler samp = sg_sampler_get(st->ctx, &(sg_sampler_desc){ VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
     VkDescriptorImageInfo ii[COMP_MAX_TEXTURES];
     for (uint32_t i = 0; i < COMP_MAX_TEXTURES; i++) ii[i] = (VkDescriptorImageInfo){ samp, black->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-    VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .descriptorCount = COMP_MAX_TEXTURES,
+    VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .descriptorCount = comp_tex_slots(st),
                                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = ii };
     vkUpdateDescriptorSets(dev, 1, &w, 0, NULL);
     /* the storage side: a 1x1 RGBA32F stand-in in every slot */
@@ -2108,7 +2114,7 @@ static sg_result textures_init(comp_state* st)
             si[i].imageView = more->view;
         }
 #endif
-        VkWriteDescriptorSet ws = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 1, .descriptorCount = COMP_MAX_TEXTURES,
+        VkWriteDescriptorSet ws = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 1, .descriptorCount = comp_tex_slots(st),
                                     .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = si };
         vkUpdateDescriptorSets(dev, 1, &ws, 0, NULL);
     }
@@ -2211,8 +2217,8 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
                 return i;
             }
         }
-        if (st->tex_count >= COMP_MAX_TEXTURES) {
-            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+        if (st->tex_count >= comp_tex_slots(st)) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, comp_tex_slots(st) - 1);
             return 0;
         }
         sg_image* img = calloc(1, sizeof *img);
@@ -2265,8 +2271,8 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
         char vkey[64];
         snprintf(vkey, sizeof vkey, "0|%d|%d|view:%ld", (int)flt, (int)repeat, k);
         for (uint32_t i = 1; i < st->tex_count; i++) if (_stricmp(st->tex[i].key, vkey) == 0) return i;
-        if (st->tex_count >= COMP_MAX_TEXTURES) {
-            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+        if (st->tex_count >= comp_tex_slots(st)) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, comp_tex_slots(st) - 1);
             return 0;
         }
         uint32_t slot = st->tex_count++;
@@ -2290,8 +2296,8 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
     char key[1100];
     snprintf(key, sizeof key, "%d|%d|%d|%s", (int)data, (int)flt, (int)repeat, full);
     for (uint32_t i = 1; i < st->tex_count; i++) if (_stricmp(st->tex[i].key, key) == 0) return i;
-    if (st->tex_count >= COMP_MAX_TEXTURES) {
-        if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, COMP_MAX_TEXTURES - 1);
+    if (st->tex_count >= comp_tex_slots(st)) {
+        if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, comp_tex_slots(st) - 1);
         return 0;
     }
     st_channel ch;
@@ -5597,15 +5603,10 @@ static sg_result comp_start(comp_state* st, const st_project* proj, void** state
     compute_order(st);
     r = messages_init(st);
     if (r) { sg_str_free(&diag); comp_destroy(game, st); return r; }
-    r = rebuild(st, NULL, 0, false, &diag);
-    if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
-    sg_str_free(&diag);
-    if (r) { comp_destroy(game, st); return r; }
-    render_hook(st);
-    physics_hook(st, true);
-    { sg_scene* sc = sg_scene_module_get(game); if (sc) sg_scene_set_draw_variants(sc, st->draws.count); }
     {
-        /* the gated screen chain's final copy (draw gate) */
+        /* the gated screen chain's final copy (draw gate): a tiny engine pipeline, made before rebuild queues the
+           game's programs, so the load never waits behind them (a phone's driver can take minutes on one big UI
+           program: android's UI Kit trace, 12.5 min on the emulator) */
         sg_spirv vs = { (uint32_t*)sg_spv_fullscreen_vert, sizeof sg_spv_fullscreen_vert };
         sg_spirv fs = { (uint32_t*)sg_spv_comp_copy_frag, sizeof sg_spv_comp_copy_frag };
         sg_binding_layout b[1] = { { 0, SG_BIND_SAMPLED_IMAGE } };
@@ -5616,6 +5617,16 @@ static sg_result comp_start(comp_state* st, const st_project* proj, void** state
         };
         if (traced_graphics_pipeline_create(st->ctx, &d, &st->copy_pipe, "components.Copy", "fullscreen"))
             sg_log(st->ctx, SG_LOG_WARN, "components: copy pipeline: %s", sg_last_error());
+    }
+    r = rebuild(st, NULL, 0, false, &diag);
+    if (diag.len) sg_log(st->ctx, SG_LOG_WARN, "components:\n%s", diag.data);
+    sg_str_free(&diag);
+    if (r) { comp_destroy(game, st); return r; }
+    render_hook(st);
+    physics_hook(st, true);
+    { sg_scene* sc = sg_scene_module_get(game); if (sc) sg_scene_set_draw_variants(sc, st->draws.count); }
+    {
+        /* (the gated screen chain's final copy: created before rebuild, see there) */
         const char* g = getenv("SGPU_DRAW_GATE");
         st->gate_off = g && g[0] == '0';
         const char* indirect = getenv("SGPU_KERNEL_INDIRECT");

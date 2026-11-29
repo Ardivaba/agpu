@@ -62,6 +62,28 @@ aa66e11daf0a12e5a, ios ad3a8c628f6ff7f79, input aab82030aa4b953ee, mobile-runtim
   Preflight messages checked: no Xcode (`mobile.devices`), and a "No Android NDK" message that turned out to be a
   wrong SDK root (Homebrew's ANDROID_HOME): fixed by looking for each component across all SDK roots, as sdk.mjs does.
 
+## Rerun after the GO (Android player finished, Xcode + iOS 27.2 simulator installed)
+
+Every heavy command under `tools/slot --exclusive`; the scripted runs: `scratchpad/run-phone*.sh NAME PROJECT
+android|ios SHOT_AT [UDID]` (export via the panel, `mobile.run`, `export.device-shot`, `export.device-stop`, quit).
+- **Android touch-lab**: export 16.5 MB -> install on the emulator (booted by run.mjs, `-gpu host`, headless) -> 720x1600
+  frames logged in the Console (`[android] frame 9000 ... gpu 2.08 ms`) -> screencap shows Touch Lab with its stick,
+  KEY and menu. Editor exit 0.
+- **Android UI Kit**: export, install, launch and log fine; **not runnable on the emulator** (android traced it):
+  GameUi.OnUpdate's 226 KB compute shader goes to the host's Metal compiler through gfxstream's bundled MoltenVK,
+  compiles for 12.5 min and then fails (-1000012000), holding sg_game_load meanwhile. Native macOS compiles it in
+  7.5 s; a real phone's driver compiles it itself (untested: no device). Runtime follow-ups are with the lead (retry a
+  failed pipeline, don't block the load on a compiling one). Emulator checks use touch-lab / topdown / pushover /
+  animation-playground.
+- **iOS touch-lab and UI Kit** on the developer's simulator 4B434831 (iPhone 18 Pro Max, iOS 27.2): export
+  (`--sdk simulator`, 14.7 / 15.4 MB), boot headless, install, launch, ~195 log lines each in the Console, the simctl
+  screenshot shown in the Export panel's Device section (the picture is in the editor, see i-touch/shot-155.png),
+  stop. UI Kit's portrait layout now fits.
+- Fixed on the way: the runner is now stopped patiently (SIGTERM, a thread waits up to 60 s) so run.mjs gets to stop
+  the app and an emulator / simulator it booted (it was SIGKILLed after 0.5 s); the Run status says "running: N log
+  lines" once the app logs (iOS's result line only comes at the end); the "Export + run" button hides while a run is
+  pending.
+
 ## Next
 
 - Drag a phone gizmo for tilt (sliders only now); device shake (`acceleration`) as a button.

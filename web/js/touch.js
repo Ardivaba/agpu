@@ -142,29 +142,52 @@ export function createTouch({ game, canvas, config = {}, root = document.body, o
   }
 
   // ---- a finger on the picture is the mouse: where it is, and the left button while it is down
+  // The game must see three things in three of ITS frames (not the page's animation frames: a heavy game renders less
+  // often than the page paints): the pointer arriving, the press, the release. A tap faster than a game frame (a quick
+  // finger, devtools / CDP taps: down and up in the same millisecond) used to lose its press: the press waited two
+  // animation frames and was dropped when the finger had already lifted, so a GSX button never clicked.
   if (config.pointer !== false && canvas) {
-    let id = null;
+    let id = null, pressed = false, lifted = false, seq = 0;
     const at = (e) => {
       const r = canvas.getBoundingClientRect();
       if (M && M._sgw_mouse_move) M._sgw_mouse_move((e.clientX - r.left) * canvas.width / r.width, canvas.height - (e.clientY - r.top) * canvas.height / r.height);
     };
+    // fn once the game has rendered n more frames (or after a second, should it stall)
+    const afterFrames = (n, fn) => {
+      const start = game && typeof game.frame === "number" ? game.frame : null, t0 = performance.now();
+      const poll = () => {
+        if (start === null ? performance.now() - t0 > 34 * n : game.frame >= start + n || performance.now() - t0 > 1000) fn();
+        else requestAnimationFrame(poll);
+      };
+      requestAnimationFrame(poll);
+    };
+    const release = (mine) => { if (mine !== seq) return; pressed = false; if (M && M._sgw_mouse_button) M._sgw_mouse_button(0, 0); };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return;
       show();
       if (id !== null) return;
       id = e.pointerId;
+      if (pressed && M && M._sgw_mouse_button) M._sgw_mouse_button(0, 0);   // the last tap's release, now
+      const mine = ++seq;
+      pressed = false; lifted = false;
       try { canvas.setPointerCapture(e.pointerId); } catch { }
       at(e);
-      // the game sees the pointer arrive one frame before the press, as it would a mouse that moved there
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (id === e.pointerId && M && M._sgw_mouse_button) { M._sgw_mouse_button(0, 1); sent.taps++; } }));
+      // the game sees the pointer arrive a frame before the press, as it would a mouse that moved there
+      afterFrames(2, () => {   // (two: a deferred GSX tree hit-tests against the layout of the frame before)
+        if (mine !== seq) return;
+        if (M && M._sgw_mouse_button) { M._sgw_mouse_button(0, 1); sent.taps++; }
+        pressed = true;
+        if (lifted) afterFrames(2, () => release(mine));   // a tap shorter than a frame: the release a frame later
+      });
       if (game && game.resumeAudio) game.resumeAudio();
     });
     canvas.addEventListener("pointermove", (e) => { if (e.pointerId === id) at(e); });
     const up = (e) => {
       if (e.pointerId !== id) return;
       id = null;
-      // (a tap shorter than two frames: the press still has to be seen before the release)
-      setTimeout(() => { if (M && M._sgw_mouse_button) M._sgw_mouse_button(0, 0); }, 70);
+      lifted = true;
+      const mine = seq;
+      if (pressed) afterFrames(2, () => release(mine));   // (still waiting for its press: the press lets go a frame later)
     };
     canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
     // a finger on the game is the game's: no scrolling, no long-press menu, no made-up mouse events after a tap
