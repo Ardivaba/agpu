@@ -4987,7 +4987,11 @@ static void contact_events(comp_state* st)
     bool want = false;
     for (uint32_t t = 0; t < st->type_count; t++) want |= st->types[t].f.has_collision[0] || st->types[t].f.has_collision[1] || st->types[t].f.uses_contacts;
     if (!ph) { st->ev_phys = NULL; return; }
-    if (want == (st->ev_phys == ph)) return;
+    /* on = this world really has them on: a world made again on reset (the editor's Stop, a scene push, a reload) is
+       very often at the freed one's address, and a pointer match alone left its events off for good: no
+       OnCollisionStart at all in the editor after a reset (the showcase's balls bounced in silence) */
+    const bool on = st->ev_phys == ph && sg_physics_contact_events_address(ph) != 0;
+    if (want == on) return;
     if (sg_physics_set_contact_events(ph, want ? COMP_CONTACT_CAPACITY : 0)) {
         sg_log(st->ctx, SG_LOG_ERROR, "components: contact events: %s", sg_last_error());
         want = false;

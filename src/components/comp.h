@@ -403,7 +403,11 @@ char* comp_trace_vertex_code(void);
 char* comp_particle_code(const comp_file* t, uint32_t self);
 #define COMP_PARTICLE_PUSH_BYTES 48
 /* Binding of the render program beyond the game layout (module range; the table is 24). */
-#define COMP_BINDING_FRAME   29   /* scene frame constants (uniform) */
+/* scene frame constants (uniform) of render programs. Above SG_BINDING_MAX (render programs only, never in the game
+   layout): at 29 it shared the module range (24..31) with the acoustics module's info buffer (also 29), and in every
+   render program of a project with acoustics the frame read the acoustics buffer: viewport, camera and projection 0
+   (screen draws' px.Uv, Scene.Resolution, Render.WorldToScreen). */
+#define COMP_BINDING_FRAME   35
 /* GPU#'s frame invariants in the scene's frame user words (scene.h SG_SCENE_FRAME_USER_BYTES): a fixed window of words per
    stable type id */
 #define COMP_FRAME_USER_WORDS_PER_TYPE 128u

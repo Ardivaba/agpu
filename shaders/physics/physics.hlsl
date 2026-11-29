@@ -655,6 +655,12 @@ void BroadPairs( uint3 id : SV_DispatchThreadID )
     }
     if ( largeI )
         return;
+    /* only a body that can start a contact walks the grid: kinematic, or dynamic and awake. A static or sleeping
+       body's pairs are all with such a body (ShouldCollide), which finds them from its own side; a static floor or
+       wall spans many cells and walked them all every step for nothing (audio-showcase: 273 static boxes) */
+    float tI = BodyType( i );
+    if ( !( tI == 1.0 || ( tI == 2.0 && !IsAsleep( i ) ) ) )
+        return;
 
     int3 c0 = CellCoord( loI );
     int3 c1 = CellCoord( hiI );
@@ -674,8 +680,15 @@ void BroadPairs( uint3 id : SV_DispatchThreadID )
                 for ( uint s = s0; s < s1; ++s )
                 {
                     uint j = GridEntries[s];
-                    if ( j <= i )
+                    if ( j == i )
                         continue;
+                    if ( j < i )
+                    {
+                        /* an active j found this pair itself */
+                        float tJ = BodyType( j );
+                        if ( tJ == 1.0 || ( tJ == 2.0 && !IsAsleep( j ) ) )
+                            continue;
+                    }
                     float3 loJ, hiJ;
                     LoadAabb( j, loJ, hiJ );
                     if ( !AabbOverlap( loI, hiI, loJ, hiJ ) )

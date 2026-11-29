@@ -125,12 +125,16 @@ def convert(material, name=None):
         if abs(floats.get("_BumpScale", 1.0) - 1.0) > 1e-3:
             dropped.append("normal strength %g" % floats["_BumpScale"])
 
+    builtin = material["shaderFileId"] in (45, 46, 47) or material["shader"] in KNOWN_SHADERS
     # emission: a shader's own on/off property wins; Unity's shaders use the _EMISSION keyword; a custom shader
     # without either emits when it has a map
     switch = next((floats[k] for k in ("_Enable_Emission", "_EmissionEnabled", "_Emission_Enabled", "_UseEmission", "_EnableEmission") if k in floats), None)
-    builtin = material["shaderFileId"] in (45, 46, 47) or material["shader"] in KNOWN_SHADERS
     _, emission = first(colors, EMISSION_COLORS)
-    _, emission_map = first(textures, EMISSION_TEXTURES)
+    map_key, emission_map = first(textures, EMISSION_TEXTURES)
+    # a custom shader graph's own pair wins over Unity's leftover _EmissionColor (Synty: _Emission_Map with
+    # _Emission_Color black, while the stale _EmissionColor is white: every Generic_01_A piece glowed)
+    if map_key == "_Emission_Map" and "_Emission_Color" in colors and not builtin:
+        emission = colors["_Emission_Color"]
     if switch is not None:
         emission_on = switch > 0
     elif builtin:

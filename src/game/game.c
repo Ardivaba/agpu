@@ -15,8 +15,11 @@ void game_push_event(sg_game* g, const sg_event* e)
     if (g->queue_count >= limit) {
         if (!g->queue_overflow_warned) sg_log(g->ctx, SG_LOG_WARN, "event queue full: call sg_game_poll_events (dropping oldest)");
         g->queue_overflow_warned = true;
-        memmove(g->queue, g->queue + 1, (g->queue_count - 1) * sizeof *g->queue);
-        g->queue_count--;
+        /* the oldest quarter at once: a host that never polls (the player, the editor) filled the queue in seconds,
+           and moving all 64K events up by one for every new event cost ~2.6 MB of copying per sound event */
+        const uint32_t drop = limit / 4;
+        memmove(g->queue, g->queue + drop, (g->queue_count - drop) * sizeof *g->queue);
+        g->queue_count -= drop;
     }
     if (g->queue_count == g->queue_cap) {
         uint32_t cap = g->queue_cap ? g->queue_cap * 2 : 256;

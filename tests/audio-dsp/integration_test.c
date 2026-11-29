@@ -3,6 +3,8 @@
  *
  *   slot_clicks   a voice slot's one-shot of a 2 ms click, every second: every one is heard, on the legacy path and
  *                 through the renderer (the legacy strip lost the first period of every shot after the first)
+ *   flood         an ambience loop (300 Hz) while 8 one-shots start every frame (~200 footsteps at once, as the
+ *                 animation playground's crowd): the loop must stay audible all the way (it once went silent after 3.5 s)
  *   flyby         a looping 1 kHz tone on a voice slot passing at 20 m/s, 3 m aside, records at 60 Hz:
  *                 measured pitch vs c / (c + v_r), approaching and receding, through the whole engine path
  */
@@ -44,11 +46,11 @@ static float* read_capture(const char* p, long* frames)
 static int g_speakers = 0;
 static sg_audio* open_audio(const char* dir, const char* cap, int acoustics)
 {
-    static const char* sounds[3] = { NULL, "click.wav", "tone1k.wav" };
+    static const char* sounds[4] = { NULL, "click.wav", "tone1k.wav", "tone300.wav" };
     sg_audio_desc d = { 0 };
     d.base_dir = dir;
     d.sounds = sounds;
-    d.sound_count = 3;
+    d.sound_count = 4;
     d.unit_size = 1.0f / 0.0254f;   /* positions in metres */
     d.capture_path = cap;
     d.voices = 8;
@@ -200,6 +202,58 @@ static void test_speakers(const char* dir)
     free(x);
 }
 
+static double goertzel(const float* x, long a, long b, double f)
+{
+    double w = 2.0 * 3.14159265358979 * f / 48000.0, c = 2.0 * cos(w), s1 = 0, s2 = 0;
+    for (long i = a; i < b; i++) { double s0 = (x[i * 2] + x[i * 2 + 1]) + c * s1 - s2; s2 = s1; s1 = s0; }
+    double p = s1 * s1 + s2 * s2 - c * s1 * s2;
+    return sqrt(p > 0 ? p : 0) / (double)(b - a);
+}
+
+static void test_flood(const char* dir)
+{
+    printf("flood (8 one-shots a frame for 8 s under an ambience loop)\n");
+    for (int ac = 0; ac < 2; ac++) {
+        char cap[1024];
+        snprintf(cap, sizeof cap, "%s/flood_%s.wav", dir, ac ? "renderer" : "legacy");
+        sg_audio* a = open_audio(dir, cap, ac);
+        uint32_t rng = 12345;
+        for (int f = 0; f < 60 * 8; f++) {
+            sg_event l = { 0 };
+            l.type = SG_AUDIO_EVENT_LOOP;
+            l.a = 3u | (1u << SG_AUDIO_SLOT_SHIFT);
+            l.b = (uint32_t)(1000 / 4) << SG_AUDIO_RANGE_SHIFT;
+            l.z = 2.0f;
+            l.w = 0.5f;
+            sg_audio_event(a, &l);
+            for (int k = 0; k < 8; k++) {
+                sg_event e = { 0 };
+                e.type = SG_EVENT_SOUND;
+                e.a = 2u;
+                e.b = (uint32_t)(60 / 4) << SG_AUDIO_RANGE_SHIFT;
+                rng = rng * 1664525u + 1013904223u; e.x = (float)((rng >> 8) % 2000) / 100.0f - 10.0f;
+                rng = rng * 1664525u + 1013904223u; e.z = (float)((rng >> 8) % 2000) / 100.0f - 10.0f;
+                e.w = 0.3f;
+                sg_audio_event(a, &e);
+            }
+            sg_audio_update(a, 1.0 / 60);
+        }
+        sg_audio_destroy(a);
+        long n;
+        float* x = read_capture(cap, &n);
+        double first = 0, worst = 1e9;
+        int nan = 0;
+        for (long i = 0; i < n * 2; i++) nan += x[i] != x[i];
+        for (int s = 1; s < 8; s++) {
+            double g = goertzel(x, s * 48000L, (s + 1) * 48000L < n ? (s + 1) * 48000L : n, 300.0);
+            if (s == 1) first = g;
+            if (g < worst) worst = g;
+        }
+        CHECK(!nan && worst > first * 0.25, "%s: ambience at 300 Hz, second 1 %.4f, weakest second %.4f, NaN samples %d", ac ? "renderer" : "legacy", first, worst, nan);
+        free(x);
+    }
+}
+
 int main(int argc, char** argv)
 {
     const char* dir = argc > 1 ? argv[1] : ".";
@@ -213,10 +267,15 @@ int main(int argc, char** argv)
     for (int i = 0; i < 48000; i++) t[i] = 0.5f * (float)sin(2.0 * 3.14159265358979 * 1000.0 * i / 48000.0);
     snprintf(p, sizeof p, "%s/tone1k.wav", dir);
     write_wav(p, t, 48000);
+    for (int i = 0; i < 48000; i++) t[i] = 0.5f * (float)sin(2.0 * 3.14159265358979 * 300.0 * i / 48000.0);
+    snprintf(p, sizeof p, "%s/tone300.wav", dir);
+    write_wav(p, t, 48000);
     free(t);
+    if (argc > 2 && !strcmp(argv[2], "flood")) { test_flood(dir); return g_fail ? 1 : 0; }
     test_slot_clicks(dir);
     test_flyby(dir);
     test_speakers(dir);
+    test_flood(dir);
     printf(g_fail ? "%d FAILED\n" : "all passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

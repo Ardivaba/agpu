@@ -179,6 +179,8 @@ def needed(asset):
     """Is this asset something an import can use? Models, textures, materials and prefabs are; the shader graphs,
     scripts, collision meshes and lighting data a prefab or material also references are not, and listing them as
     dependencies would only import files nothing reads."""
+    if asset["type"] == "model" and re.search(r"(^|/)Collision/|_Collision\.fbx$", asset.get("path", ""), re.I):
+        return False                                        # a MeshCollider's mesh (Synty: Models/Collision/*_Collision.fbx)
     return asset["type"] in ("model", "texture", "material") or asset["format"] == "unity.prefab"
 
 

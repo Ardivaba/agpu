@@ -163,15 +163,18 @@ void main()
             float lc = len0 + tc;
             float rad = clamp(lc * detK, 0.3, 1.0);   /* a sphere wider than the room would miss rays it never sees */
             float dist2 = dot(v, v) - tc * tc;
-            bool tap = specOnly && order <= 3u && j != AC_LISTENER;
+            bool tap = specOnly && order <= 3u;
             /* an early specular path only has to be found: its energy comes from the exact image source, so it is
-               looked for in a wide sphere (and checked once, tapValid) */
+               looked for in a wide sphere (and checked once, tapValid). The listener's own slot gets taps too (the
+               echoes a sound at the ears starts with: spatial.c's room start) and keeps its histogram energy as well
+               (the room's statistics are made from it) */
             float radTap = clamp(lc * 0.15, 1.0, 12.0);
-            if (dist2 >= (tap ? radTap * radTap : rad * rad)) continue;
+            bool inTap = tap && dist2 < radTap * radTap;
+            bool inDet = (!tap || j == AC_LISTENER) && dist2 < rad * rad;
+            if (!inTap && !inDet) continue;
             float D = acDirectivity(j, -d);
-            if (tap) {
-                tapInsert(j, ray, order, L, rec.g0, rec.g1, D);
-            } else {
+            if (inTap) tapInsert(j, ray, order, L, rec.g0, rec.g1, D);
+            if (inDet) {
                 float k = D / (AC_PI * rad * rad);
                 deposit(j, lc, rec.t0 * k, rec.t1 * k, dir0, L);
             }

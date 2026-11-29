@@ -65,6 +65,11 @@ void sg_spatial_set_paths(sg_spatial* sp, uint32_t index, uint32_t gen, const sg
 void sg_spatial_set_reflections(sg_spatial* sp, uint32_t index, uint32_t gen, const float* data, uint32_t bins,
                                 float bin_s, const float late[8], double sim_time);
 
+/* The listener's own response (a source at the listener; same layout and units as sg_spatial_set_reflections):
+   what a new voice starts from when no source near it has results yet, so a one-shot is in the room from its first
+   sample instead of dry until its own results arrive. Forgotten when the listener jumps (> 2 m) until the next call. */
+void sg_spatial_set_room(sg_spatial* sp, const float* data, uint32_t bins, float bin_s, const float late[8],
+                         const sg_spatial_path* spec, uint32_t n_spec);   /* + its early echoes (kind 2, up to 8) */
 /* The listener region's late reverb: per-band T60 (s), optional order-1 direction weights (the same four as above,
    normalised so [0] = 1; NULL = isotropic), and the mixing time (s) where the late field begins. */
 void sg_spatial_set_reverb(sg_spatial* sp, const float t60[8], const float sh_weight[4], float mixing_time_s);

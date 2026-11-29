@@ -34,7 +34,7 @@ public sealed class Ball : GpuComponent
 		if ( kind == 3 ) { first = Sfx.BallGlass; count = Sfx.BallGlassCount; }
 		if ( kind == 4 ) { first = Sfx.BallMetal; count = Sfx.BallMetalCount; }
 		uint roll = Random.Hash( (uint)Index, (uint)Time.Tick );
-		Sound.PlayAt( first + (int)( roll % (uint)count ), c.Contact.Point, MathX.Clamp( speed / 450, 0.15f, 0.9f ),
+		Sound.PlayAt( first + (int)( roll % (uint)count ), c.Contact.Point, MathX.Clamp( 0.45f + speed / 400, 0.45f, 1f ),
 			0.95f + 0.1f * Random.Float( Random.Hash( roll, 1u ) ), 3000 );
 	}
 }

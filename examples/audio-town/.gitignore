@@ -1,0 +1,13 @@
+# generated with ElevenLabs by tools/make-sounds.mjs from tools/sounds.json: their terms forbid distributing the
+# audio on its own, so it stays out of the repository (the game runs silently without it)
+sounds/
+
+# Synty POLYGON models converted by tools/build-assets.mjs from the licensed packs in ~/Downloads: never committed
+models/
+.assets-work/
+
+# level: viewpoint renders (tools/shot.mjs)
+scenes/shot.json
+project-shot.json
+tools/out/
+scenes/preview.json

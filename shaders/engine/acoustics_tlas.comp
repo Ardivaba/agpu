@@ -48,6 +48,7 @@ void main()
         if ((inst.flags & 3u) != 3u || inst.mesh >= pc.meshCount) continue;
         if ((inst.flags & 32u) != 0u) continue;   /* editor-only */
         if ((instMat[i].x & 0x10000u) != 0u) continue;   /* baked into the static world (mesh pc.meshCount) */
+        if ((instMat[i].x & 0x20000u) != 0u) continue;   /* "acoustic": "none" (a proxy stands in for it) */
         AcMesh m = meshes[inst.mesh];
         if (m.info.x == AC_NONE) continue;
         vec3 c = 0.5 * (m.bmin.xyz + m.bmax.xyz), h = 0.5 * (m.bmax.xyz - m.bmin.xyz) * abs(inst.scale.xyz);

@@ -26,5 +26,5 @@ if (!only || only === 'integration') {
     join(root, 'src/audio/audio.c'), ...src, join(root, 'third_party/cjson/cJSON.c'), '-o', iexe,
     ...(mac ? ['-framework', 'CoreAudio', '-framework', 'AudioToolbox', '-framework', 'CoreFoundation'] : []), '-lm', '-lpthread'],
     { stdio: 'inherit' });
-  execFileSync(iexe, [out], { stdio: 'inherit' });
+  execFileSync(iexe, [out, ...process.argv.slice(3)], { stdio: 'inherit' });
 }
