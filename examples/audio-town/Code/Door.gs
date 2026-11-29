@@ -138,8 +138,10 @@ public sealed class Door : GpuComponent
 		float angle = OpenAngle * open * ( Creaks == 3 ? Side : 1 ) + Wobble * ( Creaks == 3 ? MathF.Sign( OpenAngle ) : 0.4f );
 		var turn = Rotation.FromYaw( angle );
 		var centre = OpenAngle != 0 ? Hinge + turn * ( ClosedPosition - Hinge ) : ClosedPosition + Slide * open;
-		WorldPosition = centre;
-		WorldRotation = turn * ClosedRotation;
+		// a door with a kinematic body is moved through the body (the physics writes its pose back to the entity every
+		// step, so setting the entity alone would be undone); without a body, the entity itself
+		if ( Rigidbody.IsValid() ) Rigidbody.SetKinematicTarget( centre, turn * ClosedRotation );
+		else { WorldPosition = centre; WorldRotation = turn * ClosedRotation; }
 	}
 
 	/// <summary>Batwings swing away from whoever pushes: +1 or -1 by which side of the doorway they stand.</summary>

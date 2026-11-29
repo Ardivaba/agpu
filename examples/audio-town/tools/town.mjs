@@ -235,9 +235,9 @@ export function build() {
 	const dinerFront = diner.L([0, 0, 3.8]);
 	{
 		const iBat = doors.length;
-		door(diner, "diner", null, [-0.75, 3.8], 1.5, 0.35, 1.85, "hinged", { name: "Diner batwing", model: "SM_Bld_Door_07", creaks: 3, autoClose: 2.5, index: iBat, label: "the diner's batwing doors", into: -1 });
+		door(diner, "diner", null, [-0.75, 3.8], 1.5, 0.35, 1.85, "hinged", { name: "Diner batwing", model: "SM_Bld_Door_07", creaks: 3, autoClose: 2.5, index: iBat, label: "the diner's batwing doors", into: -1, hingeHigh: true });   // each half hinges at its outer jamb
 		// the second half hinges on the far side; same index: they move together
-		const h2 = opening("Diner batwing", "diner", "e", null, diner.L([0.75, 0, 3.8])[2], 1.5, 0.35, 1.85, "hinged", { model: "SM_Bld_Door_07", creaks: 3, autoClose: 2.5, index: iBat, hingeHigh: true, into: -1 });
+		const h2 = opening("Diner batwing", "diner", "e", null, diner.L([0.75, 0, 3.8])[2], 1.5, 0.35, 1.85, "hinged", { model: "SM_Bld_Door_07", creaks: 3, autoClose: 2.5, index: iBat, into: -1 });
 		// the batwings leave the doorway's lower and upper part open: one hole, the full 3 m x 2.3 m
 		P.diner.holes.e.pop(); P.diner.holes.e.pop();
 		P.diner.holes.e.push({ u0: dinerFront[2] - 1.5, u1: dinerFront[2] + 1.5, v0: P.diner.lo[1], v1: P.diner.lo[1] + 2.3 });
