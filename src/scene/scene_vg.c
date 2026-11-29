@@ -156,6 +156,10 @@ typedef struct scene_vg {
     vg_job* done_head; vg_job* done_tail;
     sg_buffer pool, residency_gpu, requests, request_bits, slot_epochs;
     sg_buffer meshes_gpu, root_gpu, draws, counts, draw_info, draw_aux;
+    /* indirect draws read on the CPU (core indirect_emu.c: the iOS simulator) draw last frame's records: the draws read
+       last frame's draw_info / draw_aux (copied before the frame's first selection), else 0 */
+    sg_buffer draw_info_prev, draw_aux_prev;
+    uint32_t prev_epoch;
     sg_buffer debug_info, debug_records, debug_header;
     uint32_t debug_min_epoch;
     sg_buffer queue[2], counters, rejects, candidates, fallbacks, stats_gpu, sort_buckets;
@@ -1187,7 +1191,7 @@ void scene_vg_get_stats(sg_scene* s, scene_vg_stats* out)
     memcpy(out->gpu, vg->gpu_stats, sizeof out->gpu); out->gpu_epoch = vg->gpu_epoch;
     out->gpu_valid = vg->gpu_stats_valid;
     out->pool_bytes = vg->pool.size;
-    sg_buffer* work[] = { &vg->root_gpu, &vg->draws, &vg->counts, &vg->draw_info, &vg->draw_aux,
+    sg_buffer* work[] = { &vg->root_gpu, &vg->draws, &vg->counts, &vg->draw_info, &vg->draw_aux, &vg->draw_info_prev, &vg->draw_aux_prev,
         &vg->debug_info, &vg->debug_records, &vg->debug_header,
         &vg->queue[0], &vg->queue[1], &vg->counters, &vg->rejects, &vg->candidates, &vg->fallbacks, &vg->stats_gpu, &vg->sort_buckets, &vg->vcache, &vg->cut_table };
     for (uint32_t i = 0; i < sizeof work / sizeof work[0]; i++) out->work_bytes += work[i]->size;
@@ -1273,7 +1277,7 @@ void scene_vg_destroy(sg_scene* s)
     for (uint32_t i = 0; i < vg->group_count; i++) free(vg->groups[i].ready);
     for (uint32_t i = 0; i < vg->asset_count; i++) vg_asset_free(s, vg->assets[i]);
     sg_buffer* buffers[] = { &vg->pool, &vg->residency_gpu, &vg->requests, &vg->request_bits, &vg->slot_epochs,
-        &vg->meshes_gpu, &vg->root_gpu, &vg->draws, &vg->counts, &vg->draw_info, &vg->draw_aux,
+        &vg->meshes_gpu, &vg->root_gpu, &vg->draws, &vg->counts, &vg->draw_info, &vg->draw_aux, &vg->draw_info_prev, &vg->draw_aux_prev,
         &vg->debug_info, &vg->debug_records, &vg->debug_header,
         &vg->queue[0], &vg->queue[1], &vg->counters, &vg->rejects, &vg->candidates, &vg->fallbacks, &vg->stats_gpu, &vg->sort_buckets, &vg->vcache, &vg->cut_table };
     for (size_t i = 0; i < sizeof buffers / sizeof buffers[0]; i++) sg_buffer_destroy(s->ctx, buffers[i]);

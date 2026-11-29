@@ -103,6 +103,10 @@ static sg_result vg_select_resources(scene_vg* vg)
     if ((r = vg_buffer(vg, &vg->sort_buckets, (VkDeviceSize)lists * SG_VG_SORT_BUCKETS * 4, 0, SG_MEM_GPU))) return r;
     if ((r = vg_buffer(vg, &vg->draw_info, records * 8, 0, SG_MEM_GPU))) return r;
     if ((r = vg_buffer(vg, &vg->draw_aux, records * 16, 0, SG_MEM_GPU))) return r;   /* uvec4 per record */
+    if (s->ctx->core->emulate_indirect) {   /* last frame's, for the draws (the iOS simulator: scene_vg.c draw_info_prev) */
+        if ((r = vg_buffer(vg, &vg->draw_info_prev, records * 8, 0, SG_MEM_GPU))) return r;
+        if ((r = vg_buffer(vg, &vg->draw_aux_prev, records * 16, 0, SG_MEM_GPU))) return r;
+    }
     if (s->geometry_debug) {
         if ((r = vg_buffer(vg, &vg->debug_info, records * 8, 0, SG_MEM_GPU))) return r;
         if ((r = vg_buffer(vg, &vg->debug_records, records * 16, 0, SG_MEM_GPU))) return r;
@@ -235,6 +239,16 @@ sg_result scene_vg_select(sg_scene* s, VkCommandBuffer cmd, const sg_scene_hook_
     if ((r = vg_view_get(vg, key, subview, info->width, info->height, cmd))) return r;
     vg_view* view = vg->active_view;
     if (main_view) vg->occlusion_view = view;
+    /* emulated indirect draws (the iOS simulator) draw last frame's records: last frame's draw_info / draw_aux, copied
+       before this frame's first selection rewrites them */
+    if (vg->draw_info_prev.buffer && vg->prev_epoch != vg->epoch) {
+        vg->prev_epoch = vg->epoch;
+        VkBufferCopy ci = { 0, 0, vg->draw_info.size < vg->draw_info_prev.size ? vg->draw_info.size : vg->draw_info_prev.size };
+        VkBufferCopy ca = { 0, 0, vg->draw_aux.size < vg->draw_aux_prev.size ? vg->draw_aux.size : vg->draw_aux_prev.size };
+        vkCmdCopyBuffer(cmd, vg->draw_info.buffer, vg->draw_info_prev.buffer, 1, &ci);
+        vkCmdCopyBuffer(cmd, vg->draw_aux.buffer, vg->draw_aux_prev.buffer, 1, &ca);
+        vg_barrier(cmd);
+    }
     uint32_t max_depth = 1;
     for (uint32_t i = 0; i < vg->asset_count; i++) {
         vg_asset* a = vg->assets[i];
@@ -474,7 +488,8 @@ bool sg_scene_get_virtual_draw_data(sg_scene* s, sg_scene_draw_data* out)
     out->vertices = vg->pool.address; out->indices = vg->pool.buffer;
     out->draws = vg->draws.buffer; out->counts = vg->counts.buffer; out->draw_cap = vg->draw_capacity;
     out->counts_gated_offset = (VkDeviceSize)vg->draw_lists * 4;
-    out->draw_info = vg->draw_info.address; out->draw_aux = vg->draw_aux.address;
+    out->draw_info = vg->draw_info_prev.buffer ? vg->draw_info_prev.address : vg->draw_info.address;
+    out->draw_aux = vg->draw_aux_prev.buffer ? vg->draw_aux_prev.address : vg->draw_aux.address;
     out->source_ids = vg->pool.address + (uint64_t)vg->pool_slots * SG_VG_PAGE_BYTES;
     if (s->geometry_debug && vg->debug_header.buffer) {
         out->debug_draw_info = vg->debug_info.address;
@@ -496,7 +511,8 @@ void scene_vg_bindings(sg_scene* s, sg_bind* bindings, uint32_t count)
         case 10: bindings[i].buffer = &vg->counts; bindings[i].range = 0; break;
         /* Native pipelines only consume lists 0..3. Hook lists use BDA and do not need a
            descriptor spanning every variant (which may exceed maxStorageBufferRange). */
-        case 18: bindings[i].buffer = &vg->draw_info; bindings[i].range = (VkDeviceSize)4 * vg->draw_capacity * 8; break;
+        case 18: bindings[i].buffer = vg->draw_info_prev.buffer ? &vg->draw_info_prev : &vg->draw_info;
+                 bindings[i].range = (VkDeviceSize)4 * vg->draw_capacity * 8; break;
     }
 }
 

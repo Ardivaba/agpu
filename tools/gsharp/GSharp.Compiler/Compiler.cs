@@ -95,7 +95,12 @@ public static class GsCompiler
 		}
 		foreach ( var src in sources )
 		{
-			var tree = CSharpSyntaxTree.ParseText( src.Text, parse, path: src.Shown, encoding: Encoding.UTF8 );
+#if GSHARP_ANALYZER
+			var text = src.Text;
+#else
+			var text = UiParts.Split( src.Text, src.Shown, parse );   // a big screen UI in parts (UiParts.cs)
+#endif
+			var tree = CSharpSyntaxTree.ParseText( text, parse, path: src.Shown, encoding: Encoding.UTF8 );
 			trees.Add( tree );
 			shownOf[tree] = src.Shown;
 			rootOf.TryGetValue( src.Shown, out var root );

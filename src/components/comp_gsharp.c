@@ -227,6 +227,9 @@ static bool compiler_stamp(char* out, size_t cap, const char* tools)
     uint64_t h = 1469598103934665603ull;
     bool found = false;
     if (!compiler_metadata(&h, &found, tools) || !found) return false;
+    /* switches the compiler reads from the environment change what it generates too (SGPU_UI_PARTS=0: no UI parts) */
+    const char* parts = getenv("SGPU_UI_PARTS");
+    h = sg_hash64(parts ? parts : "", parts ? strlen(parts) : 0, h);
     snprintf(out, cap, "%016llx", (unsigned long long)h);
     return true;
 }

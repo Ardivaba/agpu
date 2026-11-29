@@ -62,6 +62,8 @@ static class Rules
 		foreach ( var root in funcs.Where( IsParallel ) )
 		{
 			var what = root.IsKernel ? "kernel" : "OnPhysicsBody";
+			// the compiler's own UI parts (UiParts.cs): one thread per instance, right after OnUpdate, the UI's state carried
+			var uiPart = root.IsKernel && root.Key.Symbol is IMethodSymbol pm && System.Text.RegularExpressions.Regex.IsMatch( pm.Name, @"^SgUiPart\d+_$" );
 			var seen = new HashSet<Func>();
 			var stack = new Stack<Func>();
 			stack.Push( root );
@@ -72,8 +74,9 @@ static class Rules
 				foreach ( var (where, w) in f.Writes )
 					if ( SingleWriter.Contains( w ) )
 						u.Error( where, $"{what} '{Display( root )}' can't change {w}: it runs on many GPU threads at once (change it in OnFixedUpdate / OnUpdate)" );
-				foreach ( var (where, w) in f.UiCalls )
-					u.Error( where, $"{what} '{Display( root )}' can't call '{w}': the UI runs in OnUpdate" );
+				if ( !uiPart )
+					foreach ( var (where, w) in f.UiCalls )
+						u.Error( where, $"{what} '{Display( root )}' can't call '{w}': the UI runs in OnUpdate" );
 				foreach ( var c in f.Calls ) if ( byKey.TryGetValue( c, out var cf ) ) stack.Push( cf );
 			}
 		}

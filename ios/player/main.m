@@ -20,7 +20,8 @@
  * relative paths under Documents), --quit-after N (frames, then exit: tests), --tools DIR (a development build with
  * compilers: Catalyst), --log-fps (one "SGPU_IOS {json}" line a second on stdout), --orientation portrait|landscape
  * (turns the interface at start), --rotate-at N (turns it to the other one at frame N: rotation tests),
- * --dump-components FILE (every component's record as JSON when --quit-after ends the run).
+ * --dump-components FILE (every component's record as JSON when --quit-after ends the run), --tap "F:X:Y;..." (a finger
+ * down at frame F and up 4 frames later, X / Y as fractions of the view from its top left: tests press on-screen buttons).
  */
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -34,7 +35,7 @@
 /* ------------------------------------------------------------------ options */
 
 typedef struct options {
-    char scene[256], screenshot[1024], tools[1024], orientation[16], dump[1024];
+    char scene[256], screenshot[1024], tools[1024], orientation[16], dump[1024], taps[512];
     double render_scale, fps;
     long long frames, quit_after, rotate_at;
     bool log_fps;
@@ -64,7 +65,7 @@ static void parse_args(options* o)
         const char* a = args[i].UTF8String;
         const char* v = i + 1 < args.count ? args[i + 1].UTF8String : NULL;
 #define STR(name, field) if (!strcmp(a, name) && v) { snprintf(o->field, sizeof o->field, "%s", v); i++; continue; }
-        STR("--scene", scene) STR("--screenshot", screenshot) STR("--tools", tools) STR("--orientation", orientation) STR("--dump-components", dump)
+        STR("--scene", scene) STR("--screenshot", screenshot) STR("--tools", tools) STR("--orientation", orientation) STR("--dump-components", dump) STR("--tap", taps)
 #undef STR
         if (!strcmp(a, "--render-scale") && v) { o->render_scale = atof(v); i++; }
         else if (!strcmp(a, "--fps") && v) { o->fps = atof(v); i++; }
@@ -320,6 +321,17 @@ static uint32_t js_key(long hid)
     sg_game_update(g_game, dt);
     if (sg_game_render(g_game, g_view) != SG_OK) fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
     _frames++;
+    if (g_opt.taps[0]) {   /* --tap: scripted fingers */
+        for (const char* t = g_opt.taps; t && *t;) {
+            long long f = 0; float fx = 0, fy = 0;
+            if (sscanf(t, "%lld:%f:%f", &f, &fx, &fy) == 3 && (_frames == f || _frames == f + 4)) {
+                float x = fx * (float)_w, y = (1.0f - fy) * (float)_h;
+                sg_input_touch(g_game, 0x7a9ull + (uint64_t)f, _frames == f ? SG_TOUCH_BEGAN : SG_TOUCH_ENDED, x, y, 0, 0);
+            }
+            t = strchr(t, ';');
+            if (t) t++;
+        }
+    }
     if (g_opt.rotate_at && _frames == g_opt.rotate_at) {
         uint32_t o = [self orientation];
         bool land = o == SG_ORIENTATION_LANDSCAPE || o == SG_ORIENTATION_LANDSCAPE_RIGHT;

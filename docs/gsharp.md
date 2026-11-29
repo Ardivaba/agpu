@@ -633,6 +633,19 @@ happened; your component keeps the values in its fields. Example: `examples/ui-k
 a scoreboard, a minimap feed, a world kiosk). Runtime: [src/ui/README.md](../src/ui/README.md). Test:
 `node tests/ui/run.mjs`.
 
+**Big UIs compile in parts.** When `OnUpdate` ends by drawing one of several screens (`Ui.Begin(); ... if ( Page == 2 )
+Hud(); else Menu(); Ui.End();`), the compiler splits it: each screen (and a page a screen ends with, e.g. a settings page
+`Menu` ends with) becomes its own program that runs right after the frame's OnUpdate with the UI state carried over, so no
+single GPU program holds the whole UI (some phone drivers take minutes over a 200 KB program). The pictures are the same;
+a screen's field changes land after every type's OnUpdate instead of during this one. Screens are this class's void
+methods called only from those tails, with value arguments (int, float, bool, vectors, Color, a Rect passed by name).
+Only a big UI is split: when the code `OnUpdate` reaches is about 128 KB of SPIR-V or more (4 500 characters of method
+bodies; UI Kit's GameUi reaches 8 100), or when the class says `[UiParts]`; `[UiParts( false )]` keeps it whole whatever
+its size. **Timing note:** a split screen runs after every component type's `OnUpdate` of the frame, so the fields it
+writes (a page change, a counter) are seen by other types one frame later than an unsplit screen's would be, and its UI
+records are reserved after theirs. A small UI keeps today's behaviour exactly. `SGPU_UI_PARTS=0` turns splitting off
+(the generated code is regenerated when it changes). Source: `tools/gsharp/GSharp.Compiler/UiParts.cs`.
+
 ```csharp
 [Local] public float Volume = 0.8f;
 [Local] public int Page;

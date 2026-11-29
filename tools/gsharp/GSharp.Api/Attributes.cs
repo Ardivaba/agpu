@@ -100,6 +100,14 @@ namespace Sandbox.Gpu
 	public sealed class SizeAttribute : Attribute { public SizeAttribute( int length ) { } }
 
 	/// <summary>
+	/// On a GpuComponent: split (true) or never split (false) its screen UI into parts, whatever its size. Without it the
+	/// compiler splits an OnUpdate that ends by drawing one of several screens only when the UI code it reaches is big
+	/// (docs/gsharp.md "Big UIs compile in parts").
+	/// </summary>
+	[AttributeUsage( AttributeTargets.Class )]
+	public sealed class UiPartsAttribute : Attribute { public UiPartsAttribute( bool split = true ) { } }
+
+	/// <summary>
 	/// On a component with Animate: the scratch each instance gets. Joints: the most joints a skeleton it animates has
 	/// (more are left at rest; default 96). Poses: how many scratch poses one Animate call may hold at once (default 8).
 	/// GPU memory per instance is about Joints × (Poses × 48 + 160) bytes.

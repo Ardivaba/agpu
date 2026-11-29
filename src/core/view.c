@@ -507,7 +507,9 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
     if (v->surface_lost) return 1;   /* the app is in the background: nothing to draw into */
     sg_view_pace(v);
     view_frame* f = &v->frames[v->slot];
-    sg_result r = sg_timeline_wait(ctx, f->done);
+    /* indirect draws read on the CPU (indirect_emu.c: the iOS simulator) take their arguments from what the GPU wrote
+       last: everything submitted must have finished, or a frame still running hands over half-written lists */
+    sg_result r = sg_timeline_wait(ctx, ctx->core->emulate_indirect ? sg_timeline_last_submitted(ctx) : f->done);
     if (r) return r;
 
     v->acquired = false;

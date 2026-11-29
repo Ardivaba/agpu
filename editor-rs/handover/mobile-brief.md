@@ -53,3 +53,10 @@ emulator, the iOS simulator, or headless with a picture you looked at), not when
 - basedefense-responsive: a41f66a8c0864776d (works in ~/workspace/basedefense, a consumer of the touch / display APIs)
 - blast: ad08ddd4fe057dc86 (makes ~/workspace/office-blast, the party Office floor as a standalone cross-platform game)
 - lead: talk to the lead by finishing your turn with a report, or message the lead's session.
+
+## Standing rules added by the developer (29 Nov)
+
+- No sound out loud, ever: every run silenced (SGPU_AUDIO_BACKEND=null SGPU_AUDIO_SILENT=1, emulator -no-audio,
+  Chrome --mute-audio).
+- Emulators and simulators are booted only for a check that needs them and shut down right after; none idle.
+- One heavy job at a time on the Mac: `editor-rs/tools/slot --exclusive`.

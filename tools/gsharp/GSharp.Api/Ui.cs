@@ -140,6 +140,10 @@ namespace Sandbox.Gpu
 		public static void BeginWorld( Vector3 position, Rotation rotation, Vector2 size, float inchesPerUnit = 0.1f, int id = 0 ) { }
 		/// <summary>Ends the UI of this frame (stores hover, focus and transitions for the next one).</summary>
 		[Glsl( "sgUiEnd()" )] public static void End() { }
+		// (the compiler's UI parts, Compiler/UiParts.cs: a split OnUpdate stashes the UI state into the hidden field
+		// SgUiStash_ and a part's kernel takes it back; not for game code)
+		[Glsl( "SG_UI_STASH_SAVE(SgUiStash_)" )] public static void Stash_() { }
+		[Glsl( "SG_UI_STASH_LOAD(SgUiStash_)" )] public static void Unstash_() { }
 
 		// ---------------------------------------------------------------- state
 		/// <summary>The space to lay out in: the screen's safe area (all of it on a desktop; on a phone what the notch,

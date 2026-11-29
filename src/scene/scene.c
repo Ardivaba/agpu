@@ -1228,10 +1228,17 @@ static sg_result ensure_draw_cap(sg_scene* s)
     if (r) return r;
     r = sg_buffer_create(s->ctx, (VkDeviceSize)cap * lists * 8, 0, SG_MEM_GPU, &di);
     if (r) { sg_buffer_destroy(s->ctx, &d); return r; }
+    /* indirect draws read on the CPU (the iOS simulator): the draws take last frame's records, so last frame's draw_info */
+    sg_buffer dip = { 0 };
+    if (s->ctx->core->emulate_indirect && (r = sg_buffer_create(s->ctx, (VkDeviceSize)cap * lists * 8, 0, SG_MEM_GPU, &dip))) {
+        sg_buffer_destroy(s->ctx, &d); sg_buffer_destroy(s->ctx, &di); return r;
+    }
     scene_retire_buffer(s, &s->draws);
     scene_retire_buffer(s, &s->draw_info);
+    scene_retire_buffer(s, &s->draw_info_prev);
     s->draws = d;
     s->draw_info = di;
+    s->draw_info_prev = dip;
     s->draw_cap = cap;
     s->draw_lists = lists;
     return SG_OK;
@@ -1257,7 +1264,7 @@ void sg_scene_get_draw_data(sg_scene* s, sg_scene_draw_data* o)
     o->skinverts = s->skinverts.address;
     o->skinmats = s->skinmats_gpu.address;
     o->skins = s->skins_gpu.address;
-    o->draw_info = s->draw_info.address;
+    o->draw_info = s->draw_info_prev.buffer ? s->draw_info_prev.address : s->draw_info.address;
     o->claims = s->claims.address;
     o->shadow = &s->shadow;
     o->shadow_sampler = s->samp_nearest;
@@ -1430,7 +1437,7 @@ void sg_scene_destroy(sg_scene* s)
     scene_text_destroy(s);
     scene_skin_destroy(s);
     sg_buffer* bufs[] = { &s->vertices, &s->indices, &s->instances, &s->meshes_gpu, &s->submeshes_gpu, &s->materials_gpu,
-                          &s->lights_gpu, &s->entity_map, &s->gizmos_gpu, &s->camera_gpu, &s->pool_gpu, &s->overlay_gpu, &s->draws, &s->counts, &s->draw_info, &s->claims };
+                          &s->lights_gpu, &s->entity_map, &s->gizmos_gpu, &s->camera_gpu, &s->pool_gpu, &s->overlay_gpu, &s->draws, &s->counts, &s->draw_info, &s->draw_info_prev, &s->claims };
     for (size_t i = 0; i < sizeof bufs / sizeof bufs[0]; i++) sg_buffer_destroy(ctx, bufs[i]);
     for (int k = 0; k < SCENE_TEX_KINDS; k++) sg_image_destroy(ctx, &s->tex[k].gpu);
     for (uint32_t i = 0; i < s->mesh_count; i++) scene_mesh_free_data(&s->meshes[i]);
