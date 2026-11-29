@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "about": "Stable GPU component type ids, append-only: keep this file with the sources. Generated shaders address component storage by these ids.",
+  "types": {
+    "Ball": 0,
+    "Door": 1,
+    "Surface": 2,
+    "Switch": 3,
+    "Town": 4,
+    "Emitter": 5,
+    "Drift": 6,
+    "Flicker": 7,
+    "Person": 8,
+    "Sway": 9,
+    "Prop": 10,
+    "Look": 11
+  }
+}

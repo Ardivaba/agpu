@@ -82,6 +82,10 @@ int main(int argc, char** argv)
     if (!local) { opts.target_axes = ufbx_axes_right_handed_y_up; opts.target_unit_meters = 1.0f; }
     if (rig) opts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
     opts.generate_missing_normals = true;
+    // --local is what a Unity prefab's MeshFilter references: Unity bakes a node's rotation / scaling pivots into its
+    // mesh (the node's origin moves to the pivot). Synty's Apocalypse buildings (Church_01, House_03) are authored with
+    // the geometry 50-130 m away and a pivot at the footprint: without this they land that far off in the prefab.
+    if (local) opts.pivot_handling = UFBX_PIVOT_HANDLING_ADJUST_TO_PIVOT;
     ufbx_error error;
     ufbx_scene* s = ufbx_load_file(argv[1], &opts, &error);
     if (!s) { char msg[1024]; ufbx_format_error(msg, sizeof msg, &error); fprintf(stderr, "%s\n", msg); return 1; }

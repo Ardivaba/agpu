@@ -171,6 +171,7 @@ struct sg_audio {
     uint32_t    cached_files;
     int         channel_shot[SG_AUDIO_CHANNELS];   /* SG_AUDIO_CHANNEL: the last one-shot per channel (index into shots, -1) */
     shot_voice  shots[SG_AUDIO_MAX_SHOTS];
+    uint64_t    shots_stolen, shots_dropped;   /* the voice budget at work (shot_alloc) */
     float       listener_pos[3];
     float       listener_fwd[3];
     stream_source stream[SG_AUDIO_STREAMS];
@@ -306,6 +307,13 @@ void sg_audio_set_tap(sg_audio_tap_fn fn, void* user)
 static void master_process(void* user, float* frames, ma_uint64 count)
 {
     sg_audio* a = (sg_audio*)user;
+    /* a non-finite sample from anywhere in the graph would poison the limiter's block and the device: it is silence */
+    {
+        const ma_uint64 n = count * (ma_uint64)a->channels;
+        float acc = 0.0f;
+        for (ma_uint64 i = 0; i < n; i++) acc += frames[i] * 0.0f;
+        if (acc != acc) for (ma_uint64 i = 0; i < n; i++) if (!(frames[i] - frames[i] == 0.0f)) frames[i] = 0.0f;
+    }
     if (a->limiter) limiter_process(a->limiter, frames, count);
     if (!atomic_load(&g_tap_fn)) return;
     atomic_fetch_add(&g_tap_busy, 1);
@@ -1006,11 +1014,31 @@ static void shot_free(sg_audio* a, shot_voice* v)
     v->used = 0;
 }
 
-static int shot_alloc(sg_audio* a)
+/* how loud a one-shot is at the listener now: its level by distance (what the voice budget compares) */
+static float shot_loudness(const sg_audio* a, const shot_voice* v)
+{
+    float l = v->sp >= 0 ? v->level * v->sp_gain : v->base;
+    if (v->free_at > 0 || v->cut_at > 0) l *= 0.25f;   /* already on its way out */
+    if (v->slot >= 0) l *= 2.0f;                       /* a slot's or a channel's voice: the game follows it */
+    const double age = a->now - v->born;
+    if (age > 0.5) l *= (float)(0.5 / age);            /* a long tail is mostly heard already */
+    return l;
+}
+
+/* The voice budget: a free voice, else the quietest one if it is quieter than the newcomer (loudness x distance),
+   else -1: the newcomer is the quietest and is not played. Two hundred footsteps at once keep the loudest
+   SG_AUDIO_MAX_SHOTS; loops, streams and the rest of the mix are never touched. */
+static int shot_alloc(sg_audio* a, float loud)
 {
     for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) if (!a->shots[i].used) return i;
-    /* steal the oldest finished-or-not voice: the first one (simple, rare) */
-    int victim = 0;
+    int victim = -1;
+    float least = loud;
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
+        const float l = shot_loudness(a, &a->shots[i]);
+        if (l < least) { least = l; victim = i; }
+    }
+    if (victim < 0) { a->shots_dropped++; return -1; }
+    a->shots_stolen++;
     shot_free(a, &a->shots[victim]);
     return victim;
 }
@@ -1019,8 +1047,14 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
                      float through, float cut, float send, const sg_event* ev)
 {
     sound_def* d = (sound_def*)def_get(a, sound);
+    static int trace = -1;   /* SGPU_AUDIO_TRACE=1: every one-shot as it starts */
+    if (trace < 0) { const char* e = getenv("SGPU_AUDIO_TRACE"); trace = e && e[0] == '1'; }
+    if (trace) fprintf(stderr, "[audio] t %.3f one-shot %d%s at (%.0f %.0f %.0f) vol %.2f range %.0f slot %d\n", a->now, sound, d ? "" : " (no such sound)", x, y, z, volume, range, slot);
     if (!d || !a->engine_ok) return -1;
-    int i = shot_alloc(a);
+    float gain, pan;
+    place(a, d, flat, x, y, z, range, &gain, &pan);
+    int i = shot_alloc(a, d->volume * volume * (flat || d->ui ? 1.0f : gain) * (slot >= 0 ? 2.0f : 1.0f));
+    if (i < 0) return -1;
     shot_voice* v = &a->shots[i];
     ma_uint32 flags = 0;
     const char* file = pick_file(a, d, &flags);
@@ -1032,8 +1066,6 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
     v->fade = 0;
     v->slot = slot;
     v->born = a->now;
-    float gain, pan;
-    place(a, d, flat, x, y, z, range, &gain, &pan);
     ma_sound_set_pan_mode(&v->sound, ma_pan_mode_pan);
     ma_sound_set_pan(&v->sound, pan);
     v->level = d->volume * volume;

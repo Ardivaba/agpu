@@ -25,6 +25,7 @@
  * triple buffers, IRs are built elsewhere (a worker thread, or inline for a capture) and handed over by an atomic
  * pointer, retired ones go back through a single-producer ring.
  */
+#include <stddef.h>
 #include "spatial.h"
 #include "spatial_internal.h"
 #include "dsp.h"
@@ -301,6 +302,11 @@ struct sg_spatial {
     float      t60[8], t60_now[8];
     float      late_dir[3], late_dir_now[3];
     int        have_t60;
+    /* the listener's own response (a source at the ears, acoustic slot 64): what a new voice starts from when no
+       source near it has results yet (sg_spatial_set_room); room_ok is cleared when the listener jumps */
+    sp_job     room_job;
+    float      room_lat[8], room_late_mean, room_early_mean;
+    int        room_ok;
     float      tone_db_now[8];
     int        tone_live;
     dsp_geq    line_eq[FDN_N];
@@ -1171,6 +1177,35 @@ uint32_t sg_spatial_voice_begin_at(sg_spatial* sp, uint32_t index, uint32_t gen3
     g->dirty = 1;
     if (pos_head_m) { memcpy(g->wpos, w, sizeof w); g->wpos_ok = 1; }
     if (sp_trace()) fprintf(stderr, "[spatial] voice %u: index %u at (%.1f %.1f %.1f), %s %d\n", g->serial, index, w[0], w[1], w[2], from >= 0 ? "borrows from" : "fresh", from);
+    if (from < 0 && pos_head_m && g->acoustic && sp->room_ok) {
+        /* nothing near has results: the room the listener stands in (its own response). A clap, a step or a shout
+           near the player is in that room; one far off is heard through walls the direct path will find in two or
+           three frames, but with the room's answer rather than bone dry meanwhile */
+        sp_job* j = &sp->job[index * 3 + sp->job_tb[index].back];
+        *j = sp->room_job;
+        j->serial = g->serial;
+        const float d = sqrtf(pos_head_m[0] * pos_head_m[0] + pos_head_m[1] * pos_head_m[1] + pos_head_m[2] * pos_head_m[2]);
+        j->t_dir = d / SG_SPATIAL_SPEED;
+        /* the room's answer is for a source 1 m from the ears; this one is d away, and the renderer scales every
+           voice's IR by falloff x d (its histogram carries the physical 1 / d^2): without 1 / d^2 here a fresh sound
+           30 m off rang 30 dB too loud */
+        const float dd = d > 1.0f ? d : 1.0f, k2 = 1.0f / (dd * dd), k1 = 1.0f / dd;
+        for (uint32_t i = 0; i < j->bins * 32; i++) j->data[i] *= k2;
+        for (int k = 0; k < j->n_spec; k++) for (int b = 0; b < 8; b++) j->spec[k].gain[b] *= k1;
+        tb_publish(&sp->job_tb[index]);
+        g->last_job = *j;
+        g->has_job = 1;
+        g->n_spec = j->n_spec;   /* its echoes until its own paths come (set_reflections copies them into later jobs) */
+        memcpy(g->spec, j->spec, sizeof(sg_spatial_path) * (size_t)j->n_spec);
+        for (int b = 0; b < 8; b++) g->late[b] = sp->room_lat[b] * k2;
+        g->late_mean = sp->room_late_mean * k2;
+        g->early_mean = sp->room_early_mean * k2;
+        g->has_refl = 1;
+        if (sp_trace()) fprintf(stderr, "[spatial] voice %u: starts from the listener's room\n", g->serial);
+#if SP_THREADS
+        worker_wake(sp);
+#endif
+    }
     if (from >= 0) {
         const struct sp_game* o = &sp->g[from];
         sp_job* j = &sp->job[index * 3 + sp->job_tb[index].back];
@@ -1259,8 +1294,10 @@ void sg_spatial_set_listener(sg_spatial* sp, const float pos[3], const float fwd
        records that came after the jump (records are head-relative and arrive every frame, the pose an update or two
        later), so nobody borrows from them until their next record (sg_spatial_voice_begin_at) */
     const float jx = pos[0] - sp->lpos[0], jy = pos[1] - sp->lpos[1], jz = pos[2] - sp->lpos[2];
-    if (jx * jx + jy * jy + jz * jz > 4.0f)
+    if (jx * jx + jy * jy + jz * jz > 4.0f) {
         for (int i = 0; i < SG_SPATIAL_SOURCES; i++) sp->g[i].wpos_ok = 0;
+        sp->room_ok = 0;   /* the room answer is the old place's until the next sg_spatial_set_room */
+    }
     memcpy(sp->rot, rot, sizeof rot);
     memcpy(sp->lpos, pos, sizeof sp->lpos);
     memcpy(sp->lfwd, f, sizeof sp->lfwd);
@@ -1365,6 +1402,39 @@ void sg_spatial_set_reflections(sg_spatial* sp, uint32_t index, uint32_t gen, co
 #if SP_THREADS
     worker_wake(sp);
 #endif
+}
+
+void sg_spatial_set_room(sg_spatial* sp, const float* data, uint32_t bins, float bin_s, const float late[8],
+                         const sg_spatial_path* spec, uint32_t n_spec)
+{
+    if (!sp || !data) return;
+    if (bins > SG_SPATIAL_MAX_BINS) bins = SG_SPATIAL_MAX_BINS;
+    if (!(bin_s > 0.0f)) bin_s = 0.005f;
+    sp_job* j = &sp->room_job;
+    memset(j, 0, offsetof(sp_job, data));
+    j->bins = bins;
+    j->bin_s = bin_s;
+    /* the listener's early echoes (a wall 22 m off: a clap comes back 128 ms later) */
+    for (uint32_t k = 0; spec && k < n_spec && j->n_spec < SP_SPEC; k++)
+        if (spec[k].kind == SG_SPATIAL_PATH_SPECULAR) j->spec[j->n_spec++] = spec[k];
+    memcpy(j->data, data, sizeof(float) * bins * 32);
+    /* the early / late split as sg_spatial_set_reflections makes it, for a source at the ears */
+    const float end = (float)(sp->head * SP_B + sp->parts2 * SP_B2) / SP_FS;
+    float mean = 0.0f, early = 0.0f;
+    for (int b = 0; b < 8; b++) {
+        float e = late ? late[b] : 0.0f;
+        for (uint32_t k = 0; k < bins; k++) {
+            float t0 = (float)k * bin_s, t1 = t0 + bin_s;
+            float in = t1 <= end ? 1.0f : t0 >= end ? 0.0f : (end - t0) / bin_s;
+            early += in * data[(k * 8 + b) * 4] / 8.0f;
+            e += (1.0f - in) * data[(k * 8 + b) * 4];
+        }
+        sp->room_lat[b] = e > 0.0f ? e : 0.0f;
+        mean += sp->room_lat[b] / 8.0f;
+    }
+    sp->room_late_mean = mean;
+    sp->room_early_mean = early;
+    sp->room_ok = early + mean > 0.0f;
 }
 
 void sg_spatial_set_reverb(sg_spatial* sp, const float t60[8], const float sh_weight[4], float mixing_time_s)
@@ -1855,6 +1925,25 @@ static void run_block(sg_spatial* sp)
         }
         /* the tail's computation for this window ran with these same assignments (next_epoch in src_block) */
     }
+    /* a source with no IR at all (a fresh one-shot on an idle source) takes its first one at once: waiting for the
+       epoch and fading in over it left a clap with no early reflections for up to ~130 ms while the late reverb
+       came in on time (the "hole, then a loud tail" in a tiled bathroom). Nothing plays through it yet, so there is
+       nothing to crossfade; the tail of the window already computed misses it for at most one window. */
+    for (int i = 0; i < SG_SPATIAL_MAX_SOURCES; i++) {
+        sp_src* s = &sp->src[i];
+        if (s->ir || s->ir_old || s->has_next || !s->fdl_re) continue;
+        const sp_params* P = &sp->par[i][sp->par_tb[i].front];
+        if (!P->active || P->rank >= sp->conv_limit) continue;
+        sp_ir* nw = atomic_load(&sp->pending[i]);
+        if (!nw || nw->serial != s->serial) continue;
+        nw = atomic_exchange(&sp->pending[i], NULL);
+        if (!nw) continue;
+        if (nw->serial != s->serial) { retire_push(sp, nw); continue; }
+        s->ir = nw;
+        s->fading = 0;
+        s->drop = 0;
+        if (sp_trace()) fprintf(stderr, "[spatial] block %llu: source %d first IR at once\n", (unsigned long long)sp->blocks, i);
+    }
 
     int active = 0, convs = 0;
     for (int i = 0; i < SG_SPATIAL_SOURCES; i++) {
@@ -1987,6 +2076,30 @@ static void run_block(sg_spatial* sp)
         }
     }
     for (int n = 0; n < SP_B; n++) sp->leg_blk[n * 2] = sp->leg_blk[n * 2 + 1] = sp->leg[n];
+    /* never a poisoned bus: a non-finite sample (a NaN from a degenerate input) would ring forever in the FDN's
+       feedback and, summed into the master, silence every sound of the game. The block goes out silent and the
+       recursive state (FDN lines and filters) starts again; FIR state (delay lines, partitions) washes out by itself */
+    {
+        float acc = 0.0f;
+        for (int n = 0; n < SP_B * nch; n++) acc += sp->out_blk[n] * 0.0f;
+        for (int n = 0; n < SP_B * 2; n++) acc += sp->leg_blk[n] * 0.0f;
+        if (acc != acc) {
+            memset(sp->out_blk, 0, sizeof(float) * SP_B * (size_t)nch);
+            memset(sp->leg_blk, 0, sizeof(float) * SP_B * 2);
+            sp_fdn* f = &sp->fdn;
+            for (int i = 0; i < FDN_N; i++) memset(f->line[i], 0, sizeof(float) * (size_t)f->len[i]);
+            memset(f->pre, 0, sizeof(float) * (size_t)f->pre_len);
+            memset(f->st, 0, sizeof f->st);
+            memset(f->tone, 0, sizeof f->tone);
+            for (int i = 0; i < SG_SPATIAL_SOURCES; i++) {
+                sp_src* q = &sp->src[i];
+                if (q->line) memset(q->line, 0, sizeof(float) * SP_LINE);
+                if (q->fdl_re) { memset(q->fdl_re, 0, sizeof(float) * SP_MAXP * SP_K); memset(q->fdl_im, 0, sizeof(float) * SP_MAXP * SP_K); }
+                if (q->fdl2_re) { memset(q->fdl2_re, 0, sizeof(float) * SP_MAXP2 * SP_K2); memset(q->fdl2_im, 0, sizeof(float) * SP_MAXP2 * SP_K2); }
+            }
+            sp->stats.nan_resets++;
+        }
+    }
 
     sp->epoch_pos = (sp->epoch_pos + 1) % E;
     sp->blocks++;

@@ -1,0 +1,414 @@
+{
+  "info": {
+    "name": "Audio Town",
+    "description": "Hollow Creek: a small town after the end, built from Synty's POLYGON Apocalypse, where every place is there to be heard."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "components": "Code",
+    "scenes": {
+      "town": "scenes/town.json"
+    },
+    "scene": "town",
+    "maxInstances": 8192,
+    "physics": {
+      "maxBodies": 512,
+      "maxQueries": 64,
+      "substeps": 2,
+      "cellSize": 16,
+      "maxRagdolls": 0
+    },
+    "audio": {
+      "acoustics": {
+        "quality": "medium"
+      },
+      "materials": {
+        "concrete": {
+          "transmissionLossDb": [
+            19,
+            20,
+            22,
+            25,
+            29,
+            32.5,
+            35,
+            37.5
+          ]
+        },
+        "brick": {
+          "transmissionLossDb": [
+            15,
+            16,
+            18,
+            21,
+            24,
+            27.5,
+            30,
+            31.5
+          ]
+        },
+        "stone": {
+          "transmissionLossDb": [
+            20,
+            22,
+            24,
+            27.5,
+            31,
+            35,
+            37.5,
+            40
+          ]
+        },
+        "plaster": {
+          "transmissionLossDb": [
+            7,
+            9,
+            13,
+            17,
+            20,
+            21.5,
+            19,
+            22
+          ]
+        },
+        "wood": {
+          "transmissionLossDb": [
+            8,
+            9,
+            10,
+            11.5,
+            13,
+            14.5,
+            13.5,
+            15
+          ]
+        },
+        "glass": {
+          "transmissionLossDb": [
+            6.5,
+            8,
+            10,
+            12,
+            14,
+            15.5,
+            12,
+            14
+          ]
+        },
+        "metal": {
+          "transmissionLossDb": [
+            4,
+            6,
+            9,
+            12,
+            15,
+            18,
+            21,
+            23
+          ]
+        },
+        "carpet": {
+          "transmissionLossDb": [
+            1,
+            1,
+            1.5,
+            1.5,
+            2,
+            2.5,
+            3,
+            3.5
+          ]
+        },
+        "curtain": {
+          "transmissionLossDb": [
+            0.5,
+            0.5,
+            1,
+            1,
+            1.5,
+            2,
+            2.5,
+            3
+          ]
+        },
+        "tile": {
+          "transmissionLossDb": [
+            15,
+            16,
+            18,
+            21,
+            24,
+            27.5,
+            30,
+            31.5
+          ]
+        },
+        "fabric": {
+          "transmissionLossDb": [
+            1,
+            1.5,
+            2,
+            2.5,
+            3,
+            3.5,
+            4,
+            4.5
+          ]
+        },
+        "door": {
+          "absorption": [
+            0.15,
+            0.15,
+            0.11,
+            0.1,
+            0.07,
+            0.06,
+            0.07,
+            0.07
+          ],
+          "scattering": [
+            0.1,
+            0.15,
+            0.2
+          ],
+          "transmissionLossDb": [
+            16,
+            18,
+            20,
+            23,
+            26,
+            29,
+            27,
+            30
+          ]
+        },
+        "pane": {
+          "absorption": [
+            0.35,
+            0.35,
+            0.25,
+            0.18,
+            0.12,
+            0.07,
+            0.04,
+            0.04
+          ],
+          "scattering": [
+            0.02,
+            0.04,
+            0.05
+          ],
+          "transmissionLossDb": [
+            13,
+            16,
+            20,
+            24,
+            28,
+            31,
+            24,
+            28
+          ]
+        },
+        "roof": {
+          "absorption": [
+            0.12,
+            0.12,
+            0.18,
+            0.28,
+            0.35,
+            0.35,
+            0.3,
+            0.3
+          ],
+          "scattering": [
+            0.1,
+            0.2,
+            0.3
+          ],
+          "transmissionLossDb": [
+            4,
+            6,
+            9,
+            12,
+            15,
+            18,
+            21,
+            23
+          ]
+        },
+        "steeldoor": {
+          "absorption": [
+            0.05,
+            0.05,
+            0.05,
+            0.04,
+            0.04,
+            0.04,
+            0.05,
+            0.05
+          ],
+          "scattering": [
+            0.05,
+            0.1,
+            0.15
+          ],
+          "transmissionLossDb": [
+            25,
+            28,
+            32,
+            36,
+            40,
+            44,
+            46,
+            48
+          ]
+        }
+      }
+    },
+    "events": {
+      "sounds": [
+        "sounds/piano.ogg",
+        "sounds/music.ogg",
+        "sounds/radio.ogg",
+        "sounds/organ.ogg",
+        "sounds/murmur.ogg",
+        "sounds/tv.ogg",
+        "sounds/fire.ogg",
+        "sounds/ceiling_fan.ogg",
+        "sounds/compressor.ogg",
+        "sounds/machine.ogg",
+        "sounds/vent.ogg",
+        "sounds/light_buzz.ogg",
+        "sounds/clock.ogg",
+        "sounds/kettle.ogg",
+        "sounds/rain.ogg",
+        "sounds/fan.ogg",
+        "sounds/canyon_wind.ogg",
+        "sounds/water_tower.ogg",
+        "sounds/birds.ogg",
+        "sounds/insects.ogg",
+        "sounds/car.ogg",
+        "sounds/drip-1.wav",
+        "sounds/drip-2.wav",
+        "sounds/drip-3.wav",
+        "sounds/cave_drip-1.wav",
+        "sounds/cave_drip-2.wav",
+        "sounds/cave_drip-3.wav",
+        "sounds/glass-1.wav",
+        "sounds/glass-2.wav",
+        "sounds/glass-3.wav",
+        "sounds/hammer-1.wav",
+        "sounds/hammer-2.wav",
+        "sounds/hammer-3.wav",
+        "sounds/weld-1.wav",
+        "sounds/weld-2.wav",
+        "sounds/air_tool-1.wav",
+        "sounds/air_tool-2.wav",
+        "sounds/creak-1.wav",
+        "sounds/creak-2.wav",
+        "sounds/creak-3.wav",
+        "sounds/bell.wav",
+        "sounds/thunder-1.wav",
+        "sounds/thunder-2.wav",
+        "sounds/dog-1.wav",
+        "sounds/dog-2.wav",
+        "sounds/step_wood-1.wav",
+        "sounds/step_wood-2.wav",
+        "sounds/step_wood-3.wav",
+        "sounds/step_wood-4.wav",
+        "sounds/step_dirt-1.wav",
+        "sounds/step_dirt-2.wav",
+        "sounds/step_dirt-3.wav",
+        "sounds/step_dirt-4.wav",
+        "sounds/step_gravel-1.wav",
+        "sounds/step_gravel-2.wav",
+        "sounds/step_gravel-3.wav",
+        "sounds/step_stone-1.wav",
+        "sounds/step_stone-2.wav",
+        "sounds/step_stone-3.wav",
+        "sounds/step_stone-4.wav",
+        "sounds/step_metal-1.wav",
+        "sounds/step_metal-2.wav",
+        "sounds/step_metal-3.wav",
+        "sounds/step_soft-1.wav",
+        "sounds/step_soft-2.wav",
+        "sounds/step_soft-3.wav",
+        "sounds/step_tile-1.wav",
+        "sounds/step_tile-2.wav",
+        "sounds/step_tile-3.wav",
+        "sounds/step_grass-1.wav",
+        "sounds/step_grass-2.wav",
+        "sounds/step_grass-3.wav",
+        "sounds/land-1.wav",
+        "sounds/land-2.wav",
+        "sounds/clap-1.wav",
+        "sounds/clap-2.wav",
+        "sounds/shout-1.wav",
+        "sounds/shout-2.wav",
+        "sounds/whistle.wav",
+        "sounds/ball_hard-1.wav",
+        "sounds/ball_hard-2.wav",
+        "sounds/ball_hard-3.wav",
+        "sounds/ball_wood-1.wav",
+        "sounds/ball_wood-2.wav",
+        "sounds/ball_metal-1.wav",
+        "sounds/ball_metal-2.wav",
+        "sounds/ball_soft-1.wav",
+        "sounds/ball_soft-2.wav",
+        "sounds/ball_glass-1.wav",
+        "sounds/ball_glass-2.wav",
+        "sounds/door_open-1.wav",
+        "sounds/door_open-2.wav",
+        "sounds/door_close-1.wav",
+        "sounds/door_close-2.wav",
+        "sounds/door_metal_open-1.wav",
+        "sounds/door_metal_open-2.wav",
+        "sounds/door_metal_close-1.wav",
+        "sounds/door_metal_close-2.wav",
+        "sounds/door_swing-1.wav",
+        "sounds/door_swing-2.wav",
+        "sounds/shutter.wav",
+        "sounds/switch.wav",
+        "sounds/lever.wav",
+        "sounds/machine_start.wav",
+        "sounds/machine_stop.wav",
+        "sounds/pump_handle-1.wav",
+        "sounds/pump_handle-2.wav",
+        "sounds/pump_handle-3.wav",
+        "sounds/pump_water.wav",
+        "sounds/diner_chatter.ogg",
+        "sounds/wind_chimes.ogg",
+        "sounds/flag.ogg",
+        "sounds/rain_tin.ogg",
+        "sounds/fridge.ogg",
+        "sounds/dribble.ogg",
+        "sounds/rumble.ogg",
+        "sounds/crow-1.wav",
+        "sounds/crow-2.wav",
+        "sounds/crow-3.wav",
+        "sounds/kids-1.wav",
+        "sounds/kids-2.wav",
+        "sounds/kids-3.wav",
+        "sounds/screen_door-1.wav",
+        "sounds/screen_door-2.wav",
+        "sounds/screen_door-3.wav",
+        "sounds/sign_creak-1.wav",
+        "sounds/sign_creak-2.wav",
+        "sounds/sign_creak-3.wav",
+        "sounds/cutlery-1.wav",
+        "sounds/cutlery-2.wav",
+        "sounds/cutlery-3.wav",
+        "sounds/truck.ogg",
+        "sounds/bell_tolls.wav",
+        "sounds/car_hero.ogg",
+        "sounds/generator_crank.wav",
+        "sounds/door_rattle-1.wav",
+        "sounds/door_rattle-2.wav",
+        "sounds/door_rattle-3.wav"
+      ],
+      "voices": 40,
+      "preload": true
+    }
+  }
+}

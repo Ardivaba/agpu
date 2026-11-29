@@ -120,6 +120,13 @@ pub struct Shell {
     pub focus: FocusHandle,
     pub(crate) started: Instant,
     last_frame: Option<Instant>,
+    /// Steps the game when the window gets no frames (covered, inactive, minimised: macOS stops drawing it, and the
+    /// game only advanced in render(): ~1 s a frame in a background window). Started on the first render.
+    ticker: Option<gpui::Task<()>>,
+    /// Held while playing: App Nap would throttle the ticker's timer in a background app.
+    no_nap: Option<gpui::ActivityGuard>,
+    /// Unseen steps since `unseen_since` (one stderr line every 5 s while the window gets no frames).
+    unseen: (u32, Option<Instant>),
     /// When the last render() returned its elements.
     render_end: Option<Instant>,
     numbers: Numbers,
@@ -273,6 +280,9 @@ impl Shell {
             focus: cx.focus_handle(),
             started: Instant::now(),
             last_frame: None,
+            ticker: None,
+            no_nap: None,
+            unseen: (0, None),
             render_end: None,
             numbers: Numbers::default(),
             shown: String::new(),
@@ -664,6 +674,26 @@ impl Shell {
         };
         let (w, h) = ((w * scale).round() as u32, (h * scale).round() as u32);
         (w >= 8 && h >= 8).then_some((w, h, scale))
+    }
+
+    /// The ticker's turn: while playing, a window that has had no frame for 50 ms (macOS draws no covered or hidden
+    /// window) still advances its game, its sound and its recorder tap, drawing only the small offscreen view.
+    fn unseen_step(&mut self, window: &mut Window) {
+        if !self.playing || self.last_frame.is_some_and(|last| last.elapsed() < std::time::Duration::from_micros(14_800)) {
+            return;
+        }
+        if self.render_end.is_some_and(|end| end.elapsed() < std::time::Duration::from_millis(50)) {
+            return;   // the window is drawing: render() steps the game
+        }
+        self.scene.game_shown = false;
+        let start = Instant::now();
+        self.step(window);
+        let since = *self.unseen.1.get_or_insert(start);
+        self.unseen.0 += 1;
+        if since.elapsed().as_secs_f64() >= 5.0 {
+            eprintln!("agpu-editor: no window frames: the game ran {} frames in {:.1} s unseen (last step {:.1} ms)", self.unseen.0, since.elapsed().as_secs_f64(), start.elapsed().as_secs_f64() * 1000.0);
+            self.unseen = (0, None);
+        }
     }
 
     /// One frame of the game: resize when the viewport changed, advance, render (and read back, in texture mode).
@@ -1066,6 +1096,19 @@ impl Render for Shell {
         self.assets_tick(window);
         let build_start = self.perf.lap("assets_tick", t);
         window.request_animation_frame();
+        if self.ticker.is_none() {
+            self.ticker = Some(cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_millis(4)).await;   // paced to 60 fps in unseen_step (a 16 ms timer was coalesced to ~50 ms in a background app)
+                    if this.update_in(cx, |shell, window, _| shell.unseen_step(window)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
+        if self.playing != self.no_nap.is_some() {
+            self.no_nap = self.playing.then(|| cx.background_executor().prevent_app_nap("A&GPU editor: the game is playing"));
+        }
 
         let button = |id: &'static str, label: &'static str, color: u32| div().id(id).px_3().py_1().rounded_md().bg(rgb(color)).cursor_pointer().text_sm().child(label);
         let scene_tools = self.scene_tools("top", false, cx);

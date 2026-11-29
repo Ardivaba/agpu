@@ -18,6 +18,7 @@
 #define AC_SLOTS          (AC_MAX_SOURCES + 1)   /* + the listener itself (index 64: the room's own response) */
 #define AC_MAX_MATERIALS  64
 #define AC_MAT_NONE       0xFFFFu
+#define AC_SKIP_BIT       0x20000u   /* instance material word: "acoustic": "none", not in the acoustic scene */
 #define AC_MAX_BINS       512        /* histogram bins internally (5 ms: 2.56 s); audio-dsp gets <= 64 */
 #define AC_TAPS           32         /* early specular candidates per source on the GPU */
 #define AC_MAX_PATHS      12

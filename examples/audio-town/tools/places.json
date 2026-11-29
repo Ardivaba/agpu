@@ -1,0 +1,1355 @@
+{
+ "start": {
+  "at": [
+   1.5,
+   0,
+   62
+  ],
+  "look": [
+   0,
+   -1
+  ]
+ },
+ "finishLooks": [
+  24,
+  25,
+  26,
+  27,
+  28
+ ],
+ "finishAcoustic": [
+  1,
+  5,
+  8,
+  6,
+  7
+ ],
+ "acoustic": [
+  "generic",
+  "concrete",
+  "brick",
+  "stone",
+  "plaster",
+  "wood",
+  "glass",
+  "metal",
+  "carpet",
+  "curtain",
+  "tile",
+  "grass",
+  "dirt",
+  "water",
+  "foliage",
+  "asphalt",
+  "fabric",
+  "foam",
+  "gravel",
+  "snow",
+  "sand",
+  "open",
+  "door",
+  "pane",
+  "roof",
+  "steeldoor"
+ ],
+ "places": [
+  {
+   "key": "closet",
+   "name": "Closet",
+   "listen": "1.8 x 1.7 m, full of clothes: hardly any room at all. Clap: it stops dead.",
+   "size": "1.7 x 1.8 x 2.9 m",
+   "made": "clothes (fabric)",
+   "main": "fabric",
+   "floor": "wood",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -13.99,
+     0.5,
+     1.995,
+     -12.275,
+     3.4,
+     3.785
+    ]
+   ],
+   "spot": [
+    -13.132,
+    0.5,
+    2.89
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    -12.015,
+    2.9,
+    2.645
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "bathroom",
+   "name": "Bathroom",
+   "listen": "Tile all round: bright, short and ringing. The dripping tap, the extractor fan.",
+   "size": "1.7 x 2.9 x 2.9 m",
+   "made": "tile",
+   "main": "tile",
+   "floor": "tile",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -13.99,
+     0.5,
+     -1.105,
+     -12.275,
+     3.4,
+     1.755
+    ]
+   ],
+   "spot": [
+    -12.59,
+    0.5,
+    1.195
+   ],
+   "look": [
+    -1,
+    0
+   ],
+   "sign": [
+    -12.015,
+    2.9,
+    0.145
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "bedroom",
+   "name": "Bedroom",
+   "listen": "Carpet, curtains, a bed: dead and intimate. The landlady's TV comes through the wall, muffled.",
+   "size": "3.1 x 4.9 x 2.9 m",
+   "made": "carpet, curtains, a bed",
+   "main": "carpet",
+   "floor": "carpet",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -12.055,
+     0.5,
+     -1.105,
+     -8.99,
+     3.4,
+     3.785
+    ]
+   ],
+   "spot": [
+    -10.522,
+    0.5,
+    1.34
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    -10.24,
+    2.9,
+    3.745
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "office",
+   "name": "Landlady's office",
+   "listen": "The TV: bright in here; from the hall through the hatch (open it with E) or muffled through the wall.",
+   "size": "4.9 x 4.9 x 2.9 m",
+   "made": "plaster, a rug",
+   "main": "plaster",
+   "floor": "wood",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -13.88,
+     0.5,
+     6.505,
+     -8.99,
+     3.4,
+     11.395
+    ]
+   ],
+   "spot": [
+    -11.435,
+    0.5,
+    8.95
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    -12.74,
+    2.9,
+    6.545
+   ],
+   "signLook": [
+    -1,
+    0
+   ]
+  },
+  {
+   "key": "hall",
+   "name": "Boarding house hall",
+   "listen": "A narrow hall: the TV through the office hatch, the bedroom and the kitchen off it.",
+   "size": "5.0 x 2.3 x 2.9 m",
+   "made": "plaster, floorboards",
+   "main": "plaster",
+   "floor": "wood",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -13.99,
+     0.5,
+     4.005,
+     -8.99,
+     3.4,
+     6.285
+    ]
+   ],
+   "spot": [
+    -11.49,
+    0.5,
+    5.145
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    -8.79,
+    3,
+    5.145
+   ],
+   "signLook": [
+    -1,
+    0
+   ]
+  },
+  {
+   "key": "kitchen",
+   "name": "Kitchen",
+   "listen": "The boarding house kitchen: the back door to the yard.",
+   "size": "5.0 x 7.5 x 2.9 m",
+   "made": "plaster, floorboards",
+   "main": "plaster",
+   "floor": "wood",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -18.99,
+     0.5,
+     3.895,
+     -13.99,
+     3.4,
+     11.395
+    ]
+   ],
+   "spot": [
+    -16.49,
+    0.5,
+    7.645
+   ],
+   "look": [
+    0,
+    -1
+   ]
+  },
+  {
+   "key": "diner",
+   "name": "The Diner",
+   "listen": "The survivors' saloon: the piano, the murmur, glasses. Press M to re-finish the room.",
+   "size": "7.6 x 15.2 x 2.8 m",
+   "made": "panels, glass, tile",
+   "main": "plaster",
+   "floor": "tile",
+   "outdoor": 0,
+   "cyclable": 1,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -17.31,
+     0.5,
+     20.4,
+     -9.71,
+     3.3,
+     35.6
+    ]
+   ],
+   "spot": [
+    -12.01,
+    0.5,
+    28
+   ],
+   "look": [
+    1,
+    0
+   ],
+   "sign": [
+    -9.21,
+    2.8,
+    28
+   ],
+   "signLook": [
+    -1,
+    0
+   ]
+  },
+  {
+   "key": "parlour",
+   "name": "House parlour",
+   "listen": "A small wooden room: the clock ticking, the kettle. Open the window and the street comes in.",
+   "size": "5.0 x 7.6 x 2.9 m",
+   "made": "wood",
+   "main": "wood",
+   "floor": "wood",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     11.51,
+     0.7,
+     4.35,
+     16.51,
+     3.6,
+     11.95
+    ]
+   ],
+   "spot": [
+    14.01,
+    0.7,
+    8.15
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    11.11,
+    2.8,
+    8.15
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "greenhouse",
+   "name": "Greenhouse",
+   "listen": "Glass walls and a glass roof: the sprinkler drumming on the glass, bright hard reflections.",
+   "size": "7.5 x 7.5 x 3.0 m",
+   "made": "glass",
+   "main": "glass",
+   "floor": "tile",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     19.5,
+     0.03,
+     4.5,
+     27,
+     3,
+     12
+    ]
+   ],
+   "spot": [
+    23.25,
+    0.03,
+    8.25
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    19.3,
+    2.6,
+    8.25
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "shaft",
+   "name": "Bunker stairs",
+   "listen": "A 12 m concrete shaft: flutter between the walls, the shaft ringing. Clap at the top, the landing and the bottom.",
+   "size": "10.0 x 5.0 x 12.0 m",
+   "made": "concrete",
+   "main": "concrete",
+   "floor": "concrete",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     25,
+     -9,
+     22.5,
+     35,
+     3,
+     27.5
+    ]
+   ],
+   "spot": [
+    25.8,
+    0,
+    23.5
+   ],
+   "look": [
+    1,
+    0
+   ],
+   "sign": [
+    26,
+    2.6,
+    22.3
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "corridor",
+   "name": "Bunker corridor",
+   "listen": "Bare concrete round a corner: the radio in the common room reaches you round it, from the corner.",
+   "size": "2.5 m wide, 17 + 35 m legs, 3 m high",
+   "made": "concrete",
+   "main": "concrete",
+   "floor": "concrete",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     7.5,
+     -9,
+     25,
+     24.85,
+     -6,
+     27.5
+    ],
+    [
+     5,
+     -9,
+     -7.35,
+     7.5,
+     -6,
+     27.5
+    ]
+   ],
+   "spot": [
+    24,
+    -9,
+    26.25
+   ],
+   "look": [
+    -1,
+    0
+   ],
+   "sign": [
+    23.5,
+    -6.4,
+    26.25
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "bunker",
+   "name": "Bunker common room",
+   "listen": "A low concrete room: the radio, the ventilation, a flickering tube.",
+   "size": "12.5 x 9.9 x 3.0 m",
+   "made": "concrete, rugs, bunks",
+   "main": "concrete",
+   "floor": "concrete",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -2.5,
+     -9,
+     -17.35,
+     10,
+     -6,
+     -7.5
+    ]
+   ],
+   "spot": [
+    6.25,
+    -9,
+    -9
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    6.25,
+    -6.4,
+    -7.2
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "workshop",
+   "name": "Container workshop",
+   "listen": "Shipping-container steel: metallic and boomy. The generator, the anvil, the welder. Throw a ball.",
+   "size": "20.0 x 17.5 x 6.0 m",
+   "made": "steel on a concrete slab",
+   "main": "metal",
+   "floor": "concrete",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     10,
+     0,
+     -25,
+     30,
+     6,
+     -7.5
+    ]
+   ],
+   "spot": [
+    20,
+    0,
+    -16.25
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    9.8,
+    2.8,
+    -15
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "garage",
+   "name": "Garage",
+   "listen": "A big hard workshop open to the street: the compressor, air tools, the radio's jazz. The bunker is behind it.",
+   "size": "9.1 x 12.5 x 5.1 m",
+   "made": "concrete block",
+   "main": "concrete",
+   "floor": "concrete",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     10.67,
+     0.2,
+     20.09,
+     19.77,
+     5.3,
+     32.59
+    ]
+   ],
+   "spot": [
+    15.22,
+    0.2,
+    26.34
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    10.27,
+    4,
+    26.39
+   ],
+   "signLook": [
+    1,
+    0
+   ]
+  },
+  {
+   "key": "church",
+   "name": "Church",
+   "listen": "The longest reverb in town: the organ, the bell up in the steeple. Shout and listen to it die away.",
+   "size": "12.4 x 9.2 x 8.0 m",
+   "made": "plaster, wood, stone",
+   "main": "plaster",
+   "floor": "stone",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -22.28,
+     0.3,
+     -25.65,
+     -9.88,
+     8.3,
+     -16.45
+    ]
+   ],
+   "spot": [
+    -16.08,
+    0.3,
+    -21.05
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    -9.48,
+    3,
+    -21.05
+   ],
+   "signLook": [
+    -1,
+    0
+   ]
+  },
+  {
+   "key": "tunnel",
+   "name": "Road tunnel",
+   "listen": "A concrete tube into the hill: a long dense ring, the car rushing in and out, water dripping through the vault.",
+   "size": "5 x 40 x 5.6 m, arched",
+   "made": "concrete",
+   "main": "concrete",
+   "floor": "asphalt",
+   "outdoor": 0,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -2.5,
+     0,
+     -128,
+     2.5,
+     5.6,
+     -88
+    ]
+   ],
+   "spot": [
+    -1,
+    0,
+    -95
+   ],
+   "look": [
+    0,
+    -1
+   ],
+   "sign": [
+    0,
+    3.3,
+    -87.7
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "square",
+   "name": "Quarry square",
+   "listen": "Clap facing the cliff: one echo comes back from it about 130 ms later. Thunder rolls off the rock.",
+   "size": "open air, one cliff",
+   "made": "gravel, a rock face",
+   "main": "stone",
+   "floor": "gravel",
+   "outdoor": 1,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -46,
+     0,
+     -88,
+     30,
+     25,
+     -40
+    ]
+   ],
+   "spot": [
+    -24,
+    0,
+    -55
+   ],
+   "look": [
+    -1,
+    0
+   ],
+   "sign": [
+    -12,
+    2.4,
+    -42
+   ],
+   "signLook": [
+    0,
+    1
+   ]
+  },
+  {
+   "key": "street",
+   "name": "Main Street",
+   "listen": "Two rows of facades: a clap flutters between them. The car's pass is louder and longer here than in the meadow.",
+   "size": "14 m between the facades",
+   "made": "asphalt, facades",
+   "main": "asphalt",
+   "floor": "asphalt",
+   "outdoor": 1,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [
+    [
+     -12,
+     0,
+     -40,
+     12,
+     25,
+     40
+    ]
+   ],
+   "spot": [
+    0,
+    0,
+    30
+   ],
+   "look": [
+    0,
+    -1
+   ]
+  },
+  {
+   "key": "meadow",
+   "name": "The meadow",
+   "listen": "Open air: almost dry. Birds in the trees, the wind, the car coming up the road, a dog far off.",
+   "size": "open air",
+   "made": "grass",
+   "main": "grass",
+   "floor": "grass",
+   "outdoor": 1,
+   "cyclable": 0,
+   "hasSign": 0,
+   "boxes": [],
+   "spot": [
+    1.5,
+    0,
+    62
+   ],
+   "look": [
+    0,
+    -1
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "name": "Diner batwing",
+   "index": 0,
+   "label": "the diner's batwing doors",
+   "middle": [
+    -9.635,
+    0.5,
+    28.75
+   ]
+  },
+  {
+   "name": "Diner back door",
+   "index": 1,
+   "label": "the diner's back door",
+   "middle": [
+    -17.385,
+    0.5,
+    25.75
+   ]
+  },
+  {
+   "name": "Boarding house door",
+   "index": 2,
+   "label": "the front door",
+   "middle": [
+    -8.915,
+    0.5,
+    5.145
+   ]
+  },
+  {
+   "name": "Bedroom side door",
+   "index": 3,
+   "label": "the side door",
+   "middle": [
+    -10.24,
+    0.5,
+    -1.18
+   ]
+  },
+  {
+   "name": "Kitchen door",
+   "index": 4,
+   "label": "the back door",
+   "middle": [
+    -19.065,
+    0.5,
+    7.645
+   ]
+  },
+  {
+   "name": "Bedroom door",
+   "index": 5,
+   "label": "the bedroom door",
+   "middle": [
+    -10.24,
+    0.5,
+    3.935
+   ]
+  },
+  {
+   "name": "Bathroom door",
+   "index": 6,
+   "label": "the bathroom door",
+   "middle": [
+    -12.125,
+    0.5,
+    0.145
+   ]
+  },
+  {
+   "name": "Closet door",
+   "index": 7,
+   "label": "the closet door",
+   "middle": [
+    -12.125,
+    0.5,
+    2.645
+   ]
+  },
+  {
+   "name": "Office door",
+   "index": 8,
+   "label": "the office door",
+   "middle": [
+    -12.74,
+    0.5,
+    6.355
+   ]
+  },
+  {
+   "name": "Office hatch",
+   "index": 9,
+   "label": "the office hatch",
+   "middle": [
+    -10.24,
+    0.5,
+    6.355
+   ]
+  },
+  {
+   "name": "Church door",
+   "index": 10,
+   "label": "the church doors",
+   "middle": [
+    -9.805,
+    0.3,
+    -20.5
+   ]
+  },
+  {
+   "name": "House door",
+   "index": 11,
+   "label": "the front door",
+   "middle": [
+    11.435,
+    0.7,
+    8.15
+   ]
+  },
+  {
+   "name": "Parlour window",
+   "index": 12,
+   "label": "the window",
+   "middle": [
+    11.435,
+    0.7,
+    5.65
+   ]
+  },
+  {
+   "name": "Greenhouse door",
+   "index": 13,
+   "label": "the greenhouse door",
+   "middle": [
+    19.425,
+    0.03,
+    8.25
+   ]
+  },
+  {
+   "name": "Workshop door",
+   "index": 14,
+   "label": "the workshop door",
+   "middle": [
+    9.925,
+    0,
+    -15
+   ]
+  },
+  {
+   "name": "Garage back door",
+   "index": 15,
+   "label": "the garage's back door",
+   "middle": [
+    19.845,
+    0.2,
+    21.49
+   ]
+  },
+  {
+   "name": "Bunker hatch door",
+   "index": 16,
+   "label": "the bunker door",
+   "middle": [
+    26,
+    0,
+    22.425
+   ]
+  },
+  {
+   "name": "Shaft door",
+   "index": 17,
+   "label": "the steel door",
+   "middle": [
+    24.85,
+    -9,
+    26.25
+   ]
+  },
+  {
+   "name": "Common room door",
+   "index": 18,
+   "label": "the common room door",
+   "middle": [
+    6.25,
+    -9,
+    -7.425
+   ]
+  }
+ ],
+ "switches": [
+  {
+   "name": "Piano keys",
+   "index": 0,
+   "label": "the piano",
+   "at": [
+    -16.31,
+    1,
+    34.6
+   ]
+  },
+  {
+   "name": "Ceiling fan",
+   "index": 1,
+   "label": "the ceiling fan",
+   "at": [
+    -14.51,
+    3.2,
+    28
+   ]
+  },
+  {
+   "name": "Bathroom fan",
+   "index": 2,
+   "label": "the extractor fan",
+   "at": [
+    -13.09,
+    3.2,
+    0.395
+   ]
+  },
+  {
+   "name": "Generator",
+   "index": 3,
+   "label": "the generator",
+   "at": [
+    24,
+    0.6,
+    -20
+   ]
+  },
+  {
+   "name": "Kettle",
+   "index": 4,
+   "label": "the kettle",
+   "at": [
+    15.81,
+    1.65,
+    11.45
+   ]
+  },
+  {
+   "name": "Compressor",
+   "index": 5,
+   "label": "the compressor",
+   "at": [
+    19.07,
+    0.6,
+    31.79
+   ]
+  },
+  {
+   "name": "Garage radio",
+   "index": 6,
+   "label": "the radio",
+   "at": [
+    19.47,
+    1.15,
+    25.39
+   ]
+  },
+  {
+   "name": "Bunker generator",
+   "index": 7,
+   "label": "the generator",
+   "at": [
+    3,
+    -8.4,
+    -15.6
+   ]
+  },
+  {
+   "name": "Bunker radio",
+   "index": 8,
+   "label": "the radio",
+   "at": [
+    8.9,
+    -7.8,
+    -16.5
+   ]
+  },
+  {
+   "name": "Bell rope",
+   "index": 9,
+   "label": "the bell rope",
+   "at": [
+    -10.48,
+    1.2,
+    -21.65
+   ]
+  }
+ ],
+ "route": [
+  [
+   1.5,
+   0,
+   62
+  ],
+  [
+   1.5,
+   0,
+   42
+  ],
+  [
+   0,
+   0,
+   30
+  ],
+  [
+   -7.51,
+   0.5,
+   28
+  ],
+  [
+   -11.51,
+   0.5,
+   28
+  ],
+  [
+   -13.01,
+   0.5,
+   31
+  ],
+  [
+   -7.51,
+   0.5,
+   28
+  ],
+  [
+   -6.99,
+   0,
+   5.145
+  ],
+  [
+   -10.24,
+   0.5,
+   5.145
+  ],
+  [
+   -10.24,
+   0.5,
+   5.795
+  ],
+  [
+   -12.74,
+   0.5,
+   5.145
+  ],
+  [
+   -12.74,
+   0.5,
+   7.895
+  ],
+  [
+   -12.74,
+   0.5,
+   5.145
+  ],
+  [
+   -10.24,
+   0.5,
+   5.145
+  ],
+  [
+   -10.24,
+   0.5,
+   1.895
+  ],
+  [
+   -11.29,
+   0.5,
+   0.145
+  ],
+  [
+   -13.09,
+   0.5,
+   0.145
+  ],
+  [
+   -11.29,
+   0.5,
+   0.145
+  ],
+  [
+   -11.29,
+   0.5,
+   2.645
+  ],
+  [
+   -12.89,
+   0.5,
+   2.645
+  ],
+  [
+   -10.24,
+   0.5,
+   1.895
+  ],
+  [
+   -10.24,
+   0.5,
+   5.145
+  ],
+  [
+   -6.99,
+   0,
+   5.145
+  ],
+  [
+   -6.68,
+   0,
+   -21.05
+  ],
+  [
+   -15.68,
+   0.3,
+   -21.05
+  ],
+  [
+   -6.68,
+   0,
+   -21.05
+  ],
+  [
+   -10,
+   0,
+   -45
+  ],
+  [
+   -24,
+   0,
+   -55
+  ],
+  [
+   0,
+   0,
+   -80
+  ],
+  [
+   0,
+   0,
+   -110
+  ],
+  [
+   0,
+   0,
+   -80
+  ],
+  [
+   8,
+   0,
+   -15
+  ],
+  [
+   20,
+   0,
+   -16
+  ],
+  [
+   8,
+   0,
+   -15
+  ],
+  [
+   10.01,
+   0,
+   8.15
+  ],
+  [
+   14.01,
+   0.7,
+   8.15
+  ],
+  [
+   10.01,
+   0,
+   8.15
+  ],
+  [
+   18,
+   0,
+   14
+  ],
+  [
+   18.5,
+   0,
+   8.25
+  ],
+  [
+   23.25,
+   0,
+   8.25
+  ],
+  [
+   18,
+   0,
+   14
+  ],
+  [
+   8.27,
+   0,
+   26.39
+  ],
+  [
+   15.27,
+   0.2,
+   26.39
+  ],
+  [
+   18.77,
+   0.2,
+   21.49
+  ],
+  [
+   21.77,
+   0,
+   21.49
+  ],
+  [
+   26,
+   0,
+   21
+  ],
+  [
+   26,
+   0,
+   23.8
+  ],
+  [
+   33.5,
+   -5.5,
+   23.8
+  ],
+  [
+   34.7,
+   -6,
+   26
+  ],
+  [
+   29,
+   -9,
+   26.2
+  ],
+  [
+   25.8,
+   -9,
+   26.2
+  ],
+  [
+   6.25,
+   -9,
+   26.25
+  ],
+  [
+   6.25,
+   -9,
+   -6
+  ],
+  [
+   6.25,
+   -9,
+   -12.5
+  ]
+ ]
+}

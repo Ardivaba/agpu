@@ -19,6 +19,8 @@ public sealed class Showcase : GpuComponent
 	[Property] public float StartYaw { get; set; } = 0;
 	/// <summary>Start in the guided tour (recordings; T starts and stops it).</summary>
 	[Property] public int StartTour { get; set; } = 0;
+	/// <summary>How much faster the tour walks between stops (the stops, sounds and captions keep their time): 1 = as laid out.</summary>
+	[Property] public float TourWalkSpeed { get; set; } = 1;
 	[Property] public int Balls { get; set; } = 6;
 
 	// the walker (as examples/frontier's FpsCamera)
@@ -332,6 +334,15 @@ public sealed class Showcase : GpuComponent
 	void RunTour( float dt )
 	{
 		float before = TourClock;
+		// walks between stops can run faster (TourWalkSpeed): a key span in which the camera moves is a walk
+		{
+			int w = 0;
+			for ( int i = 0; i < Layout.Keys - 1; i++ ) if ( Layout.KeyTime[i + 1] <= TourClock ) w = i + 1;
+			int w2 = Math.Min( w + 1, Layout.Keys - 1 );
+			var wa = new Vector3( Layout.KeyEye[w * 3], Layout.KeyEye[w * 3 + 1], Layout.KeyEye[w * 3 + 2] );
+			var wb = new Vector3( Layout.KeyEye[w2 * 3], Layout.KeyEye[w2 * 3 + 1], Layout.KeyEye[w2 * 3 + 2] );
+			if ( TourWalkSpeed > 1 && ( wb - wa ).Length > 40 ) dt *= TourWalkSpeed;
+		}
 		TourClock += dt;
 		float t = TourClock;
 		// the camera: along the keys at the speed they were laid out with, turning with an ease

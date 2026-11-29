@@ -32,6 +32,7 @@ typedef struct sg_spatial_stats {
     uint64_t ir_built;
     double   ir_us_avg, ir_us_max;
     uint32_t ir_pool;
+    uint32_t nan_resets;         /* blocks that came out non-finite: silenced, the recursive state cleared */
 } sg_spatial_stats;
 
 sg_spatial* sg_spatial_create(const sg_spatial_config* cfg);

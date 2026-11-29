@@ -68,7 +68,7 @@ static const ac_quality k_quality[] = {
 };
 
 typedef struct ac_mesh_cache {
-    const void* src; uint32_t vc, ic, gen; int built;
+    const void* src; uint32_t vc, ic, gen; int built, wanted;
     ac_blas blas;
 } ac_mesh_cache;
 
@@ -126,6 +126,9 @@ typedef struct ac_state {
     double      frame_dt;
     int         geom_logged;
     /* results */
+    uint8_t*    wanted;             /* per scene mesh: some entity has it in the acoustic scene (sync_geometry) */
+    uint64_t    want_sig;
+    uint32_t    want_n;
     ac_src_cpu* src;                /* AC_SLOTS */
     float       t60[8], t60_smooth[8], lfree, escape, sabine[8], eyring[8], late_dir[4], mixing;
     int         room_valid;
@@ -359,6 +362,7 @@ static void ac_destroy(sg_game* game, void* state)
     for (size_t i = 0; i < sizeof bs / sizeof bs[0]; i++) if (bs[i]->buffer) sg_buffer_destroy(st->ctx, bs[i]);
     for (uint32_t i = 0; i < st->cache_count; i++) ac_blas_free(&st->cache[i].blas);
     free(st->cache);
+    free(st->wanted);
     free(st->moved);
     free(st->src);
     if (st->report) fclose(st->report);
@@ -398,8 +402,30 @@ static void sync_geometry(ac_state* st, sg_scene* s)
 {
     uint32_t n = s->mesh_count;
     uint64_t sig = n;
+    /* only meshes some entity has in the acoustic scene get a BLAS: a mesh drawn only by "acoustic": "none" entities
+       (a Synty building with proxies) costs nothing (audio-town: ~180 such models) */
+    uint64_t esig = mix64(n, s->entity_count);
+    for (uint32_t i = 0; i < s->entity_count; i++) {
+        const sg_scene_entity* e = &s->entities[i].pub;
+        esig = mix64(esig, ((uint64_t)e->mesh << 32) ^ (uint64_t)(uintptr_t)e->json);
+    }
+    if (esig != st->want_sig || st->want_n != n) {   /* the JSON is read only when the entities changed */
+        st->want_sig = esig;
+        st->want_n = n;
+        st->wanted = (uint8_t*)realloc(st->wanted, n ? n : 1);
+        memset(st->wanted, 0, n ? n : 1);
+        for (uint32_t i = 0; i < s->entity_count; i++) {
+            const sg_scene_entity* e = &s->entities[i].pub;
+            if (e->mesh >= n) continue;
+            const cJSON* a = obj((const cJSON*)e->json, "acoustic");
+            if (cJSON_IsFalse(a) || (cJSON_IsString(a) && !strcmp(a->valuestring, "none"))) continue;
+            st->wanted[e->mesh] = 1;
+        }
+    }
+    const uint8_t* wanted = st->wanted;
     for (uint32_t i = 0; i < n; i++) {
         scene_mesh* m = &s->meshes[i];
+        sig = mix64(sig, wanted[i]);
         sig = mix64(sig, (uint64_t)(uintptr_t)(m->alive ? (m->trace_vertices ? (void*)m->trace_vertices : (void*)m->vertices) : NULL));
         sig = mix64(sig, m->alive ? (uint64_t)m->index_count << 32 | m->vertex_count : 0);
         sig = mix64(sig, m->gen);
@@ -421,13 +447,13 @@ static void sync_geometry(ac_state* st, sg_scene* s)
         const uint32_t* idx = m->trace_vertices ? m->trace_indices : m->indices;
         uint32_t vc = m->trace_vertices ? m->trace_vertex_count : m->vertex_count;
         uint32_t ic = m->trace_vertices ? m->trace_index_count : m->index_count;
-        int usable = m->alive && !m->internal && v && idx && vc && ic >= 3 && m->skeleton == UINT32_MAX;
-        if (c->built && c->src == v && c->vc == vc && c->ic == ic && c->gen == m->gen) {
+        int usable = m->alive && !m->internal && v && idx && vc && ic >= 3 && m->skeleton == UINT32_MAX && wanted[i];
+        if (c->built && c->src == v && c->vc == vc && c->ic == ic && c->gen == m->gen && c->wanted == wanted[i]) {
             total_nodes += c->blas.node_count; total_tris += c->blas.tri_count; source_tris += c->blas.source_tris;
             continue;
         }
         ac_blas_free(&c->blas);
-        c->src = v; c->vc = vc; c->ic = ic; c->gen = m->gen; c->built = 1;
+        c->src = v; c->vc = vc; c->ic = ic; c->gen = m->gen; c->built = 1; c->wanted = wanted[i];
         if (!usable) continue;
         /* per triangle: the acoustic material of its submesh's render material */
         uint32_t tri_n = ic / 3;
@@ -534,6 +560,56 @@ static void upload_pools(ac_state* st, sg_scene* s, const uint32_t* instmat, uin
         }
         baked++;
     }
+    /* acoustic proxies: "acousticProxy": true on an entity (visible or not, usually invisible) with a static
+       "body": its box, or its compound's boxes, go into the static world with the entity's "acoustic" material
+       (12 triangles a box: what acoustics and physics both want instead of a detailed Synty building) */
+    uint32_t proxies = 0;
+    for (uint32_t i = 0; i < s->entity_count; i++) {
+        const sg_scene_entity* e = &s->entities[i].pub;
+        const cJSON* ej = (const cJSON*)e->json;
+        if (!cJSON_IsTrue(obj(ej, "acousticProxy")) || !(e->flags & 1u) || (e->flags & 32u)) continue;
+        const cJSON* b = obj(ej, "body");
+        if (!cJSON_IsObject(b)) continue;
+        const cJSON* a = obj(ej, "acoustic");
+        uint32_t m = cJSON_IsString(a) ? ac_material_find(&st->mt, a->valuestring) : AC_MAT_NONE;
+        if (m == AC_MAT_NONE) m = ac_material_keyword(&st->mt, e->name);
+        if (m == AC_MAT_NONE) m = 0;
+        const cJSON* shape = obj(b, "shape");
+        const int compound = cJSON_IsString(shape) && !strcmp(shape->valuestring, "compound");
+        if (cJSON_IsString(shape) && !compound && strcmp(shape->valuestring, "box")) continue;   /* boxes only */
+        const cJSON* kids = compound ? obj(b, "children") : NULL;
+        const int nk = compound ? cJSON_GetArraySize(kids) : 1;
+        for (int k = 0; k < nk; k++) {
+            const cJSON* bx = compound ? cJSON_GetArrayItem(kids, k) : b;
+            const cJSON* ks = obj(bx, "shape");
+            if (compound && cJSON_IsString(ks) && strcmp(ks->valuestring, "box")) continue;
+            float size[3] = { 1, 1, 1 }, c[3] = { 0, 0, 0 }, q[4] = { 0, 0, 0, 1 };
+            const cJSON* v;
+            if (cJSON_IsArray(v = obj(bx, "size"))) for (int j = 0; j < 3 && j < cJSON_GetArraySize(v); j++) size[j] = (float)cJSON_GetArrayItem(v, j)->valuedouble;
+            if (cJSON_IsArray(v = obj(bx, "center"))) for (int j = 0; j < 3 && j < cJSON_GetArraySize(v); j++) c[j] = (float)cJSON_GetArrayItem(v, j)->valuedouble;
+            if (compound && cJSON_IsArray(v = obj(bx, "rotation"))) for (int j = 0; j < 4 && j < cJSON_GetArraySize(v); j++) q[j] = (float)cJSON_GetArrayItem(v, j)->valuedouble;
+            if (wn + 12 > wcap) {
+                wcap = (wn + 12) * 2;
+                wv = (float*)realloc(wv, wcap * 9 * sizeof(float));
+                wm = (uint16_t*)realloc(wm, wcap * sizeof(uint16_t));
+            }
+            /* corners: local box (child rotation about its centre), then entity scale, rotation, position */
+            float cw[8][3];
+            for (int ci = 0; ci < 8; ci++) {
+                float l[3] = { (ci & 1 ? 0.5f : -0.5f) * size[0], (ci & 2 ? 0.5f : -0.5f) * size[1], (ci & 4 ? 0.5f : -0.5f) * size[2] }, r[3], sv[3];
+                quat_rotate(q, l, r);
+                for (int j = 0; j < 3; j++) sv[j] = (r[j] + c[j]) * e->scale[j];
+                quat_rotate(e->rotation, sv, r);
+                for (int j = 0; j < 3; j++) cw[ci][j] = e->position[j] + r[j];
+            }
+            static const uint8_t faces[12][3] = { {0,2,3},{0,3,1},{4,5,7},{4,7,6},{0,1,5},{0,5,4},{2,6,7},{2,7,3},{0,4,6},{0,6,2},{1,3,7},{1,7,5} };
+            for (int f = 0; f < 12; f++) {
+                for (int vv = 0; vv < 3; vv++) memcpy(&wv[(wn * 3 + vv) * 3], cw[faces[f][vv]], 12);
+                wm[wn++] = (uint16_t)m;
+            }
+        }
+        proxies++;
+    }
     ac_blas world;
     memset(&world, 0, sizeof world);
     if (wn) {
@@ -572,8 +648,8 @@ static void upload_pools(ac_state* st, sg_scene* s, const uint32_t* instmat, uin
     st->static_tris = world.tri_count;
     ac_blas_free(&world);
     st->pools_dirty = 0;
-    sg_log(st->ctx, SG_LOG_INFO, "acoustics: geometry %u meshes, %u -> %u triangles (static world: %u instances, %u triangles), %u nodes, %.1f ms",
-           n, st->geom_source_tris, to, baked, st->static_tris, no, st->geom_ms + (sg_time_seconds() - t0) * 1000.0);
+    sg_log(st->ctx, SG_LOG_INFO, "acoustics: geometry %u meshes, %u -> %u triangles (static world: %u instances + %u proxies, %u triangles), %u nodes, %.1f ms",
+           n, st->geom_source_tris, to, baked, proxies, st->static_tris, no, st->geom_ms + (sg_time_seconds() - t0) * 1000.0);
 }
 
 /* per instance slot: (override, fallback) acoustic materials. Override: the entity's "acoustic", else its render
@@ -596,6 +672,8 @@ static void sync_instances(ac_state* st, sg_scene* s, uint32_t cap)
         if (e->slot >= cap) continue;
         uint32_t over = AC_MAT_NONE, fall = AC_MAT_NONE;
         const cJSON* a = obj((const cJSON*)e->json, "acoustic");
+        /* "acoustic": "none" (or false): drawn, but not in the acoustic scene (a detailed mesh with a simple proxy) */
+        if (cJSON_IsFalse(a) || (cJSON_IsString(a) && !strcmp(a->valuestring, "none"))) { w[e->slot * 2] = AC_MAT_NONE | AC_SKIP_BIT; continue; }
         if (cJSON_IsString(a)) over = ac_material_find(&st->mt, a->valuestring);
         if (over == AC_MAT_NONE && e->material != UINT32_MAX) over = material_of(st, s, e->material);
         if (e->mesh < s->mesh_count) fall = ac_material_keyword(&st->mt, s->meshes[e->mesh].key);
@@ -886,7 +964,9 @@ static void process(ac_state* st, uint32_t k)
                 memcpy(op->corners[1], o->path[pi].c1, 12);
             }
             c->dist = o->info[1];
-            /* taps: merge this update's into the kept list by key */
+        }
+        {   /* taps (sources and the listener's own slot): merge this update's into the kept list by key */
+            const ac_out_gpu* o = &outs[s];
             for (int t = 0; t < AC_TAPS; t++) c->taps[t].misses++;
             for (int t = 0; t < AC_TAPS; t++) {
                 const ac_tap_gpu* gt = &o->taps[t];
@@ -989,6 +1069,59 @@ static void process(ac_state* st, uint32_t k)
 #endif
     }
 #if AC_HAVE_SPATIAL
+    /* the listener's own response (slot 64): new voices with no results near them start from it (spatial.c) */
+    if (sp && st->src[AC_MAX_SOURCES].live && st->src[AC_MAX_SOURCES].updates > 0) {
+        const float* h = st->src[AC_MAX_SOURCES].hist;
+        uint32_t send_bins = bins < SG_SPATIAL_MAX_BINS ? bins : SG_SPATIAL_MAX_BINS;
+        float late[8];
+        for (int b = 0; b < 8; b++) {
+            double e = 0, tail = 0;
+            for (uint32_t i = send_bins; i < bins; i++) e += h[(i * 8 + b) * 4];
+            uint32_t n0 = bins >= 4 ? bins - 4 : 0;
+            for (uint32_t i = n0; i < bins; i++) tail += h[(i * 8 + b) * 4];
+            tail /= (bins - n0);
+            double T = st->t60_smooth[b] > 0.05f ? st->t60_smooth[b] : 0.05;
+            double r = exp(-13.8155 * st->bin_s / T);
+            late[b] = (float)(e + tail * r / (1.0 - r));
+        }
+        /* its 8 strongest early echoes as discrete paths; their energy out of the histogram (the gather keeps it in
+           the listener's bins as well, for the room's statistics), so the start is not twice as loud there */
+        const ac_src_cpu* lc = &st->src[AC_MAX_SOURCES];
+        sg_spatial_path spec[8];
+        uint32_t ns = 0;
+        memcpy(st->post, h, sizeof(float) * bins * 32);
+        int order[AC_TAPS], m = 0;
+        for (int t = 0; t < AC_TAPS; t++) if (lc->taps[t].key && lc->taps[t].len > 0) order[m++] = t;
+        for (int i = 1; i < m; i++)
+            for (int j = i; j > 0; j--) {
+                const ac_tap_cpu *x = &lc->taps[order[j]], *y = &lc->taps[order[j - 1]];
+                float ex = x->gain[4] * x->gain[4] / (x->len * x->len), ey = y->gain[4] * y->gain[4] / (y->len * y->len);
+                if (ex > ey || (ex == ey && x->key < y->key)) { int tmp = order[j]; order[j] = order[j - 1]; order[j - 1] = tmp; } else break;
+            }
+        for (int i = 0; i < m && ns < 8; i++) {
+            const ac_tap_cpu* t = &lc->taps[order[i]];
+            sg_spatial_path* q = &spec[ns++];
+            q->kind = SG_SPATIAL_PATH_SPECULAR;
+            q->length_m = t->len;
+            memcpy(q->dir, t->dir, 12);
+            memcpy(q->gain, t->gain, 32);
+            uint32_t bin = (uint32_t)(t->len / AC_SPEED / st->bin_s);
+            if (bin < bins)
+                for (int b = 0; b < 8; b++) {
+                    float* hb = &st->post[(bin * 8 + b) * 4];
+                    float e = t->gain[b] * t->gain[b] / (t->len * t->len);
+                    float k = hb[0] > 0 ? fmaxf(0.0f, (hb[0] - e) / hb[0]) : 0.0f;
+                    for (int c4 = 0; c4 < 4; c4++) hb[c4] *= k;
+                }
+        }
+        h = st->post;
+        if (st->bypass) {   /* A/B off: no room for anyone (all zeros: spatial.c forgets it) */
+            memset(st->post, 0, sizeof(float) * send_bins * 32);
+            memset(late, 0, sizeof late);
+            ns = 0;
+        }
+        sg_spatial_set_room(sp, h, send_bins, st->bin_s, late, spec, ns);
+    }
     if (sp && st->room_valid && sim_time - st->last_reverb_post >= 0.25) {
         static const float dry[8] = { 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f, 0.05f };
         sg_spatial_set_reverb(sp, st->bypass ? dry : st->t60_smooth, st->late_dir, st->mixing);

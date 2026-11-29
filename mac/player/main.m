@@ -103,6 +103,7 @@ static bool parse_args(options* o, int argc, char** argv)
             o->edit_count++;
             i++;
         }
+        else if (!strcmp(a, "--record-kbps")) { if (!v) return false; setenv("SGPU_RECORD_KBPS", v, 1); i++; }
         else if (!strcmp(a, "--record-start")) { if (!v) return false; o->record_start = atoll(v); i++; }
         else if (!strcmp(a, "--record-stop")) { if (!v) return false; o->record_stop = atoll(v); i++; }
         else if (!strcmp(a, "--headless")) o->headless = true;
@@ -260,6 +261,9 @@ static void recorder_toggle(const options* o)
     }
     /* headless: every frame is one --dt of video and none is dropped; a window records the wall clock */
     sg_record_desc d = { .size = sizeof d, .path = path, .flags = o->headless ? SG_RECORD_NO_DROP : 0, .fixed_dt = o->headless ? o->dt : 0 };
+    /* --record-kbps N or SGPU_RECORD_KBPS=N: the video bitrate (0 / unset = the recorder's own choice) */
+    const char* kb = getenv("SGPU_RECORD_KBPS");
+    if (kb && atoi(kb) > 0) d.video_kbps = (uint32_t)atoi(kb);
     if (sg_view_record_start(g_view, &d) != SG_OK) fprintf(stderr, "sgpu-player: recording failed: %s\n", sg_last_error());
 }
 
@@ -310,6 +314,9 @@ static void unload(void)
 
 static int run_headless(options* o)
 {
+    /* a headless recording needs the mix rendered on the game clock (a headless context has no device, so the
+       recorder's tap would only ever see silence): a capture into /dev/null unless --audio-capture, as the Windows player */
+    if (o->record_start >= 0 && !(getenv("SGPU_AUDIO_CAPTURE") && getenv("SGPU_AUDIO_CAPTURE")[0])) setenv("SGPU_AUDIO_CAPTURE", "/dev/null", 1);
     if (load_game(o, SG_CONTEXT_HEADLESS)) { unload(); return 1; }
     if (sg_view_create_offscreen(g_ctx, o->width, o->height, &g_view) != SG_OK) {
         fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
@@ -647,6 +654,16 @@ static int run_window(options* o)
                 last = now;
                 if (dt > 0.25) dt = 0.25;   /* a stall (resize, debugger) is not game time */
                 if (window.miniaturized || !window.visible) { [NSThread sleepForTimeInterval:0.05]; continue; }
+                {   /* --input in a window too (tests of the live device path: keys by frame, as headless) */
+                    static key_action wactions[4096];
+                    static int wcount = -1;
+                    if (wcount < 0) wcount = parse_input(o->input, wactions, 4096);
+                    for (int i = 0; i < wcount; i++)
+                        if ((long long)wactions[i].frame == frames_run) {
+                            if (wactions[i].motion) sg_input_mouse_delta(g_game, wactions[i].dx, wactions[i].dy);
+                            else sg_input_key(g_game, wactions[i].key, wactions[i].down);
+                        }
+                }
                 if (frames_run == o->record_start) recorder_toggle(o);        /* tests: what P and O do */
                 if (frames_run == o->record_stop) recorder_stop(o, true);
                 editor_script(o->editor_do, frames_run);
