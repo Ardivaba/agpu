@@ -670,6 +670,43 @@ static void layer_barrier(VkCommandBuffer cmd, sg_image* img, uint32_t layer, ui
 /* The array of one kind with room for need layers: grows by whole 256-layer bands (a BC1 layer with its mips is
    0.67 MiB, BC5 1.33 MiB: a city of 1700 base textures takes 1792 layers, not 2048); the old layers are copied on the
    GPU, so an uploaded texture never keeps its CPU blocks. */
+/* How a kind's textures reach a device without BC sampling (phones: docs/mobile.md), from the same BC blocks:
+   ASTC where it samples ASTC (BC1 base colour / ORM rewritten block for block as ASTC 4x4, texfmt.c: full size, 1 byte a
+   texel), else decoded to plain texels one mip level down (512 square: 1.3 MiB a layer with its mips in RGBA8, RG8 for
+   BC5 normal maps). SGPU_NO_BC=1 / SGPU_NO_ASTC=1 take those paths on a desktop. */
+enum { TEX_BC = 0, TEX_ASTC = 1, TEX_PLAIN = 2 };
+static int tex_mode(const sg_scene* s, int kind)
+{
+    if (sg_bc_supported(s->ctx)) return TEX_BC;
+    const char* no = getenv("SGPU_NO_ASTC");
+    if (sg_astc_supported(s->ctx) && sg_bc_astc_format(scene_texture_format(kind)) != VK_FORMAT_UNDEFINED && !(no && no[0] == '1')) return TEX_ASTC;
+    return TEX_PLAIN;
+}
+static uint32_t tex_skip(const sg_scene* s, int kind) { return tex_mode(s, kind) == TEX_PLAIN ? 1u : 0u; }
+static uint32_t tex_gpu_size(const sg_scene* s, int kind) { return SCENE_TEX_SIZE >> tex_skip(s, kind); }
+static VkFormat tex_gpu_format(const sg_scene* s, int kind)
+{
+    VkFormat f = scene_texture_format(kind);
+    int m = tex_mode(s, kind);
+    return m == TEX_BC ? f : m == TEX_ASTC ? sg_bc_astc_format(f) : sg_bc_fallback_format(f);
+}
+/* the bytes of mip m (of the full chain) in the GPU's format */
+static size_t tex_gpu_mip_bytes(const sg_scene* s, int kind, uint32_t m)
+{
+    switch (tex_mode(s, kind)) {
+    case TEX_BC: return scene_bc_mip_bytes(kind, SCENE_TEX_SIZE, m);
+    case TEX_ASTC: return scene_bc_mip_bytes(kind, SCENE_TEX_SIZE, m) * 2;   /* 16-byte blocks for BC1's 8 */
+    default: { uint32_t w = SCENE_TEX_SIZE >> m; return (size_t)w * w * sg_bc_fallback_texel_bytes(scene_texture_format(kind)); }
+    }
+}
+/* one layer (every mip from tex_skip on) in the GPU's format */
+static size_t tex_gpu_layer_bytes(const sg_scene* s, int kind)
+{
+    size_t n = 0;
+    for (uint32_t m = tex_skip(s, kind); (SCENE_TEX_SIZE >> m) > 0; m++) n += tex_gpu_mip_bytes(s, kind, m);
+    return n;
+}
+
 static sg_result textures_ensure(sg_scene* s, int kind, uint32_t need)
 {
     sg_context* ctx = s->ctx;
@@ -678,8 +715,9 @@ static sg_result textures_ensure(sg_scene* s, int kind, uint32_t need)
     uint32_t cap = set->gpu_cap ? set->gpu_cap : 4;
     while (cap < need) cap = cap < 256 ? cap * 2 : cap + 256;
     sg_image img;
-    sg_image_desc d = { .width = SCENE_TEX_SIZE, .height = SCENE_TEX_SIZE, .depth = 1, .mips = 0, .layers = cap,
-                        .format = scene_texture_format(kind), .view_type = VK_IMAGE_VIEW_TYPE_2D_ARRAY };
+    const uint32_t size = tex_gpu_size(s, kind);
+    sg_image_desc d = { .width = size, .height = size, .depth = 1, .mips = 0, .layers = cap,
+                        .format = tex_gpu_format(s, kind), .view_type = VK_IMAGE_VIEW_TYPE_2D_ARRAY };
     sg_result r = sg_image_create(ctx, &d, &img);
     if (r) return r;
     VkCommandBuffer cmd;
@@ -692,7 +730,7 @@ static sg_result textures_ensure(sg_scene* s, int kind, uint32_t need)
         VkImageCopy regions[16];
         uint32_t n = old->mips < 16 ? old->mips : 16;
         for (uint32_t m = 0; m < n; m++) {
-            uint32_t w = SCENE_TEX_SIZE >> m; if (!w) w = 1;
+            uint32_t w = size >> m; if (!w) w = 1;
             regions[m] = (VkImageCopy){ .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, m, 0, old->layers },
                                         .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, m, 0, old->layers }, .extent = { w, w, 1 } };
         }
@@ -712,8 +750,12 @@ static sg_result textures_upload(sg_scene* s, int kind)
 {
     sg_context* ctx = s->ctx;
     scene_tex_set* set = &s->tex[kind];
-    const size_t layer_bytes = scene_bc_chain_bytes(kind, SCENE_TEX_SIZE);
-    const uint32_t mips = scene_bc_mip_count(SCENE_TEX_SIZE);
+    const int mode = tex_mode(s, kind);
+    const bool bc = mode == TEX_BC;
+    const uint32_t skip = tex_skip(s, kind), size = tex_gpu_size(s, kind);
+    const VkFormat bc_format = scene_texture_format(kind);
+    const size_t layer_bytes = tex_gpu_layer_bytes(s, kind);
+    const uint32_t mips = scene_bc_mip_count(size);
     /* The staging buffer is bounded (64 MiB): a city's thousand textures go up in batches, never as one allocation
        the host-visible heap cannot hold. */
     uint32_t batch_layers = (uint32_t)(((size_t)64u << 20) / layer_bytes);
@@ -735,17 +777,30 @@ static sg_result textures_upload(sg_scene* s, int kind)
         for (uint32_t i = next; i < scan; i++) {
             scene_texture* t = &set->items[i];
             if (!t->alive || t->uploaded || !t->blocks) continue;
-            memcpy((uint8_t*)staging.mapped + layer_bytes * k, t->blocks, layer_bytes);
+            if (bc) memcpy((uint8_t*)staging.mapped + layer_bytes * k, t->blocks, layer_bytes);
+            else {   /* no BC on this device: the blocks of every mip from `skip` on, as ASTC or decoded */
+                size_t src = 0, dst = layer_bytes * k;
+                for (uint32_t m = 0; (SCENE_TEX_SIZE >> m) > 0; m++) {
+                    uint32_t w = SCENE_TEX_SIZE >> m;
+                    if (m >= skip) {
+                        uint8_t* to = (uint8_t*)staging.mapped + dst;
+                        if (mode == TEX_ASTC) sg_bc1_to_astc(t->blocks + src, w, w, to);
+                        else sg_bc_decode(bc_format, t->blocks + src, w, w, to);
+                        dst += tex_gpu_mip_bytes(s, kind, m);
+                    }
+                    src += scene_bc_mip_bytes(kind, SCENE_TEX_SIZE, m);
+                }
+            }
             layer_barrier(cmd, img, i, 0, img->mips, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
             VkBufferImageCopy regions[16];
             size_t off = layer_bytes * k;
             uint32_t n = mips < img->mips ? mips : img->mips;
             if (n > 16) n = 16;
             for (uint32_t m = 0; m < n; m++) {
-                uint32_t w = SCENE_TEX_SIZE >> m; if (!w) w = 1;
+                uint32_t w = size >> m; if (!w) w = 1;
                 regions[m] = (VkBufferImageCopy){ .bufferOffset = off, .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, m, i, 1 },
                                                   .imageExtent = { w, w, 1 } };
-                off += scene_bc_mip_bytes(kind, SCENE_TEX_SIZE, m);
+                off += tex_gpu_mip_bytes(s, kind, m + skip);
             }
             vkCmdCopyBufferToImage(cmd, staging.buffer, img->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, n, regions);
             layer_barrier(cmd, img, i, 0, img->mips, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);

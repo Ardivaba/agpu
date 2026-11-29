@@ -27,6 +27,119 @@ namespace Sandbox
 		[Glsl( "iMouseDelta" )] public static Vector2 MouseDelta => default;
 		[Glsl( "sgLookDelta(iPlayer)" )] public static Angles AnalogLook => default;
 		[Glsl( "sgAnalogMove(iPlayer, {action:Forward}, {action:Backward}, {action:Left}, {action:Right})" )] public static Vector3 AnalogMove => default;
+
+		// ---- touch and mobile (docs/touch.md). Positions are pixels with a bottom-left origin, like iMouse.
+		/// <summary>The fingers on the screen (those the engine's on-screen controls didn't take), oldest first.</summary>
+		[Glsl( "0" )] public static TouchList Touches => default;
+		/// <summary>A tap this frame (a short touch that didn't move): its position and 1 or 2 (a double tap).</summary>
+		[Glsl( "0" )] public static TapGesture Tap => default;
+		/// <summary>A quick flick that ended this frame.</summary>
+		[Glsl( "0" )] public static SwipeGesture Swipe => default;
+		/// <summary>Two fingers: how far apart (scale), turned (rotation) and where.</summary>
+		[Glsl( "0" )] public static PinchGesture Pinch => default;
+		/// <summary>A drag with one finger, or the two fingers of a pinch moving together.</summary>
+		[Glsl( "0" )] public static PanGesture Pan => default;
+		/// <summary>A finger held still for half a second (this frame).</summary>
+		[Glsl( "0" )] public static LongPressGesture LongPress => default;
+		/// <summary>Gravity in g, screen axes (x right, y up, z out of the screen): (0, -1, 0) held upright, (0, 0, -1) flat on a table; zero without a sensor.</summary>
+		[Glsl( "sgTilt()" )] public static Vector3 Tilt => default;
+		/// <summary>The device's rotation rate in radians per second (screen axes); zero without a gyroscope.</summary>
+		[Glsl( "sgRotationRate()" )] public static Vector3 RotationRate => default;
+		/// <summary>User acceleration (gravity removed) in m/s², screen axes.</summary>
+		[Glsl( "sgAcceleration()" )] public static Vector3 Acceleration => default;
+		[Glsl( "sgHasMotion()" )] public static bool HasMotion => false;
+		/// <summary>The engine's on-screen stick (project.json sgpu.touch.stick), -1..1 with y up: an analog move.</summary>
+		[Glsl( "sgTouchStick()" )] public static Vector2 Stick => default;
+		/// <summary>True on a device with a touch screen (a phone, a tablet, the editor's mobile preview).</summary>
+		[Glsl( "sgTouchScreen()" )] public static bool HasTouchScreen => false;
+		/// <summary>The engine's on-screen controls are showing.</summary>
+		[Glsl( "sgTouchControls()" )] public static bool TouchControlsVisible => false;
+		/// <summary>Asks for the on-screen keyboard (true) or puts it away; calling it every frame is fine.</summary>
+		[Glsl( "sgShowKeyboard({0})" )] public static void ShowKeyboard( bool show ) { }
+		[Glsl( "sgKeyboardShown()" )] public static bool KeyboardVisible => false;
+		/// <summary>The character typed this frame (on-screen or hardware keyboard through sg_input_text), 0 for none.</summary>
+		[Glsl( "sgTypedChar()" )] public static int TypedChar => 0;
+	}
+
+	/// <summary>The fingers on the screen (GLSL: nothing, the list is the local player's).</summary>
+	[GlslType( "int" )]
+	public struct TouchList
+	{
+		[Glsl( "sgTouchCount()" )] public int Count => 0;
+		/// <summary>Finger i (0 = the oldest), i &lt; Count.</summary>
+		[Glsl( "{0}" )] public Touch Get( int index ) => default;
+	}
+
+	/// <summary>One finger (GLSL: its index in the list).</summary>
+	[GlslType( "int" )]
+	public struct Touch
+	{
+		/// <summary>Stays the same from the moment the finger lands until it lifts.</summary>
+		[Glsl( "sgTouchId({this})" )] public int Id => 0;
+		[Glsl( "sgTouchPos({this})" )] public Vector2 Position => default;
+		[Glsl( "sgTouchStart({this})" )] public Vector2 StartPosition => default;
+		/// <summary>How far it moved since the last frame (in OnFixedUpdate: since the last tick).</summary>
+		[Glsl( "sgTouchDelta({this})" )] public Vector2 Delta => default;
+		[Glsl( "sgTouchPhase({this})" )] public TouchPhase Phase => default;
+		/// <summary>Down: began or moving (not ended or cancelled).</summary>
+		[Glsl( "sgTouchDown({this})" )] public bool Down => false;
+		[Glsl( "(sgTouchPhase({this}) == 0)" )] public bool Began => false;
+		[Glsl( "(sgTouchPhase({this}) >= 2)" )] public bool Ended => false;
+		/// <summary>Seconds since it landed.</summary>
+		[Glsl( "sgTouchTime({this})" )] public float Time => 0;
+		/// <summary>0..1 (1 where the device doesn't say).</summary>
+		[Glsl( "sgTouchPressure({this})" )] public float Pressure => 0;
+		[Glsl( "sgTouchRadius({this})" )] public float Radius => 0;
+	}
+
+	public enum TouchPhase { Began = 0, Moved = 1, Ended = 2, Cancelled = 3 }
+
+	[GlslType( "int" )]
+	public struct TapGesture
+	{
+		[Glsl( "sgTapped()" )] public bool Happened => false;
+		[Glsl( "sgTapPos()" )] public Vector2 Position => default;
+		/// <summary>1 a single tap, 2 a double tap.</summary>
+		[Glsl( "sgTapCount()" )] public int Count => 0;
+	}
+
+	[GlslType( "int" )]
+	public struct SwipeGesture
+	{
+		[Glsl( "sgSwiped()" )] public bool Happened => false;
+		/// <summary>A unit vector, y up.</summary>
+		[Glsl( "sgSwipeDir()" )] public Vector2 Direction => default;
+		/// <summary>Pixels per second.</summary>
+		[Glsl( "sgSwipeSpeed()" )] public float Speed => 0;
+	}
+
+	[GlslType( "int" )]
+	public struct PinchGesture
+	{
+		[Glsl( "sgPinching()" )] public bool Active => false;
+		/// <summary>The scale factor since the last frame (1 = no change): multiply a zoom by it.</summary>
+		[Glsl( "sgPinchDelta()" )] public float Delta => 1;
+		/// <summary>The scale since the two fingers landed.</summary>
+		[Glsl( "sgPinchScale()" )] public float Scale => 1;
+		/// <summary>Degrees turned since the last frame, counter-clockwise.</summary>
+		[Glsl( "sgPinchRotation()" )] public float Rotation => 0;
+		[Glsl( "sgPinchCenter()" )] public Vector2 Center => default;
+	}
+
+	[GlslType( "int" )]
+	public struct PanGesture
+	{
+		[Glsl( "sgPanning()" )] public bool Active => false;
+		/// <summary>Pixels moved since the last frame, y up.</summary>
+		[Glsl( "sgPanDelta()" )] public Vector2 Delta => default;
+		[Glsl( "sgPanFingers()" )] public int Fingers => 0;
+	}
+
+	[GlslType( "int" )]
+	public struct LongPressGesture
+	{
+		[Glsl( "sgLongPressed()" )] public bool Happened => false;
+		[Glsl( "sgLongPressPos()" )] public Vector2 Position => default;
 	}
 
 	/// <summary>s&amp;box's Networking: host-authoritative, every machine runs the same gameplay.</summary>

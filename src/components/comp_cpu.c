@@ -32,8 +32,11 @@
 #define CPU_VERSION "sgpu-cpu-1"
 #define CPU_FLAGS   "-std=c++20 -O2 -shared -fPIC -w"
 
+typedef struct cpu_static_lib { uint64_t hash; const char* const* names; void* const* fns; uint32_t count; } cpu_static_lib;
+
 struct comp_cpu_lib {
     void* handle;
+    const cpu_static_lib* linked;   /* linked into the app (sg_cpu_register_static), not loaded: handle points at it */
     char  path[1300];
 #ifdef __EMSCRIPTEN__
     int   js;        /* the page's handle of the generated JavaScript (see "the web" below) */
@@ -41,8 +44,37 @@ struct comp_cpu_lib {
 #endif
 };
 
-_Static_assert(sizeof(comp_cpu_frame) == 136, "comp_cpu_frame is SgCpuFrame (sgpu_cpu.hpp)");
+_Static_assert(sizeof(comp_cpu_frame) == 160, "comp_cpu_frame is SgCpuFrame (sgpu_cpu.hpp)");
 _Static_assert(offsetof(comp_cpu_frame, keys) == 96, "comp_cpu_frame is SgCpuFrame (sgpu_cpu.hpp)");
+
+/* ------------------------------------------------------------------ libraries linked into the app
+ *
+ * Where a process may not load code it did not ship signed (iOS), the export compiles each baked library's game.cpp
+ * into the app itself (tools/ios/package.mjs), with a constructor that registers its entry points here under the
+ * library's hash (the <cache>/cpu/<hash> it was baked as). comp_cpu_load looks here first on every platform. */
+#define CPU_STATIC_MAX 64
+static cpu_static_lib g_cpu_static[CPU_STATIC_MAX];
+static uint32_t       g_cpu_static_count;
+
+SG_API int32_t sg_cpu_register_static(uint64_t hash, const char* const* names, void* const* fns, uint32_t count)
+{
+    /* constructors run one at a time before main: no lock */
+    if (!names || !fns || g_cpu_static_count >= CPU_STATIC_MAX) return 0;
+    g_cpu_static[g_cpu_static_count++] = (cpu_static_lib){ hash, names, fns, count };
+    return 1;
+}
+
+static const cpu_static_lib* cpu_static_find(uint64_t hash)
+{
+    for (uint32_t i = 0; i < g_cpu_static_count; i++) if (g_cpu_static[i].hash == hash) return &g_cpu_static[i];
+    return NULL;
+}
+
+static void* cpu_static_symbol(const cpu_static_lib* l, const char* name)
+{
+    for (uint32_t i = 0; l && i < l->count; i++) if (!strcmp(l->names[i], name)) return l->fns[i];
+    return NULL;
+}
 
 static bool ident_start(char c) { return isalpha((unsigned char)c) || c == '_'; }
 static bool ident_char(char c) { return isalnum((unsigned char)c) || c == '_'; }
@@ -481,7 +513,7 @@ void comp_cpu_free(comp_cpu_lib* lib)
 {
     if (!lib) return;
 #if COMP_CPU_SUPPORTED
-    if (lib->handle) dlclose(lib->handle);
+    if (lib->handle && !lib->linked) dlclose(lib->handle);
 #elif defined(__EMSCRIPTEN__)
     cpu_web_free(lib);
 #endif
@@ -492,7 +524,8 @@ void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host)
 {
 #if COMP_CPU_SUPPORTED
     if (!lib || !lib->handle) return;
-    void (*set)(void*) = (void (*)(void*))dlsym(lib->handle, "sgcpu_set_anim_host");
+    void (*set)(void*) = lib->linked ? (void (*)(void*))cpu_static_symbol(lib->linked, "sgcpu_set_anim_host")
+                                     : (void (*)(void*))dlsym(lib->handle, "sgcpu_set_anim_host");
     if (set) set(host);
 #elif defined(__EMSCRIPTEN__)
     (void)lib;
@@ -510,6 +543,7 @@ comp_cpu_fn comp_cpu_function(comp_cpu_lib* lib, const char* type, int event)
     snprintf(name, sizeof name, "sgcpu_%s_%s", type, comp_event_names[event]);
 #endif
 #if COMP_CPU_SUPPORTED
+    if (lib->linked) return (comp_cpu_fn)cpu_static_symbol(lib->linked, name);
     return (comp_cpu_fn)dlsym(lib->handle, name);
 #elif defined(__EMSCRIPTEN__)
     return cpu_web_function(lib, name);
@@ -547,18 +581,55 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
     snprintf(cpp, sizeof cpp, "%s/game.cpp", dir);
     snprintf(hpp, sizeof hpp, "%s/sgpu_cpu.hpp", dir);
     snprintf(lib_path, sizeof lib_path, "%s/game.dylib", dir);
+    const cpu_static_lib* linked = cpu_static_find(h);
+    if (linked) {   /* in the app already: no compiler, no dlopen */
+        free(source);
+        comp_cpu_lib* lib = calloc(1, sizeof *lib);
+        if (!lib) return sg_fail(SG_ERROR, "out of memory");
+        snprintf(lib->path, sizeof lib->path, "%s (linked in)", dir);
+        lib->linked = linked;
+        lib->handle = (void*)linked;
+        *out = lib;
+        return SG_OK;
+    }
+#ifdef __ANDROID__
+    {
+        /* Android: the export compiles each baked library for the app's ABIs with the NDK (tools/android/export.mjs) and
+           ships it as lib/<abi>/libsgcpu_<hash>.so, which the app's linker namespace finds by name */
+        char so[64];
+        snprintf(so, sizeof so, "libsgcpu_%016llx.so", (unsigned long long)h);
+        void* handle = dlopen(so, RTLD_NOW | RTLD_LOCAL);
+        if (handle) {
+            free(source);
+            comp_cpu_lib* lib = calloc(1, sizeof *lib);
+            if (!lib) { dlclose(handle); return sg_fail(SG_ERROR, "out of memory"); }
+            snprintf(lib->path, sizeof lib->path, "%s", so);
+            lib->handle = handle;
+            *out = lib;
+            return SG_OK;
+        }
+    }
+#endif
     sg_result r = SG_OK;
+    if (!sg_file_exists(lib_path) && sg_baked_only()) {
+        free(source);
+        if (diag) sg_str_appendf(diag, "error: the CPU components (cpu/%016llx) are not in this app: export the game again\n", (unsigned long long)h);
+        return sg_fail(SG_ERROR_COMPILE, "CPU components: not baked into this app (cpu/%016llx)", (unsigned long long)h);
+    }
     if (!sg_file_exists(lib_path)) {
         /* compile: the source and the header side by side, the library written under another name and renamed, so a
            half-written one is never loaded */
-        char tmp[1300], cmd[4200];
-        snprintf(tmp, sizeof tmp, "%s/game.%lu.tmp.dylib", dir, (unsigned long)sg_hash64(&h, sizeof h, (uint64_t)(uintptr_t)&h) % 1000000ul);
+        char tmp[1300], cmd[4200], wdir[1200], wcpp[1300];
+        /* the compiler is another process: it gets the real paths (a read-only game root's overlay, sg_set_file_system) */
+        sg_vfs_map(dir, wdir, sizeof wdir, SG_VFS_WRITE);
+        snprintf(wcpp, sizeof wcpp, "%s/game.cpp", wdir);
+        snprintf(tmp, sizeof tmp, "%s/game.%lu.tmp.dylib", wdir, (unsigned long)sg_hash64(&h, sizeof h, (uint64_t)(uintptr_t)&h) % 1000000ul);
         r = sg_mkdirs(dir);
         if (!r) r = sg_write_file(hpp, header, strlen(header));
         if (!r) r = sg_write_file(cpp, source, strlen(source));
         if (!r) {
             const char* cxx = getenv("SGPU_CXX");
-            snprintf(cmd, sizeof cmd, "\"%s\" " CPU_FLAGS " -o \"%s\" \"%s\"", cxx && cxx[0] ? cxx : "c++", tmp, cpp);
+            snprintf(cmd, sizeof cmd, "\"%s\" " CPU_FLAGS " -o \"%s\" \"%s\"", cxx && cxx[0] ? cxx : "c++", tmp, wcpp);
             char* output = NULL;
             int code = sg_run_process(cmd, &output);
             if (code != 0) {
@@ -585,7 +656,9 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
     comp_cpu_lib* lib = calloc(1, sizeof *lib);
     if (!lib) return sg_fail(SG_ERROR, "out of memory");
     snprintf(lib->path, sizeof lib->path, "%s", lib_path);
-    lib->handle = dlopen(lib_path, RTLD_NOW | RTLD_LOCAL);
+    char real_lib[1300];
+    sg_vfs_map(lib_path, real_lib, sizeof real_lib, SG_VFS_READ);   /* the overlay's copy when there is one */
+    lib->handle = dlopen(real_lib, RTLD_NOW | RTLD_LOCAL);
     if (!lib->handle) {
         if (diag) sg_str_appendf(diag, "error: can't load the CPU components (%s): %s\n", lib_path, dlerror());
         free(lib);

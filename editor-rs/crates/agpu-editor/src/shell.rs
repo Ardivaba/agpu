@@ -162,6 +162,8 @@ pub struct Shell {
     pub(crate) acoustics: crate::acoustics::AcousticsView,
     /// The Export panel and the export.* commands (export_panel.rs).
     pub(crate) export: crate::export_panel::ExportState,
+    /// The Game view's device preview: phone / tablet sizes, touch, tilt, lifecycle (device_preview.rs).
+    pub(crate) device: crate::device_preview::DevicePreview,
     pub(crate) palette: Option<String>,
     ui_events: u32,
     reloads: u32,
@@ -306,6 +308,7 @@ impl Shell {
             anim: Default::default(),
             acoustics: Default::default(),
             export: Default::default(),
+            device: Default::default(),
             palette: None,
             ui_events: 0,
             reloads: 0,
@@ -386,6 +389,7 @@ impl Shell {
         all.extend(self.library_commands());
         all.extend(self.anim_commands());
         all.extend(self.export_commands());
+        all.extend(self.device_commands());
         all.extend(self.layout_commands());
         all.extend(self.plugin_commands.iter().cloned());
         all
@@ -434,6 +438,7 @@ impl Shell {
             _ if self.library_command(id) => {}
             _ if self.anim_command(id) => {}
             _ if self.export_command(id) => {}
+            _ if self.device_command(id) => {}
             _ if self.layout_command(id) => {}
             _ => match id.strip_prefix("editor.restart-host.") {
                 Some(host) => self.extensions.restart_host(host),
@@ -612,6 +617,7 @@ impl Shell {
             ("libraries", id) => self.libraries_event(id, kind, value),
             ("animation", id) => self.anim_event(id, kind, value),
             ("export", id) => self.export_event(id, kind, value),
+            ("device", id) => self.device_event(id, kind, value),
             ("toolbar", id) => self.toolbar_event(id, kind, value),
             ("hosts", id) => {
                 if let Some(host) = id.strip_prefix("restart.") {
@@ -662,6 +668,10 @@ impl Shell {
 
     /// The viewport's size in the pixels the game renders: from the native view's bounds, or the element's.
     fn target_size(&self, window: &Window) -> Option<(u32, u32, f32)> {
+        if let Some(size) = self.device_target_size() {
+            // the device preview: the game at the phone's own pixel size, shown scaled into its letterbox
+            return Some(size);
+        }
         let scale = if self.options.points { 1.0 } else { window.scale_factor() };
         let (w, h) = match &self.surface {
             Some(surface) => {
@@ -699,6 +709,12 @@ impl Shell {
     /// One frame of the game: resize when the viewport changed, advance, render (and read back, in texture mode).
     fn step(&mut self, window: &mut Window) {
         let now = Instant::now();
+        // the device preview's frame-rate cap (mobile pacing): a frame waits until its time has come
+        if let (Some(interval), Some(last)) = (self.device_frame_interval(), self.last_frame) {
+            if now - last < interval {
+                return;
+            }
+        }
         let dt = self.last_frame.map_or(1.0 / 60.0, |last| (now - last).as_secs_f64());
         if let Some(last) = self.last_frame {
             self.numbers.intervals_ms.push((now - last).as_secs_f64() * 1000.0);
@@ -722,6 +738,15 @@ impl Shell {
                     eprintln!("agpu-editor: resize: {e}");
                     return;
                 }
+            }
+            // the device preview: the letterbox can change shape with the view at the same pixel size
+            if self.device.on && self.device.drawable != Some((w, h, scale)) {
+                if let Some(surface) = &self.surface {
+                    surface.set_drawable(w, h, scale);
+                }
+                self.device.drawable = Some((w, h, scale));
+            } else if !self.device.on {
+                self.device.drawable = None;
             }
         }
         let (w, h) = self.view.size();
@@ -1089,6 +1114,7 @@ impl Render for Shell {
         let t = Instant::now().max(t);
         self.anim_tick();
         self.export_tick();
+        self.device_tick();
         self.acoustics_tick();
         let t = self.perf.lap("anim_tick", t);
         self.inspector_tick(window);
@@ -1133,6 +1159,12 @@ impl Render for Shell {
             })))
             .child(button("stop", "Stop", RAISED).on_click(cx.listener(|this, _, _, cx| {
                 this.run_command("editor.stop");
+                cx.notify();
+            })))
+            .child(button("run-phone", "Run on phone", RAISED).on_click(cx.listener(|this, _, _, cx| {
+                // export for Android (or iOS when that is the Export panel's target), install, launch, stream the log
+                this.run_command("view.show.editor/export");
+                this.run_command("mobile.run");
                 cx.notify();
             })))
             .child(scene_tools)

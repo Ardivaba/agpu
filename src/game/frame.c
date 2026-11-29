@@ -6,6 +6,7 @@
  * Every image shared between passes rests in SHADER_READ_ONLY_OPTIMAL between passes. Readbacks are copied into
  * per-slot host-visible buffers and parsed once the context timeline passes the slot's value: no stalls. */
 #include "game/game_internal.h"
+#include "game/touch.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -20,6 +21,7 @@
 
 /* from src/scene/scene_module.c: the scene's color (0) or depth (1) target, NULL when the project has no scene */
 sg_image* sg_scene_module_channel(sg_game* game, int which);
+int sg_scene_module_loading(sg_game* game, uint32_t* done, uint32_t* total);   /* scene_module.c */
 
 static sg_result make_target(sg_context* ctx, sg_image* img, uint32_t w, uint32_t h, VkFormat f, bool mips)
 {
@@ -288,6 +290,40 @@ static void fill_date(float date[4])
     date[1] = (float)(t.wMonth - 1);
     date[2] = (float)t.wDay;
     date[3] = (float)(t.wHour * 3600 + t.wMinute * 60 + t.wSecond) + t.wMilliseconds / 1000.0f;
+}
+
+/* the screen the game is shown on (sgpu.h sg_view_set_display): iSafeArea, iScreenScale, iOrientation */
+static void game_display_uniforms(const sg_game* g, sg_uniforms* u)
+{
+    /* the host gives view pixels; shaders work in the render target's (iResolution), which a render scale can make smaller */
+    float sx = g->display.width && u->resolution[0] > 0 ? u->resolution[0] / (float)g->display.width : 1.0f;
+    float sy = g->display.height && u->resolution[1] > 0 ? u->resolution[1] / (float)g->display.height : 1.0f;
+    u->safe_area[0] = g->display.safe_left * sx;
+    u->safe_area[1] = g->display.safe_top * sy;
+    u->safe_area[2] = g->display.safe_right * sx;
+    u->safe_area[3] = g->display.safe_bottom * sy;
+    u->screen_scale = g->display.scale > 0 ? g->display.scale : 1.0f;
+    u->orientation = (int32_t)g->display.orientation;
+}
+
+const sg_display_desc* sg_game_display(sg_game* g) { return &g->display; }
+
+/* iLoadDone / iLoadTotal: the components' progressive load plus the scene's pipelines still being created */
+static void load_progress(sg_game* g, float* done, float* total)
+{
+    uint32_t d = 0, t = 0;
+    *done = g->load_done;
+    *total = g->load_total;
+    if (sg_scene_module_loading(g, &d, &t)) { *done += (float)d; *total += (float)t; }
+}
+
+SG_API int32_t sg_game_loading(sg_game* g, uint32_t* done, uint32_t* total)
+{
+    float d = 0, t = 0;
+    if (g) load_progress(g, &d, &t);
+    if (done) *done = (uint32_t)d;
+    if (total) *total = (uint32_t)t;
+    return t > 0 ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ channels and bindings */
@@ -572,6 +608,7 @@ static void upload_input(sg_game* g, frame_ctx* f)
                 d = variant == 0 ? g->delta_frame : variant == 1 ? g->delta_tick : zero;
                 in[6] = (float)((g->held[1] ? 1 : 0) | (g->held[2] ? 2 : 0) | (g->held[4] ? 4 : 0));
                 in[7] = 1.0f;
+                sg_touch_block(g, variant, in + SG_TOUCH_TEXEL0 * 4);   /* fingers, gestures, motion (touch.h) */
             } else {
                 memcpy(in, r->mouse, 16);
                 d = variant == 0 ? r->delta_frame : variant == 1 ? r->delta_tick : zero;
@@ -598,7 +635,8 @@ static void handle_events(sg_game* g, const uint8_t* data)
     sg_event* evs = malloc(count * sizeof *evs);
     for (uint32_t i = 0; i < count; i++) {
         memcpy(&evs[i], data + SG_EVENT_HEADER + (size_t)i * SG_EVENT_RECORD, sizeof(sg_event));
-        if (evs[i].type == SG_EVENT_SCENE) g->scene_pending = (int32_t)evs[i].a;   /* sgLoadScene: the next update loads it */
+        if (evs[i].type == SG_EVENT_SCENE) g->scene_pending = (int32_t)evs[i].a;
+        if (evs[i].type == 34) sg_touch_keyboard_event(g, evs[i].a);   /* sgShowKeyboard (SG_EVENT_KEYBOARD) */   /* sgLoadScene: the next update loads it */
         if (evs[i].type == SG_EVENT_LOG)
             sg_log(g->ctx, SG_LOG_INFO, "shader log: %u %u %u (%g, %g, %g, %g)", evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
         game_push_event(g, &evs[i]);
@@ -846,7 +884,7 @@ static void copy_state_image(sg_game* g, VkCommandBuffer cmd)
 
 /* ------------------------------------------------------------------ the frame */
 
-static void present(sg_game* g, sg_view* view, VkCommandBuffer cmd)
+static void present(sg_game* g, sg_view* view, VkCommandBuffer cmd, ring_slot* slot)
 {
     sg_image* color = sg_view_color(view);
     sg_pipeline* pipe = sg_engine_present_pipeline(g->ctx);
@@ -878,12 +916,26 @@ static void present(sg_game* g, sg_view* view, VkCommandBuffer cmd)
         float push[4] = { (float)color->width, (float)color->height, 0, 0 };
         sg_cmd_bind(cmd, pipe, &b, 1, push, sizeof push);
         vkCmdDraw(cmd, 3, 1, 0, 0);
+        /* the on-screen touch controls (touch.c), over the picture */
+        if (g->touch) {
+            void* dst;
+            sg_buffer* upload;
+            uint32_t bytes = sg_touch_overlay_bytes();
+            VkDeviceSize at = upload_alloc(g, slot, bytes, 256, &upload, &dst);
+            sg_pipeline* tp = dst && sg_touch_overlay(g, dst) ? sg_touch_pipeline(g) : NULL;
+            if (tp) {
+                sg_bind ub = { .binding = 0, .buffer = upload, .offset = at, .range = bytes };
+                sg_cmd_bind(cmd, tp, &ub, 1, push, sizeof push);
+                vkCmdDraw(cmd, 3, 1, 0, 0);
+            }
+        }
     }
     vkCmdEndRendering(cmd);
 }
 
 sg_result game_render(sg_game* g, sg_view* view)
 {
+    if (g->suspended) return SG_OK;   /* sg_game_set_suspended: in the background */
     VkCommandBuffer cmd;
     sg_result r = sg_view_begin(view, &cmd);
     if (r == 1) return SG_OK;   /* minimized */
@@ -892,6 +944,7 @@ sg_result game_render(sg_game* g, sg_view* view)
     sg_view_size(view, &vw, &vh);
     g->view_w = vw;
     g->view_h = vh;
+    sg_view_get_display(view, &g->display);
 
     ring_slot* slot = &g->ring[g->ring_index];
     if (g->prog) {
@@ -957,6 +1010,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         m->reset_pending = false;
     }
 
+    sg_touch_frame(g, view);
     update_mouse(g);
     upload_input(g, &f);
     for (uint32_t i = 0; i < g->module_count; i++)
@@ -992,8 +1046,8 @@ sg_result game_render(sg_game* g, sg_view* view)
         u->net_role = g->net_role;
         u->editor = (g->flags & SG_GAME_EDITOR) && !g->playing ? 1 : 0;
         u->platform = SG_GAME_PLATFORM;
-        u->load_done = g->load_done;
-        u->load_total = g->load_total;
+        load_progress(g, &u->load_done, &u->load_total);
+        game_display_uniforms(g, u);
         u->frame = (int32_t)g->frame;
 
         /* fixed ticks */
@@ -1070,6 +1124,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         record_sound(g, &f);
         record_readbacks(g, &f);
         g->frame++;
+        sg_touch_consumed(g, ticks > 0);
         memset(g->pressed_frame, 0, sizeof g->pressed_frame);
         g->wheel = 0;
         g->delta_frame[0] = g->delta_frame[1] = 0;
@@ -1081,7 +1136,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         g->recording = NULL;
     }
 
-    if (!slot->upload_error && !g->no_draw) present(g, view, cmd);   /* sg_game_simulate: the view is only cleared */
+    if (!slot->upload_error && !g->no_draw) present(g, view, cmd, slot);   /* sg_game_simulate: the view is only cleared */
     else clear_image(cmd, sg_view_color(view));
     if (slot->timestamps) {
         /* close scopes a caller never ended: every query of the readback range must be written (profile_collect skips them) */
@@ -1218,8 +1273,8 @@ uint32_t sg_game_external_binds(sg_game* g, VkCommandBuffer cmd, sg_buffer* ubo,
         u->net_role = g->net_role;
         u->editor = (g->flags & SG_GAME_EDITOR) && !g->playing ? 1 : 0;
         u->platform = SG_GAME_PLATFORM;
-        u->load_done = g->load_done;
-        u->load_total = g->load_total;
+        load_progress(g, &u->load_done, &u->load_total);
+        game_display_uniforms(g, u);
         u->frame = (int32_t)g->frame;
         u->tick = (int32_t)g->tick;
         u->time = (float)g->time;
@@ -1236,6 +1291,7 @@ uint32_t sg_game_external_binds(sg_game* g, VkCommandBuffer cmd, sg_buffer* ubo,
         for (int c = 0; c < 4; c++) u->channel_time[c] = (float)g->time;
     }
     f.base.resolution[0] = (float)width; f.base.resolution[1] = (float)height; f.base.resolution[2] = 1.0f;
+    game_display_uniforms(g, &f.base);
     f.tick = false;
     f.keyboard = 0;
     st_pass pass;

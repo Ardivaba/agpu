@@ -4,6 +4,13 @@
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_GENERATION
 #define MA_NO_ENCODING
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+/* iOS: miniaudio's AVAudioSession code needs Objective-C; the host (ios/player) / the audio module sets the session up */
+#define MA_NO_AVFOUNDATION
+#endif
+#endif
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -22,6 +29,9 @@
 
 #include "audio.h"
 #include "spatial_internal.h"
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static void ios_session(int active);   /* below: the AVAudioSession */
+#endif
 #include "../../third_party/cjson/cJSON.h"
 
 #include <math.h>
@@ -32,7 +42,14 @@
 #include <mach/thread_policy.h>
 #include <mach/mach_time.h>
 #include <pthread.h>
-#include <CoreAudio/CoreAudio.h>
+#if !TARGET_OS_IPHONE
+#include <CoreAudio/CoreAudio.h>   /* the overload listener (macOS only; iOS has no AudioObject) */
+#endif
+#endif
+#ifdef _WIN32
+#include <windows.h>   /* the device-open thread */
+#else
+#include <pthread.h>
 #endif
 #if !defined(__EMSCRIPTEN__)
 #define SG_AUDIO_OWN_DEVICE 1   /* sg_audio opens the output device itself and times every callback (audio.h stats) */
@@ -162,6 +179,7 @@ struct sg_audio {
     float       unit_size;
     float       master;
     int         paused;
+    int         suspended;   /* sg_audio_suspend: the device is stopped */
     double      now;
     slot_voice* slots;
     uint32_t    slot_count;
@@ -197,6 +215,15 @@ struct sg_audio {
     int         dev_ctx_ok;
     ma_device   device;
     int         device_ok;
+    /* the device opens on a thread of its own (device_open can block for tens of seconds: an emulator without audio, a
+       Bluetooth route change); the engine is up at once and the callback starts reading it when the device is there */
+    ma_mutex    dev_lock;         /* open + start vs suspend */
+    int         dev_lock_ok, dev_open_done, dev_thread_ok;
+#ifdef _WIN32
+    HANDLE      dev_thread;
+#else
+    pthread_t   dev_thread;
+#endif
 #endif
     int         silent;           /* SGPU_AUDIO_SILENT=1: the device is fed exact zeros (timing tests on a real device) */
     sg_audio_device_stats dev;    /* written by the device's callback thread only */
@@ -1398,7 +1425,7 @@ static void device_callback(ma_device* d, void* out, const void* in, ma_uint32 f
     st->overloads = atomic_load(&a->dev_overloads);
 }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !TARGET_OS_IPHONE   /* AudioObject is macOS only */
 static OSStatus overload_listener(AudioObjectID obj, UInt32 n, const AudioObjectPropertyAddress* addr, void* user)
 {
     (void)obj; (void)addr;
@@ -1432,7 +1459,7 @@ static int device_open(sg_audio* a)
     const char* sil = getenv("SGPU_AUDIO_SILENT");
     a->silent = sil && sil[0] == '1';
     snprintf(a->dev.backend, sizeof a->dev.backend, "%s", ma_get_backend_name(a->device.pContext->backend));
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
     if (a->device.pContext->backend == ma_backend_coreaudio) {
         AudioObjectPropertyAddress ad = { kAudioDeviceProcessorOverload, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
         AudioObjectAddPropertyListener((AudioObjectID)a->device.coreaudio.deviceObjectIDPlayback, &ad, overload_listener, a);
@@ -1444,7 +1471,7 @@ static int device_open(sg_audio* a)
 static void device_close(sg_audio* a)
 {
     if (a->device_ok) {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
         if (a->device.pContext->backend == ma_backend_coreaudio) {
             AudioObjectPropertyAddress ad = { kAudioDeviceProcessorOverload, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
             AudioObjectRemovePropertyListener((AudioObjectID)a->device.coreaudio.deviceObjectIDPlayback, &ad, overload_listener, a);
@@ -1454,6 +1481,52 @@ static void device_close(sg_audio* a)
         a->device_ok = 0;
     }
     if (a->dev_ctx_ok) { ma_context_uninit(&a->dev_ctx); a->dev_ctx_ok = 0; }
+}
+
+#ifdef _WIN32
+static DWORD WINAPI device_open_main(void* p)
+#else
+static void* device_open_main(void* p)
+#endif
+{
+    sg_audio* a = (sg_audio*)p;
+    const double t0 = dev_now_ns();
+    int ok = device_open(a);
+    ma_mutex_lock(&a->dev_lock);
+    if (ok && !a->suspended && ma_device_start(&a->device) != MA_SUCCESS) fprintf(stderr, "[sgpu audio] the device did not start\n");
+    a->dev_open_done = 1;
+    ma_mutex_unlock(&a->dev_lock);
+    const double ms = (dev_now_ns() - t0) / 1e6;
+    if (!ok) fprintf(stderr, "[sgpu audio] no audio device; sounds are silent\n");
+    else if (ms > 1000.0) fprintf(stderr, "[sgpu audio] the audio device took %.1f s to open\n", ms / 1000.0);
+    return 0;
+}
+
+/* opens and starts the device on a thread: the game never waits for it */
+static void device_open_async(sg_audio* a)
+{
+    if (ma_mutex_init(&a->dev_lock) != MA_SUCCESS) return;
+    a->dev_lock_ok = 1;
+#ifdef _WIN32
+    a->dev_thread = CreateThread(NULL, 0, device_open_main, a, 0, NULL);
+    a->dev_thread_ok = a->dev_thread != NULL;
+#else
+    a->dev_thread_ok = pthread_create(&a->dev_thread, NULL, device_open_main, a) == 0;
+#endif
+    if (!a->dev_thread_ok) device_open_main(a);   /* no thread: here, as before */
+}
+
+/* the open thread is done (sg_audio_destroy: a device still opening is waited for) */
+static void device_open_join(sg_audio* a)
+{
+    if (!a->dev_thread_ok) return;
+#ifdef _WIN32
+    WaitForSingleObject(a->dev_thread, INFINITE);
+    CloseHandle(a->dev_thread);
+#else
+    pthread_join(a->dev_thread, NULL);
+#endif
+    a->dev_thread_ok = 0;
 }
 #endif
 
@@ -1510,16 +1583,18 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
     cfg.pProcessUserData = a;
     atomic_init(&a->dev_overloads, 0u);
 #if SG_AUDIO_OWN_DEVICE
-    if (!cfg.noDevice) {
-        if (device_open(a)) cfg.pDevice = &a->device;
-        else cfg.noDevice = MA_TRUE;   /* no device: run silently (as the engine would have) */
-    }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (!cfg.noDevice) ios_session(1);
+#endif
+    /* the engine never owns the device: device_callback reads it (ma_engine_read_pcm_frames, which also runs onProcess),
+       once device_open_async's thread has the device open and started */
+    const int want_device = !cfg.noDevice;
+    cfg.noDevice = MA_TRUE;
+#else
+    const int want_device = !cfg.noDevice;
 #endif
     if (ma_engine_init(&cfg, &a->engine) == MA_SUCCESS) a->engine_ok = 1;
     else fprintf(stderr, "[sgpu audio] no audio device; sounds are disabled\n");
-#if SG_AUDIO_OWN_DEVICE
-    if (a->device_ok && !a->engine_ok) device_close(a);
-#endif
     if (a->engine_ok && a->channels == 6) {
         /* 5.1: the stereo bus first, so the room and every strip can attach to it */
         upmix_node* u = (upmix_node*)calloc(1, sizeof *u);
@@ -1554,7 +1629,10 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
         if (a->capture) capture_header(a);
         else fprintf(stderr, "[sgpu audio] can't write the capture '%s'\n", capture);
     }
-    a->live = a->engine_ok && (!cfg.noDevice || a->capture);
+    a->live = a->engine_ok && (want_device || a->capture);
+#if SG_AUDIO_OWN_DEVICE
+    if (want_device && a->engine_ok && !a->capture) device_open_async(a);
+#endif
 
     a->def_count = desc->sound_count;
     if (a->def_count) {
@@ -1613,7 +1691,9 @@ void sg_audio_destroy(sg_audio* a)
     if (a->reverb) { ma_node_uninit(&a->reverb->base, NULL); reverb_free(a->reverb); a->reverb = NULL; }
     if (a->bus) { ma_node_uninit(&a->bus->base, NULL); free(a->bus); a->bus = NULL; }
 #if SG_AUDIO_OWN_DEVICE
+    device_open_join(a);
     device_close(a);   /* the callback stops before the engine it reads goes */
+    if (a->dev_lock_ok) { ma_mutex_uninit(&a->dev_lock); a->dev_lock_ok = 0; }
 #endif
     if (a->engine_ok) ma_engine_uninit(&a->engine);
     if (a->capture) { capture_header(a); fclose(a->capture); }
@@ -1631,6 +1711,55 @@ void sg_audio_set_volume(sg_audio* a, float volume)
     if (!a) return;
     a->master = volume < 0 ? 0 : volume;
     if (a->engine_ok) ma_engine_set_volume(&a->engine, a->master);
+}
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+/* iOS: the app's audio session, through the Objective-C runtime (this file is C). Ambient: the game's sound mixes with
+   music the player has on and follows the silent switch, as games do; inactive while suspended so other apps take the
+   hardware. */
+#include <objc/runtime.h>
+#include <objc/message.h>
+#include <dlfcn.h>
+static void ios_session(int active)
+{
+    typedef void* id_t;
+    id_t cls = (id_t)objc_getClass("AVAudioSession");
+    if (!cls) return;
+    id_t session = ((id_t (*)(id_t, SEL))objc_msgSend)(cls, sel_registerName("sharedInstance"));
+    if (!session) return;
+    if (active) {
+        id_t* ambient = (id_t*)dlsym(RTLD_DEFAULT, "AVAudioSessionCategoryAmbient");
+        if (ambient && *ambient) ((signed char (*)(id_t, SEL, id_t, void*))objc_msgSend)(session, sel_registerName("setCategory:error:"), *ambient, NULL);
+    }
+    ((signed char (*)(id_t, SEL, signed char, void*))objc_msgSend)(session, sel_registerName("setActive:error:"), (signed char)(active ? 1 : 0), NULL);
+}
+#endif
+
+/* The app went to the background (1) / came back (0): the output device stops (no callbacks, nothing mixed, the OS can
+   give the hardware to another app) and starts again; voices, streams and the spatial state stay where they were. */
+void sg_audio_suspend(sg_audio* a, int suspended)
+{
+    if (!a) return;
+#if SG_AUDIO_OWN_DEVICE
+    if (a->dev_lock_ok) ma_mutex_lock(&a->dev_lock);
+    a->suspended = suspended != 0;   /* (a device still opening reads it before it starts) */
+    if (a->device_ok && a->dev_open_done) {
+        if (suspended) {
+            ma_device_stop(&a->device);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+            ios_session(0);
+#endif
+        } else {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+            ios_session(1);
+#endif
+            if (ma_device_start(&a->device) != MA_SUCCESS) fprintf(stderr, "[sgpu audio] the device did not start again after a resume\n");
+            a->dev_last_start = 0.0;   /* the gap is not a late callback */
+        }
+    }
+    if (a->dev_lock_ok) ma_mutex_unlock(&a->dev_lock);
+#endif
+    a->suspended = suspended != 0;
 }
 
 void sg_audio_set_paused(sg_audio* a, int paused)

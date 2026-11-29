@@ -283,6 +283,15 @@ sg_image* sg_scene_module_channel(sg_game* game, int which)
     return which == 0 ? t->color : t->linear_depth;
 }
 
+/* the scene's progressive load (sg_scene_loading_poll): 1 while its pipelines are being created (done / total) */
+int sg_scene_module_loading(sg_game* game, uint32_t* done, uint32_t* total)
+{
+    scene_module* m = sg_game_module_state(game, "scene");
+    if (done) *done = 0;
+    if (total) *total = 0;
+    return m && sg_scene_loading_poll(m->scene, done, total) == 0 ? 1 : 0;
+}
+
 sg_scene* sg_scene_module_get(sg_game* game)
 {
     scene_module* m = sg_game_module_state(game, "scene");

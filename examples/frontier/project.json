@@ -4,6 +4,7 @@
     { "type": "image", "name": "Image", "file": "image.glsl",
       "inputs": [ { "channel": 0, "type": "scene" }, { "channel": 1, "type": "scene_depth" } ] }
   ],
-  "sgpu": { "physics": {"maxBodies": 256, "maxMeshTriangles": 262144, "maxMeshes": 128, "maxQueries": 64, "cellSize": 4.0, "maxRagdolls": 0, "sleep": "body", "substeps": 2},
+  "sgpu": {
+    "touch": {"stick": [87, 65, 83, 68], "look": {"sensitivity": 1.4}, "buttons": [{"label": "JUMP", "key": 32, "main": true}, {"label": "RUN", "key": 16}], "menu": 27}, "physics": {"maxBodies": 256, "maxMeshTriangles": 262144, "maxMeshes": 128, "maxQueries": 64, "cellSize": 4.0, "maxRagdolls": 0, "sleep": "body", "substeps": 2},
             "scenes": { "camp": "camp.json", "outpost": "outpost.json", "harvest": "harvest.json", "compound": "compound.json", "town": "town.json" }, "scene": "camp" }
 }

@@ -35,7 +35,8 @@
 #include "sgpu.h"
 #import "editor.h"
 
-typedef struct key_action { uint64_t frame; uint32_t key; int down; bool motion; float dx, dy; } key_action;
+/* kind: 0 a key, 1 raw mouse motion, 2 the pointer (top-left view px), 3 a finger, 4 gravity (device motion), 5 text */
+typedef struct key_action { uint64_t frame; uint32_t key; int down; bool motion; float dx, dy; int kind; uint32_t id; int phase; float gz; char text[24]; } key_action;
 
 typedef struct options {
     char project[1024], assets_root[1024], tools[1024], cache[1024], screenshot[1024], input[65536], dump[1024], anim_debug[1100], record_dir[1024], editor_do[2048], shots[1024], scene[256];
@@ -45,7 +46,13 @@ typedef struct options {
     uint32_t width, height;
     uint64_t frames;
     double dt;
-    bool headless, validation, fullscreen, pixels, no_lock, editor, background;
+    bool headless, validation, fullscreen, pixels, no_lock, editor, background, touch;
+    float display_scale, safe[4];
+    uint32_t orientation;          /* --orientation: SG_ORIENTATION_* */
+    long long suspend_at, suspend_frames;   /* --suspend-at F[:N]: suspended before frame F for N frames (headless) */
+    bool baked;                    /* --baked: SG_CONTEXT_BAKED_ONLY */
+    char data_dir[1024];           /* --data-dir: sg_set_file_system(game_root = the project, data_dir = this) */
+    float frame_rate;              /* --frame-rate HZ: sg_view_set_frame_rate */
     bool realtime;          /* --realtime: headless frame f starts at f * dt wall seconds (--pace S: every S seconds) */
     double pace;
     long long quit_after;   /* a window: frames to run, then (a screenshot and) quit; 0 = until closed */
@@ -72,7 +79,9 @@ static bool exists(const char* p) { struct stat st; return stat(p, &st) == 0; }
 static void usage(void)
 {
     printf("sgpu-player [project_dir_or_json] [--width W --height H] [--fullscreen] [--validation] [--pixels]\n"
-           "            [--headless --frames N --dt seconds --screenshot out.png] [--input \"F:KEY:DOWN;...\"] [--scene NAME]\n"
+           "            [--headless --frames N --dt seconds --screenshot out.png] [--input \"F:KEY:DOWN;F:m:DX:DY;F:p:X:Y;F:T:ID:b|m|e|c:X:Y;F:g:GX:GY:GZ;F:t:TEXT;...\"] [--scene NAME]\n"
+           "            [--touch] [--display-scale S | --scale S] [--safe-area L,T,R,B] [--orientation portrait|landscape|...]\n"
+           "            [--suspend-at FRAME[:FRAMES]] [--baked] [--data-dir DIR] [--frame-rate HZ]   (phones: docs/mobile.md)\n"
            "            [--realtime | --pace SECONDS]   (headless: frames keep wall-clock pace)  [--audio-capture out.wav]\n"
            "            [--assets-root DIR] [--tools DIR] [--cache DIR]\n");
 }
@@ -81,6 +90,7 @@ static bool parse_args(options* o, int argc, char** argv)
 {
     o->width = 1280; o->height = 720; o->frames = 60; o->dt = 1.0 / 60.0;
     o->record_start = o->record_stop = -1;
+    o->suspend_at = -1;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -112,6 +122,26 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--pace")) { if (!v) return false; o->pace = atof(v); o->realtime = o->pace > 0; i++; }
         else if (!strcmp(a, "--validation")) o->validation = true;
         else if (!strcmp(a, "--fullscreen")) o->fullscreen = true;
+        else if (!strcmp(a, "--touch")) o->touch = true;   /* a touch screen: the engine's on-screen controls (docs/touch.md) */
+        else if (!strcmp(a, "--display-scale") || !strcmp(a, "--scale")) { if (!v) return false; o->display_scale = (float)atof(v); i++; }
+        else if (!strcmp(a, "--orientation")) {
+            if (!v) return false;
+            o->orientation = !strcmp(v, "portrait") ? SG_ORIENTATION_PORTRAIT : !strcmp(v, "landscape") ? SG_ORIENTATION_LANDSCAPE
+                           : !strcmp(v, "portrait-upside-down") ? SG_ORIENTATION_PORTRAIT_UPSIDE_DOWN : !strcmp(v, "landscape-right") ? SG_ORIENTATION_LANDSCAPE_RIGHT
+                           : (uint32_t)atoi(v);
+            i++;
+        }
+        else if (!strcmp(a, "--suspend-at")) {
+            if (!v) return false;
+            o->suspend_at = atoll(v);
+            const char* c = strchr(v, ':');
+            o->suspend_frames = c ? atoll(c + 1) : 30;
+            i++;
+        }
+        else if (!strcmp(a, "--baked")) o->baked = true;
+        else if (!strcmp(a, "--data-dir")) { if (!v) return false; snprintf(o->data_dir, sizeof o->data_dir, "%s", v); i++; }
+        else if (!strcmp(a, "--frame-rate")) { if (!v) return false; o->frame_rate = (float)atof(v); i++; }
+        else if (!strcmp(a, "--safe-area")) { if (!v) return false; sscanf(v, "%f,%f,%f,%f", &o->safe[0], &o->safe[1], &o->safe[2], &o->safe[3]); i++; }
         else if (!strcmp(a, "--pixels")) o->pixels = true;
         else if (!strcmp(a, "--no-pointer-lock")) o->no_lock = true;
         else if (!strcmp(a, "--editor")) o->editor = true;            /* open the code editor at start */
@@ -159,7 +189,21 @@ static int parse_input(const char* s, key_action* out, int max)
     int n = 0;
     while (*s && n < max) {
         unsigned long long f; unsigned key; int down; float dx, dy;
-        if (sscanf(s, "%llu:m:%f:%f", &f, &dx, &dy) == 3) out[n++] = (key_action){ .frame = f, .motion = true, .dx = dx, .dy = dy };   /* raw mouse motion */
+        unsigned id; char ph; float x, y, z;
+        if (sscanf(s, "%llu:m:%f:%f", &f, &dx, &dy) == 3) out[n++] = (key_action){ .frame = f, .motion = true, .dx = dx, .dy = dy, .kind = 1 };   /* raw mouse motion */
+        else if (sscanf(s, "%llu:p:%f:%f", &f, &dx, &dy) == 3) out[n++] = (key_action){ .frame = f, .dx = dx, .dy = dy, .kind = 2 };     /* the pointer, top-left px */
+        /* a finger: F:T:ID:PHASE:X:Y, PHASE b(egan) m(oved) e(nded) c(ancelled) or 0-3, X Y view pixels from the top left */
+        else if (sscanf(s, "%llu:T:%u:%c:%f:%f", &f, &id, &ph, &x, &y) == 5)
+            out[n++] = (key_action){ .frame = f, .kind = 3, .id = id, .dx = x, .dy = y,
+                                     .phase = ph == 'b' ? 0 : ph == 'm' ? 1 : ph == 'e' ? 2 : ph == 'c' ? 3 : ph - '0' };
+        else if (sscanf(s, "%llu:g:%f:%f:%f", &f, &x, &y, &z) == 4) out[n++] = (key_action){ .frame = f, .kind = 4, .dx = x, .dy = y, .gz = z };   /* gravity, m/s^2 screen axes */
+        else if (sscanf(s, "%llu:t:", &f) == 1 && strstr(s, ":t:") && strstr(s, ":t:") < (strchr(s, ';') ? strchr(s, ';') : s + strlen(s))) {   /* typed text up to the next ';' */
+            key_action k = { .frame = f, .kind = 5 };
+            const char* b = strstr(s, ":t:") + 3;
+            size_t len = strcspn(b, ";");
+            snprintf(k.text, sizeof k.text, "%.*s", (int)(len < sizeof k.text - 1 ? len : sizeof k.text - 1), b);
+            out[n++] = k;
+        }
         else if (sscanf(s, "%llu:%u:%d", &f, &key, &down) == 3) out[n++] = (key_action){ f, key, down };
         else { char word[8];   /* F:KEY:down / F:KEY:up, as the Windows player takes */
             if (sscanf(s, "%llu:%u:%7[a-z]", &f, &key, word) == 3 && (!strcmp(word, "down") || !strcmp(word, "up"))) out[n++] = (key_action){ f, key, word[0] == 'd' }; }
@@ -286,6 +330,16 @@ static void recorder_stop(const options* o, bool wait)
 
 static int load_game(options* o, uint32_t ctx_flags)
 {
+    /* --data-dir: the project is a read-only game root, as on a phone or in a signed .app (nothing written inside it) */
+    if (o->data_dir[0]) {
+        char root[1024];
+        snprintf(root, sizeof root, "%s", o->project);
+        size_t n = strlen(root);
+        if (n > 5 && !strcasecmp(root + n - 5, ".json")) { char* sl = strrchr(root, '/'); if (sl) *sl = 0; }
+        sg_file_system_desc fs = { .size = sizeof fs, .game_root = root, .data_dir = o->data_dir };
+        if (sg_set_file_system(&fs) != SG_OK) { fprintf(stderr, "sgpu-player: --data-dir: %s\n", sg_last_error()); return 1; }
+    }
+    if (o->baked) ctx_flags |= SG_CONTEXT_BAKED_ONLY;
     sg_context_desc cd = {
         .size = sizeof cd, .flags = ctx_flags | (o->validation ? SG_CONTEXT_VALIDATION : 0), .log = log_cb,
         .tool_dir = o->tools[0] ? o->tools : NULL, .cache_dir = o->cache[0] ? o->cache : NULL,
@@ -312,6 +366,30 @@ static void unload(void)
     g_view = NULL; g_game = NULL; g_ctx = NULL;
 }
 
+/* the --input actions that aren't keys: the pointer, fingers, gravity, text (view pixels from the top left) */
+static void scripted_input(const key_action* k, uint32_t view_h)
+{
+    if (k->kind == 2) sg_input_mouse_move(g_game, k->dx, (float)view_h - k->dy);
+    else if (k->kind == 3) sg_input_touch(g_game, k->id, k->phase, k->dx, (float)view_h - k->dy, 0, 0);
+    else if (k->kind == 4) {
+        sg_motion m = { .size = sizeof m, .flags = SG_MOTION_GRAVITY, .gravity = { k->dx, k->dy, k->gz } };
+        sg_input_motion(g_game, &m);
+    } else if (k->kind == 5) sg_input_text(g_game, k->text);
+}
+
+/* --touch, --display-scale, --safe-area: a phone's screen on this Mac (tests, the look of the on-screen controls) */
+static void apply_device(const options* o)
+{
+    if (o->touch) sg_input_set_touch_screen(g_game, 1);
+    if (o->display_scale > 0 || o->safe[0] || o->safe[1] || o->safe[2] || o->safe[3] || o->orientation) {
+        sg_display_desc d = { .size = sizeof d, .scale = o->display_scale > 0 ? o->display_scale : 1,
+                              .safe_left = o->safe[0], .safe_top = o->safe[1], .safe_right = o->safe[2], .safe_bottom = o->safe[3],
+                              .orientation = o->orientation };
+        sg_view_set_display(g_view, &d);
+    }
+    if (o->frame_rate > 0) sg_view_set_frame_rate(g_view, o->frame_rate);
+}
+
 static int run_headless(options* o)
 {
     /* a headless recording needs the mix rendered on the game clock (a headless context has no device, so the
@@ -323,6 +401,7 @@ static int run_headless(options* o)
         unload();
         return 1;
     }
+    apply_device(o);
     static key_action actions[4096];
     int action_count = parse_input(o->input, actions, 4096);
     int code = 0;
@@ -351,12 +430,35 @@ static int run_headless(options* o)
         for (int i = 0; i < action_count; i++)
             if (actions[i].frame == frame) {
                 if (actions[i].motion) sg_input_mouse_delta(g_game, actions[i].dx, actions[i].dy);
+                else if (actions[i].kind >= 2) scripted_input(&actions[i], o->height);
+                else if (actions[i].key >= 1000 && actions[i].key <= 1002) sg_input_mouse_button(g_game, (int)actions[i].key - 1000, actions[i].down);   /* mouse buttons, as the Windows player */
                 else if (g_rec_key && actions[i].key == g_rec_key) { if (actions[i].down) recorder_toggle(o); }
                 else if (g_save_key && actions[i].key == g_save_key) { if (actions[i].down) recorder_stop(o, true); }
                 else sg_input_key(g_game, actions[i].key, actions[i].down);
             }
+        /* --suspend-at F[:N]: the app goes to the background before frame F and comes back N frames later; the frames
+           in between still call update and render (as a host that keeps its loop), which must do nothing */
+        if (o->suspend_at >= 0 && (long long)frame == o->suspend_at) {
+            sg_game_stats st = { .size = sizeof st };
+            sg_game_get_stats(g_game, &st);
+            sg_game_set_suspended(g_game, 1);
+            printf("SGPU_SUSPEND {\"frame\":%llu,\"game_frame\":%llu,\"tick\":%llu,\"time\":%.4f}\n", (unsigned long long)frame,
+                   (unsigned long long)st.frame, (unsigned long long)st.tick, st.time);
+        }
+        if (o->suspend_at >= 0 && (long long)frame == o->suspend_at + o->suspend_frames) {
+            sg_game_stats st = { .size = sizeof st };
+            sg_game_get_stats(g_game, &st);
+            printf("SGPU_RESUME {\"frame\":%llu,\"game_frame\":%llu,\"tick\":%llu,\"time\":%.4f,\"suspended\":%d}\n", (unsigned long long)frame,
+                   (unsigned long long)st.frame, (unsigned long long)st.tick, st.time, sg_game_suspended(g_game));
+            sg_game_set_suspended(g_game, 0);
+        }
         sg_game_update(g_game, o->dt);
         if (sg_game_render(g_game, g_view) != SG_OK) { fprintf(stderr, "sgpu-player: %s\n", sg_last_error()); code = 1; break; }
+        if (o->touch) {   /* what a phone's host does with the keyboard request, logged (tests) */
+            static int shown = 0;
+            int want = sg_input_text_requested(g_game);
+            if (want != shown) { shown = want; printf("sgpu-player: frame %llu: on-screen keyboard %s\n", (unsigned long long)frame, want ? "shown" : "hidden"); }
+        }
     }
     recorder_stop(o, true);
     if (!code && o->screenshot[0] && sg_view_screenshot(g_view, o->screenshot) != SG_OK) {
@@ -438,6 +540,9 @@ static int run_headless(options* o)
 @implementation SgDelegate
 - (void)windowWillClose:(NSNotification*)n { (void)n; fprintf(stderr, "[sgpu info] window closed\n"); g_running = false; }
 - (void)windowDidResignKey:(NSNotification*)n { (void)n; set_lock(false); if (g_game) sg_input_focus_lost(g_game); }
+/* minimized: what a phone does in the background (sgpu.h sg_game_set_suspended): no frames, the audio device stopped */
+- (void)windowDidMiniaturize:(NSNotification*)n { (void)n; if (g_game) sg_game_set_suspended(g_game, 1); }
+- (void)windowDidDeminiaturize:(NSNotification*)n { (void)n; if (g_game) sg_game_set_suspended(g_game, 0); }
 - (void)toggleEditor:(id)sender { (void)sender; toggle_editor(); }
 - (void)saveEditor:(id)sender { (void)sender; editor_save(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a { (void)a; fprintf(stderr, "[sgpu info] quit requested\n"); g_running = false; return NSTerminateCancel; }
@@ -560,6 +665,7 @@ static int run_window(options* o)
             unload();
             return 1;
         }
+        apply_device(o);
 
         recorder_setup(o);
         if (o->background) [window orderBack:nil]; else [window makeKeyAndOrderFront:nil];
@@ -661,6 +767,7 @@ static int run_window(options* o)
                     for (int i = 0; i < wcount; i++)
                         if ((long long)wactions[i].frame == frames_run) {
                             if (wactions[i].motion) sg_input_mouse_delta(g_game, wactions[i].dx, wactions[i].dy);
+                            else if (wactions[i].kind >= 2) scripted_input(&wactions[i], (uint32_t)(view.bounds.size.height * scale));
                             else sg_input_key(g_game, wactions[i].key, wactions[i].down);
                         }
                 }
@@ -701,6 +808,26 @@ int main(int argc, char** argv)
         snprintf(o.project, sizeof o.project, "%s/game", dir);   /* a published game */
     }
     find_tools(&o);
+    /* A game inside a .app (tools/package.mjs) never writes into the bundle, whose signature would break: the bundle's
+       game folder is a read-only root and what a run makes (pipelines.bin, autotune, any SPIR-V) goes to
+       ~/Library/Application Support/<bundle id> (sgpu.h sg_set_file_system). SGPU_DATA_DIR names another folder;
+       SGPU_DATA_DIR=0 writes into the game folder as before (the packager's compile step, which fills the bundle). */
+    if (!o.data_dir[0]) {
+        const char* env = getenv("SGPU_DATA_DIR");
+        if (env && env[0] && strcmp(env, "0") != 0) snprintf(o.data_dir, sizeof o.data_dir, "%s", env);
+        else if (!(env && !strcmp(env, "0"))) {
+            NSBundle* b = [NSBundle mainBundle];
+            NSString* res = [b resourcePath];
+            NSString* bid = [b bundleIdentifier];
+            /* (realpath, not stringByResolvingSymlinksInPath: that one drops /private from /private/tmp/...) */
+            char real[1024], rreal[1024];
+            if (bid && res && [[b bundlePath] hasSuffix:@".app"] && realpath(o.project, real) && realpath([res UTF8String], rreal) &&
+                !strncmp(real, rreal, strlen(rreal))) {
+                NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
+                if (dirs.count) snprintf(o.data_dir, sizeof o.data_dir, "%s/%s", [dirs[0] UTF8String], [bid UTF8String]);
+            }
+        }
+    }
     if (!o.cache[0]) {
         /* <project>/.sgpu/cache: where the passes' SPIR-V goes anyway, and what lets module kernels (physics) be cached */
         char dir[1024];

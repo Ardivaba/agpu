@@ -112,6 +112,10 @@ typedef struct sg_module {
        the GPU produced into out and returns how many; net_incoming hands over records received for this machine. */
     uint32_t  (*net_outgoing)(sg_game* game, void* state, uint8_t* out, uint32_t max);
     void      (*net_incoming)(sg_game* game, void* state, uint32_t from_slot, const uint8_t* records, uint32_t count);
+    /* Appended (sg_game_set_suspended): the app went to the background (1) / came back (0). A module that runs work of
+       its own outside the frame (an audio device, a thread, GPU work it submits itself) stops and restarts it; its
+       state stays. On the game's thread, between frames, after the GPU went idle (suspend) / before the next frame. */
+    void      (*suspend)(sg_game* game, void* state, int suspended);
 } sg_module;
 #define SG_NET_RECORD_BYTES 64
 enum { SG_NET_TO_ALL = 0, SG_NET_TO_OWNER = 1, SG_NET_TO_OTHERS = 2, SG_NET_TO_HOST = 3 };
@@ -225,6 +229,9 @@ char*        game_module_glsl(const cJSON* project);
 /* What project passes get: game_module_glsl plus every module's glsl_dir(project, project_dir). */
 char*        game_module_glsl_ex(const cJSON* project, const char* project_dir);
 uint32_t     game_binding_layout(const cJSON* project, sg_binding_layout* out, uint32_t max);
+/* The display of the view the game last rendered into (sgpu.h sg_view_set_display; scale 1 and no insets when the host
+   never set one): touch controls and UI lay out from it. Never NULL. */
+const sg_display_desc* sg_game_display(sg_game* game);
 /* Physics stats hook. */
 void         sg_game_set_body_count(sg_game* game, uint32_t bodies);
 

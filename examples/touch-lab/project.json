@@ -1,0 +1,17 @@
+{
+  "info": {
+    "name": "Touch Lab",
+    "description": "Every finger, gesture and tilt the engine reads, drawn live: up to ten fingers (where each began, how far it went), taps and double taps, swipes, a pinch that zooms and turns the grid, a pan that moves it, long presses, the tilt as a spirit level, the on-screen stick's analog value and the on-screen keyboard. GPU# Input.Touches / Tap / Swipe / Pinch / Pan / Tilt (docs/touch.md)."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "scene": "scene.json",
+    "components": "Code",
+    "touch": {
+      "stick": { "keys": [87, 65, 83, 68], "mode": "floating" },
+      "buttons": [ { "label": "KEY", "key": 75, "main": true } ],
+      "menu": 27
+    }
+  }
+}

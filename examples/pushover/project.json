@@ -23,6 +23,8 @@
     }
   ],
   "sgpu": {
+    "android": {"orientation": "sensorLandscape"},
+    "touch": {"stick": [87, 65, 83, 68], "look": {"sensitivity": 1.2}, "buttons": [{"label": "PUSH", "key": 1, "main": true}, {"label": "CHRG", "key": 2}, {"label": "JUMP", "key": 32}, {"label": "RUN", "key": 16}], "menu": 27},
     "tickRate": 60,
     "players": 8,
     "scene": "scene.json",

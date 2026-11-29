@@ -178,6 +178,11 @@ impl View {
     pub fn screenshot(&self, png: &Path) -> Result<()> {
         check(unsafe { sys::sg_view_screenshot(self.raw, c_path(png).as_ptr()) })
     }
+
+    /// The `sg_view*`, for calls into newer parts of the C API this crate does not wrap yet (looked up at run time).
+    pub fn handle(&self) -> *mut c_void {
+        self.raw.cast()
+    }
 }
 
 impl Drop for View {
@@ -371,6 +376,11 @@ impl Game {
     #[allow(dead_code)]
     pub(crate) fn raw(&self) -> *mut sys::sg_game {
         self.raw
+    }
+
+    /// The `sg_game*`, for calls into newer parts of the C API this crate does not wrap yet (looked up at run time).
+    pub fn handle(&self) -> *mut c_void {
+        self.raw.cast()
     }
 
     /// The scene from a camera of the caller's (column-major view and projection, world -> eye looking down -Z, clip y

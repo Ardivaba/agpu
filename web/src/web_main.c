@@ -4,6 +4,8 @@
  *   sgw_start(project, assets_root, canvas_selector, width, height)   async, 0 = ok
  *   sgw_frame(dt)                                                       async, 0 = ok
  *   sgw_resize, sgw_key, sgw_mouse_move, sgw_mouse_button, sgw_mouse_delta, sgw_pointer_lock, sgw_focus_lost
+ *   sgw_touch(id, phase, x, y, pressure), sgw_motion(gx, gy, gz): raw fingers and gravity (docs/touch.md)
+ *   sgw_display(scale, l, t, r, b, orientation), sgw_touch_screen(on): the page's display and pointer kind
  *   sgw_error() -> last error / diagnostics, sgw_name() -> game name, sgw_stat(i)
  */
 #include "sgpu.h"
@@ -246,6 +248,38 @@ EMSCRIPTEN_KEEPALIVE void sgw_mouse_button(int b, int down) { if (g_game) sg_inp
 EMSCRIPTEN_KEEPALIVE void sgw_mouse_delta(float dx, float dy) { if (g_game) sg_input_mouse_delta(g_game, dx, dy); }
 EMSCRIPTEN_KEEPALIVE void sgw_pointer_lock(int locked) { if (g_game) sg_input_set_pointer_lock(g_game, locked); }
 EMSCRIPTEN_KEEPALIVE void sgw_focus_lost(void) { if (g_game) sg_input_focus_lost(g_game); }
+/* fingers (docs/touch.md): the page's touch.js keeps its own on-screen controls and its finger-as-mouse, so the engine
+   only gets the raw fingers (GPU# Input.Touches and the gestures) and does no mouse emulation of its own */
+void sg_touch_set_host_mouse(sg_game* game, _Bool host_does_it);   /* src/game/touch.h */
+EMSCRIPTEN_KEEPALIVE void sgw_touch(int id, int phase, float x, float y, float pressure)
+{
+    if (!g_game) return;
+    sg_touch_set_host_mouse(g_game, 1);
+    sg_input_set_touch_screen(g_game, 1);   /* a finger arrived: Input.HasTouchScreen (the controls stay touch.js's) */
+    sg_input_touch(g_game, (uint64_t)(uint32_t)id, phase, x, y, pressure, 0);
+}
+/* the page's display (player.js): the canvas's pixels per CSS pixel, the safe-area insets in canvas pixels, 1 portrait /
+   2 landscape (sgpu.h sg_view_set_display: GPU# Screen.Scale / Insets / SafeArea, the touch controls' size) */
+EMSCRIPTEN_KEEPALIVE void sgw_display(float scale, float l, float t, float r, float b, int orientation)
+{
+    if (!g_view) return;
+    sg_display_desc d = { .size = sizeof d, .scale = scale, .safe_left = l, .safe_top = t, .safe_right = r, .safe_bottom = b, .orientation = (uint32_t)orientation };
+    sg_view_set_display(g_view, &d);
+}
+/* the main pointer is a finger (matchMedia "(pointer: coarse)", live: devtools device mode flips it): Input.HasTouchScreen;
+   the on-screen controls stay touch.js's */
+EMSCRIPTEN_KEEPALIVE void sgw_touch_screen(int on)
+{
+    if (!g_game) return;
+    sg_touch_set_host_mouse(g_game, 1);
+    sg_input_set_touch_screen(g_game, on);
+}
+EMSCRIPTEN_KEEPALIVE void sgw_motion(float gx, float gy, float gz)
+{
+    if (!g_game) return;
+    sg_motion m = { .size = sizeof m, .flags = SG_MOTION_GRAVITY, .gravity = { gx, gy, gz } };
+    sg_input_motion(g_game, &m);
+}
 
 /* the page bridge (player.js): a new scene (the scene file's JSON) with the game started over in it, as a scene switch
    does (game.c scene_switch); the game started over; paused */

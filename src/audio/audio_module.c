@@ -303,6 +303,13 @@ static char* audio_glsl(const cJSON* project)
     return s;
 }
 
+static void audio_suspend(sg_game* game, void* state, int suspended)
+{
+    (void)game;
+    audio_state* st = (audio_state*)state;
+    if (st && st->audio) sg_audio_suspend(st->audio, suspended);
+}
+
 static const sg_module audio_module = {
     .name = "audio",
     .order = 40,
@@ -315,5 +322,6 @@ static const sg_module audio_module = {
     .sound_slots = audio_sound_slots,
     .sound_pcm = audio_sound_pcm,
     .sound_queued = audio_sound_queued,
+    .suspend = audio_suspend,
 };
 SG_MODULE_REGISTER(audio_module)

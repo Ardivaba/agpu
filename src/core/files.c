@@ -78,6 +78,14 @@ char* sg_strdup(const char* s)
 
 /* ------------------------------------------------------------------ files */
 
+/* sg_set_file_system (vfs.c): a path under the read-only game root reads its overlay copy / writes into the overlay.
+   On POSIX the Win32 calls below are mac/compat's, which map every path themselves (and fopen too); Windows maps here. */
+#ifdef _WIN32
+#define VFS_MAP(path, mode) char vfs_buf_[1200]; if (sg_vfs_map(path, vfs_buf_, sizeof vfs_buf_, mode)) path = vfs_buf_
+#else
+#define VFS_MAP(path, mode) ((void)0)
+#endif
+
 /* Files are opened non-inheritable (CreateFileW without inheritable security attributes; CRT fopen handles are
    inheritable) and shared for delete: a compiler process started by another thread meanwhile (sg_run_process) must not
    inherit them, or it holds them open until it exits and the rename of a freshly written file fails with a sharing
@@ -86,6 +94,7 @@ char* sg_read_file(const char* path, size_t* out_size)
 {
     if (out_size) *out_size = 0;
     if (!path) return NULL;
+    VFS_MAP(path, SG_VFS_READ);
     wchar_t* w = widen(path);
     HANDLE h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, NULL);
@@ -112,6 +121,7 @@ char* sg_read_file(const char* path, size_t* out_size)
 static sg_result write_file(const char* path, const void* data, size_t size, bool durable)
 {
     if (!path || !path[0] || (!data && size)) return sg_fail(SG_ERROR_INVALID_ARG, "write_file: missing path or data");
+    VFS_MAP(path, SG_VFS_WRITE);
     char dir[1024];
     sg_path_dir(path, dir, sizeof dir);
     if (dir[0]) sg_mkdirs(dir);
@@ -176,6 +186,7 @@ sg_result sg_write_file_atomic(const char* path, const void* data, size_t size) 
 
 bool sg_file_exists(const char* path)
 {
+    VFS_MAP(path, SG_VFS_READ);
     wchar_t* w = widen(path);
     DWORD a = GetFileAttributesW(w);
     free(w);
@@ -184,6 +195,7 @@ bool sg_file_exists(const char* path)
 
 bool sg_file_pending(const char* path)
 {
+    VFS_MAP(path, SG_VFS_READ);
     wchar_t* w = widen(path);
     WIN32_FILE_ATTRIBUTE_DATA d;
     BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, &d);
@@ -193,6 +205,7 @@ bool sg_file_pending(const char* path)
 
 bool sg_dir_exists(const char* path)
 {
+    VFS_MAP(path, SG_VFS_READ);
     wchar_t* w = widen(path);
     DWORD a = GetFileAttributesW(w);
     free(w);
@@ -201,6 +214,7 @@ bool sg_dir_exists(const char* path)
 
 uint64_t sg_file_mtime(const char* path)
 {
+    VFS_MAP(path, SG_VFS_READ);
     wchar_t* w = widen(path);
     WIN32_FILE_ATTRIBUTE_DATA d;
     BOOL ok = GetFileAttributesExW(w, GetFileExInfoStandard, &d);
@@ -211,6 +225,7 @@ uint64_t sg_file_mtime(const char* path)
 
 sg_result sg_mkdirs(const char* path)
 {
+    VFS_MAP(path, SG_VFS_WRITE);   /* (the overlay's folders: what is under the root is never created there) */
     char buf[1024];
     snprintf(buf, sizeof buf, "%s", path);
     size_t n = strlen(buf);
@@ -274,7 +289,11 @@ uint64_t sg_hash64(const void* data, size_t size, uint64_t seed)
 
 /* ------------------------------------------------------------------ processes */
 
-int sg_run_process(const char* cmdline, char** output) { return sg_run_process_ex(cmdline, output, NULL); }
+int sg_run_process(const char* cmdline, char** output)
+{
+    if (sg_baked_only()) { if (output) *output = NULL; return -1; }   /* SG_CONTEXT_BAKED_ONLY: no compiler, ever */
+    return sg_run_process_ex(cmdline, output, NULL);
+}
 
 #ifdef __EMSCRIPTEN__
 /* the web: a process is the page's tool (web/compat/tools_web.c, Module.sgpuTools.run); -1 without tools */
@@ -387,6 +406,7 @@ double sg_time_seconds(void)
 
 void sg_delete_file(const char* path)
 {
+    VFS_MAP(path, SG_VFS_WRITE);
     wchar_t* w = widen(path);
     DeleteFileW(w);
     free(w);

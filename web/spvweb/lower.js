@@ -1525,6 +1525,49 @@ class Lowering {
         this.emit(Op.Select, this.newT(t), r, ge, zero, v);
         return;
       }
+      case Op.Select: {
+        // SPIR-V 1.4+ selects between vectors on one scalar bool (glslang's `c ? v3a : v3b`); naga (WGSL select) wants a
+        // bool vector of the same size: the condition is splatted (the acoustics kernels' acBlas, 29 Nov 2026)
+        // A struct (`c ? nodeA : nodeB`, AcNode in acBlas) has no WGSL select at all: member by member.
+        const [t, r, c, x, y] = a;
+        const ct = this.origType.get(c), cd = ct !== undefined ? this.def(ct) : null;
+        if (!cd || cd.op !== Op.TypeBool) break;   /* a bool vector condition: as it is */
+        const sel = (type, res, va, vb) => {
+          const d = this.def(type);
+          if (d && d.op === Op.TypeVector) {
+            const n = d.a[2];
+            const bv = this.lateType(Op.TypeVector, [this.tBool, n], "bvec" + n);
+            const s = this.newId();
+            this.emit(Op.CompositeConstruct, bv, s, ...new Array(n).fill(c));
+            this.emit(Op.Select, type, res, s, va, vb);
+          } else if (d && d.op === Op.TypeStruct) {
+            const parts = d.a.slice(1).map((mt, i) => {
+              const ea = this.newId(), eb = this.newId(), er = this.newId();
+              this.emit(Op.CompositeExtract, mt, ea, va, i);
+              this.emit(Op.CompositeExtract, mt, eb, vb, i);
+              sel(mt, er, ea, eb);
+              return er;
+            });
+            this.emit(Op.CompositeConstruct, type, res, ...parts);
+          } else if (d && d.op === Op.TypeArray && this.def(d.a[2]) && this.def(d.a[2]).op === Op.Constant && this.def(d.a[2]).a[2] <= 64) {
+            /* a fixed array (SgText's words): element by element */
+            const n = this.def(d.a[2]).a[2], et = d.a[1];
+            const parts = [];
+            for (let i = 0; i < n; i++) {
+              const ea = this.newId(), eb = this.newId(), er = this.newId();
+              this.emit(Op.CompositeExtract, et, ea, va, i);
+              this.emit(Op.CompositeExtract, et, eb, vb, i);
+              sel(et, er, ea, eb);
+              parts.push(er);
+            }
+            this.emit(Op.CompositeConstruct, type, res, ...parts);
+          } else this.emit(Op.Select, type, res, c, va, vb);   /* a scalar (or something naga takes as it is) */
+        };
+        const nt = this.newT(t), nd = this.def(nt);
+        if (!nd || (nd.op !== Op.TypeVector && nd.op !== Op.TypeStruct && nd.op !== Op.TypeArray)) break;
+        sel(nt, r, x, y);
+        return;
+      }
       case Op.GroupNonUniformElect: {
         // elect() == (broadcastFirst(lane) == lane)
         const [t, r, scope] = a;

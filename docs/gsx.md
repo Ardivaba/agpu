@@ -144,6 +144,27 @@ Lengths are UI units: a screen is 1080 units tall whatever the window is (`Ui.Be
 Every element is a flex container and `box-sizing` is always `border-box`. Text wraps at the width it gets. An
 element takes the pointer when it is drawn under it; what is drawn later is on top.
 
+## Phones: responsive layout
+
+A screen is 1080 units tall, so its width in units says what it is: about 500 on a phone in portrait, 1920 on a 16:9
+monitor, 2400 on a phone in landscape. `Ui.Screen` is the safe area (what a notch, rounded corners and the home
+indicator leave; `Ui.FullScreen` is all of it, for backgrounds), and GPU# `Screen.Scale` / `Screen.Insets` /
+`Screen.Orientation` say the rest (docs/mobile.md). What the kit does for narrow screens by itself, in GSX and in
+immediate-mode `Ui.*` alike:
+
+- **Fit to width**: `Ui.FitText( rect, text, style, minSize = 12 )` draws one line at the style's size, or smaller so
+  it fits the rect's width (never under `minSize`); `Ui.FitFontSize( ... )` is the size it would use, to place what
+  comes under it. Titles and button labels that must stay on one line.
+- **Wrap**: `TextAlign.Wrap` (or GSX's default: text wraps at the width it gets) for sentences and footers.
+- `Ui.TitleCard` shrinks its title to the screen's width and wraps its line; slider labels (`Ui.Slider`) shrink to
+  their column; `Ui.Subtitle` wraps at the screen's width.
+- **Breakpoints**: plain code, `bool narrow = Ui.Screen.Width < 900;` (or a GSX `class:narrow={...}`), then smaller
+  margins, stacked cards, a smaller map. `examples/ui-kit` (GameUi.gs) does it for its menu, settings, HUD and
+  scoreboard; checked at iPhone SE and iPhone 15 portrait and a Pixel in landscape with the player's `--width
+  --height --display-scale --safe-area` (docs/touch.md).
+- **The on-screen keyboard**: a focused text field (`Ui.TextEntry`, a GSX `<input>`) asks the host for it, and Enter,
+  Escape or a tap elsewhere puts it away (`sg_input_text_requested`, docs/touch.md).
+
 ## Limits
 
 * A tree: 4096 elements, 1024 texts, 32 levels deep, 8 layers (`z-index`); 1024 persistent records (hooks and elements

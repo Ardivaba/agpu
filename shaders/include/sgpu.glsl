@@ -117,6 +117,59 @@ SG_Input sgInput(int p)
     return SG_Input(a, b.xy, int(b.z), b.w > 0.5);
 }
 
+// ------------------------------------------------------------------ touch (docs/touch.md, src/game/touch.h)
+// The local player's fingers, gestures and device motion: texels 2.. of its input row. Positions are pixels with a
+// bottom-left origin (like iMouse); a finger's phase is SG_TOUCH_BEGAN / MOVED / ENDED / CANCELLED (the began and the
+// end are each seen by the frame passes once and by the tick passes once).
+#define SG_TOUCH_BEGAN     0
+#define SG_TOUCH_MOVED     1
+#define SG_TOUCH_ENDED     2
+#define SG_TOUCH_CANCELLED 3
+#define SG_EVENT_KEYBOARD  34u   // a = 1 show the on-screen keyboard, 0 hide it: see sgShowKeyboard
+vec4  sgTouchTexel(int k)       { return texelFetch(sg_players, ivec2(2 + k, 4 * iPlayer + 3), 0); }
+int   sgTouchCount()            { return int(sgTouchTexel(0).x); }
+int   sgTouchFlags()            { return int(sgTouchTexel(0).y); }
+bool  sgTouchScreen()           { return (sgTouchFlags() & 1) != 0; }   // the host has a touch screen
+bool  sgTouchControls()         { return (sgTouchFlags() & 2) != 0; }   // the engine's on-screen controls are shown
+vec2  sgTouchStick()            { return sgTouchTexel(0).zw; }          // the on-screen stick, -1..1 (y up)
+vec2  sgTouchPos(int i)         { return sgTouchTexel(10 + 3 * i).xy; }
+int   sgTouchId(int i)          { return int(sgTouchTexel(10 + 3 * i).z); }
+int   sgTouchPhase(int i)       { return int(sgTouchTexel(10 + 3 * i).w); }
+bool  sgTouchDown(int i)        { return i < sgTouchCount() && sgTouchPhase(i) <= SG_TOUCH_MOVED; }
+vec2  sgTouchStart(int i)       { return sgTouchTexel(11 + 3 * i).xy; }
+vec2  sgTouchDelta(int i)       { return sgTouchTexel(11 + 3 * i).zw; }
+float sgTouchPressure(int i)    { return sgTouchTexel(12 + 3 * i).x; }
+float sgTouchRadius(int i)      { return sgTouchTexel(12 + 3 * i).y; }
+float sgTouchTime(int i)        { return sgTouchTexel(12 + 3 * i).z; }  // seconds since it began
+// motion: m/s^2 and rad/s in screen axes (x right, y up, z out of the screen); zero without a sensor
+vec3  sgGravity()               { return sgTouchTexel(1).xyz; }
+vec3  sgAcceleration()          { return sgTouchTexel(2).xyz; }
+vec3  sgRotationRate()          { return sgTouchTexel(3).xyz; }
+bool  sgHasMotion()             { return sgTouchTexel(1).w > 0.5; }
+vec3  sgTilt()                  { return sgTouchTexel(1).xyz / 9.81; } // gravity in g: (0, -1, 0) held upright, (0, 0, -1) flat
+// gestures (over the fingers the on-screen controls didn't take)
+bool  sgTapped()                { return sgTouchTexel(4).z > 0.5; }
+vec2  sgTapPos()                { return sgTouchTexel(4).xy; }
+int   sgTapCount()              { return int(sgTouchTexel(4).z); }      // 1 single, 2 double
+bool  sgSwiped()                { return sgTouchTexel(5).w > 0.5; }
+vec2  sgSwipeDir()              { return sgTouchTexel(5).xy; }
+float sgSwipeSpeed()            { return sgTouchTexel(5).z; }
+bool  sgPanning()               { return sgTouchTexel(6).w > 0.5; }
+vec2  sgPanDelta()              { return sgTouchTexel(6).xy; }
+int   sgPanFingers()            { return int(sgTouchTexel(6).z); }
+bool  sgPinching()              { return sgTouchTexel(7).w > 0.5; }
+float sgPinchDelta()            { return sgTouchTexel(7).x; }           // scale factor since the last frame (1 = none)
+float sgPinchScale()            { return sgTouchTexel(7).y; }           // since the pinch began
+float sgPinchRotation()         { return sgTouchTexel(7).z; }           // degrees since the last frame, counter-clockwise
+vec2  sgPinchCenter()           { return sgTouchTexel(8).xy; }
+bool  sgLongPressed()           { return sgTouchTexel(9).z > 0.5; }
+vec2  sgLongPressPos()          { return sgTouchTexel(9).xy; }
+int   sgTypedChar()             { return int(sgTouchTexel(9).w); }      // the character typed this frame (0 none)
+bool  sgKeyboardShown()         { return (sgTouchFlags() & 24) != 0; }   // asked for by the game, or a UI text field has the focus
+// Asks the host for (or away with) the on-screen keyboard. Call it from one thread; it only sends an event while the
+// host's state differs (a frame or two), so calling it every frame is fine.
+void  sgShowKeyboard(bool on)   { if (on != ((sgTouchFlags() & 8) != 0)) sgEmit(SG_EVENT_KEYBOARD, on ? 1u : 0u, 0u, 0u, vec4(0.0)); }
+
 // ------------------------------------------------------------------ misc
 // Which kind of pass is running: true in "tick" rate passes.
 bool sgIsTick() { return (sg_internal.y & 1u) == 1u; }

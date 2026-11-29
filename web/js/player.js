@@ -324,13 +324,38 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
 
   // ---- input
   const call = (name, ...a) => Module["_" + name](...a);
+  // ---- the display (docs/touch.md, sg_view_set_display): canvas pixels per CSS pixel, the safe area in canvas pixels,
+  // the orientation; and whether the main pointer is a finger (Input.HasTouchScreen), live: device mode flips both
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
+    "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  document.body.append(probe);
+  const display = () => {
+    if (typeof Module._sgw_display !== "function") return;
+    const r = canvas.getBoundingClientRect();
+    const k = r.width > 0 ? canvas.width / r.width : 1;
+    const cs = getComputedStyle(probe);
+    const px = (v) => (parseFloat(v) || 0) * k;
+    call("sgw_display", k, px(cs.paddingLeft), px(cs.paddingTop), px(cs.paddingRight), px(cs.paddingBottom), innerHeight > innerWidth ? 1 : 2);
+  };
+  const coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
+  const pointerKind = () => { if (coarse && typeof Module._sgw_touch_screen === "function") call("sgw_touch_screen", coarse.matches ? 1 : 0); };
+  if (coarse) { if (coarse.addEventListener) coarse.addEventListener("change", pointerKind); else if (coarse.addListener) coarse.addListener(pointerKind); }
+  pointerKind();
+  display();
+  window.addEventListener("orientationchange", () => setTimeout(display, 50));
   const keyOf = (e) => e.keyCode || 0;
   // captureInput(false): the page has the keyboard and the mouse (an editor is focused); the game gets nothing
   let capture = true;
   const onKey = (down) => (e) => {
     if (!capture) return;
     if (e.repeat) return;
-    if (e.keyCode === 27 && down) return; // Esc: the browser releases the pointer
+    if (e.keyCode === 27) {
+      // Esc: the keydown is the browser's (it releases the pointer lock); the game gets a whole press on the keyup,
+      // held for a frame so both the frame and the tick passes see it (sgKeyPressed(27): pause, back, close)
+      if (!down) { call("sgw_key", 27, 1); requestAnimationFrame(() => requestAnimationFrame(() => call("sgw_key", 27, 0))); }
+      return;
+    }
     call("sgw_key", keyOf(e), down ? 1 : 0);
     if (!e.metaKey && !(e.ctrlKey && e.keyCode !== 17)) e.preventDefault();
   };
@@ -508,7 +533,7 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
     busy = true;
     try {
       const [w, h] = size();
-      if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; call("sgw_resize", w, h); }
+      if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; call("sgw_resize", w, h); display(); }
       const dt = fixedDt > 0 ? fixedDt : Math.min(Math.max((now - last) / 1000, 0), 0.1);
       last = now;
       for (const s of script) if (s.frame === game.frame) {

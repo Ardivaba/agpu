@@ -114,6 +114,7 @@ typedef struct pt_state {
     uint32_t    cd_w, cd_h;
     bool        cd_valid, need_init;
     sg_pipeline p_flock, p_init, p_emit, p_args, p_spawn, p_grid, p_sim, p_bin, p_scan, p_scatter, p_depth, p_draw;
+    uint32_t    scan_wg;          /* pt_scan's workgroup size: 1024, or 512 (scan512_comp) */
     /* clock */
     uint64_t    last_frame;
     double      last_time, last_wall, sim_time;
@@ -723,7 +724,8 @@ static sg_result create_pipelines(pt_state* st)
     COMPUTE(p_sim, sim_comp, 32, B_QUEUE, B_PARTS, B_DEAD, B_COUNTERS, B_EMITTERS, B_BODIES, B_GRID, B_COLDEPTH, B_FRAME);
     COMPUTE(p_flock, flock_comp, 16, B_PARTS, B_EMITTERS, B_FLOCK);
     COMPUTE(p_bin, bin_comp, 16, B_FRAME, B_PARTS, B_EMITTERS, B_KEYS, B_BINS);
-    COMPUTE(p_scan, scan_comp, 4, B_BINS, B_COUNTERS);
+    if (st->scan_wg == 1024) { COMPUTE(p_scan, scan_comp, 4, B_BINS, B_COUNTERS); }
+    else { COMPUTE(p_scan, scan512_comp, 4, B_BINS, B_COUNTERS); }   /* older Mali: 512-thread workgroups */
     COMPUTE(p_scatter, scatter_comp, 16, B_FRAME, B_LIGHTS, B_SHADOW, B_PARTS, B_EMITTERS, B_KEYS, B_BINS, B_DRAWS);
     COMPUTE(p_depth, depth_comp, 8, B_FRAME, B_DEPTH, B_COLDEPTH);
     sg_binding_layout dl[] = { { B_FRAME, SG_BIND_UNIFORM_BUFFER }, { B_DRAWS, SG_BIND_STORAGE_BUFFER },
@@ -827,7 +829,7 @@ static sg_result ensure_pool(pt_state* st)
     if (!r) r = make(st, &st->counters, PT_C_WORDS * 4, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
     if (!r) r = make(st, &st->keys, (VkDeviceSize)cap * 8, 0);
     if (!r) r = make(st, &st->draws, (VkDeviceSize)cap * PT_DRAW_BYTES, 0);
-    if (!r) r = make(st, &st->bins, (PT_BINS * 2 + 2 * (PT_BINS / 1024)) * 4, 0);
+    if (!r) r = make(st, &st->bins, (PT_BINS * 2 + 2 * (PT_BINS / 512)) * 4, 0);   /* the block sums of either scan */
     if (r) { free_pool(st, true); return r; }
     st->capacity = cap;
     st->need_init = true;
@@ -1124,7 +1126,7 @@ static void hook_prepare_lit(void* user, VkCommandBuffer cmd, const sg_scene_hoo
     sg_cmd_barrier(cmd);
     prof_mark(st, cmd, 3);
     for (uint32_t mode = 0; mode < 3; mode++) {
-        sg_cmd_dispatch(cmd, &st->p_scan, b, n, &mode, 4, mode == 1 ? 1 : PT_BINS / 1024, 1, 1);
+        sg_cmd_dispatch(cmd, &st->p_scan, b, n, &mode, 4, mode == 1 ? 1 : PT_BINS / st->scan_wg, 1, 1);
         sg_cmd_barrier(cmd);
     }
     prof_mark(st, cmd, 4);
@@ -1202,6 +1204,11 @@ static sg_result pt_create(sg_game* game, const cJSON* project, void** state)
     if (!st) return sg_fail(SG_ERROR, "out of memory");
     st->game = game;
     st->ctx = sg_game_context(game);
+    /* pt_scan's workgroup: 1024 threads, 512 where the device's workgroups are smaller (older Mali; SGPU_WG_512=1 tests it) */
+    {
+        const char* e = getenv("SGPU_WG_512");
+        st->scan_wg = st->ctx->props.limits.maxComputeWorkGroupInvocations >= 1024 && !(e && e[0] == '1') ? 1024u : 512u;
+    }
     snprintf(st->project_dir, sizeof st->project_dir, "%s", sg_game_project_dir(game));
     {
         /* the components folder (sgpu.components, default Code/) and the passes' files next to project.json; only the

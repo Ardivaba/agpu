@@ -121,7 +121,7 @@ console.log(`compiled ${jobs.length} files in ${((Date.now() - t0) / 1000).toFix
 
 const objs = sources.map(src => path.join(OBJ, path.relative(NATIVE, src).replace(/[\\/]/g, "_").replace(/\.c$/, ".o")));
 const exportsList = ["_sgw_start", "_sgw_frame", "_sgw_resize", "_sgw_key", "_sgw_mouse_move", "_sgw_mouse_button", "_sgw_mouse_delta",
-  "_sgw_pointer_lock", "_sgw_focus_lost", "_sgw_error", "_sgw_name", "_sgw_stat", "_sgw_profile_report", "_sgw_net_host", "_sgw_net_join", "_sgw_net_set_name", "_sgw_dump_components", "_sgw_set_scene", "_sgw_reset", "_sgw_pause", "_sgw_file_changed", "_sgw_component_json", "_main", "_malloc", "_free"];
+  "_sgw_pointer_lock", "_sgw_focus_lost", "_sgw_touch", "_sgw_motion", "_sgw_display", "_sgw_touch_screen", "_sgw_error", "_sgw_name", "_sgw_stat", "_sgw_profile_report", "_sgw_net_host", "_sgw_net_join", "_sgw_net_set_name", "_sgw_dump_components", "_sgw_set_scene", "_sgw_reset", "_sgw_pause", "_sgw_file_changed", "_sgw_component_json", "_main", "_malloc", "_free"];
 // two builds of the same objects: JSPI (Chrome/Edge 137+: the runtime's GPU waits suspend the WebAssembly stack) and
 // Asyncify (everywhere else, bigger and a little slower); the page picks one (js/player.js)
 const linkFor = (name, async) => [

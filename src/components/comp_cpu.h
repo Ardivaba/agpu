@@ -27,6 +27,18 @@ typedef struct comp_cpu_frame {
 #ifdef __EMSCRIPTEN__
     uint32_t log_hi;
 #endif
+    const float* touch;         /* appended: the touch block (src/game/touch.h), SG_TOUCH_TEXELS x 4 floats */
+#ifdef __EMSCRIPTEN__
+    uint32_t touch_hi;
+#endif
+    void*  host;                /* appended: what keyboard() is called with */
+#ifdef __EMSCRIPTEN__
+    uint32_t host_hi;
+#endif
+    void   (*keyboard)(void* host, int show);   /* appended: sgShowKeyboard */
+#ifdef __EMSCRIPTEN__
+    uint32_t keyboard_hi;
+#endif
 } comp_cpu_frame;
 
 typedef void (*comp_cpu_fn)(void* instance, comp_cpu_frame* frame);

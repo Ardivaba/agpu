@@ -1,8 +1,10 @@
 // "Export": one command line for the editor (and for anyone) that builds a game for a target and reports as JSON lines.
 //
-//   node tools/export.mjs <project dir> --target web|macos|windows --out <dir>
+//   node tools/export.mjs <project dir> --target web|macos|windows|android|ios --out <dir>
 //                         [--name "My Game"] [--all] [--allow-non-redistributable] [--no-physics]
 //                         [--layout app|folder]          (macos)
+//                         [--abi arm64-v8a|x86_64|all] [--package ID] [--orientation O] [--release --keystore ...]   (android)
+//                         [--sdk simulator|device|catalyst] [--bundle-id ID] [--team T --identity I --profile P]   (ios)
 //                         [--tools] [--fresh]            (web: ship the page's compilers; empty the shader cache first)
 //                         [--physics]                    (web: ship the physics kernels although the game names no physics)
 //                         [--serve [--port N] [--open]]  (web: then serve the folder on http://localhost until stopped)
@@ -14,6 +16,13 @@
 //               or `node tools/web/deploy.mjs <out> --project ID [--site SITE]` for Firebase Hosting.
 //   macos    -> <out>/<Name>.app  (tools/package.mjs; --layout folder: <out>/<Name>/)
 //   windows  -> <out>/<Name>/     (tools/package.mjs, on Windows)
+//   android  -> <out>/<Name>.apk  (tools/android/export.mjs, on a Mac: baked like macos, then the NDK-built runtime,
+//               aapt2, zipalign, apksigner; docs/android.md). Its result adds "apk", "package", "activity", "abis".
+//               tools/android/run.mjs <apk> installs and starts it on a device or a headless emulator.
+//   ios      -> <out>/<Name>.app  (tools/ios/package.mjs, on a Mac: baked like macos, then the iOS player (Xcode's SDK;
+//               --sdk catalyst needs none), Info.plist, icons, signed ad hoc / with --identity + --profile for devices;
+//               docs/ios.md). Its result adds "bundleId", "sdk", "signed". tools/ios/run.mjs <app> boots a simulator
+//               headless, installs and starts it.
 //
 // Every target ships the project's export set (tools/export-set.mjs): what the scenes use. --all ships the whole folder.
 //
@@ -40,14 +49,16 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
-const VALUE = new Set(["--target", "--out", "--name", "--layout", "--player", "--runtime", "--bundle-id", "--frames", "--port", "--kernels"]);
+const VALUE = new Set(["--target", "--out", "--name", "--layout", "--player", "--runtime", "--bundle-id", "--frames", "--port", "--kernels",
+  "--abi", "--package", "--orientation", "--version", "--version-code", "--keystore", "--ks-pass", "--key-alias", "--key-pass",
+  "--sdk", "--team", "--identity", "--profile", "--build"]);
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const positional = argv.filter((a, i) => !a.startsWith("--") && !VALUE.has(argv[i - 1]));
 const emit = (o) => console.log("AGPU_EXPORT " + JSON.stringify(o));
 const target = opt("--target", "");
 const usage = (m) => { emit({ event: "result", ok: false, target, step: "start", error: m }); process.exit(2); };
-if (!positional[0]) usage("usage: node tools/export.mjs <project dir> --target web|macos|windows --out <dir>");
-if (!["web", "macos", "windows"].includes(target)) usage("--target is web, macos or windows");
+if (!positional[0]) usage("usage: node tools/export.mjs <project dir> --target web|macos|windows|android|ios --out <dir>");
+if (!["web", "macos", "windows", "android", "ios"].includes(target)) usage("--target is web, macos, windows, android or ios");
 if (!opt("--out")) usage("--out <dir> is required");
 let project = path.resolve(positional[0]);
 if (/\.json$/i.test(project)) project = path.dirname(project);
@@ -64,9 +75,17 @@ function lines(child, onLine) {
 }
 
 if (target !== "web") {
-  // tools/package.mjs speaks the protocol itself
-  const child = spawn(process.execPath, [path.join(here, "package.mjs"), project, "--out", out, "--platform", target, "--json",
-    ...pass(["--name", "--layout", "--all", "--allow-non-redistributable", "--no-physics", "--player", "--bundle-id", "--frames", "--no-verify"])]);
+  // tools/package.mjs (and tools/android/export.mjs) speak the protocol themselves
+  const child = target === "ios"
+    ? spawn(process.execPath, [path.join(here, "ios", "package.mjs"), project, "--out", out, "--json",
+      ...pass(["--name", "--all", "--allow-non-redistributable", "--no-physics", "--player", "--frames", "--sdk", "--bundle-id", "--orientation", "--version",
+        "--build", "--team", "--identity", "--profile"])])
+    : target === "android"
+    ? spawn(process.execPath, [path.join(here, "android", "export.mjs"), project, "--out", out, "--json",
+      ...pass(["--name", "--all", "--allow-non-redistributable", "--no-physics", "--player", "--frames", "--abi", "--package", "--orientation", "--version",
+        "--version-code", "--release", "--keystore", "--ks-pass", "--key-alias", "--key-pass"])])
+    : spawn(process.execPath, [path.join(here, "package.mjs"), project, "--out", out, "--platform", target, "--json",
+      ...pass(["--name", "--layout", "--all", "--allow-non-redistributable", "--no-physics", "--player", "--bundle-id", "--frames", "--no-verify"])]);
   let last = null;
   const code = await lines(child, (l) => {
     if (l.startsWith("AGPU_EXPORT ")) { try { const o = JSON.parse(l.slice(12)); if (o.event === "result") last = o; } catch { } console.log(l); }

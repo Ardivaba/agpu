@@ -180,6 +180,7 @@ static HANDLE g_proc, g_in, g_out;   /* gsc --server: its process, our end of it
 
 static bool find_gsc(char* out, size_t cap, const char* tools)
 {
+    if (sg_baked_only()) return false;   /* SG_CONTEXT_BAKED_ONLY: the generated GLSL the export baked, nothing else */
     const char* env = getenv("SGPU_GSC");
     if (env && env[0] && sg_file_exists(env)) { snprintf(out, cap, "%s", env); return true; }
     if (tools && tools[0]) {
@@ -653,7 +654,12 @@ static bool prepare(const char* code_dir, const char* rel_prefix, const char* to
     }
     sg_mkdirs(root);
     AcquireSRWLockExclusive(&g_lock);
-    *result = compile(code_dir, gen, rel_prefix, project, tools, stamp, diag);
+    {   /* gsc is another process: it writes into the real folder (a read-only game root's overlay, sg_set_file_system) */
+        char wgen[1300];
+        sg_vfs_map(gen, wgen, sizeof wgen, SG_VFS_WRITE);
+        sg_mkdirs(gen);
+        *result = compile(code_dir, wgen, rel_prefix, project, tools, stamp, diag);
+    }
     if (*result == SG_OK && sg_file_exists(manifest) && stamp[0]) sg_write_file(stamp_path, stamp, strlen(stamp));
     ReleaseSRWLockExclusive(&g_lock);
     if (*result == SG_OK && !sg_file_exists(manifest)) {

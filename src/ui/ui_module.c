@@ -89,6 +89,7 @@ typedef struct ui_state {
     bool        ctx_rb_pending[2];
     int         ctx_rb_next;
     int32_t     modal;
+    int32_t     typing;             /* a text field has the focus (sg_ui_text_focus) */
     /* SGPU_UI_PROFILE=1: GPU time of the text kernel, the world pass and the screen pass, logged every 120 frames */
     VkQueryPool prof_pool;
     bool        prof_written[8];
@@ -423,10 +424,10 @@ static void hook_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_in
     }
 }
 
-SG_API int32_t sg_game_ui_modal(sg_game* game)
+/* The newest finished copy of the header and the contexts: whether a modal ran within the last frames, and whether a
+   text field has the keyboard focus (src/game/touch.c asks the host for the on-screen keyboard while it does). */
+static void ui_poll(ui_state* st)
 {
-    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
-    if (!st || !st->active) return 0;
     int best = -1;
     for (int i = 0; i < 2; i++) {
         if (!st->ctx_rb_pending[i] || !ctx_rb_ready(st, i)) continue;
@@ -437,16 +438,35 @@ SG_API int32_t sg_game_ui_modal(sg_game* game)
         vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
         const uint32_t* w = st->ctx_rb[best].mapped;
         uint32_t frame = w[13];
-        int32_t modal = 0;
-        for (uint32_t k = 0; k < UI_CTXCAP && !modal; k++) {
+        int32_t modal = 0, typing = 0;
+        for (uint32_t k = 0; k < UI_CTXCAP; k++) {
             const uint32_t* c = w + OFF_CTX + k * 256u;
-            if (c[0] != 0u && frame - c[1] <= 2u && (c[6] & 4u) != 0u) modal = 1;
+            if (c[0] == 0u || frame - c[1] > 2u) continue;
+            if ((c[6] & 4u) != 0u) modal = 1;
+            if ((c[6] & 2u) != 0u) typing = 1;
         }
         st->modal = modal;
+        st->typing = typing;
         uint32_t read = st->ctx_rb_frame[best];
         for (int i = 0; i < 2; i++) if (st->ctx_rb_pending[i] && (int32_t)(st->ctx_rb_frame[i] - read) <= 0) st->ctx_rb_pending[i] = false;
     }
+}
+
+SG_API int32_t sg_game_ui_modal(sg_game* game)
+{
+    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
+    if (!st || !st->active) return 0;
+    ui_poll(st);
     return st->modal;
+}
+
+/* 1 while a UI text field has the keyboard focus (read a frame or two late) */
+int sg_ui_text_focus(sg_game* game)
+{
+    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
+    if (!st || !st->active) return 0;
+    ui_poll(st);
+    return st->typing;
 }
 
 static void hook_post(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)

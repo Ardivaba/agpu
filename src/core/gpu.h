@@ -143,6 +143,7 @@ typedef struct sg_pipeline {
     VkPipeline            pipeline;
     VkPipelineLayout      layout;
     VkDescriptorSetLayout set_layout;   /* set 0, push descriptor */
+    VkDescriptorSetLayout image_set_layout; /* set 3: set 0's images where core->split_image_set (the iOS simulator), else 0 */
     VkPipelineBindPoint   bind_point;
     uint32_t              push_bytes;
     uint32_t              local_size[3];/* compute: reflected from SPIR-V */

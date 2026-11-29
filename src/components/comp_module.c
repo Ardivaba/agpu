@@ -6,6 +6,7 @@
 #include "comp_cpu.h"
 #include "comp_gsharp.h"
 #include "game/module.h"
+#include "game/touch.h"
 #include "shadertoy/project.h"
 #include "shadertoy/textures.h"
 #include "scene/scene.h"
@@ -5787,6 +5788,7 @@ static void gate_frame(comp_state* st, VkCommandBuffer cmd)
  * applies the transform the CPU set (COMP_CPU_APPLY). */
 
 static void cpu_log(const char* text) { sg_log(NULL, SG_LOG_INFO, "%s", text); }
+static void cpu_keyboard(void* game, int show) { sg_touch_keyboard_event((sg_game*)game, show ? 1u : 0u); }
 
 static uint64_t cpu_signature_of(const comp_rt* types, uint32_t count)
 {
@@ -6023,6 +6025,11 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
     frame.mouse_delta[0] = delta2[0];
     frame.mouse_delta[1] = -delta2[1];
     frame.log = cpu_log;
+    float touch[SG_TOUCH_TEXELS * 4];
+    sg_touch_block(st->game, tick ? 1 : 0, touch);
+    frame.touch = touch;
+    frame.host = st->game;
+    frame.keyboard = cpu_keyboard;
 
     for (uint32_t k = 0; k < st->type_count; k++) {
         comp_rt* rt = &st->types[st->order[k]];

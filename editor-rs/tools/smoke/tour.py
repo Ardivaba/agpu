@@ -27,7 +27,7 @@ SLOT = os.path.join(EDITOR_RS, "tools", "slot")   # one of the team's three heav
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "agpu-smoke"))
-ap.add_argument("--only", choices=["a", "b", "c"])
+ap.add_argument("--only", choices=["a", "b", "c", "d"])
 ap.add_argument("--slow", action="store_true")
 ap.add_argument("--record-all", action="store_true")
 opt = ap.parse_args()
@@ -295,12 +295,72 @@ def part_c():
     check("C", "exit code 0", "exit code 0" in out)
 
 
+# ------------------------------------------------------------------- part D: mobile testing (the device preview)
+def part_d():
+    P = f"{OUT}/d/touch-lab"
+    subprocess.run(["rsync", "-a", "--exclude", ".sgpu", f"{REPO}/examples/touch-lab/", P + "/"], check=True)
+    R = f"{OUT}/d/pictures"
+    os.makedirs(R, exist_ok=True)
+    T = Timeline(2.5)
+    T.step(0.5, "command:device.set iphone-se", "Device preview: iPhone SE", panel=True)
+    T.step(1.6, f"command:device.screenshot {R}/iphone-se.png", "A screenshot at the device's resolution, in its frame", shot=True)
+    T.step(0.4, "command:device.set pixel-8", "Pixel 8, turned to landscape")
+    T.step(0.2, "command:device.rotate landscape")
+    T.step(0.2, "command:device.safe-area on", "Its safe area")
+    T.step(1.6, f"command:device.screenshot {R}/pixel-8-landscape.png", shot=True)
+    T.step(0.4, "command:device.rotate portrait")
+    T.step(0.2, "command:device.safe-area off")
+    T.step(0.2, "command:device.set iphone-16-pro", "iPhone 16 Pro: the mouse is a finger")
+    T.step(1.6, f"command:device.screenshot {R}/iphone-16-pro.png")
+    # Option held at the press: a second finger mirrored around the centre; the fingers spread: a pinch
+    T.step(0.3, "hold:game:left:down:52%,32%:alt", "Option-drag: a two-finger pinch")
+    T.step(0.3, "hover:game:54%,26%")
+    T.step(0.3, "hover:game:56%,20%")
+    T.step(0.3, "hover:game:59%,13%", shot=True)
+    T.step(0.5, "command:device.report")
+    T.step(0.3, f"command:device.screenshot {R}/pinch.png")
+    T.step(0.3, "hold:game:left:up:59%,13%")
+    T.step(0.5, "command:device.tilt 30 -20", "Tilt: gravity in screen axes")
+    T.step(0.8, "command:device.suspend", "Suspend (the app sent to the background)", shot=True)
+    T.step(1.0, "command:device.resume", "Resume")
+    T.step(0.4, f"command:device.sheet portrait iphone-se,iphone-16-pro,pixel-8 {R}/sheet.png", "A contact sheet of three devices")
+    T.wait(3.0)
+    T.step(0.5, "command:device.report")
+    T.step(0.5, "command:device.preview off", "Back to the plain Game view")
+    T.step(1.0, "quit")
+    T.finish()
+    out, log = run("d", [P], T, {"AGPU_RECORD_DIR": R}, int(T.t) + 120)
+    lines = lambda tag: [json.loads(l[len(tag) + 1:]) for l in out.splitlines() if l.startswith(tag + " ")]
+    shots = {os.path.basename(j["path"]): j for j in lines("AGPU_DEVICE_SHOT")}
+    from_px = {"iphone-se.png": (750, 1334), "pixel-8-landscape.png": (2400, 1080), "iphone-16-pro.png": (1206, 2622)}
+    for name, (w, h) in from_px.items():
+        j = shots.get(name)
+        # the framed picture: the screen plus its bezel on every side
+        check("D", f"device screenshot {name} ({w}x{h} px in its frame)", j and os.path.exists(f"{R}/{name}") and j["size"][0] > w and j["size"][1] > h and (j["size"][0] > j["size"][1]) == (w > h), str(j["size"]) if j else "no line")
+    reports = lines("AGPU_DEVICE")
+    pinch = reports[0] if reports else {}
+    check("D", "the engine has the mobile API (touch, display, motion, suspend)", pinch.get("api", {}) and all(pinch["api"].values()), str(pinch.get("api")))
+    check("D", "Option-drag holds two fingers, mirrored", len(pinch.get("fingers", [])) == 2, str(pinch.get("fingers")))
+    check("D", "touches reached the engine", pinch.get("touches_sent", 0) >= 8, str(pinch.get("touches_sent")))
+    last = reports[-1] if reports else {}
+    check("D", "tilt 30 -20 -> gravity", abs(last.get("gravity", [0, 0, 0])[1] + 4.905) < 0.01, str(last.get("gravity")))
+    life = lines("AGPU_DEVICE_LIFECYCLE")
+    check("D", "suspend / resume through sg_game_set_suspended", [j["suspended"] for j in life] == [True, False] and all(j["api"] for j in life), str(life))
+    sheet = lines("AGPU_DEVICE_SHEET")
+    check("D", "contact sheet of three devices", sheet and len(sheet[0]["screens"]) == 3 and os.path.exists(sheet[0]["path"]), str(sheet[0]["size"]) if sheet else "no line")
+    check("D", "exit code 0", "exit code 0" in out)
+    bad = errors_in(log, ["screen recording permission"])
+    check("D", "no errors in the log", not bad, "\n        ".join(bad[:10]))
+
+
 if opt.only in (None, "a"):
     part_a()
 if opt.only in (None, "b") and not opt.record_all:
     part_b()
 if opt.only in (None, "c") and not opt.record_all:
     part_c()
+if opt.only in (None, "d") and not opt.record_all:
+    part_d()
 print("\n".join(f"{'PASS' if ok else 'FAIL'}  {part}  {name}" + (f"   [{detail}]" if detail else "") for part, name, ok, detail in rows))
 print(f"{sum(ok for *_, ok, _ in rows)} / {len(rows)} pass   (logs and screenshots: {OUT})")
 sys.exit(0 if all(ok for *_, ok, _ in rows) else 1)

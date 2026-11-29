@@ -1,4 +1,7 @@
 /* context.c — errors, logging, Vulkan instance/device, timeline submission, sg_context_* API. */
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include "core.h"
 
 #include <stdio.h>
@@ -93,18 +96,32 @@ typedef struct candidate {
     int score;
 } candidate;
 
+/* The Vulkan version the runtime drives devices at: 1.3, or 1.2 for SGPU_VULKAN_API=1.2 (a phone's older driver on a
+   desktop: tests). Devices below 1.2 are not taken (dynamic rendering and synchronization2 came after their drivers). */
+static uint32_t forced_api(void)
+{
+    const char* e = getenv("SGPU_VULKAN_API");
+    return e && !strcmp(e, "1.2") ? VK_API_VERSION_1_2 : VK_API_VERSION_1_3;
+}
+static uint32_t device_api(const sg_context* ctx)
+{
+    uint32_t a = ctx->props.apiVersion, f = forced_api();
+    a = VK_MAKE_API_VERSION(0, VK_API_VERSION_MAJOR(a), VK_API_VERSION_MINOR(a), 0);
+    return a < f ? a : f;
+}
+
 static bool evaluate_device(VkPhysicalDevice dev, candidate* out, bool need_swapchain)
 {
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(dev, &props);
-    if (props.apiVersion < VK_API_VERSION_1_3) return false;
+    if (props.apiVersion < VK_API_VERSION_1_2) return false;
 
     uint32_t n = 0;
     vkEnumerateDeviceExtensionProperties(dev, NULL, &n, NULL);
     VkExtensionProperties* exts = calloc(n ? n : 1, sizeof *exts);
     vkEnumerateDeviceExtensionProperties(dev, NULL, &n, exts);
-    bool ok = has_extension(exts, n, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) &&
-              (!need_swapchain || has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME));
+    /* push descriptors: optional (pipeline.c binds transient descriptor sets without them: macOS, many Android GPUs) */
+    bool ok = !need_swapchain || has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     free(exts);
     if (!ok) return false;
 
@@ -400,6 +417,27 @@ void sg_pipeline_cache_adopt(sg_context* ctx, VkPipelineCache cache)
     if (!queued) vkDestroyPipelineCache(ctx->device, cache, NULL);
 }
 
+/* Now, on this thread, when anything new is in the cache (an app going to the background may never come back: phones
+   end suspended apps without a word). Skipped while the saver thread runs (it is woken instead). */
+void sg_pipeline_cache_save_now(sg_context* ctx)
+{
+    sg_pipeline_cache_state* state = ctx && ctx->core ? ctx->core->pipeline_cache_state : NULL;
+    if (!state || !ctx->core->pipeline_cache || !ctx->core->pipeline_cache_path[0]) return;
+    AcquireSRWLockExclusive(&state->lock);
+    bool saver = state->thread != NULL;
+    const uint64_t gen = state->dirty;
+    bool due = gen != state->saved || gen == 0;
+    if (saver) { state->urgent = true; WakeConditionVariable(&state->cv); }
+    ReleaseSRWLockExclusive(&state->lock);
+    if (saver || !due) return;
+    const double t0 = sg_time_seconds();
+    size_t bytes = 0;
+    bool saved = pipeline_cache_snapshot(ctx, NULL, 0, &bytes, true);
+    AcquireSRWLockExclusive(&state->lock);
+    pipeline_cache_saved(ctx, state, gen, saved, bytes, sg_time_seconds() - t0);
+    ReleaseSRWLockExclusive(&state->lock);
+}
+
 /* sg_context_destroy: stop the saver, then merge and save what is left on this thread */
 static void pipeline_cache_shutdown(sg_context* ctx)
 {
@@ -431,6 +469,52 @@ static void forget_fenced_waits(sg_context* ctx);
 static bool pending_done(sg_context* ctx, uint64_t value, bool wait);
 static void dead_buffers_flush(sg_context* ctx, bool all);
 
+/* What a phone's GPU may lack (docs/mobile.md has the matrix): each is either optional with a fallback taken here or
+   later (BC: decoded to RGBA8, texfmt.c; drawIndirectCount: plain indirect draws, pipeline.c), or a limit the runtime
+   checks and logs. SGPU_NO_BC=1 / SGPU_MOBILE_LIMITS=1 make a desktop take the phone paths (tests). */
+static void mobile_capabilities(sg_context* ctx, VkPhysicalDeviceFeatures2* f2, VkPhysicalDeviceVulkan12Features* f12)
+{
+    sg_core_state* core = ctx->core;
+    const VkPhysicalDeviceLimits* L = &ctx->props.limits;
+    const char* nobc = getenv("SGPU_NO_BC");
+    core->bc_textures = f2->features.textureCompressionBC && !(nobc && nobc[0] == '1');
+    if (!core->bc_textures) f2->features.textureCompressionBC = VK_FALSE;
+    core->astc_textures = f2->features.textureCompressionASTC_LDR != 0;
+    core->etc2_textures = f2->features.textureCompressionETC2 != 0;
+    uint32_t f = 0;
+    if (core->bc_textures) f |= SG_FEATURE_BC_TEXTURES;
+    if (core->astc_textures) f |= SG_FEATURE_ASTC_TEXTURES;
+    if (core->etc2_textures) f |= SG_FEATURE_ETC2_TEXTURES;
+    if (f2->features.shaderInt64) f |= SG_FEATURE_INT64;
+    if (f2->features.shaderFloat64) f |= SG_FEATURE_FLOAT64;
+    if (f12->shaderBufferInt64Atomics) f |= SG_FEATURE_ATOMIC_INT64;
+    if (f12->drawIndirectCount) f |= SG_FEATURE_DRAW_INDIRECT_COUNT;
+    /* the desktop numbers the engine's programs were written against (docs/mobile.md, "what the runtime uses") */
+    char* m = core->missing;
+    size_t cap = sizeof core->missing;
+    m[0] = 0;
+#define MISS(...) do { size_t _n = strlen(m); snprintf(m + _n, cap - _n, "%s", _n ? ", " : ""); _n = strlen(m); snprintf(m + _n, cap - _n, __VA_ARGS__); } while (0)
+    const char* ml = getenv("SGPU_MOBILE_LIMITS");
+    bool sim = ml && ml[0] == '1';
+    if (!core->bc_textures) MISS("BC textures (decoded to RGBA8)");
+    if (!f12->drawIndirectCount) MISS("drawIndirectCount (plain indirect draws)");
+    if (!f2->features.shaderInt64) MISS("shaderInt64");
+    if (!f12->shaderFloat16) MISS("shaderFloat16");
+    if (!f2->features.multiDrawIndirect) MISS("multiDrawIndirect");
+    if (sim || L->maxStorageBufferRange < 0x40000000u) MISS("maxStorageBufferRange %u MB (< 1 GB)", L->maxStorageBufferRange >> 20);
+    if (sim || L->maxPerStageDescriptorStorageBuffers < 32) MISS("maxPerStageDescriptorStorageBuffers %u (< 32)", L->maxPerStageDescriptorStorageBuffers);
+    if (sim || L->maxPushConstantsSize < 256) MISS("maxPushConstantsSize %u (< 256)", L->maxPushConstantsSize);
+    if (sim || L->maxComputeSharedMemorySize < 32768) MISS("maxComputeSharedMemorySize %u (< 32 KB)", L->maxComputeSharedMemorySize);
+    if (sim || L->maxComputeWorkGroupInvocations < 1024) MISS("maxComputeWorkGroupInvocations %u (< 1024)", L->maxComputeWorkGroupInvocations);
+#undef MISS
+    /* (MoltenVK on a Mac reports 31 storage buffers a stage and no drawIndirectCount: desktop all the same) */
+    if (sim || L->maxStorageBufferRange < 0x40000000u || L->maxPushConstantsSize < 256 ||
+        L->maxComputeWorkGroupInvocations < 1024 || !core->bc_textures)
+        f |= SG_FEATURE_MOBILE_LIMITS;
+    core->features = f;
+    if (m[0]) sg_log(ctx, (f & SG_FEATURE_MOBILE_LIMITS) ? SG_LOG_INFO : SG_LOG_DEBUG, "device: without %s", m);
+}
+
 static sg_result create_device(sg_context* ctx, const candidate* c)
 {
     sg_core_state* core = ctx->core;
@@ -441,14 +525,57 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     snprintf(ctx->device_name, sizeof ctx->device_name, "%s", c->props.deviceName);
 
     /* Features: everything the device supports except robustness (it costs performance and hides bugs). The
-       required ones are checked explicitly. */
+       required ones are checked explicitly. A Vulkan 1.2 device (phones on older drivers; SGPU_VULKAN_API=1.2 on a
+       desktop) gets the 1.3 features it needs from their KHR extensions (dynamic rendering, synchronization2, copy
+       commands 2), volk's core entry points pointed at the KHR ones, and its SPIR-V rewritten to 1.5 (spv_level.c). */
+    const uint32_t api = device_api(ctx);
+    core->api = api;
+    core->spirv_minor = api >= VK_API_VERSION_1_3 ? 6 : 5;
+    VkPhysicalDeviceDynamicRenderingFeaturesKHR dynr = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR };
+    VkPhysicalDeviceSynchronization2FeaturesKHR sync2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR, .pNext = &dynr };
+    VkPhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT demote = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DEMOTE_TO_HELPER_INVOCATION_FEATURES_EXT };
+    VkPhysicalDeviceMaintenance4FeaturesKHR maint4 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_FEATURES_KHR };
     VkPhysicalDeviceVulkan13Features f13 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
-    VkPhysicalDeviceVulkan12Features f12 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &f13 };
+    VkPhysicalDeviceVulkan12Features f12 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                                             .pNext = api >= VK_API_VERSION_1_3 ? (void*)&f13 : (void*)&sync2 };
     VkPhysicalDeviceVulkan11Features f11 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, .pNext = &f12 };
     VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f11 };
+    const char* legacy_exts[6];
+    uint32_t legacy_count = 0;
+    void** legacy_end = &dynr.pNext;
+    if (api < VK_API_VERSION_1_3) {
+        uint32_t en = 0;
+        vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &en, NULL);
+        VkExtensionProperties* ex = calloc(en ? en : 1, sizeof *ex);
+        vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &en, ex);
+        const char* need[] = { VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, VK_KHR_COPY_COMMANDS_2_EXTENSION_NAME };
+        char lacks[256] = { 0 };
+        for (int i = 0; i < 3; i++) {
+            if (has_extension(ex, en, need[i])) legacy_exts[legacy_count++] = need[i];
+            else snprintf(lacks + strlen(lacks), sizeof lacks - strlen(lacks), "%s%s", lacks[0] ? ", " : "", need[i]);
+        }
+        /* optional ones the 1.3 modules may lean on: demote (GLSL demote), maintenance4 (vector size mismatches) */
+        void** at = &dynr.pNext;
+        if (has_extension(ex, en, VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME)) {
+            legacy_exts[legacy_count++] = VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME;
+            *at = &demote; at = &demote.pNext;
+        }
+        if (has_extension(ex, en, VK_KHR_MAINTENANCE_4_EXTENSION_NAME)) {
+            legacy_exts[legacy_count++] = VK_KHR_MAINTENANCE_4_EXTENSION_NAME;
+            *at = &maint4; at = &maint4.pNext;
+        }
+        legacy_end = at;
+        free(ex);
+        if (lacks[0]) return sg_fail(SG_ERROR_NO_DEVICE, "%s (Vulkan %u.%u) lacks %s", ctx->device_name,
+                                     VK_API_VERSION_MAJOR(ctx->props.apiVersion), VK_API_VERSION_MINOR(ctx->props.apiVersion), lacks);
+    }
     vkGetPhysicalDeviceFeatures2(ctx->physical, &f2);
+    const bool has_dynr = api >= VK_API_VERSION_1_3 ? f13.dynamicRendering : dynr.dynamicRendering;
+    const bool has_sync2 = api >= VK_API_VERSION_1_3 ? f13.synchronization2 : sync2.synchronization2;
+    /* where later feature structs are appended: the end of the chain */
+    void** chain_end = api >= VK_API_VERSION_1_3 ? &f13.pNext : legacy_end;
 
-    if (!f13.dynamicRendering || !f13.synchronization2 || !f12.bufferDeviceAddress || !f12.timelineSemaphore ||
+    if (!has_dynr || !has_sync2 || !f12.bufferDeviceAddress || !f12.timelineSemaphore ||
         !f2.features.fragmentStoresAndAtomics)
         return sg_fail(SG_ERROR_NO_DEVICE, "%s lacks a required feature (dynamicRendering, synchronization2, "
                        "bufferDeviceAddress, timelineSemaphore, fragmentStoresAndAtomics)", ctx->device_name);
@@ -460,14 +587,18 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     core->shader_int64 = f2.features.shaderInt64 != 0;
     core->sampler_anisotropy = f2.features.samplerAnisotropy != 0;
     core->draw_indirect_count = f12.drawIndirectCount != 0;
+    mobile_capabilities(ctx, &f2, &f12);
+    sg_pipeline_set_storage_range(ctx->props.limits.maxStorageBufferRange);
 
     uint32_t n = 0;
     vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &n, NULL);
     VkExtensionProperties* exts = calloc(n ? n : 1, sizeof *exts);
     vkEnumerateDeviceExtensionProperties(ctx->physical, NULL, &n, exts);
-    const char* enabled[16];
+    const char* enabled[24];
     uint32_t enabled_count = 0;
-    enabled[enabled_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
+    for (uint32_t i = 0; i < legacy_count; i++) enabled[enabled_count++] = legacy_exts[i];
+    core->has_push_descriptor = has_extension(exts, n, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+    if (core->has_push_descriptor) enabled[enabled_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
     core->has_swapchain = !(ctx->flags & SG_CONTEXT_HEADLESS) && has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (core->has_swapchain) enabled[enabled_count++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     /* must be enabled where it exists (MoltenVK): the device is a subset of Vulkan */
@@ -482,7 +613,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
         vkGetPhysicalDeviceFeatures2(ctx->physical, &q);
         atomic_float.pNext = NULL;
         enabled[enabled_count++] = VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME;
-        f13.pNext = &atomic_float;
+        *chain_end = &atomic_float;
     }
     /* Hardware ray queries (the GI ray scene: scene.h "ray tracing"): acceleration structures + ray queries in any
        shader stage, enabled when the device has them. SGPU_RAY_QUERY=0 turns them off (A/B, the fallback path). */
@@ -503,7 +634,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
             as_features.accelerationStructureIndirectBuild = VK_FALSE;
             rq_features.pNext = NULL;
             /* appended at the end of the feature chain (after atomic floats when present) */
-            void** tail = &f13.pNext;
+            void** tail = chain_end;
             while (*tail) tail = (void**)&((VkBaseOutStructure*)*tail)->pNext;
             *tail = &as_features;
             enabled[enabled_count++] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME;
@@ -523,7 +654,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
         vkGetPhysicalDeviceFeatures2(ctx->physical, &q);
         if (exec_features.pipelineExecutableInfo) {
             exec_features.pNext = NULL;
-            void** tail = &f13.pNext;
+            void** tail = chain_end;
             while (*tail) tail = (void**)&((VkBaseOutStructure*)*tail)->pNext;
             *tail = &exec_features;
             enabled[enabled_count++] = VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME;
@@ -540,7 +671,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
         if (cond_features.conditionalRendering) {
             cond_features.pNext = NULL;
             cond_features.inheritedConditionalRendering = VK_FALSE;
-            void** tail = &f13.pNext;
+            void** tail = chain_end;
             while (*tail) tail = (void**)&((VkBaseOutStructure*)*tail)->pNext;
             *tail = &cond_features;
             enabled[enabled_count++] = VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME;
@@ -552,9 +683,28 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     VkPhysicalDeviceAccelerationStructurePropertiesKHR as_props = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
     VkPhysicalDevicePushDescriptorPropertiesKHR push_props = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR,
                                                                .pNext = core->ray_query ? &as_props : NULL };
-    VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &push_props };
+    VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                                       .pNext = core->has_push_descriptor ? (void*)&push_props : core->ray_query ? (void*)&as_props : NULL };
     vkGetPhysicalDeviceProperties2(ctx->physical, &p2);
-    core->max_push_descriptors = push_props.maxPushDescriptors;
+    core->max_push_descriptors = core->has_push_descriptor ? push_props.maxPushDescriptors : 0;
+    /* How bindings reach shaders (pipeline.c): push descriptors where the device has them for a whole binding table
+       (32), else descriptor sets from per-command-buffer pools. macOS always takes the sets (MoltenVK's push descriptors
+       each take one of Metal's 31 buffer slots). SGPU_TRANSIENT_SETS=1/0 forces either (A/B). */
+#ifdef __APPLE__
+    bool transient = true;
+#else
+    bool transient = !core->has_push_descriptor || core->max_push_descriptors < 32;
+#endif
+    const char* ts_env = getenv("SGPU_TRANSIENT_SETS");
+    if (ts_env && ts_env[0]) transient = ts_env[0] == '1' || !core->has_push_descriptor;
+    sg_pipeline_set_transient_sets(transient);
+    /* trimmed layouts (pipeline.c): iOS, where tier-1 argument buffers (the simulator, A11 / A12) give a set holding a
+       storage image a Metal slot per binding; SGPU_TRIM_LAYOUTS=0/1 forces */
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    core->trim_layouts = true;
+#endif
+    const char* trim_env = getenv("SGPU_TRIM_LAYOUTS");
+    if (trim_env && trim_env[0]) core->trim_layouts = trim_env[0] == '1';
     core->as_scratch_align = core->ray_query && as_props.minAccelerationStructureScratchOffsetAlignment
                            ? as_props.minAccelerationStructureScratchOffsetAlignment : 256;
 
@@ -570,6 +720,40 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     };
     SG_VK(vkCreateDevice(ctx->physical, &dci, NULL, &ctx->device));
     volkLoadDevice(ctx->device);
+    /* no indirect draws (the iOS simulator's Metal, GPU family Apple 2): read on the CPU, one frame late (indirect_emu.c);
+       SGPU_EMULATE_INDIRECT=1/0 forces it on (a test on macOS) or off */
+#if defined(__APPLE__) && TARGET_OS_SIMULATOR
+    core->emulate_indirect = true;
+#endif
+    {
+        const char* e = getenv("SGPU_EMULATE_INDIRECT");
+        if (e && e[0]) core->emulate_indirect = e[0] == '1';
+#if defined(__APPLE__) && TARGET_OS_SIMULATOR
+        core->emulate_base = true;   /* no base instance / vertex either (base_emu.c) */
+#endif
+        const char* eb = getenv("SGPU_EMULATE_BASE");
+        if (eb && eb[0]) core->emulate_base = eb[0] == '1';
+        if (core->emulate_base && sg_base_emu_install(ctx) != SG_OK) core->emulate_base = false;
+#if defined(__APPLE__) && TARGET_OS_SIMULATOR
+        core->split_image_set = true;   /* pipeline.c: no native texture swizzle, so a set with images is never an argument buffer */
+#endif
+        const char* sp = getenv("SGPU_SPLIT_IMAGES");
+        if (sp && sp[0]) core->split_image_set = sp[0] == '1';
+        if (core->split_image_set) sg_pipeline_split_install();
+        if (core->emulate_indirect) { sg_indirect_emu_install(); sg_log(ctx, SG_LOG_INFO, "device: indirect draws emulated (arguments read on the CPU, a frame late)"); }
+    }
+    if (api < VK_API_VERSION_1_3) {
+        /* Vulkan 1.2: the runtime calls the 1.3 names; the KHR extensions' functions are the same functions */
+        if (!vkCmdBeginRendering) vkCmdBeginRendering = vkCmdBeginRenderingKHR;
+        if (!vkCmdEndRendering) vkCmdEndRendering = vkCmdEndRenderingKHR;
+        if (!vkCmdPipelineBarrier2) vkCmdPipelineBarrier2 = vkCmdPipelineBarrier2KHR;
+        if (!vkQueueSubmit2) vkQueueSubmit2 = vkQueueSubmit2KHR;
+        if (!vkCmdWriteTimestamp2) vkCmdWriteTimestamp2 = vkCmdWriteTimestamp2KHR;
+        if (!vkCmdBlitImage2) vkCmdBlitImage2 = vkCmdBlitImage2KHR;
+        if (!vkCmdBeginRendering || !vkCmdPipelineBarrier2 || !vkQueueSubmit2 || !vkCmdBlitImage2)
+            return sg_fail(SG_ERROR_NO_DEVICE, "%s: the Vulkan 1.3 functions are missing (KHR extensions not loaded)", ctx->device_name);
+        sg_log(ctx, SG_LOG_INFO, "device: Vulkan 1.2 with the 1.3 extensions; SPIR-V rewritten to 1.5");
+    }
     install_fenced_waits(ctx);
     vkGetDeviceQueue(ctx->device, ctx->queue_family, 0, &ctx->queue);
 
@@ -590,7 +774,15 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
 
 static int g_volk_ready = 0;
 
-#ifdef __APPLE__
+#if defined(SGPU_STATIC_VULKAN)
+/* iOS (build.mjs --ios / --ios-sim): MoltenVK is linked into the app, there is no loader and no dlopen of it. Its ICD
+   entry point is the way in: the plain vkGetInstanceProcAddr name is volk's function pointer in this library (the
+   build hides volk's symbols, so MoltenVK's own vk* functions don't clash with them). */
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char* name);
+static VkResult init_vulkan_loader(void) { volkInitializeCustom(vk_icdGetInstanceProcAddr); return VK_SUCCESS; }
+#define SG_VULKAN_LOADER_HINT "MoltenVK is not linked in"
+#define SG_SURFACE_EXTENSION "VK_EXT_metal_surface"
+#elif defined(__APPLE__)
 #include <dlfcn.h>
 /* macOS has no system Vulkan: the loader (or MoltenVK itself) comes from $SGPU_VULKAN_LIB, next to the runtime (a
    shipped game), Homebrew or the Vulkan SDK. dlopen doesn't search Homebrew's folder by itself. */
@@ -621,6 +813,11 @@ static VkResult init_vulkan_loader(void)
 }
 #define SG_VULKAN_LOADER_HINT "Vulkan loader not found (brew install molten-vk vulkan-loader, or set SGPU_VULKAN_LIB)"
 #define SG_SURFACE_EXTENSION "VK_EXT_metal_surface"
+#elif defined(__ANDROID__)
+/* Android: the platform's libvulkan.so (volk opens it), surfaces from an ANativeWindow */
+static VkResult init_vulkan_loader(void) { return volkInitialize(); }
+#define SG_VULKAN_LOADER_HINT "libvulkan.so not found (the device has no Vulkan)"
+#define SG_SURFACE_EXTENSION "VK_KHR_android_surface"
 #else
 static VkResult init_vulkan_loader(void) { return volkInitialize(); }
 #define SG_VULKAN_LOADER_HINT "Vulkan loader (vulkan-1.dll) not found"
@@ -645,8 +842,8 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
         if (init_vulkan_loader() != VK_SUCCESS) return sg_fail(SG_ERROR_NO_DEVICE, SG_VULKAN_LOADER_HINT);
         g_volk_ready = 1;
     }
-    if (volkGetInstanceVersion() < VK_API_VERSION_1_3)
-        return sg_fail(SG_ERROR_NO_DEVICE, "the Vulkan loader is older than 1.3");
+    if (volkGetInstanceVersion() < VK_API_VERSION_1_1)   /* a 1.1+ loader takes any apiVersion; the devices decide */
+        return sg_fail(SG_ERROR_NO_DEVICE, "the Vulkan loader is older than 1.1");
 
     sg_context* ctx = calloc(1, sizeof *ctx);
     ctx->core = calloc(1, sizeof *ctx->core);
@@ -654,6 +851,8 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
     ctx->log = d.log;
     ctx->log_user = d.log_user;
     if (d.tool_dir) snprintf(ctx->tool_dir, sizeof ctx->tool_dir, "%s", d.tool_dir);
+    /* baked-only (phones): no compiler runs, whatever tool_dir says (core.h sg_baked_only: process-wide) */
+    if (d.flags & SG_CONTEXT_BAKED_ONLY) { ctx->tool_dir[0] = 0; sg_set_baked_only(true); }
     snprintf(g_process_tool_dir, sizeof g_process_tool_dir, "%s", ctx->tool_dir);
     if (d.cache_dir) snprintf(ctx->cache_dir, sizeof ctx->cache_dir, "%s", d.cache_dir);
 
@@ -697,7 +896,7 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
 
     VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "sgpu", .applicationVersion = 1,
-        .pEngineName = "A&GPU", .engineVersion = SG_API_VERSION, .apiVersion = VK_API_VERSION_1_3,
+        .pEngineName = "A&GPU", .engineVersion = SG_API_VERSION, .apiVersion = forced_api(),
     };
     VkDebugUtilsMessengerCreateInfoEXT mci = {
         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
@@ -740,7 +939,7 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
     free(devs);
     if (best.score < 0) {
         sg_context_destroy(ctx);
-        return sg_fail(SG_ERROR_NO_DEVICE, "no Vulkan 1.3 device with VK_KHR_push_descriptor and graphics+compute");
+        return sg_fail(SG_ERROR_NO_DEVICE, "no Vulkan 1.3 device with graphics+compute%s", (ctx->flags & SG_CONTEXT_HEADLESS) ? "" : " and a swapchain");
     }
     sg_result r = create_device(ctx, &best);
     if (r != SG_OK) {
@@ -794,9 +993,58 @@ bool sg_conditional_rendering_supported(sg_context* ctx) { return ctx && ctx->co
 
 SG_API uint32_t sg_context_features(sg_context* ctx)
 {
-    uint32_t f = 0;
+    uint32_t f = ctx && ctx->core ? ctx->core->features : 0;
     if (sg_ray_query_supported(ctx)) f |= SG_FEATURE_RAY_QUERY;
     return f;
+}
+
+SG_API sg_result sg_context_get_limits(sg_context* ctx, sg_context_limits* out)
+{
+    if (!ctx || !ctx->core) return sg_fail(SG_ERROR_INVALID_ARG, "sg_context_get_limits: context is NULL");
+    uint32_t n = sg_abi_out_bytes(out, sizeof(sg_context_limits), "sg_context_get_limits");
+    if (!n) return SG_ERROR_INVALID_ARG;
+    sg_context_limits l = { 0 };
+    const VkPhysicalDeviceLimits* L = &ctx->props.limits;
+    l.size = out->size;
+    l.api_version = ctx->props.apiVersion;
+    l.max_storage_buffer_range = L->maxStorageBufferRange;
+    l.max_push_constants = L->maxPushConstantsSize;
+    l.max_per_stage_storage_buffers = L->maxPerStageDescriptorStorageBuffers;
+    l.max_per_stage_sampled_images = L->maxPerStageDescriptorSampledImages;
+    l.max_per_stage_storage_images = L->maxPerStageDescriptorStorageImages;
+    l.max_bound_sets = L->maxBoundDescriptorSets;
+    l.max_compute_invocations = L->maxComputeWorkGroupInvocations;
+    l.max_compute_shared = L->maxComputeSharedMemorySize;
+    l.max_image_2d = L->maxImageDimension2D;
+    VkPhysicalDeviceSubgroupProperties sp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES };
+    VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &sp };
+    vkGetPhysicalDeviceProperties2(ctx->physical, &p2);
+    l.subgroup_size = sp.subgroupSize;
+    l.subgroup_ops = (sp.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) ? sp.supportedOperations : 0;
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(ctx->physical, &mp);
+    for (uint32_t i = 0; i < mp.memoryHeapCount; i++)
+        if ((mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && mp.memoryHeaps[i].size > l.device_local_bytes) l.device_local_bytes = mp.memoryHeaps[i].size;
+    l.vendor_id = ctx->props.vendorID;
+    l.device_id = ctx->props.deviceID;
+    snprintf(l.missing, sizeof l.missing, "%s", ctx->core->missing);
+    memcpy(out, &l, n);
+    return SG_OK;
+}
+
+/* Low memory: what can be rebuilt goes. The pipeline cache is written out (the next launch keeps it) and, when
+   critical, the GPU is drained so deferred destroys and recycled descriptor pools are freed now. */
+SG_API sg_result sg_context_trim_memory(sg_context* ctx, int32_t level)
+{
+    if (!ctx || !ctx->device) return sg_fail(SG_ERROR_INVALID_ARG, "sg_context_trim_memory: context is NULL");
+    sg_log(ctx, SG_LOG_INFO, "low memory (%s): trimming", level >= 1 ? "critical" : "warning");
+    sg_pipeline_cache_save_now(ctx);
+    if (level >= 1) {
+        sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+        vkQueueWaitIdle(ctx->queue);
+        dead_buffers_flush(ctx, true);
+    }
+    return SG_OK;
 }
 
 SG_API uint32_t sg_context_validation_error_count(sg_context* ctx) { return ctx && ctx->core ? ctx->core->validation_errors : 0; }

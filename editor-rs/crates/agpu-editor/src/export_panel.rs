@@ -6,8 +6,9 @@
 //! project, stopped with the project) and opened in the browser; a finished macOS export can be run or revealed.
 //!
 //! Commands (palette, `--script command:`, a plugin's `commands.run`):
-//!   export.run [web|macos|macos-folder] [OUT]   start (no target: the panel's; OUT: the panel's folder or the default)
-//!   export.target web|macos|macos-folder        export.out <folder>         export.cancel
+//!   export.run [web|macos|macos-folder|android|ios] [OUT]   start (no target: the panel's; OUT: the panel's folder or the default)
+//!   export.target web|macos|macos-folder|android|ios        export.out <folder>         export.cancel
+//!   mobile.run android|ios, export.device-run / -stop / -shot, mobile.devices: run on a phone (mobile_run.rs)
 //!   export.anyway        run again with --allow-non-redistributable (after exit code 3 named what is not redistributable)
 //!   export.serve         serve a finished web export (prints AGPU_EXPORT_SERVE {"url"}); export.stop-serve
 //!   export.open          open the served page in the browser / run the macOS app / reveal the folder (never in tests)
@@ -24,7 +25,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
-const TARGETS: [(&str, &str); 3] = [("web", "Web (static website)"), ("macos", "macOS app"), ("macos-folder", "macOS folder")];
+const TARGETS: [(&str, &str); 5] = [("web", "Web (static website)"), ("macos", "macOS app"), ("macos-folder", "macOS folder"), ("android", "Android (APK)"), ("ios", "iOS (simulator / Catalyst)")];
 
 struct Job {
     child: Child,
@@ -39,7 +40,7 @@ struct Server {
 }
 
 pub struct ExportState {
-    target: String,
+    pub(crate) target: String,
     /// The folder typed into the panel ("" = the default).
     out: String,
     job: Option<Job>,
@@ -47,18 +48,27 @@ pub struct ExportState {
     step: String,
     message: String,
     log: Vec<String>,
-    result: Option<Value>,
+    pub(crate) result: Option<Value>,
     exit: Option<i32>,
     seconds: f64,
     /// The folder of the last run.
     last_out: Option<PathBuf>,
     server: Option<Server>,
     runs: u32,
+    /// The phone / emulator / simulator run of a finished Android or iOS export (mobile_run.rs).
+    pub(crate) device: crate::mobile_run::DeviceRun,
 }
 
 impl Default for ExportState {
     fn default() -> Self {
-        ExportState { target: "web".into(), out: String::new(), job: None, progress: 0.0, step: String::new(), message: String::new(), log: Vec::new(), result: None, exit: None, seconds: 0.0, last_out: None, server: None, runs: 0 }
+        ExportState { target: "web".into(), out: String::new(), job: None, progress: 0.0, step: String::new(), message: String::new(), log: Vec::new(), result: None, exit: None, seconds: 0.0, last_out: None, server: None, runs: 0, device: Default::default() }
+    }
+}
+
+impl ExportState {
+    /// An export is running.
+    pub(crate) fn running(&self) -> bool {
+        self.job.is_some()
     }
 }
 
@@ -76,7 +86,7 @@ impl Drop for ExportState {
 }
 
 /// SIGTERM (the server exits 0 on it), then a kill if it is still there.
-fn stop(child: &mut Child) {
+pub(crate) fn stop(child: &mut Child) {
     unsafe {
         libc_kill(child.id() as i32, 15);
     }
@@ -96,7 +106,7 @@ unsafe extern "C" {
 }
 
 /// Each line of the child's stdout (and stderr) into a channel.
-fn read_lines(child: &mut Child) -> mpsc::Receiver<String> {
+pub(crate) fn read_lines(child: &mut Child) -> mpsc::Receiver<String> {
     let (tx, rx) = mpsc::channel();
     if let Some(out) = child.stdout.take() {
         let tx = tx.clone();
@@ -138,10 +148,18 @@ impl Shell {
             c("export.open", "Export: Open the result (browser / app)"),
             c("export.reveal", "Export: Show the exported files in Finder"),
             c("export.report", "Export: Print the export's state (AGPU_EXPORT_STATE)"),
+            c("export.run android", "Export: As an Android app (APK)"),
+            c("export.run ios", "Export: As an iOS app (simulator)"),
+            c("mobile.run android", "Mobile: Run on an Android phone / the emulator (export, install, launch, log)"),
+            c("mobile.run ios", "Mobile: Run in the iOS simulator (export, install, launch, log)"),
+            c("export.device-run", "Mobile: Install and launch the finished Android / iOS export"),
+            c("export.device-stop", "Mobile: Stop the app's run (and its log stream)"),
+            c("export.device-shot", "Mobile: Screenshot of the phone / emulator / simulator"),
+            c("mobile.devices", "Mobile: List connected devices, emulators and simulators"),
         ]
     }
 
-    fn export_default_out(&self, target: &str) -> PathBuf {
+    pub(crate) fn export_default_out(&self, target: &str) -> PathBuf {
         let base = match std::env::var_os("AGPU_EXPORT_DIR") {
             Some(dir) => PathBuf::from(dir),
             None if agpu_project::read_only() => std::env::temp_dir().join("agpu-export").join(&self.project.name),
@@ -161,7 +179,7 @@ impl Shell {
                     if TARGETS.iter().any(|(t, _)| *t == target) {
                         self.export.target = target.to_string();
                     } else {
-                        self.log("export", "error", format!("export.run: no target {target} (web, macos, macos-folder)"));
+                        self.log("export", "error", format!("export.run: no target {target} (web, macos, macos-folder, android, ios)"));
                         return true;
                     }
                 }
@@ -219,6 +237,7 @@ impl Shell {
                 }
             }
             "export.report" => self.export_report(),
+            _ if self.mobile_command(id, rest) => {}
             _ => return false,
         }
         true
@@ -242,11 +261,23 @@ impl Shell {
             self.log("export", "error", format!("export: {} would be emptied and holds the project: choose another folder", out.display()));
             return;
         }
+        // Android / iOS: the toolchain is there, or a message that says what to install (mobile_run.rs)
+        if let Err(why) = crate::mobile_run::preflight_export(&target) {
+            self.export.step = "start".into();
+            self.export.message = why.lines().next().unwrap_or("").to_string();
+            self.export.exit = Some(1);
+            self.export.result = Some(json!({ "event": "result", "ok": false, "target": target, "step": "start", "error": why }));
+            self.export.device.pending = false;
+            self.log("export", "error", format!("export {target}: {}", why.lines().next().unwrap_or("")));
+            println!("AGPU_EXPORT_DONE {}", json!({ "exit": 1, "seconds": 0, "result": self.export.result }));
+            return;
+        }
         let repo = crate::project::repo();
         let mut command = Command::new("node");
         command.arg(repo.join("tools/export.mjs")).arg(&self.project.root);
         match target.as_str() {
             "macos-folder" => command.args(["--target", "macos", "--layout", "folder"]),
+            "ios" => command.args(["--target", "ios", "--sdk", crate::mobile_run::ios_sdk()]),
             other => command.args(["--target", other]),
         };
         command.arg("--out").arg(&out).arg("--name").arg(&self.project.name);
@@ -359,8 +390,10 @@ impl Shell {
                     self.log("export", "warn", "export stopped: some assets are not redistributable (see the Export panel; export.anyway ships them)".into());
                 }
                 println!("AGPU_EXPORT_DONE {}", json!({ "exit": code, "seconds": (self.export.seconds * 10.0).round() / 10.0, "result": self.export.result }));
+                self.mobile_export_finished();
             }
         }
+        self.mobile_tick();
         if let Some(server) = self.export.server.as_mut() {
             while let Ok(line) = server.lines.try_recv() {
                 if let Some(event) = line.strip_prefix("SGPU_WEB_SERVE ").and_then(|j| serde_json::from_str::<Value>(j).ok()) {
@@ -401,6 +434,18 @@ impl Shell {
             }
             ("open", _) => self.run_command("export.open"),
             ("reveal", _) => self.run_command("export.reveal"),
+            ("device-run", _) => {
+                let finished = self.export.result.as_ref().is_some_and(|r| r["ok"] == true && (r["target"] == "android" || r["target"] == "ios"));
+                if finished {
+                    self.run_command("export.device-run");
+                } else {
+                    let target = if self.export.target == "ios" { "ios" } else { "android" };
+                    self.run_command(&format!("mobile.run {target}"));
+                }
+            }
+            ("device-stop", _) => self.run_command("export.device-stop"),
+            ("device-shot", _) => self.run_command("export.device-shot"),
+            ("device-serial", "change") => self.export.device.serial = value.as_str().unwrap_or("").to_string(),
             _ => {}
         }
     }
@@ -447,6 +492,8 @@ impl Shell {
                         buttons.push(json!({ "t": "text", "style": "mono", "text": url }));
                     }
                     buttons.push(json!({ "t": "text", "style": "dim", "text": "README.md in the folder: how to host it (Netlify, Cloudflare Pages, GitHub Pages, itch.io)" }));
+                } else if r["target"] == "android" || r["target"] == "ios" {
+                    buttons.extend(self.mobile_buttons(r["target"].as_str().unwrap_or("")));
                 } else {
                     buttons.push(json!({ "t": "button", "id": "open", "text": "Run", "style": "primary" }));
                 }
@@ -482,6 +529,9 @@ impl Shell {
                 }
                 children.push(json!({ "t": "section", "id": "set", "title": "What ships", "open": false, "children": rows }));
             }
+        }
+        if let Some(section) = self.mobile_section() {
+            children.push(section);
         }
         if !e.log.is_empty() {
             let lines: Vec<Value> = e.log.iter().rev().take(60).rev().map(|l| json!({ "t": "text", "style": "mono", "text": l })).collect();

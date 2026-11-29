@@ -27,6 +27,7 @@ const shaders = [
     ["sim_comp", "pt_sim.comp", []],
     ["bin_comp", "pt_bin.comp", []],
     ["scan_comp", "pt_scan.comp", []],
+    ["scan512_comp", "pt_scan.comp", ["PT_SCAN_WG=512"]],   // devices whose workgroups hold fewer than 1024 threads
     ["scatter_comp", "pt_scatter.comp", []],
     ["depth_comp", "pt_depth.comp", []],
     ["flock_comp", "pt_flock.comp", []],

@@ -43,7 +43,7 @@ sg_result sg_spirv_load_file(const char* path, sg_spirv* out)
 
 bool sg_find_tool(const char* tool_dir, const char* name, char* out, size_t cap)
 {
-    if (!tool_dir || !tool_dir[0]) return false;
+    if (!tool_dir || !tool_dir[0] || sg_baked_only()) return false;
     const char* sub[] = { "", "glslang/bin/", "dxc/bin/x64/", "bin/", "bin/x64/" };
 #ifdef _WIN32
     const char* exe = ".exe";
@@ -730,8 +730,11 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
     char glslang[1100];
     if (!sg_find_tool(tool_dir, "glslang", glslang, sizeof glslang)) {
         char msg[1400];
-        snprintf(msg, sizeof msg, "%s: no precompiled SPIR-V (%016llx) and no glslang to compile it (tool_dir not set)",
-                 debug_name, (unsigned long long)key);
+        if (sg_baked_only())   /* a phone: the export did not bake this one */
+            snprintf(msg, sizeof msg, "baked: missing %s (%s, %016llx.spv): not in the game's baked cache; export the game again", debug_name, stage_arg, (unsigned long long)key);
+        else
+            snprintf(msg, sizeof msg, "%s: no precompiled SPIR-V (%016llx) and no glslang to compile it (tool_dir not set)",
+                     debug_name, (unsigned long long)key);
         /* SGPU_DUMP_MISSES=1: write the source next to the cache (to see why a shipped game's text differs) */
         const char* dump = getenv("SGPU_DUMP_MISSES");
         if (dump && dump[0] == '1' && cache_dir && cache_dir[0]) {
@@ -745,8 +748,11 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
 
     /* glslang reads files; write the source next to the cache (or to %TEMP%) */
     char work[1100];
-    if (cache_dir && cache_dir[0]) sg_path_join(work, sizeof work, cache_dir, "tmp");
-    else {
+    if (cache_dir && cache_dir[0]) {
+        char t[1100];
+        sg_path_join(t, sizeof t, cache_dir, "tmp");
+        sg_vfs_map(t, work, sizeof work, SG_VFS_WRITE);   /* glslang is another process: the real folder (vfs.c) */
+    } else {
         wchar_t wt[MAX_PATH];
         GetTempPathW(MAX_PATH, wt);
         char t[MAX_PATH * 3];
@@ -998,13 +1004,18 @@ static sg_result compile_hlsl_claimed(const char* tool_dir, const char* cache_di
     char dxc[1100];
     if (!sg_find_tool(tool_dir, "dxc", dxc, sizeof dxc)) {
         char msg[1600];
-        snprintf(msg, sizeof msg, "%s(%s): no precompiled SPIR-V and no dxc to compile it (tool_dir not set)", source_path, entry);
+        if (sg_baked_only()) snprintf(msg, sizeof msg, "baked: missing %s (%s, hlsl %016llx.spv): not in the game's baked cache; export the game again", entry, source_path, (unsigned long long)key);
+        else snprintf(msg, sizeof msg, "%s(%s): no precompiled SPIR-V and no dxc to compile it (tool_dir not set)", source_path, entry);
         append_diag(diagnostics, msg);
         return sg_fail(SG_ERROR_COMPILE, "%s", msg);
     }
     char out_path[1300];
     long seq = (long)InterlockedIncrement(&g_temp_seq);
-    if (spv[0]) snprintf(out_path, sizeof out_path, "%s.%lu.%ld.tmp", spv, (unsigned long)GetCurrentProcessId(), seq);
+    if (spv[0]) {
+        char wspv[1200];
+        sg_vfs_map(spv, wspv, sizeof wspv, SG_VFS_WRITE);   /* dxc is another process: the real folder (vfs.c) */
+        snprintf(out_path, sizeof out_path, "%s.%lu.%ld.tmp", wspv, (unsigned long)GetCurrentProcessId(), seq);
+    }
     else {
         wchar_t wt[MAX_PATH];
         GetTempPathW(MAX_PATH, wt);

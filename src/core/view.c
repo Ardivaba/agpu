@@ -3,7 +3,13 @@
  * Every view owns a persistent RGBA8 UNORM color image (the frame games draw into, and what screenshots read).
  * HWND views copy it into the acquired swapchain image at the end of the frame. Frame slots (command buffer +
  * acquire semaphore) are recycled once the context timeline shows their previous submission finished. */
+#ifdef __ANDROID__
+#ifndef VK_USE_PLATFORM_ANDROID_KHR
+#define VK_USE_PLATFORM_ANDROID_KHR
+#endif
+#else
 #define VK_USE_PLATFORM_WIN32_KHR
+#endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -21,6 +27,14 @@
 #endif
 
 #define SG_MAX_SWAPCHAIN_IMAGES 8
+/* Android: a swapchain with the identity transform on a rotated display is SUBOPTIMAL for as long as the rotation lasts
+   (the compositor turns the picture), so that is not a reason to recreate it; a size change still is (the extent check
+   in sg_view_begin). */
+#ifdef __ANDROID__
+#define SG_SUBOPTIMAL_IS_FINE 1
+#else
+#define SG_SUBOPTIMAL_IS_FINE 0
+#endif
 
 typedef struct view_frame {
     VkCommandPool   pool;
@@ -61,6 +75,12 @@ struct sg_view {
     uint32_t        ov_buf_version[SG_FRAMES_IN_FLIGHT];
     bool            shared;          /* sg_view_create_shared: the colour image is an IOSurface (macOS) */
     void*           iosurface;       /* IOSurfaceRef of the current colour image (retained) */
+    /* mobile (sgpu.h): the display the host described, frame pacing, a surface that went away */
+    sg_display_desc display;
+    bool            display_set;
+    float           frame_rate;      /* sg_view_set_frame_rate: 0 = the display's */
+    double          next_due;        /* when the next frame may begin (sg_view_pace) */
+    bool            surface_lost;    /* sg_view_surface_lost: no surface, renders do nothing until recreated */
 };
 
 SG_API sg_result sg_view_set_overlay(sg_view* v, const void* rgba, uint32_t width, uint32_t height, int32_t x, int32_t y)
@@ -316,6 +336,8 @@ SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width
     *out = NULL;
 #ifdef __APPLE__
     if (!ctx->core->has_swapchain || !vkCreateMetalSurfaceEXT)
+#elif defined(__ANDROID__)
+    if (!ctx->core->has_swapchain || !vkCreateAndroidSurfaceKHR)
 #else
     if (!ctx->core->has_swapchain || !vkCreateWin32SurfaceKHR)
 #endif
@@ -330,6 +352,12 @@ SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width
     VkMetalSurfaceCreateInfoEXT sci = { .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT, .pLayer = hwnd };
     VkResult r = vkCreateMetalSurfaceEXT(ctx->instance, &sci, NULL, &v->surface);
     if (r != VK_SUCCESS) { free(v); return sg_fail(SG_ERROR, "vkCreateMetalSurfaceEXT failed: %d", (int)r); }
+#elif defined(__ANDROID__)
+    /* Android: the "window" is the ANativeWindow* of the activity's surface (see sgpu.h). It goes away when the app
+       leaves the screen: the host destroys the view then and creates a new one on the next window. */
+    VkAndroidSurfaceCreateInfoKHR sci = { .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = hwnd };
+    VkResult r = vkCreateAndroidSurfaceKHR(ctx->instance, &sci, NULL, &v->surface);
+    if (r != VK_SUCCESS) { free(v); return sg_fail(SG_ERROR, "vkCreateAndroidSurfaceKHR failed: %d", (int)r); }
 #else
     VkWin32SurfaceCreateInfoKHR sci = {
         .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR, .hinstance = GetModuleHandleW(NULL), .hwnd = hwnd,
@@ -476,6 +504,8 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
     sg_context* ctx = v->ctx;
     *out_cmd = VK_NULL_HANDLE;
     if (v->recording) return sg_fail(SG_ERROR, "sg_view_begin: a frame is already being recorded");
+    if (v->surface_lost) return 1;   /* the app is in the background: nothing to draw into */
+    sg_view_pace(v);
     view_frame* f = &v->frames[v->slot];
     sg_result r = sg_timeline_wait(ctx, f->done);
     if (r) return r;
@@ -497,7 +527,7 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
         for (int attempt = 0; attempt < 2; attempt++) {
             VkResult ar = vkAcquireNextImageKHR(ctx->device, v->swapchain, UINT64_MAX, f->acquire, VK_NULL_HANDLE, &v->image_index);
             if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) {
-                if (ar == VK_SUBOPTIMAL_KHR) v->needs_recreate = true;
+                if (ar == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE) v->needs_recreate = true;
                 v->acquired = true;
                 break;
             }
@@ -593,8 +623,8 @@ sg_result sg_view_end(sg_view* v, uint64_t* out_value)
         };
         VkResult pr = vkQueuePresentKHR(ctx->queue, &pi);
         v->acquired = false;
-        if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) v->needs_recreate = true;
-        else if (pr != VK_SUCCESS) return sg_fail(SG_ERROR, "vkQueuePresentKHR failed: %d", (int)pr);
+        if (pr == VK_ERROR_OUT_OF_DATE_KHR || (pr == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE)) v->needs_recreate = true;
+        else if (pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) return sg_fail(SG_ERROR, "vkQueuePresentKHR failed: %d", (int)pr);
     }
     return SG_OK;
 }
@@ -663,4 +693,115 @@ SG_API sg_result sg_view_screenshot(sg_view* v, const char* png_path)
     }
     free(px);
     return r;
+}
+
+/* ------------------------------------------------------------------ mobile: display, frame pacing, surface loss */
+
+SG_API sg_result sg_view_set_display(sg_view* v, const sg_display_desc* desc)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_display: view is NULL");
+    if (!desc) { memset(&v->display, 0, sizeof v->display); v->display_set = false; return SG_OK; }
+    sg_display_desc* d = sg_abi_widen(desc, 1, sizeof *d, "sg_view_set_display");
+    if (!d) return SG_ERROR_INVALID_ARG;
+    v->display = *d;
+    free(d);
+    if (!(v->display.scale > 0)) v->display.scale = 1.0f;
+    float* in[4] = { &v->display.safe_left, &v->display.safe_top, &v->display.safe_right, &v->display.safe_bottom };
+    for (int i = 0; i < 4; i++) if (!(*in[i] >= 0)) *in[i] = 0;   /* also NaN */
+    if (v->display.orientation > SG_ORIENTATION_LANDSCAPE_RIGHT) v->display.orientation = SG_ORIENTATION_UNKNOWN;
+    v->display_set = true;
+    if (v->display.width && v->display.height && (v->display.width != v->width || v->display.height != v->height))
+        return sg_view_resize(v, v->display.width, v->display.height);
+    return SG_OK;
+}
+
+int sg_view_get_display(const sg_view* v, sg_display_desc* out)
+{
+    sg_display_desc d = { .size = sizeof d, .scale = 1.0f };
+    if (v && v->display_set) d = v->display;
+    d.size = sizeof d;
+    if (v) {
+        d.width = v->color.width ? v->color.width : v->width;
+        d.height = v->color.height ? v->color.height : v->height;
+    }
+    if (!(d.scale > 0)) d.scale = 1.0f;
+    /* insets never cover more than the view (a rotation reported before the resize) */
+    if (d.width && d.safe_left + d.safe_right > (float)d.width) d.safe_left = d.safe_right = 0;
+    if (d.height && d.safe_top + d.safe_bottom > (float)d.height) d.safe_top = d.safe_bottom = 0;
+    if (d.orientation == SG_ORIENTATION_UNKNOWN && d.width && d.height)
+        d.orientation = d.height > d.width ? SG_ORIENTATION_PORTRAIT : SG_ORIENTATION_LANDSCAPE;
+    if (out) *out = d;
+    return v && v->display_set ? 1 : 0;
+}
+
+SG_API sg_result sg_view_set_frame_rate(sg_view* v, float hz)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_frame_rate: view is NULL");
+    if (!(hz >= 0) || hz > 1000) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_set_frame_rate: %g Hz", (double)hz);
+    v->frame_rate = hz;
+    v->next_due = 0;
+    /* a capped rate presents on FIFO: frames wait for the display, never tear, and the GPU rests between them */
+    if (hz > 0 && v->no_vsync && !v->offscreen) { v->no_vsync = false; v->needs_recreate = true; }
+    return SG_OK;
+}
+
+/* Sleeps until the next frame is due (a capped rate). The schedule advances by whole intervals from the last due time,
+   so a steady 30 on a 60 Hz display stays locked to every other vsync; after a stall (a frame that took several
+   intervals, a resume) it starts again from now rather than racing to catch up. */
+void sg_view_pace(sg_view* v)
+{
+    if (!v || !(v->frame_rate > 0)) return;
+    const double interval = 1.0 / (double)v->frame_rate;
+    double now = sg_time_seconds();
+    if (v->next_due <= 0 || now - v->next_due > interval * 2.0) v->next_due = now;
+    double wait = v->next_due - now;
+    /* a millisecond early: the swapchain's FIFO wait lands the frame on its vsync */
+    if (wait > 0.0015) Sleep((DWORD)((wait - 0.001) * 1000.0));
+    v->next_due += interval;
+}
+
+SG_API sg_result sg_view_surface_lost(sg_view* v)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_surface_lost: view is NULL");
+    if (v->offscreen || v->surface_lost) { v->surface_lost = true; return SG_OK; }
+    sg_context* ctx = v->ctx;
+    sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+    vkQueueWaitIdle(ctx->queue);
+    destroy_swapchain_objects(v, false);
+    if (v->surface) vkDestroySurfaceKHR(ctx->instance, v->surface, NULL);
+    v->surface = VK_NULL_HANDLE;
+    v->hwnd = NULL;
+    v->surface_lost = true;
+    return SG_OK;
+}
+
+SG_API sg_result sg_view_surface_recreated(sg_view* v, void* native_window, uint32_t width, uint32_t height)
+{
+    if (!v) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_surface_recreated: view is NULL");
+    if (v->offscreen) { v->surface_lost = false; return width && height ? sg_view_resize(v, width, height) : SG_OK; }
+    if (!native_window) return sg_fail(SG_ERROR_INVALID_ARG, "sg_view_surface_recreated: no window");
+    if (!v->surface_lost) sg_view_surface_lost(v);
+    sg_context* ctx = v->ctx;
+    VkResult r;
+#ifdef __APPLE__
+    VkMetalSurfaceCreateInfoEXT sci = { .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT, .pLayer = native_window };
+    r = vkCreateMetalSurfaceEXT(ctx->instance, &sci, NULL, &v->surface);
+#elif defined(__ANDROID__)
+    VkAndroidSurfaceCreateInfoKHR sci = { .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = native_window };
+    r = vkCreateAndroidSurfaceKHR(ctx->instance, &sci, NULL, &v->surface);
+#else
+    VkWin32SurfaceCreateInfoKHR sci = { .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR, .hinstance = GetModuleHandleW(NULL), .hwnd = native_window };
+    r = vkCreateWin32SurfaceKHR(ctx->instance, &sci, NULL, &v->surface);
+#endif
+    if (r != VK_SUCCESS) { v->surface = VK_NULL_HANDLE; return sg_fail(SG_ERROR, "sg_view_surface_recreated: surface creation failed: %d", (int)r); }
+    VkBool32 supported = VK_FALSE;
+    vkGetPhysicalDeviceSurfaceSupportKHR(ctx->physical, ctx->queue_family, v->surface, &supported);
+    if (!supported) return sg_fail(SG_ERROR, "sg_view_surface_recreated: the queue can't present to this window");
+    v->hwnd = native_window;
+    if (width && height) { v->width = width; v->height = height; }
+    v->sc_format = VK_FORMAT_UNDEFINED;   /* a new surface may offer other formats */
+    v->surface_lost = false;
+    v->needs_recreate = true;
+    v->next_due = 0;
+    return SG_OK;
 }
