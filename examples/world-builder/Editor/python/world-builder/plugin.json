@@ -1,0 +1,6 @@
+{ "id": "world-builder", "name": "World Builder", "version": "0.1.0", "entry": "main.py",
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "World Builder", "dock": "right" }],
+  "commands": [{ "id": "world.build", "title": "World: Build" }, { "id": "world.surprise", "title": "World: Surprise me" }],
+  "provides": [],
+  "uses":     ["town-plan", "lots", "architect", "surfaces"] }

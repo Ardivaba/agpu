@@ -1,0 +1,2 @@
+{ "id": "surfaces", "name": "Surfaces", "version": "0.1.0", "capabilities": [], "views": [], "commands": [],
+  "provides": [{ "service": "surfaces", "methods": ["paint"] }], "uses": [] }

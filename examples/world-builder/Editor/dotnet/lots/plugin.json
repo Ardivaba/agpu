@@ -1,0 +1,2 @@
+{ "id": "lots", "name": "Blocks and lots", "version": "0.1.0", "entry": "Lots.cs", "capabilities": [], "views": [], "commands": [],
+  "provides": [{ "service": "lots", "methods": ["divide"] }], "uses": [] }

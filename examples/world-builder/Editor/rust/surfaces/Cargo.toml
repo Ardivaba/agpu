@@ -1,0 +1,22 @@
+[package]
+name = "surfaces"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agpu-editor-sdk = "0.2"
+serde = { version = "1", features = ["derive"] }
+fastnoise-lite = "=1.1.1"
+texture-synthesis = "=0.8.2"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 2
+
+[profile.dev.package."*"]          # texture synthesis is pure number crunching
+opt-level = 3
+debug = false
+
+[workspace]

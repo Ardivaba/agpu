@@ -1,0 +1,10 @@
+{
+  "info": { "name": "World Builder", "description": "Land, a town and its surfaces, built from one editor panel." },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60, "components": "Code", "scene": "scene.json", "maxInstances": 16384, "lod": { "minVertices": 1000000 },
+    "physics": { "maxBodies": 512, "maxQueries": 8, "maxMeshTriangles": 2097152, "maxMeshes": 256, "cellSize": 8 },
+    "audio": { "acoustics": false },
+    "touch": { "stick": [87, 65, 83, 68], "look": { "sensitivity": 1.2 }, "buttons": [{ "label": "JUMP", "key": 32, "main": true }, { "label": "RUN", "key": 16 }] }
+  }
+}

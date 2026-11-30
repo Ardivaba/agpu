@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Where the editor's .NET SDK is. The host passes AgpuSdk when it builds; an IDE or a plain `dotnet build`
+       finds it by walking up from this folder to the checkout that contains editor-rs/. -->
+  <PropertyGroup>
+    <AgpuSdk Condition="'$(AgpuSdk)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'editor-rs/sdk/dotnet/Agpu.Plugin.props'))/editor-rs/sdk/dotnet</AgpuSdk>
+  </PropertyGroup>
+  <Import Project="$(AgpuSdk)/Agpu.Plugin.props" />
+
+  <ItemGroup>
+    <!-- Any NuGet package works here. The exact version is pinned in packages.lock.json. -->
+    <PackageReference Include="NetTopologySuite" Version="2.6.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,2 @@
+{ "name": "streets-and-roofs", "version": "0.1.0", "private": true, "type": "module",
+  "dependencies": { "@dgreenheck/ez-tree": "1.1.0", "gen-city": "1.4.6", "straight-skeleton": "3.0.0", "three": "0.180.0" } }

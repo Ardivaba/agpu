@@ -1,0 +1,6 @@
+[project]
+name = "world-builder"
+version = "0.1.0"
+description = "Land, a town and its surfaces, built from one panel"
+requires-python = ">=3.9"
+dependencies = ["numpy==1.26.4", "scipy==1.13.1", "shapely==2.0.7", "pydelatin==0.4.0", "landlab==2.6.0", "pillow==11.3.0"]

@@ -1,0 +1,4 @@
+{"schema":1,"info":{"title":"World Builder"},"camera":{"position":[0,60,160],"target":[0,10,0],"fov":55,"near":0.1,"far":4000},
+"environment":{"sky_top":[0.1,0.22,0.5],"sky_horizon":[1,0.68,0.38],"sky_ground":[0.3,0.3,0.28],"sun":{"direction":[-0.8,-0.32,0.5],"color":[1,0.66,0.36],"intensity":5,"shadows":true},"ambient":[0.17,0.19,0.27]},
+"materials":[],"meshes":[],"lights":[],
+"entities":[{"id":1,"name":"Player","position":[0,2,0],"body":{"type":"dynamic","shape":"capsule","radius":0.3,"start":[0,0.7,0],"end":[0,1.2,0],"mass":80,"friction":0,"restitution":0,"gravity_scale":0,"lock_rotation":true},"components":[{"type":"Walker"}]}]}
