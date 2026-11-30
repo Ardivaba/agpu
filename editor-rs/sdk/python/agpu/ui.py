@@ -259,6 +259,13 @@ def value(label: Any, text: Any, style: Optional[str] = None, badge: Optional[st
     return Node("value", label=str(label), text=str(text), style=style, badge=badge, color=color, **props)
 
 
+def image(path: Any, height: float = 240, id: Optional[str] = None, aspect: Optional[float] = None,
+          on_click: Optional[Handler] = None, **props: Any) -> Node:
+    """A picture from a file. With an `id` and its `aspect` (width / height) a click sends `{"x", "y"}`, 0..1 from its
+    top left. Write a changed picture under a new name: the editor keeps what it has read."""
+    return Node("image", path=str(path), height=height, id=id, aspect=aspect, on_click=on_click, **props)
+
+
 def spacer(**props: Any) -> Node:
     """Takes the free room of a row."""
     return Node("spacer", **props)

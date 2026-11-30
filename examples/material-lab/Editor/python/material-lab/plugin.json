@@ -1,0 +1,6 @@
+{ "id": "material-lab", "name": "Material Lab", "version": "0.1.0", "entry": "main.py",
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Material Lab", "dock": "right" }],
+  "commands": [],
+  "provides": [],
+  "uses":     ["seamless"] }

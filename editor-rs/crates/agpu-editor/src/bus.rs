@@ -96,6 +96,11 @@ impl EditorServices for Services {
     fn scene_create_entity(&self, params: &Value) -> Result<Value, BusError> {
         Ok(serde_json::json!({ "id": edit(self.0.entity_create(params))? }))
     }
+    fn scene_replace_generated(&self, params: &Value) -> Result<Value, BusError> {
+        let label = params.get("label").and_then(Value::as_str).unwrap_or("Generate").to_string();
+        let ids = edit(self.0.replace_generated(&label, params))?;
+        Ok(serde_json::json!({ "ids": ids }))
+    }
     fn scene_delete_entity(&self, params: &Value) -> Result<(), BusError> {
         let ids: Vec<u64> = match params.get("entities").and_then(Value::as_array) {
             Some(list) => list.iter().map(Value::as_u64).collect::<Option<_>>().ok_or_else(|| error("bad-params", "`entities` is an array of ids"))?,

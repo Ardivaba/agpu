@@ -1,0 +1,2 @@
+{ "id": "seamless", "name": "Seamless", "version": "0.1.0", "capabilities": [], "views": [], "commands": [],
+  "provides": [{ "service": "seamless", "methods": ["grow"] }], "uses": [] }

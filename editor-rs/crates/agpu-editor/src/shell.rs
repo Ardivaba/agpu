@@ -123,6 +123,8 @@ pub struct Shell {
     /// Steps the game when the window gets no frames (covered, inactive, minimised: macOS stops drawing it, and the
     /// game only advanced in render(): ~1 s a frame in a background window). Started on the first render.
     ticker: Option<gpui::Task<()>>,
+    /// A scripted file drag (`drop:`, scene_view.rs): where to, and the file.
+    pub(crate) drop_test: Option<(gpui::Point<Pixels>, std::path::PathBuf)>,
     /// Held while playing: App Nap would throttle the ticker's timer in a background app.
     no_nap: Option<gpui::ActivityGuard>,
     /// Unseen steps since `unseen_since` (one stderr line every 5 s while the window gets no frames).
@@ -290,6 +292,7 @@ impl Shell {
             started: Instant::now(),
             last_frame: None,
             ticker: None,
+            drop_test: None,
             no_nap: None,
             unseen: (0, None),
             render_end: None,
@@ -1189,6 +1192,25 @@ impl Render for Shell {
             self.ticker = Some(cx.spawn_in(window, async move |this, cx| {
                 loop {
                     cx.background_executor().timer(std::time::Duration::from_millis(4)).await;   // paced to 60 fps in unseen_step (a 16 ms timer was coalesced to ~50 ms in a background app)
+                    if let Ok(Some((position, path))) = this.update(cx, |shell, _| shell.drop_test.take()) {
+                        use gpui::PlatformInput;
+                        let executor = cx.background_executor().clone();
+                        let wait = || executor.timer(std::time::Duration::from_millis(250));
+                        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                        let view = cx.update(|window, _| match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+                            Ok(RawWindowHandle::AppKit(handle)) => handle.ns_view.as_ptr() as usize,
+                            _ => 0,
+                        });
+                        let Ok(view @ 1..) = view else { continue };
+                        let info = crate::drop_test::enter(view, f32::from(position.x) as f64, f32::from(position.y) as f64, &path);
+                        wait().await;
+                        crate::drop_test::over(view, info);
+                        wait().await;
+                        // what FileDropEvent::Submit becomes, without bringing the app to the front
+                        let up = gpui::MouseUpEvent { button: gpui::MouseButton::Left, position, modifiers: Default::default(), click_count: 1 };
+                        let _ = cx.update(|window, cx| window.dispatch_event(PlatformInput::MouseUp(up), cx));
+                        crate::drop_test::end(view, info);
+                    }
                     let Ok(draw) = this.update_in(cx, |shell, window, _| {
                         shell.unseen_step(window);
                         shell.forced_draw(window)
@@ -1342,6 +1364,16 @@ impl Render for Shell {
         let prompt = self.render_prompt(cx);
         let asset_layers = self.render_asset_overlays(window, cx);
         let caption = self.render_caption();
+        // something is being dragged in: a layer over everything takes the drop (a native view blocks what is behind it)
+        let drop_layer = cx.has_active_drag().then(|| {
+            deferred(
+                div().id("drop-layer").absolute().top_0().left_0().size_full().occlude().border_2().border_color(rgb(ACCENT)).on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                    this.window_drop(paths.paths(), window.mouse_position());
+                    cx.notify();
+                })),
+            )
+            .with_priority(9)
+        });
 
         self.perf.lap("build:all", build_start);
         let work_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
@@ -1423,6 +1455,7 @@ impl Render for Shell {
             .children(prompt)
             .children(asset_layers)
             .children(caption)
+            .children(drop_layer)
     }
 }
 

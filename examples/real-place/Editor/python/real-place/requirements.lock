@@ -1,0 +1,9 @@
+# Written by deps.py lock from pyproject.toml. Installed by deps.py sync.
+certifi==2026.11.20
+mapbox-earcut==1.0.1
+numpy==1.26.4
+pillow==11.3.0
+pydelatin==0.4.0
+pyproj==3.6.1
+scipy==1.13.1
+shapely==2.0.7

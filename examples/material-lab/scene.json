@@ -1,0 +1,612 @@
+{
+ "schema": 1,
+ "info": {
+  "title": "Material Lab"
+ },
+ "camera": {
+  "position": [
+   0,
+   2.6,
+   8.8
+  ],
+  "target": [
+   0,
+   1.5,
+   -1.2
+  ],
+  "fov": 46,
+  "near": 0.05,
+  "far": 200
+ },
+ "environment": {
+  "sky_top": [
+   0.1,
+   0.12,
+   0.16
+  ],
+  "sky_horizon": [
+   0.32,
+   0.3,
+   0.28
+  ],
+  "sky_ground": [
+   0.1,
+   0.09,
+   0.08
+  ],
+  "ambient": [
+   0.1,
+   0.1,
+   0.115
+  ],
+  "exposure": 1.0,
+  "tonemap": "agx",
+  "tonemapSaturation": 1.15,
+  "sun": {
+   "direction": [
+    -0.45,
+    -0.62,
+    -0.64
+   ],
+   "color": [
+    1,
+    0.9,
+    0.76
+   ],
+   "intensity": 1.15,
+   "shadows": true
+  },
+  "shadows": {
+   "distance": 40,
+   "bias": 0.03,
+   "normalBias": 0.03,
+   "softness": 1.6,
+   "strength": 1
+  },
+  "bloom": {
+   "enabled": true,
+   "intensity": 0.05,
+   "threshold": 1.1,
+   "knee": 0.4
+  }
+ },
+ "materials": [
+  {
+   "name": "floor",
+   "color": [
+    0.12,
+    0.105,
+    0.09,
+    1
+   ],
+   "roughness": 0.55
+  },
+  {
+   "name": "plaster",
+   "color": [
+    0.22,
+    0.21,
+    0.195,
+    1
+   ],
+   "roughness": 0.95
+  },
+  {
+   "name": "canvas",
+   "color": [
+    0.5,
+    0.49,
+    0.46,
+    1
+   ],
+   "roughness": 0.8
+  },
+  {
+   "name": "frame",
+   "color": [
+    0.02,
+    0.018,
+    0.016,
+    1
+   ],
+   "roughness": 0.45
+  },
+  {
+   "name": "plinth",
+   "color": [
+    0.05,
+    0.05,
+    0.052,
+    1
+   ],
+   "roughness": 0.6
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitive": "plane",
+   "size": [
+    16,
+    14
+   ]
+  },
+  {
+   "name": "wall",
+   "primitive": "plane",
+   "size": [
+    16,
+    6
+   ]
+  },
+  {
+   "name": "side",
+   "primitive": "plane",
+   "size": [
+    12,
+    6
+   ]
+  },
+  {
+   "name": "board",
+   "primitive": "plane",
+   "size": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "frame",
+   "primitive": "box",
+   "size": [
+    3.16,
+    3.16,
+    0.12
+   ]
+  },
+  {
+   "name": "plinth",
+   "primitive": "box",
+   "size": [
+    0.9,
+    0.8,
+    0.9
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.6,
+   "segments": 96
+  },
+  {
+   "name": "drum",
+   "primitive": "cylinder",
+   "radius": 0.48,
+   "height": 1.1,
+   "segments": 96
+  },
+  {
+   "name": "cube",
+   "primitive": "box",
+   "size": [
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "type": "spot",
+   "position": [
+    -3.9,
+    5.4,
+    2.6
+   ],
+   "direction": [
+    0,
+    -0.62,
+    -0.92
+   ],
+   "color": [
+    1,
+    0.88,
+    0.72
+   ],
+   "intensity": 2.1,
+   "range": 13,
+   "angle": 34,
+   "innerAngle": 8
+  },
+  {
+   "type": "spot",
+   "position": [
+    0,
+    5.4,
+    2.6
+   ],
+   "direction": [
+    0,
+    -0.62,
+    -0.92
+   ],
+   "color": [
+    1,
+    0.88,
+    0.72
+   ],
+   "intensity": 2.1,
+   "range": 13,
+   "angle": 34,
+   "innerAngle": 8
+  },
+  {
+   "type": "spot",
+   "position": [
+    3.9,
+    5.4,
+    2.6
+   ],
+   "direction": [
+    0,
+    -0.62,
+    -0.92
+   ],
+   "color": [
+    1,
+    0.88,
+    0.72
+   ],
+   "intensity": 2.1,
+   "range": 13,
+   "angle": 34,
+   "innerAngle": 8
+  },
+  {
+   "type": "point",
+   "position": [
+    0,
+    4.5,
+    4.5
+   ],
+   "color": [
+    0.65,
+    0.75,
+    1
+   ],
+   "intensity": 0.5,
+   "range": 12
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "mesh": "floor",
+   "material": "floor",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Back wall",
+   "mesh": "wall",
+   "material": "plaster",
+   "position": [
+    0,
+    3,
+    -5
+   ],
+   "rotation": [
+    0.70711,
+    0.0,
+    -0.0,
+    0.70711
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Left wall",
+   "mesh": "side",
+   "material": "plaster",
+   "position": [
+    -8,
+    3,
+    1
+   ],
+   "rotation": [
+    0.5,
+    0.5,
+    -0.5,
+    0.5
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Right wall",
+   "mesh": "side",
+   "material": "plaster",
+   "position": [
+    8,
+    3,
+    1
+   ],
+   "rotation": [
+    0.5,
+    -0.5,
+    0.5,
+    0.5
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Left board",
+   "mesh": "board",
+   "material": "canvas",
+   "position": [
+    -3.9,
+    1.85,
+    -2.3
+   ],
+   "rotation": [
+    0.69165,
+    0.14702,
+    -0.14702,
+    0.69165
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Left board frame",
+   "mesh": "frame",
+   "material": "frame",
+   "position": [
+    -3.9285,
+    1.85,
+    -2.3639
+   ],
+   "rotation": [
+    0.0,
+    0.20791,
+    -0.0,
+    0.97815
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Middle board",
+   "mesh": "board",
+   "material": "canvas",
+   "position": [
+    0,
+    1.85,
+    -3.1
+   ],
+   "rotation": [
+    0.70711,
+    0.0,
+    -0.0,
+    0.70711
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Middle board frame",
+   "mesh": "frame",
+   "material": "frame",
+   "position": [
+    0.0,
+    1.85,
+    -3.17
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    -0.0,
+    1.0
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Right board",
+   "mesh": "board",
+   "material": "canvas",
+   "position": [
+    3.9,
+    1.85,
+    -2.3
+   ],
+   "rotation": [
+    0.69165,
+    -0.14702,
+    0.14702,
+    0.69165
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Right board frame",
+   "mesh": "frame",
+   "material": "frame",
+   "position": [
+    3.9285,
+    1.85,
+    -2.3639
+   ],
+   "rotation": [
+    0.0,
+    -0.20791,
+    0.0,
+    0.97815
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Sphere plinth",
+   "mesh": "plinth",
+   "material": "plinth",
+   "position": [
+    -2.2,
+    0.4,
+    0.3
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Sphere",
+   "mesh": "ball",
+   "material": "canvas",
+   "position": [
+    -2.2,
+    1.42,
+    0.3
+   ],
+   "rotation": [
+    0.0,
+    0.24192,
+    -0.0,
+    0.9703
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Cylinder plinth",
+   "mesh": "plinth",
+   "material": "plinth",
+   "position": [
+    0,
+    0.4,
+    0.3
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "Cylinder",
+   "mesh": "drum",
+   "material": "canvas",
+   "position": [
+    0,
+    1.35,
+    0.3
+   ],
+   "rotation": [
+    0.0,
+    0.24192,
+    -0.0,
+    0.9703
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "Cube plinth",
+   "mesh": "plinth",
+   "material": "plinth",
+   "position": [
+    2.2,
+    0.4,
+    0.3
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name": "Cube",
+   "mesh": "cube",
+   "material": "canvas",
+   "position": [
+    2.2,
+    1.3,
+    0.3
+   ],
+   "rotation": [
+    0.0,
+    0.24192,
+    -0.0,
+    0.9703
+   ],
+   "components": [
+    {
+     "type": "Matter"
+    }
+   ]
+  }
+ ]
+}

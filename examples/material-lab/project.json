@@ -1,0 +1,11 @@
+{
+  "info": {
+    "name": "Material Lab",
+    "description": "Drop a picture from Finder or a browser on something in the scene: it becomes what that thing is made of."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "components": "Code",
+    "scene": "scene.json"
+  }
+}

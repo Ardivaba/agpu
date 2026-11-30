@@ -54,6 +54,7 @@ mod assets;
 mod camera;
 mod device_preview;
 mod docks;
+mod drop_test;
 mod export_panel;
 mod ext;
 mod hierarchy;

@@ -20,7 +20,7 @@ use gpui::{AnyElement, Context, NativeView, SharedString, Window, div, prelude::
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::msg_send;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::cell::Cell;
@@ -1537,6 +1537,19 @@ impl Shell {
             "middle" => 2,
             _ => 0,
         };
+        if verb == "drop" {
+            // drop:X,Y:PATH   a file drag into the window, to that point of the Scene view, through GPUI's own events
+            let at = point(part(0), self.scene.size());
+            let b = self.scene.bounds.get();
+            self.drop_test = Some((gpui::point(b.origin.x + px(at[0]), b.origin.y + px(at[1])), rest.split_once(':').map_or("", |r| r.1).into()));
+            return true;
+        }
+        if verb == "drop-window" {
+            // drop-window:X,Y:PATH   the same, to a point of the window
+            let at = point(part(0), (0.0, 0.0));
+            self.drop_test = Some((gpui::point(px(at[0]), px(at[1])), rest.split_once(':').map_or("", |r| r.1).into()));
+            return true;
+        }
         let mut push = |shell: &mut Shell, panel: Panel, what: ScriptedKind, at: [f32; 2], mods: Mods| shell.scene.scripted.push_back(Scripted { panel, what, at, mods });
         let sweep = |shell: &mut Shell, push: &mut dyn FnMut(&mut Shell, Panel, ScriptedKind, [f32; 2], Mods), panel: Panel, from: [f32; 2], to: [f32; 2], b: u8, mods: Mods| {
             push(shell, panel, ScriptedKind::Move(None), from, mods);
@@ -1735,6 +1748,22 @@ impl Shell {
             body = body.child(div().absolute().left(px(x0)).top(px(y0)).w(px(x1 - x0)).h(px(y1 - y0)).border_1().border_color(rgb(SELECTED)).bg(gpui_rgba(0xff9f0a22)));
         }
         div().size_full().flex().flex_col().child(header).child(body).into_any_element()
+    }
+
+    /// Files (or a picture from a browser: a folder under `agpu-drops`, vendor/gpui-pre-macos/PATCHED.md) dropped on the
+    /// window. The asset browser copies them in; anywhere else the bus topic `scene.drop` `{paths, entity, name, position}`
+    /// says on what: the thing under the pointer in the Scene view, the selected one for the other panels.
+    pub(crate) fn window_drop(&mut self, paths: &[std::path::PathBuf], at: gpui::Point<gpui::Pixels>) {
+        let over = self.docks.view_at(at, &self.views).map(|(view, _)| view.view.clone()).unwrap_or_default();
+        if over == "assets" {
+            return self.assets_drop(paths.to_vec());
+        }
+        let in_scene = self.scene.bounds.get().contains(&at);
+        let entity = if in_scene { self.scene_entity_at(at) } else { Some(self.state.selection()).filter(|s| s.len() == 1).map(|s| s[0]) };
+        let name = entity.and_then(|id| self.scene.entity(id)).map(|e| e.name.clone());
+        let position = if in_scene { self.viewport_ground_point(at) } else { None };
+        eprintln!("agpu-editor: dropped {} on {over:?}, entity {entity:?}", paths.len());
+        self.extensions.publish("scene.drop", json!({ "paths": paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(), "entity": entity, "name": name, "position": position }));
     }
 
     /// The Game panel's header (the body is the game's own surface).

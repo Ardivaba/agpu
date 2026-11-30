@@ -855,7 +855,36 @@ impl Shell {
             "image" => {
                 let path = std::path::PathBuf::from(text("path"));
                 let height = number("height").unwrap_or(240.0) as f32;
-                div().h(px(height)).child(gpui::img(path).h(px(height)).object_fit(gpui::ObjectFit::Contain)).into_any_element()
+                // with an `id` and an `aspect` (width / height) it is a map: `click` with {x, y}, 0..1 from its top left
+                match number("aspect").filter(|_| !id.is_empty()) {
+                    Some(aspect) => {
+                        let track = self.widgets.tracks.entry((view.clone(), id.clone())).or_default().clone();
+                        let (capture, click_view, click_id) = (track.clone(), view.clone(), id.clone());
+                        div()
+                            .id(element_id(view, &id, "image"))
+                            .relative()
+                            .flex_none()
+                            .w(px(height * aspect as f32))
+                            .h(px(height))
+                            .cursor_pointer()
+                            .child(gpui::img(path).size_full().object_fit(gpui::ObjectFit::Fill))
+                            .child(canvas(move |bounds, _, _| capture.set(bounds), |_, _, _, _| {}).absolute().size_full())
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                    let b = track.get();
+                                    if b.size.width > px(0.) && b.size.height > px(0.) {
+                                        let at = |p: Pixels, o: Pixels, s: Pixels| (f32::from(p - o) / f32::from(s)).clamp(0.0, 1.0);
+                                        let (x, y) = (at(event.position.x, b.origin.x, b.size.width), at(event.position.y, b.origin.y, b.size.height));
+                                        this.ui_event(&click_view, &click_id, "click", json!({ "x": x, "y": y }));
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .into_any_element()
+                    }
+                    None => div().h(px(height)).child(gpui::img(path).h(px(height)).object_fit(gpui::ObjectFit::Contain)).into_any_element(),
+                }
             }
             "row" => div().flex().flex_row().items_center().gap(px(number("gap").unwrap_or(8.0) as f32)).children(children(self, window, cx)).into_any_element(),
             "scroll" => div().id(element_id(view, &id, "scroll")).flex().flex_col().gap(gap).max_h(px(260.)).overflow_y_scroll().children(children(self, window, cx)).into_any_element(),

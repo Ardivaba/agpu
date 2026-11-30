@@ -42,7 +42,9 @@ impl EditorCamera {
         view_matrix(self.position, self.right(), self.up(), self.forward())
     }
     pub fn projection(&self, aspect: f32) -> M4 {
-        perspective(self.fov, aspect.max(0.01), self.near, self.far)
+        // looking at something kilometres away, the range moves out with it (and the near plane, to keep the depth precise)
+        let far = self.far.max(self.focus * 5.0);
+        perspective(self.fov, aspect.max(0.01), self.near * (far / self.far), far)
     }
 
     /// Turns to face a point; the focus distance becomes the distance to it.

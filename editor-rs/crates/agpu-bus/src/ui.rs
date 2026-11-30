@@ -33,7 +33,9 @@ pub const VOCABULARY: &[&str] =
       // v0.1
       "section", "picker", "vector", "color", "badge", "value", "spacer",
       // v0.2
-      "meter", "spark"];
+      "meter", "spark",
+      // v0.3
+      "image"];
 
 /// Visits every node, parents first.
 pub fn walk<'a>(tree: &'a Value, visit: &mut dyn FnMut(&'a Value)) {

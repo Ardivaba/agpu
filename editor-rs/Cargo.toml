@@ -20,3 +20,4 @@ debug = false
 # A&GPU's patch of GPUI's Metal renderer: a frame hook the editor's recorder copies each frame in (handover/recorder.md).
 [patch.crates-io]
 gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+gpui-pre-macos = { path = "vendor/gpui-pre-macos" }       # drops from a browser (PATCHED.md)

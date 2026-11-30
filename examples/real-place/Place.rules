@@ -1,0 +1,19 @@
+# What to assume about a building when the map doesn't say. Later rules speak over earlier ones. Anything the map does
+# say (height, floors, colour, roof shape) always wins. dense is 0 in open country and 1 in a tight old town.
+
+when anything     { floors: 1.6..2.6  roof: hip   pitch: 30..40  walls: cream | white | sand | ochre | rose  tiles: red | brown }
+when suburb       { dense: 0..0.25    floors: 1..2  pitch: 34..42 }
+when street       { dense: 0.35..0.6  floors: 2.6..3.8  pitch: 24..32 }
+when old-town     { dense: 0.6..1     floors: 3..4.4  pitch: 16..24  walls: ochre | sand | rose | brick | cream  tiles: red | red | brown }
+when big          { area: 900..90000  floors: 2.6..4.2  roof: flat | hip  pitch: 14..20 }
+when small        { area: 0..36       floors: 1  alone: 1  pitch: 18..26 }
+
+when farmyard     { dense: 0..0.12  area: 220..90000  floors: 1.2..1.8  roof: hip  pitch: 18..28  walls: grey | white }
+
+when flats        { kind: apartments | residential_block | dormitory | hotel  floors: 3.4..5.4 }
+when work         { kind: office | commercial  roof: flat  floors: 3..5.4  walls: white | sand | grey }
+when sheds        { kind: industrial | warehouse | hangar | retail | supermarket  roof: flat  floors: 1.6..2.2  walls: grey | white  alone: 1 }
+when outhouses    { kind: garage | garages | shed | hut | carport | roof | kiosk | toilets  floors: 1  alone: 1  walls: grey | cream }
+when churches     { kind: church | cathedral | chapel | basilica | monastery | temple | mosque | synagogue  floors: 4..5.4  pitch: 28..36  walls: brick | sand  alone: 1 }
+when civic        { kind: civic | public | townhall | government | palace  floors: 3.4..4.4  walls: brick | sand }
+when farms        { kind: barn | farm_auxiliary | stable  floors: 1.4..2  walls: brick  alone: 1 }

@@ -1024,16 +1024,28 @@ impl EditorState {
         self.table_put(table, entry)
     }
 
+    /// `scene.replaceGenerated`: what a tool made is swapped for what it made now, everything else stays: one undo step.
+    pub fn replace_generated(&self, label: &str, params: &Value) -> Edit<Vec<u64>> {
+        let mut inner = self.0.lock().unwrap();     // one lock for both halves: an edit made in between must not be lost
+        let (document, ids) = agpu_bus::replace_generated(&inner.scene, params).map_err(|e| EditError { code: "bad-params", message: e.message })?;
+        Self::swap_document(&mut inner, label, document);
+        Ok(ids)
+    }
+
     /// Swaps the whole scene document: one undo step (an asset renamed, a scene rewritten by a tool). Entities are
     /// matched by id; everything else of the document (camera, environment, tables) is swapped as it is.
     pub fn replace_document(&self, label: &str, document: Value) -> Edit<()> {
         if !document.is_object() {
             return bad("a scene document is a JSON object");
         }
-        let mut inner = self.0.lock().unwrap();
+        Self::swap_document(&mut self.0.lock().unwrap(), label, document);
+        Ok(())
+    }
+
+    fn swap_document(inner: &mut Inner, label: &str, document: Value) {
         let before = std::mem::replace(&mut inner.scene, document);
         if before == inner.scene {
-            return Ok(());
+            return;
         }
         inner.redo.clear();
         let after = inner.scene.clone();
@@ -1048,7 +1060,6 @@ impl EditorState {
             inner.selection_revision += 1;
         }
         inner.touch();
-        Ok(())
     }
 
     // ------------------------------------------------------------------------------------------ component edits
@@ -1470,6 +1481,36 @@ mod tests {
             assert!(s.redo().is_some());
         }
         assert_eq!(types(&s, 2), ["Spinner", "Bouncer"]);
+    }
+
+    #[test]
+    fn replace_generated_is_one_step_and_leaves_the_rest() {
+        let s = state();
+        s.component_set(&[2], "Spinner", 0, "Speed", &json!(480)).unwrap();      // an unsaved edit of somebody's own
+        let mine = s.entity_raw(2).unwrap();
+        let before = s.document();
+        let make = |n: usize| json!({ "by": "tool", "meshes": [{ "name": format!("made-{n}"), "gltf": "g.glb" }], "positions": { "1": [0, 7, 0] },
+            "entities": (0..n).map(|i| json!({ "name": format!("G{i}"), "mesh": format!("made-{n}") })).collect::<Vec<_>>() });
+        assert_eq!(s.replace_generated("Build", &make(3)).unwrap().len(), 3);
+        assert_eq!(s.take_game_edits().last(), Some(&GameEdit::Scene));
+        let ids = s.replace_generated("Build", &make(2)).unwrap();
+        let doc = s.document();
+        assert_eq!(doc["entities"].as_array().unwrap().iter().filter(|e| e["generatedBy"] == "tool").count(), 2);
+        assert_eq!(doc["meshes"].as_array().unwrap().iter().filter(|m| m["generatedBy"] == "tool").count(), 1);
+        assert_eq!(s.entity_raw(2).unwrap(), mine);
+        assert_eq!(s.entity_raw(1).unwrap()["position"], json!([0, 7, 0]));
+        assert!(ids.iter().all(|id| *id > 2));
+        // another tool's work, and names somebody else uses, are safe
+        s.replace_generated("Other", &json!({ "by": "other", "entities": [{ "name": "O" }] })).unwrap();
+        assert!(s.replace_generated("Bad", &json!({ "by": "other", "meshes": [{ "name": "made-2" }] })).is_err());
+        assert!(s.replace_generated("Bad", &json!({ "entities": [] })).is_err());
+        assert_eq!(s.document()["entities"].as_array().unwrap().iter().filter(|e| e["generatedBy"] == "tool").count(), 2);
+        for _ in 0..3 {
+            s.undo();
+        }
+        assert_eq!(s.document(), before);
+        s.redo();
+        assert_eq!(s.document()["entities"].as_array().unwrap().iter().filter(|e| e["generatedBy"] == "tool").count(), 3);
     }
 
     #[test]

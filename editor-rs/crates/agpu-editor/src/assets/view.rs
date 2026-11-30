@@ -8,7 +8,7 @@ use super::thumbs::{Job, THUMB, What};
 use super::{Browser, InputKind, Key, Menu, Special, ago_text, size_text};
 use crate::shell::{ACCENT, BAD, BG, DIM, GOOD, LINE, PANEL, RAISED, Shell, TEXT, WARN};
 use gpui::{
-    AnyElement, Bounds, Context, Div, ExternalPaths, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent as ScrollWheelEvent, SharedString, Stateful, StyledImage, Window, canvas, deferred, div, img,
+    AnyElement, Bounds, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent as ScrollWheelEvent, SharedString, Stateful, StyledImage, Window, canvas, deferred, div, img,
     prelude::*, px, rgb, rgba,
 };
 use std::cell::Cell;
@@ -248,19 +248,25 @@ impl Shell {
                     this.assets.focused = false;
                 }
             }))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                // files dragged in from Finder: copied into the folder shown
-                let paths = paths.paths().to_vec();
-                if let Err(why) = this.asset_import(&paths, None) {
-                    this.log("assets", "error", why);
-                }
-                cx.notify();
-            }))
             .child(toolbar)
             .child(chips)
             .children(prompt)
             .child(div().flex_1().min_h_0().flex().flex_row().child(tree).child(div().flex_none().w(px(1.)).h_full().bg(rgb(LINE))).child(content).children(details))
             .into_any_element()
+    }
+
+    /// Files dragged in from Finder, a picture from a browser: copied into the folder shown.
+    pub(crate) fn assets_drop(&mut self, mut paths: Vec<std::path::PathBuf>) {
+        for p in paths.iter_mut().filter(|p| p.parent().is_some_and(|d| d.ends_with("agpu-drops"))) {
+            let image = std::fs::read_dir(&*p).into_iter().flatten().flatten().map(|e| e.path()).find(|f| f.extension().is_some_and(|x| x != "txt"));
+            match image {
+                Some(file) => *p = file,
+                None => return self.log("assets", "warn", "That drag holds only a web address: save the picture first, or drop it on something in the scene.".into()),
+            }
+        }
+        if let Err(why) = self.asset_import(&paths, None) {
+            self.log("assets", "error", why);
+        }
     }
 
     fn assets_toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {

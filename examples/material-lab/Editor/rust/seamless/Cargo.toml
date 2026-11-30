@@ -1,0 +1,20 @@
+[package]
+name = "seamless"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agpu-editor-sdk = "0.2"
+serde = { version = "1", features = ["derive"] }
+texture-synthesis = "=0.8.2"
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 2
+
+[profile.dev.package."*"]          # texture synthesis is pure number crunching
+opt-level = 3
+debug = false
+
+[workspace]

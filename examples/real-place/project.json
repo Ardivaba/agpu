@@ -1,0 +1,10 @@
+{
+  "info": { "name": "Real Place", "description": "Name a place and walk through it: built from OpenStreetMap in an editor panel." },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60, "components": "Code", "scene": "scene.json", "maxInstances": 16384, "lod": { "minVertices": 1000000 },
+    "physics": { "maxBodies": 512, "maxQueries": 8, "maxMeshTriangles": 4194304, "maxMeshes": 512, "cellSize": 8 },
+    "audio": { "acoustics": false },
+    "touch": { "stick": [87, 65, 83, 68], "look": { "sensitivity": 1.2 }, "buttons": [{ "label": "JUMP", "key": 32, "main": true }, { "label": "RUN", "key": 16 }] }
+  }
+}

@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, RwLock, Weak, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Topics the editor itself publishes; plugin topics contain a `/`.
-pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed", "assets.changed", "scene.saved"];
+pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed", "assets.changed", "scene.saved", "scene.drop"];
 
 /// How to start a [`Hub`]. `HubConfig::new` fills everything but the project and the services.
 pub struct HubConfig {
@@ -428,7 +428,7 @@ impl Inner {
                 },
             },
             "scene.entities" | "scene.get" | "scene.set" | "selection.get" | "selection.set" | "scene.components" | "scene.componentTypes" | "scene.addComponent" | "scene.removeComponent" | "scene.setComponent"
-            | "scene.moveComponent" | "scene.createEntity" | "scene.deleteEntity" | "scene.duplicateEntity" | "scene.save" | "scene.isDirty" => {
+            | "scene.moveComponent" | "scene.createEntity" | "scene.replaceGenerated" | "scene.deleteEntity" | "scene.duplicateEntity" | "scene.save" | "scene.isDirty" => {
                 let reads = matches!(method.as_str(), "scene.entities" | "scene.get" | "scene.components" | "scene.componentTypes" | "selection.get" | "selection.set" | "scene.isDirty");
                 if let Err(e) = need(if reads { "scene.read" } else { "scene.write" }) {
                     return reply(Err(e));
@@ -484,13 +484,14 @@ impl Inner {
                 }
                 Ok(result)
             }
-            "scene.addComponent" | "scene.removeComponent" | "scene.setComponent" | "scene.moveComponent" | "scene.createEntity" | "scene.deleteEntity" | "scene.duplicateEntity" => {
+            "scene.addComponent" | "scene.removeComponent" | "scene.setComponent" | "scene.moveComponent" | "scene.createEntity" | "scene.replaceGenerated" | "scene.deleteEntity" | "scene.duplicateEntity" => {
                 let result = self.guarded(|s| match method {
                     "scene.addComponent" => s.scene_add_component(params),
                     "scene.removeComponent" => s.scene_remove_component(params).map(|_| empty()),
                     "scene.setComponent" => s.scene_set_component(params).map(|_| empty()),
                     "scene.moveComponent" => s.scene_move_component(params).map(|_| empty()),
                     "scene.createEntity" => s.scene_create_entity(params),
+                    "scene.replaceGenerated" => s.scene_replace_generated(params),
                     "scene.deleteEntity" => s.scene_delete_entity(params).map(|_| empty()),
                     _ => s.scene_duplicate_entity(params),
                 })?;

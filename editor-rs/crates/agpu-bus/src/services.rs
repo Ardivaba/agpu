@@ -56,6 +56,10 @@ pub trait EditorServices: Send + Sync {
     fn scene_create_entity(&self, _params: &Value) -> Result<Value, BusError> {
         Err(BusError::unknown_method("this editor has no scene.createEntity"))
     }
+    /// `scene.replaceGenerated` (see [`replace_generated`]) -> `{"ids": [...]}`: one undoable step.
+    fn scene_replace_generated(&self, _params: &Value) -> Result<Value, BusError> {
+        Err(BusError::unknown_method("this editor has no scene.replaceGenerated"))
+    }
     /// `scene.deleteEntity` `{entity}` or `{entities: [id]}`.
     fn scene_delete_entity(&self, _params: &Value) -> Result<(), BusError> {
         Err(BusError::unknown_method("this editor has no scene.deleteEntity"))
@@ -165,6 +169,75 @@ fn components_mut(entity: &mut Value) -> &mut Vec<Value> {
         entity["components"] = json!([]);
     }
     entity["components"].as_array_mut().unwrap()
+}
+
+/// What `scene.replaceGenerated` does to a document: everything the tool `by` made before goes, what it made now comes in.
+/// `{by, entities?: [...], meshes?: [...], materials?: [...], environment?, camera?, positions?: {"<entity id>": [x, y, z]}}`.
+/// A list that is left out stays as it is. Entities and table entries are marked `"generatedBy": by`; nothing without that mark is removed, a table name somebody
+/// else already uses is refused, and entities get ids of their own. `environment` and `camera` replace the scene's,
+/// `assign` `{"<entity id>": {mesh?, material?}}` gives entities of others a mesh or a material, `positions` moves them (a player's start). Returns the new document and the new entities' ids.
+pub fn replace_generated(document: &Value, params: &Value) -> Result<(Value, Vec<u64>), BusError> {
+    let by = params.get("by").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| BusError::bad_params("`by` (the tool's name) is required"))?;
+    let list = |key: &str| -> Result<Vec<Value>, BusError> {
+        match params.get(key) {
+            None | Some(Value::Null) => Ok(Vec::new()),
+            Some(Value::Array(a)) if a.iter().all(Value::is_object) => Ok(a.clone()),
+            Some(_) => Err(BusError::bad_params(format!("`{key}` is a list of objects"))),
+        }
+    };
+    let theirs = |v: &Value| v.get("generatedBy").and_then(Value::as_str) != Some(by);
+    let mut doc = document.clone();
+    let given = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
+    for table in ["meshes", "materials"].into_iter().filter(|t| given(t)) {
+        let mut keep: Vec<Value> = doc.get(table).and_then(Value::as_array).into_iter().flatten().filter(|v| theirs(v)).cloned().collect();
+        for mut entry in list(table)? {
+            let name = entry.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| BusError::bad_params(format!("every entry of `{table}` needs a `name`")))?.to_string();
+            if keep.iter().any(|k| k.get("name").and_then(Value::as_str) == Some(&name)) {
+                return Err(BusError::bad_params(format!("`{table}` already has `{name}`")));
+            }
+            entry["generatedBy"] = json!(by);
+            keep.push(entry);
+        }
+        doc[table] = Value::Array(keep);
+    }
+    let mut keep: Vec<Value> = entities(&doc).iter().filter(|v| theirs(v) || !given("entities")).cloned().collect();
+    if let Some(moves) = params.get("positions").filter(|v| !v.is_null()) {
+        for (id, position) in moves.as_object().ok_or_else(|| BusError::bad_params("`positions` is {id: [x, y, z]}"))? {
+            let entity = keep.iter_mut().find(|e| e.get("id").and_then(Value::as_u64).is_some_and(|n| n.to_string() == *id)).ok_or_else(|| BusError::new("not-found", format!("no entity {id}")))?;
+            if !position.as_array().is_some_and(|a| a.len() == 3 && a.iter().all(Value::is_number)) {
+                return Err(BusError::bad_params("a position is 3 numbers"));
+            }
+            entity["position"] = position.clone();
+        }
+    }
+    if let Some(changes) = params.get("assign").filter(|v| !v.is_null()) {
+        for (id, change) in changes.as_object().ok_or_else(|| BusError::bad_params("`assign` is {id: {mesh?, material?}}"))? {
+            let entity = keep.iter_mut().find(|e| e.get("id").and_then(Value::as_u64).is_some_and(|n| n.to_string() == *id)).ok_or_else(|| BusError::new("not-found", format!("no entity {id}")))?;
+            for key in ["mesh", "material"] {
+                match change.get(key) {
+                    Some(v) if v.is_string() => entity[key] = v.clone(),
+                    None | Some(Value::Null) => {}
+                    Some(_) => return Err(BusError::bad_params(format!("`{key}` is a name"))),
+                }
+            }
+        }
+    }
+    let mut next = keep.iter().filter_map(|e| e.get("id").and_then(Value::as_u64)).max().unwrap_or(0) + 1;
+    let mut made = Vec::new();
+    for mut entity in list("entities")? {
+        entity["id"] = json!(next);
+        entity["generatedBy"] = json!(by);
+        made.push(next);
+        next += 1;
+        keep.push(entity);
+    }
+    doc["entities"] = Value::Array(keep);
+    for key in ["environment", "camera"] {
+        if let Some(value) = params.get(key).filter(|v| v.is_object()) {
+            doc[key] = value.clone();
+        }
+    }
+    Ok((doc, made))
 }
 
 /// Which component of an entity `{index}` or `{type, ordinal?}` (v0.1 params) means: its position in the list.
@@ -390,6 +463,14 @@ impl EditorServices for JsonScene {
         state.document["entities"].as_array_mut().unwrap().push(Value::Object(entity));
         state.undo.push(before);
         Ok(json!({ "id": id }))
+    }
+
+    fn scene_replace_generated(&self, params: &Value) -> Result<Value, BusError> {
+        let mut state = self.state.lock().unwrap();
+        let (document, ids) = replace_generated(&state.document, params)?;
+        let before = std::mem::replace(&mut state.document, document);
+        state.undo.push(before);
+        Ok(json!({ "ids": ids }))
     }
 
     fn scene_delete_entity(&self, params: &Value) -> Result<(), BusError> {

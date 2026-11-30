@@ -1,0 +1,6 @@
+[project]
+name = "material-lab"
+version = "0.1.0"
+description = "Drop a picture on something, get a material"
+requires-python = ">=3.9"
+dependencies = ["numpy==1.26.4", "scipy==1.13.1", "opencv-python-headless==4.11.0.86", "pillow==11.3.0", "pillow-heif==0.22.0"]

@@ -184,7 +184,7 @@ threw: message carries the text), `timeout`, `unavailable` (service's host not r
 | `selection.get` / `selection.set` [scene.read] | `{plugin}` / `{plugin, entities: [id]}` | `{entities: [id]}` / `{}` |
 | `bus.call` | `{plugin, service, method, params}` | the provider's result (the editor routes to `plugin.call`; `unavailable` / `not-found` if nobody provides it; allowed only for services in the caller's `uses`) |
 | `bus.publish` | `{plugin, topic, data}` (notification) | delivered as `plugin.notify` to subscribers |
-| `bus.subscribe` | `{plugin, topic}` | `{}` (editor topics: `scene.changed`, `selection.changed`; plugin topics: anything containing a `/`) |
+| `bus.subscribe` | `{plugin, topic}` | `{}` (editor topics: `scene.changed`, `selection.changed`, `scene.drop` `{paths, entity?, name?, position?}` (files dropped on the Scene view; a browser picture is a folder under `agpu-drops`: vendor/gpui-pre-macos/PATCHED.md); plugin topics: anything containing a `/`) |
 | `commands.run` | `{plugin, command}` | `{}` |
 
 **Protocol v0.1 additions** (by **inspector**, 28 Nov; implemented in `crates/agpu-bus`: `EditorServices` (defaults answer
@@ -203,6 +203,7 @@ of that type, 0 = the first; this is also the runtime's addressing).
 | `scene.removeComponent` [scene.write] | `{plugin, entity, index}` or `{plugin, entity, type, ordinal?}` | `{}` |
 | `scene.setComponent` [scene.write] | `{plugin, entity, index | type + ordinal?, field, value}` or `{..., values: {field: value}}`; `field: "enabled"` turns the component on / off | `{}` (`bad-params` names the type's properties when the field is not one; numbers are clamped to the property's range) |
 | `scene.moveComponent` [scene.write] | `{plugin, entity, index, to}` | `{}` |
+| `scene.replaceGenerated` [scene.write] | `{plugin, by, entities?, meshes?, materials?, environment?, camera?, positions?, assign?, label?}`: everything the tool `by` made before is swapped for this, as one step of undo. A list left out stays. `positions` `{id: [x,y,z]}` and `assign` `{id: {mesh?, material?}}` change entities of others; nothing else of theirs is touched | `{ids}` |
 | `scene.createEntity` [scene.write] | `{plugin, name?, mesh?, material?, position?, rotation? (quaternion x,y,z,w), scale?, components?: [{type, ...values}]}`; `mesh` = a mesh of the scene or a primitive (`box`, `sphere`, `capsule`, `cylinder`, `plane`) | `{id}` |
 | `scene.deleteEntity` [scene.write] | `{plugin, entity}` or `{plugin, entities: [id]}` | `{}` |
 | `scene.duplicateEntity` [scene.write] | `{plugin, entity}` | `{id}` (the copy, named "<name> (2)") |

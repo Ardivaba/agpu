@@ -1,0 +1,2 @@
+{ "id": "mapwork", "name": "Map work", "version": "0.1.0", "entry": "main.ts", "capabilities": [], "views": [], "commands": [],
+  "provides": [{ "service": "mapwork", "methods": ["read", "roofs", "tree", "sun"] }], "uses": [] }

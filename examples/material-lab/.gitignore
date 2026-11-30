@@ -1,0 +1,5 @@
+Materials/
+.sgpu/
+.venv/
+target/
+__pycache__/
