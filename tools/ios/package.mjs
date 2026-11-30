@@ -272,6 +272,8 @@ ${SDK === "catalyst" ? `  <key>CFBundleSupportedPlatforms</key>${arr(["MacOSX"])
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key>${arr([1, 2])}
   <key>UIRequiredDeviceCapabilities</key>${arr(["arm64", "metal"])}
+  <key>NSLocalNetworkUsageDescription</key><string>Play with people on the same network.</string>
+  <key>NSBonjourServices</key>${arr(["_sgpu._udp"])}
   <key>UILaunchScreen</key><dict>${launchColor ? `<key>UIColorName</key><string>${launchColor}</string>` : ""}</dict>
   <key>UIRequiresFullScreen</key><true/>
   <key>UIStatusBarHidden</key><true/>

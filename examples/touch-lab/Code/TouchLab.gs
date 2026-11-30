@@ -50,6 +50,7 @@ public sealed class TouchLab : GpuComponent
 		if ( Input.TypedChar != 0 ) Typed = Input.TypedChar;
 		TapAge += Time.Delta; SwipeAge += Time.Delta; PressAge += Time.Delta;
 		Input.ShowKeyboard( Keyboard != 0 );
+		Input.SetTouchControl( TouchControl.Buttons, !pinch.Active );   // the on-screen buttons step aside during a pinch
 
 		Ui.Begin();
 		Rect screen = Ui.Screen;

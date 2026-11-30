@@ -19,8 +19,12 @@
  *     u32 bytes, data, padded to 16 bytes. Module sections are produced/consumed by the module's snapshot hooks.
  */
 #include "net/net.h"
+#include "net/rollback_module.h"
+#include "net/net_config.h"
 #include "game/module.h"
 #include "core/core.h"
+
+#include "components/comp.h"   /* sg_components_net_* (comp_module.c) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +52,7 @@ _Static_assert(sizeof(net_input_record) == NETM_INPUT, "input record must be 128
 
 typedef struct remote_accum {
     int      connected;
+    uint32_t words[256];            /* state sync: the newest [NetInput] words of the slot (netapi; rollback has its own) */
     uint8_t  keys[768];             /* rows: held, pressed (OR since last apply), toggled */
     float    mouse[4], delta[2];
     uint32_t buttons;
@@ -80,15 +85,32 @@ typedef struct net_state {
     uint64_t  input_seq;
     uint64_t  snapshots_applied;
     remote_accum remote[SG_NETC_MAX_PLAYERS];
+    uint32_t  net_words;            /* state sync: [NetInput] words appended to each input record (0 = none / rollback) */
+    /* state sync interest management: each client's last snapshot (instances it doesn't see, and fields not due by
+       their [Sync( Rate )], keep these bytes: a zero delta), when each rate range was last sent, bytes sent */
+    uint8_t*  client_blob[SG_NETC_MAX_PLAYERS];
+    uint32_t  client_len[SG_NETC_MAX_PLAYERS], client_cap[SG_NETC_MAX_PLAYERS];
+    double    client_sent[SG_NETC_MAX_PLAYERS][64][SG_NET_FILTER_RANGES];
+    uint8_t*  scratch; uint32_t scratch_cap;
+    uint64_t  snaps_made, snaps_bytes, snaps_to;   /* host: snapshots handed to the transport (SGPU_NET_REPORT) */
+    uint64_t  wire_sum, wire_n;                    /* host: compressed bytes of the snapshot transfers started to clients */
     /* client: what we were asked to join. A client that can't reach the host (not up yet, still loading, gone) keeps
        retrying instead of falling back to an offline game of its own. */
     char      join_addr[256];
     uint16_t  join_port;
     int       rejoin;
     double    retry_in;
+    double    load_wait;            /* client: seconds the join has waited for the game's load */
+    int       was_connected;        /* client: reconnects don't wait for loads (the game already runs) */
     uint32_t  attempts;
     uint32_t  last_reason;
+    /* client over a transport other than UDP (sg_net_join_transport; transport teammate) */
+    int       join_via;
+    sg_net_transport join_tp;
+    sg_net_addr join_tp_addr;
 } net_state;
+
+uint32_t net_session_platform(sg_game* game);   /* net_session.c: this game's SG_NET_PLATFORM_* */
 
 /* ------------------------------------------------------------------ project config */
 
@@ -116,6 +138,12 @@ static void parse_project(net_state* s, const cJSON* project)
             else if (s->rep_module_count < NETM_MAX_MODULES && strlen(v) < sizeof s->rep_module[0])
                 snprintf(s->rep_module[s->rep_module_count++], sizeof s->rep_module[0], "%s", v);   /* a module: "physics" */
         }
+    }
+    /* rollback corrections carry the whole rolled-back simulation unless the project lists what */
+    const cJSON* mode = cJSON_GetObjectItemCaseSensitive(net, "mode");
+    if (!cJSON_IsArray(rep) && cJSON_IsString(mode) && strcmp(mode->valuestring, "rollback") == 0) {
+        snprintf(s->rep_module[s->rep_module_count++], sizeof s->rep_module[0], "%s", "components");
+        snprintf(s->rep_module[s->rep_module_count++], sizeof s->rep_module[0], "%s", "physics");
     }
 }
 
@@ -175,11 +203,11 @@ static void put32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
 static uint32_t get32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
 
 /* host, frame(): record a snapshot readback; the ring buffer ends up holding the whole blob */
-static void record_snapshot(net_state* s, VkCommandBuffer cmd)
+static net_ring* record_snapshot(net_state* s, VkCommandBuffer cmd)
 {
     sg_game* g = s->game;
     net_ring* r = ring_free_slot(s, s->readback);
-    if (!r) return;   /* all in flight: try again next frame */
+    if (!r) return NULL;   /* all in flight: try again next frame */
     size_t total = 12;
     uint32_t sections = 0;
     sg_buffer* st = s->rep_state ? sg_game_state_buffer(g) : NULL;
@@ -197,7 +225,7 @@ static void record_snapshot(net_state* s, VkCommandBuffer cmd)
         msize[i] = (uint32_t)ALIGN16(mod->snapshot_size(g, ms));
         if (msize[i]) { total += 16 + msize[i]; sections++; }
     }
-    if (!sections || ring_reserve(s, r, total, SG_MEM_READBACK) != SG_OK) return;
+    if (!sections || ring_reserve(s, r, total, SG_MEM_READBACK) != SG_OK) return NULL;
     uint8_t* p = (uint8_t*)r->buf.mapped;
     put32(p, NETM_MAGIC); put32(p + 4, NETM_VERSION); put32(p + 8, sections);
     size_t o = 12;
@@ -237,9 +265,103 @@ static void record_snapshot(net_state* s, VkCommandBuffer cmd)
     r->value = 0;
     r->stage = RING_RECORDED;
     s->snap_due = 0;
+    return r;
 }
 
 /* host, update(): send snapshots whose readback finished, oldest first (the transport keeps the newest) */
+/* Interest management (docs/multiplayer.md "State sync"): one snapshot per client. An instance a client doesn't see
+   (its SgNetRelevant bit is clear) and a field whose [Sync( Rate )] isn't due keep the bytes that client got last time,
+   so the XOR delta against what it acknowledged is zero there and its bandwidth follows what it sees. Returns false
+   when no type asks for it (then one shared snapshot goes to everyone). */
+static bool send_interest(net_state* s, uint64_t tick, const uint8_t* blob, uint32_t len)
+{
+    static sg_net_type_filter filt[64];
+    uint32_t nf = sg_components_net_filter(s->game, filt, 64);
+    if (!nf || len < 12 || get32(blob) != NETM_MAGIC || getenv("SGPU_NET_NO_INTEREST")) return false;
+    double now = sg_time_seconds();
+    uint32_t maxp = sg_game_max_players(s->game);
+    for (uint32_t c = 1; c < SG_NETC_MAX_PLAYERS && c < maxp; c++) {
+        if (!s->remote[c].connected) continue;
+        if (s->scratch_cap < len) {
+            uint8_t* p = realloc(s->scratch, len);
+            if (!p) return false;
+            s->scratch = p; s->scratch_cap = len;
+        }
+        uint8_t* out = s->scratch;
+        memcpy(out, blob, len);
+        const uint8_t* prev = s->client_len[c] == len ? s->client_blob[c] : NULL;   /* same layout: filter against it */
+        if (prev) {
+            uint32_t sections = get32(blob + 8);
+            size_t o = 12;
+            for (uint32_t k = 0; k < sections && len - o >= 16; k++) {
+                uint32_t kind = blob[o], bytes = get32(blob + o + 12);
+                if (len - o - 16 < bytes) break;
+                const uint8_t* sec = blob + o + 16;
+                if (kind == SEC_MODULE && bytes >= 16 && get32(sec) == 0x4F434753u /* components: 'SGCO' */ &&
+                    get32(prev + o + 12) == bytes && memcmp(prev + o + 16, sec, 16) == 0) {
+                    uint32_t types = get32(sec + 4);
+                    size_t d = 16 + 16 * (size_t)types;
+                    for (uint32_t t = 0; t < types && 16 + 16 * (size_t)t + 16 <= bytes; t++) {
+                        const uint8_t* e = sec + 16 + 16 * (size_t)t;
+                        uint32_t id = get32(e), tb = get32(e + 4), size = get32(e + 8), count = get32(e + 12);
+                        if (d + tb > bytes) break;
+                        const sg_net_type_filter* f = NULL;
+                        for (uint32_t i = 0; i < nf; i++) if (filt[i].type_id == id && filt[i].struct_size == size) f = &filt[i];
+                        bool same = memcmp(prev + o + 16 + 16 + 16 * (size_t)t, e, 16) == 0;
+                        if (f && same && size) {
+                            uint8_t* rec = out + o + 16 + d;
+                            const uint8_t* old = prev + o + 16 + d;
+                            bool due[SG_NET_FILTER_RANGES];
+                            for (uint32_t r = 0; r < f->range_count; r++) {
+                                double* at = &s->client_sent[c][id & 63][r];
+                                due[r] = now - *at >= 1.0 / f->ranges[r].rate;
+                                if (due[r]) *at = now;
+                            }
+                            for (uint32_t i = 0; i < count; i++) {
+                                uint8_t* r8 = rec + (size_t)i * size;
+                                const uint8_t* o8 = old + (size_t)i * size;
+                                if (f->relevant_word != UINT32_MAX && f->relevant_word * 4 + 32 <= size) {
+                                    uint32_t mask = get32(r8 + f->relevant_word * 4 + (c >> 5) * 4);
+                                    if (!((mask >> (c & 31)) & 1u) && get32(o8) == get32(r8)) {
+                                        uint8_t keep[SG_NET_FILTER_RANGES][64];
+                                        for (uint32_t a = 0; a < f->always_count; a++)   /* Reliable fields stay current */
+                                            if ((f->always[a].word + f->always[a].words) * 4 <= size && f->always[a].words <= 16)
+                                                memcpy(keep[a], r8 + f->always[a].word * 4, f->always[a].words * 4);
+                                        memcpy(r8, o8, size);
+                                        for (uint32_t a = 0; a < f->always_count; a++)
+                                            if ((f->always[a].word + f->always[a].words) * 4 <= size && f->always[a].words <= 16)
+                                                memcpy(r8 + f->always[a].word * 4, keep[a], f->always[a].words * 4);
+                                        continue;
+                                    }
+                                }
+                                for (uint32_t r = 0; r < f->range_count; r++)
+                                    if (!due[r] && (f->ranges[r].word + f->ranges[r].words) * 4 <= size)
+                                        memcpy(r8 + f->ranges[r].word * 4, o8 + f->ranges[r].word * 4, f->ranges[r].words * 4);
+                            }
+                        }
+                        d += (tb + 15) & ~15u;
+                    }
+                }
+                o += 16 + (((size_t)bytes + 15) & ~(size_t)15);
+            }
+        }
+        if (sg_netc_send_snapshot_to(s->net, c, tick, out, len) != SG_OK) {
+            static int said;
+            if (!said++) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: snapshot for client %u: %s", c, sg_last_error());
+            continue;
+        }
+        s->snaps_to++;
+        if (s->client_cap[c] < len) {
+            uint8_t* p = realloc(s->client_blob[c], len);
+            if (!p) { s->client_len[c] = 0; continue; }
+            s->client_blob[c] = p; s->client_cap[c] = len;
+        }
+        memcpy(s->client_blob[c], out, len);
+        s->client_len[c] = len;
+    }
+    return true;
+}
+
 static void send_finished_snapshots(net_state* s)
 {
     sg_context* ctx = sg_game_context(s->game);
@@ -250,7 +372,14 @@ static void send_finished_snapshots(net_state* s)
             if (r->stage == RING_RECORDED && r->value && sg_timeline_reached(ctx, r->value) && (!best || r->tick < best->tick)) best = r;
         }
         if (!best) return;
-        sg_netc_send_snapshot(s->net, best->tick, best->buf.mapped, best->len);
+        s->snaps_made++; s->snaps_bytes += best->len;
+        if (!send_interest(s, best->tick, best->buf.mapped, best->len)) sg_netc_send_snapshot(s->net, best->tick, best->buf.mapped, best->len);
+        for (uint32_t c = 1; c < SG_NETC_MAX_PLAYERS && c < sg_game_max_players(s->game); c++) {
+            sg_netc_stats ps = { .size = sizeof ps };
+            if (!s->remote[c].connected || sg_netc_peer_stats(s->net, c, &ps) != SG_OK || ps.last_snapshot_tick != best->tick) continue;
+            s->wire_sum += ps.last_snapshot_wire;
+            s->wire_n++;
+        }
         best->stage = RING_FREE;
         best->value = 0;
     }
@@ -332,10 +461,11 @@ static void on_input(void* user, uint32_t slot, uint64_t tick, const void* bytes
 {
     net_state* s = (net_state*)user;
     (void)tick;
-    if (slot >= SG_NETC_MAX_PLAYERS || len != NETM_INPUT) return;
+    if (slot >= SG_NETC_MAX_PLAYERS || len != NETM_INPUT + 4 * s->net_words) return;
     net_input_record rec;
     memcpy(&rec, bytes, sizeof rec);
     remote_accum* a = &s->remote[slot];
+    if (s->net_words) memcpy(a->words, (const uint8_t*)bytes + NETM_INPUT, 4 * s->net_words);   /* newest wins */
     for (int k = 0; k < 256; k++) {
         a->keys[k] = (uint8_t)(rec.held[k >> 3] >> (k & 7) & 1);
         a->keys[256 + k] |= (uint8_t)(rec.pressed[k >> 3] >> (k & 7) & 1);   /* OR until applied */
@@ -354,14 +484,26 @@ static void on_input(void* user, uint32_t slot, uint64_t tick, const void* bytes
  * records meant for it to its own module and forwards the rest (Owner: to that slot; Others/All: to every other client),
  * stamping the origin slot into bits 16-23. */
 #define RPC_MAGIC   0x50524753u   /* "SGRP" */
+#define RPC_MAGIC_U 0x55524753u   /* "SGRU": unreliable records ([Rpc(Reliable = false)]), one datagram per batch */
+#define RPC_UNRELIABLE 0x1000000u /* w2 bit 24 (sgpu_components.glsl sgRpcSend) */
+#define RPC_PER_DGRAM  16u        /* records per datagram (16 x 64 B: under the path MTU after fragmentation is avoided) */
 #define RPC_PER_MSG ((SG_NETC_MAX_MESSAGE - 4) / SG_NET_RECORD_BYTES)
 
-typedef struct rpc_box { uint8_t buf[4 + RPC_PER_MSG * SG_NET_RECORD_BYTES]; uint32_t n; } rpc_box;
+typedef struct rpc_box { uint8_t buf[4 + RPC_PER_MSG * SG_NET_RECORD_BYTES]; uint32_t n; uint8_t ubuf[4 + RPC_PER_DGRAM * SG_NET_RECORD_BYTES]; uint32_t un; } rpc_box;
 
 static uint32_t rec_route(const uint8_t* r) { return get32(r + 8); }
 
+static void rpc_flush_unreliable(net_state* s, int32_t slot, rpc_box* b)
+{
+    if (!b->un) return;
+    put32(b->ubuf, RPC_MAGIC_U);
+    sg_netc_send_datagram(s->net, slot, b->ubuf, 4 + b->un * SG_NET_RECORD_BYTES);   /* lost = lost */
+    b->un = 0;
+}
+
 static void rpc_flush(net_state* s, int32_t slot, rpc_box* b)
 {
+    rpc_flush_unreliable(s, slot, b);
     if (!b->n) return;
     put32(b->buf, RPC_MAGIC);
     if (sg_netc_send_message(s->net, slot, b->buf, 4 + b->n * SG_NET_RECORD_BYTES) != SG_OK)
@@ -371,6 +513,11 @@ static void rpc_flush(net_state* s, int32_t slot, rpc_box* b)
 
 static void rpc_put(net_state* s, int32_t slot, rpc_box* b, const uint8_t* rec)
 {
+    if (rec_route(rec) & RPC_UNRELIABLE) {
+        memcpy(b->ubuf + 4 + (size_t)b->un * SG_NET_RECORD_BYTES, rec, SG_NET_RECORD_BYTES);
+        if (++b->un == RPC_PER_DGRAM) rpc_flush_unreliable(s, slot, b);
+        return;
+    }
     memcpy(b->buf + 4 + (size_t)b->n * SG_NET_RECORD_BYTES, rec, SG_NET_RECORD_BYTES);
     if (++b->n == RPC_PER_MSG) rpc_flush(s, slot, b);
 }
@@ -424,15 +571,45 @@ static void rpc_ship(net_state* s)
 
 /* ------------------------------------------------------------------ transport callbacks */
 
+static void on_connected(void* user, uint32_t slot, uint32_t generation, uint32_t tick_rate, uint64_t server_tick)
+{
+    net_state* s = (net_state*)user;
+    (void)generation; (void)tick_rate; (void)server_tick;
+    if (rbm_active(s->game)) rbm_session_start(s->game, s->net, SG_NETC_ROLE_CLIENT, slot);
+}
+
+static void on_datagram(void* user, uint32_t slot, const void* bytes, uint32_t len)
+{
+    net_state* s = (net_state*)user;
+    if (len >= 4 && get32((const uint8_t*)bytes) == RPC_MAGIC_U) {   /* unreliable RPC records */
+        const uint8_t* recs = (const uint8_t*)bytes + 4;
+        uint32_t n = (len - 4) / SG_NET_RECORD_BYTES;
+        if (s->role == SG_NETC_ROLE_HOST) {
+            static rpc_box boxes[SG_NETC_MAX_PLAYERS];
+            rpc_route_host(s, slot, recs, n, boxes);
+            for (uint32_t c = 1; c < SG_NETC_MAX_PLAYERS; c++) rpc_flush(s, (int32_t)c, &boxes[c]);
+        } else rpc_deliver(s, slot, recs, n);
+        return;
+    }
+    rbm_datagram(s->game, slot, bytes, len);
+}
+
 static void on_player_joined(void* user, uint32_t slot, uint32_t gen, const char* name)
 {
     net_state* s = (net_state*)user;
     (void)gen;
     if (slot >= SG_NETC_MAX_PLAYERS) return;
+    if (s->role == SG_NETC_ROLE_HOST && slot != 0 && rbm_active(s->game)) rbm_player_joined(s->game, slot);
     memset(&s->remote[slot], 0, sizeof s->remote[slot]);
     s->remote[slot].connected = 1;
+    s->client_len[slot] = 0;   /* a new client starts from a full snapshot */
     if (s->role == SG_NETC_ROLE_HOST && slot < sg_game_max_players(s->game))
         sg_game_set_player_input(s->game, slot, s->remote[slot].keys, s->remote[slot].mouse, s->remote[slot].delta, 0, 1);
+    if (!rbm_active(s->game) && slot < sg_game_max_players(s->game)) {
+        if (s->net_words && slot != sg_game_local_slot(s->game))
+            sg_game_set_player_net_input(s->game, slot, 1u /* connected (state sync: the roster) */, NULL, s->net_words);
+        sg_game_net_player_event(s->game, slot, 4u);   /* OnPlayerJoined at the next tick */
+    }
     sg_event ev = { SG_EVENT_LOG, 0, slot, 0, 0, 0, 0, 0 };
     sg_game_push_event(s->game, &ev);
     sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: player %u (%s) joined", slot, name);
@@ -442,16 +619,21 @@ static void on_player_left(void* user, uint32_t slot, uint32_t reason)
 {
     net_state* s = (net_state*)user;
     if (slot >= SG_NETC_MAX_PLAYERS) return;
+    if (s->role == SG_NETC_ROLE_HOST && slot != 0 && rbm_active(s->game)) rbm_player_left(s->game, slot);
     memset(&s->remote[slot], 0, sizeof s->remote[slot]);
     if (s->role == SG_NETC_ROLE_HOST && slot < sg_game_max_players(s->game))
         sg_game_set_player_input(s->game, slot, s->remote[slot].keys, s->remote[slot].mouse, s->remote[slot].delta, 0, 0);
+    if (!rbm_active(s->game) && slot < sg_game_max_players(s->game)) {
+        if (s->net_words && slot != sg_game_local_slot(s->game)) sg_game_set_player_net_input(s->game, slot, 0u, NULL, 0);
+        sg_game_net_player_event(s->game, slot, 8u);   /* OnPlayerLeft at the next tick */
+    }
     sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: player %u left (reason %u)", slot, reason);
 }
 
 static void on_snapshot(void* user, uint64_t tick, const void* bytes, uint32_t len)
 {
     net_state* s = (net_state*)user;
-    (void)tick;
+    if (rbm_active(s->game)) { rbm_snapshot(s->game, tick, bytes, len); return; }   /* a rollback correction */
     if (len > s->pending_cap || !s->pending) {
         uint8_t* p = (uint8_t*)realloc(s->pending, len ? len : 1);
         if (!p) return;
@@ -466,6 +648,7 @@ static void on_snapshot(void* user, uint64_t tick, const void* bytes, uint32_t l
 static void on_message(void* user, uint32_t slot, const void* bytes, uint32_t len)
 {
     net_state* s = (net_state*)user;
+    if (rbm_message(s->game, slot, bytes, len)) return;
     if (len >= 4 && get32((const uint8_t*)bytes) == RPC_MAGIC) {
         const uint8_t* recs = (const uint8_t*)bytes + 4;
         uint32_t n = (len - 4) / SG_NET_RECORD_BYTES;
@@ -492,6 +675,7 @@ static void on_disconnected(void* user, uint32_t reason)
 static const sg_netc_callbacks g_callbacks = {
     .on_player_joined = on_player_joined, .on_player_left = on_player_left, .on_input = on_input,
     .on_snapshot = on_snapshot, .on_message = on_message, .on_disconnected = on_disconnected,
+    .on_connected = on_connected, .on_datagram = on_datagram,
 };
 
 /* ------------------------------------------------------------------ module */
@@ -511,6 +695,15 @@ static sg_result net_create(sg_game* game, const cJSON* project, void** state)
 
 static void net_stop(net_state* s)
 {
+    if (s->net && getenv("SGPU_NET_REPORT")) {   /* totals of the session (tests, bandwidth checks) */
+        sg_netc_stats st = { .size = sizeof st };
+        if (sg_netc_stats_get(s->net, &st) == SG_OK)
+            printf("SGPU_NET {\"role\":%d,\"bytes_in\":%llu,\"bytes_out\":%llu,\"snapshots_made\":%llu,\"snapshot_bytes\":%llu,\"per_client\":%llu,\"wire_per_snapshot\":%.0f,\"snapshots_received\":%llu}\n",
+                   st.role, (unsigned long long)st.bytes_in, (unsigned long long)st.bytes_out, (unsigned long long)s->snaps_made,
+                   (unsigned long long)s->snaps_bytes, (unsigned long long)s->snaps_to, s->wire_n ? (double)s->wire_sum / (double)s->wire_n : 0.0, (unsigned long long)st.snapshots_received);
+        fflush(stdout);
+    }
+    if (s->net && rbm_active(s->game)) rbm_session_stop(s->game);
     if (s->net) sg_netc_destroy(s->net);
     s->net = NULL;
     s->role = 0;
@@ -530,6 +723,8 @@ static void net_destroy(sg_game* game, void* state)
     ring_destroy(s, s->readback);
     ring_destroy(s, s->upload);
     free(s->pending);
+    for (int c = 0; c < SG_NETC_MAX_PLAYERS; c++) free(s->client_blob[c]);
+    free(s->scratch);
     free(s);
 }
 
@@ -538,6 +733,7 @@ static sg_result client_connect(net_state* s);
 /* client lost the host or never reached it: drop the session, stay a client, try again shortly */
 static void client_retry_later(net_state* s)
 {
+    if (s->net && rbm_active(s->game)) rbm_session_hold(s->game);   /* rollback lets go of the endpoint and waits */
     if (s->net) sg_netc_destroy(s->net);
     s->net = NULL;
     s->has_pending = 0;
@@ -555,7 +751,10 @@ static void net_update(sg_game* game, void* state, double dt)
     ring_seal(s, s->upload);
     if (!s->net && s->rejoin && s->role == SG_NETC_ROLE_CLIENT) {
         s->retry_in -= dt;
-        if (s->retry_in <= 0 && client_connect(s) != SG_OK) { s->retry_in = 2.0; s->attempts++; }
+        /* (re)connect only once the game has loaded; after 30 s of loading anyway */
+        int loading = !s->was_connected && sg_game_loading(game, NULL, NULL) && s->load_wait < 30.0;
+        if (loading) s->load_wait += dt;
+        if (s->retry_in <= 0 && !loading && client_connect(s) != SG_OK) { s->retry_in = 2.0; s->attempts++; }
         if (!s->net) return;
     }
     if (!s->net) return;
@@ -566,6 +765,7 @@ static void net_update(sg_game* game, void* state, double dt)
             if (s->rejoin) client_retry_later(s); else net_stop(s);
             return;
         }
+        if (sg_netc_state(s->net) == SG_NETC_STATE_CONNECTED) s->was_connected = 1;
         if (sg_netc_state(s->net) == SG_NETC_STATE_CONNECTED && s->attempts) {
             sg_log(sg_game_context(game), SG_LOG_INFO, "net: connected to %s after %u retries", s->join_addr, s->attempts);
             s->attempts = 0;
@@ -575,7 +775,16 @@ static void net_update(sg_game* game, void* state, double dt)
             local_input(s, &rec);
             uint64_t t = sg_game_tick_index(game);
             s->input_seq = t > s->input_seq ? t : s->input_seq + 1;     /* strictly increasing */
-            sg_netc_send_input(s->net, s->input_seq, &rec, sizeof rec);
+            if (!rbm_active(game)) {   /* rollback sends its own */
+                uint8_t buf[NETM_INPUT + 4 * 256];
+                memcpy(buf, &rec, sizeof rec);
+                if (s->net_words) {
+                    uint32_t w[256] = { 0 };
+                    sg_components_net_capture(game, 0, w, s->net_words);
+                    memcpy(buf + NETM_INPUT, w, 4 * s->net_words);
+                }
+                sg_netc_send_input(s->net, s->input_seq, buf, NETM_INPUT + 4 * s->net_words);
+            }
             rpc_ship(s);
         }
     } else {
@@ -583,6 +792,7 @@ static void net_update(sg_game* game, void* state, double dt)
             remote_accum* a = &s->remote[slot];
             if (!a->connected) continue;
             sg_game_set_player_input(game, slot, a->keys, a->mouse, a->delta, a->buttons, 1);
+            if (s->net_words) sg_game_set_player_net_input(game, slot, 1u /* connected */, a->words, s->net_words);
             memset(a->keys + 256, 0, 256);            /* pressed edges and mouse delta are consumed */
             a->delta[0] = a->delta[1] = 0;
         }
@@ -590,7 +800,7 @@ static void net_update(sg_game* game, void* state, double dt)
         sg_netc_set_tick(s->net, sg_game_tick_index(game));
         rpc_ship(s);
         s->snap_acc += dt;
-        if (s->snap_acc >= 1.0 / s->rate_hz) {
+        if (s->snap_acc >= 1.0 / s->rate_hz && !rbm_active(game)) {   /* rollback: corrections only */
             s->snap_acc = 0;
             s->snap_due = 1;
         }
@@ -655,10 +865,17 @@ static sg_netc_config make_config(net_state* s, uint16_t port)
     if (c.max_players < 2) c.max_players = 2;
     double td = sg_game_tick_delta(s->game);
     c.tick_rate = (uint16_t)(td > 0 ? 1.0 / td + 0.5 : 60);
-    c.input_size = NETM_INPUT;
+    /* state sync with a [NetInput] struct: its words ride after the raw key record (docs/multiplayer.md); rollback
+       exchanges its own */
+    sg_net_config nc;
+    sg_net_config_parse(sg_game_project(s->game), &nc);
+    s->net_words = nc.mode == SG_NET_MODE_ROLLBACK ? 0 : sg_components_net_input_words(s->game);
+    if (s->net_words > 224) s->net_words = 224;   /* the record stays within net.c's input size */
+    c.input_size = NETM_INPUT + 4 * s->net_words;
     c.content_hash = s->content_hash;
     const char* name = sg_game_net_name(s->game);
     c.name = name && name[0] ? name : NULL;
+    c.platform = net_session_platform(s->game);
     return c;
 }
 
@@ -666,6 +883,11 @@ static sg_result hook_host(sg_game* game, uint16_t port)
 {
     net_state* s = (net_state*)sg_game_module_state(game, "net");
     if (!s) return sg_fail(SG_ERROR, "net: module not active for this game");
+    /* already hosting (a lobby asking again, a match that starts): keep the session and its players (transport) */
+    if (s->role == SG_NETC_ROLE_HOST && s->net && (!port || port == sg_netc_port(s->net))) {
+        sg_log(sg_game_context(game), SG_LOG_INFO, "net: already hosting on port %u: session kept", sg_netc_port(s->net));
+        return SG_OK;
+    }
     s->rejoin = 0;
     net_stop(s);
     sg_netc_config c = make_config(s, port ? port : s->default_port);
@@ -673,6 +895,7 @@ static sg_result hook_host(sg_game* game, uint16_t port)
     if (sg_netc_host(&c, &s->net) != SG_OK) return sg_fail(SG_ERROR_IO, "%s", sg_netc_last_error());
     s->role = SG_NETC_ROLE_HOST;
     apply_sim_env(s);
+    if (rbm_active(game)) rbm_session_start(game, s->net, SG_NETC_ROLE_HOST, 0);
     s->snap_acc = 1e9;   /* first snapshot right away */
     sg_game_set_net_status(game, SG_NETC_ROLE_HOST, 1, 0, 0);
     sg_log(sg_game_context(game), SG_LOG_INFO, "net: hosting on UDP port %u", sg_netc_port(s->net));
@@ -683,7 +906,8 @@ static sg_result client_connect(net_state* s)
 {
     sg_netc_config c = make_config(s, 0);
     if (!c.name) c.name = "player";
-    if (sg_netc_join(&c, s->join_addr, s->join_port, &s->net) != SG_OK) { s->net = NULL; return sg_fail(SG_ERROR_IO, "%s", sg_netc_last_error()); }
+    sg_result r = s->join_via ? sg_netc_join_via(&c, &s->join_tp, &s->join_tp_addr, &s->net) : sg_netc_join(&c, s->join_addr, s->join_port, &s->net);
+    if (r != SG_OK) { s->net = NULL; return sg_fail(SG_ERROR_IO, "%s", sg_netc_last_error()); }
     apply_sim_env(s);
     s->input_seq = 0;
     return SG_OK;
@@ -694,17 +918,38 @@ static sg_result hook_join(sg_game* game, const char* address, uint16_t port)
     net_state* s = (net_state*)sg_game_module_state(game, "net");
     if (!s) return sg_fail(SG_ERROR, "net: module not active for this game");
     if (!address || !address[0] || strlen(address) >= sizeof s->join_addr) return sg_fail(SG_ERROR_INVALID_ARG, "net: bad host address");
+#if !defined(SGPU_WEB)   /* a room on the developer's signalling server: WebRTC through it (net_session.c) */
+    { int net_session_join_server(sg_game*, const char*); if (net_session_join_server(game, address)) return SG_OK; }
+#endif
     s->rejoin = 0;
     net_stop(s);
     snprintf(s->join_addr, sizeof s->join_addr, "%s", address);
     s->join_port = port ? port : s->default_port;
+    s->join_via = 0;
+#if !defined(SGPU_WEB)   /* a join code / link is the host's address (net_code.c); on the web the page resolves it */
+    {
+        char ip[16];
+        uint16_t cport = 0;
+        if (sg_net_code_decode(address, ip, &cport)) {
+            snprintf(s->join_addr, sizeof s->join_addr, "%s", ip);
+            s->join_port = cport;
+        }
+    }
+#endif
     s->attempts = 0;
     s->last_reason = 0;
     s->role = SG_NETC_ROLE_CLIENT;
     s->rejoin = 1;
     sg_game_set_net_status(game, SG_NETC_ROLE_CLIENT, 1, 0, 0);
     sg_log(sg_game_context(game), SG_LOG_INFO, "net: joining %s", address);
-    if (client_connect(s) != SG_OK) {   /* e.g. the name doesn't resolve yet: keep trying */
+    s->load_wait = 0;
+    s->was_connected = 0;
+    if (sg_game_loading(game, NULL, NULL)) {
+        /* still creating pipelines / building components: connect on the first update after the load, so the session
+           doesn't start with a client that can't poll for seconds (transport) */
+        s->retry_in = 0;
+        sg_log(sg_game_context(game), SG_LOG_INFO, "net: connecting once the game has loaded");
+    } else if (client_connect(s) != SG_OK) {   /* e.g. the name doesn't resolve yet: keep trying */
         sg_log(sg_game_context(game), SG_LOG_WARN, "net: %s, retrying", sg_last_error());
         s->retry_in = 2.0;
     }
@@ -720,3 +965,59 @@ static void hook_leave(sg_game* game)
 static const sg_api_hooks net_hooks = { .net_host = hook_host, .net_join = hook_join, .net_leave = hook_leave };
 
 __attribute__((constructor)) static void net_register_hooks(void) { sg_api_hooks_register(&net_hooks); }
+
+/* net_debug.c (sg_net_debug_json, teammate editor-net): this game's transport endpoint, NULL when offline */
+sg_netc* net_module_netc(sg_game* game)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    return s ? s->net : NULL;
+}
+
+/* sg_net_join_transport (net_session.c): join a host over the developer's own datagram transport */
+sg_result net_module_join_via(sg_game* game, const sg_net_transport* t, const sg_net_addr* host)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s) return sg_fail(SG_ERROR, "net: module not active for this game");
+    if (!t || !t->send || !t->recv || !host) return sg_fail(SG_ERROR_INVALID_ARG, "net: bad transport");
+    s->rejoin = 0;
+    net_stop(s);
+    memset(&s->join_tp, 0, sizeof s->join_tp);
+    memcpy(&s->join_tp, t, t->size && t->size < sizeof s->join_tp ? t->size : sizeof s->join_tp);
+    s->join_tp_addr = *host;
+    s->join_via = 1;
+    snprintf(s->join_addr, sizeof s->join_addr, "%s", t->name ? t->name : "transport");
+    s->attempts = 0;
+    s->last_reason = 0;
+    s->role = SG_NETC_ROLE_CLIENT;
+    s->rejoin = 1;
+    sg_game_set_net_status(game, SG_NETC_ROLE_CLIENT, 1, 0, 0);
+    if (client_connect(s) != SG_OK) s->retry_in = 2.0;
+    return SG_OK;
+}
+
+/* ------------------------------------------------------------------ for rollback (rollback_module.h) */
+
+void net_module_record_snapshot(sg_game* game, VkCommandBuffer cmd, uint64_t tick)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s || !s->net || s->role != SG_NETC_ROLE_HOST) return;
+    net_ring* r = record_snapshot(s, cmd);
+    if (r) r->tick = tick;   /* the tick whose start this state is (rollback restored it) */
+    else sg_log(sg_game_context(game), SG_LOG_WARN, "net: correction snapshot of tick %llu skipped (readbacks in flight)", (unsigned long long)tick);
+}
+
+void net_module_apply_snapshot(sg_game* game, VkCommandBuffer cmd, const void* bytes, uint32_t len)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s || !bytes || !len) return;
+    if (len > s->pending_cap || !s->pending) {
+        uint8_t* p = (uint8_t*)realloc(s->pending, len);
+        if (!p) return;
+        s->pending = p;
+        s->pending_cap = len;
+    }
+    memcpy(s->pending, bytes, len);
+    s->pending_len = len;
+    s->has_pending = 1;
+    record_apply_snapshot(s, cmd);
+}

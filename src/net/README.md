@@ -1,23 +1,46 @@
-# src/net — host/client replication over UDP
+# src/net — host/client replication over any datagram transport
 
 A CPU-side transport and nothing else: inputs, snapshots and messages are opaque bytes; the CPU never
-interprets game data. It's polled from the game thread, has no threads, and uses one non-blocking UDP socket per endpoint
-(WinSock, with a POSIX fallback that has never been compiled). Files:
+interprets game data. It's polled from the game thread and has no threads of its own (libdatachannel runs its own for
+WebRTC, behind a locked queue). One endpoint listens on any number of **datagram transports** at once
+(`sg_net_transport` in `sgpu.h`: two callbacks and opaque addresses): UDP for native peers, WebRTC data channels where a
+browser is one end, or the developer's own. Files:
 
 | file | what |
 |---|---|
-| `net.h` | module API (`sg_netc_*`, internal; the public `sg_net_host/join/leave` in `sgpu.h` are built on it) |
-| `net.c` | sockets, handshake, sessions, reliable messages, inputs, snapshot transfer, stats, loss simulation |
+| `net.h` | module API (`sg_netc_*`, internal; the public `sg_net_*` in `sgpu.h` are built on it) |
+| `net.c` | handshake, sessions, reliable messages (split above 1000 bytes), inputs, unreliable datagrams, snapshot transfer, stats, per-link network simulation; over the endpoint's transports |
 | `net_codec.c` | LZ77 codec + 64-bit hash used for snapshot deltas |
-| `net_module.c.pending` | `sg_module` + `sg_api_hooks` glue for `src/game/module.h`. Rename it to `.c` once the game layer implements the accessors it calls |
-| `../../tests/net/` | `node tests/net/run.mjs` builds and runs all tests |
+| `net_udp.c` | the UDP transport (WinSock / BSD sockets; the web build maps its calls to `web/compat/net_web.h`), addresses, LAN IP |
+| `net_rtc.c` | the WebRTC transport: libdatachannel, one unordered `maxRetransmits: 0` channel "sgpu" per peer (wire-compatible with `web/js/net.js`) |
+| `net_ws.c` | WebSocket signalling: the endpoint a native host serves on its game port (TCP; https / wss too, through Mbed TLS, own or given certificate), the relay of `sgpu-player --signal` (rooms), and the client native peers use to reach a signalling server (`net_wsc.h`) |
+| `net_lan.c` | LAN discovery: UDP broadcast announcements on port 27013, plus Bonjour (`_sgpu._udp`) on Apple platforms |
+| `net_code.c` | join codes: the host's IPv4 + port in 4 / 7 / 10 letters |
+| `net_mdns.c` | our own mDNS / DNS-SD responder + browser for `_sgpu._udp.local` (Android, Linux, Windows; interoperates with Bonjour) |
+| `net_session.c` | the "netsession" module: attaches WebRTC + browser signalling + LAN announce to a host, registers it on the developer's signalling server (WebSocket room + UDP endpoint for hole punching), joins server rooms (punch first, WebRTC fallback), join retries, SG_EVENT_NET events, the public `sg_net_*` queries, `sg_net_signal_serve` (the C server: relay + STUN + rendezvous) |
+| `net_module.c` | `sg_module` + `sg_api_hooks` glue for `src/game/module.h` (snapshots, inputs, RPCs, rollback hooks) |
+| `net_config.c` | project.json `sgpu.net` (netapi) |
+| `../../tests/net/` | `node tests/net/run.mjs`: codec, codes + LAN (+ Bonjour alone), sessions under loss, stalls + rejoin, two processes, WebRTC loopback; `web-join.mjs`: a native host + a headless Chrome joiner; `signal-test.mjs`: a browser host on the signalling server (Node or `sgpu-player --signal`) + a native and a browser joiner |
+| `../../tools/net/signal-server.mjs` | the self-hostable signalling server in Node (same protocol as `net_ws.c`'s relay) |
 
-Links against `ws2_32` (already in `build.mjs` `DLL_LIBS`). Only `sgpu.h` is needed (for `sg_result`), so the tests
-build without the rest of the runtime.
+Links against `ws2_32` (+ `iphlpapi`, `bcrypt` with WebRTC) on Windows. `net.c`, `net_codec.c`, `net_udp.c` need only
+`sgpu.h`, so the tests build without the rest of the runtime. WebRTC: `node tools/fetch-toolchain.mjs --net[=all]` builds
+libdatachannel into `.toolchain/datachannel/<target>`; `build.mjs` links it when present (`SGPU_HAVE_DATACHANNEL`).
+
+## Paths between peers
+
+Native ↔ native (desktop, Android, iOS, a headless host) is plain UDP. A browser on either end is a WebRTC data channel:
+a native host serves the browser's signalling itself (`net_ws.c`: `ws://<host>:<port>/sgpu`, JSON
+`{"type":"offer","id","sdp","name","platform"}` → `{"type":"answer","id","sdp"}`; non-trickle ICE, the full SDP once
+gathered, as the web side does), then `net_rtc.c` carries net.c's datagrams. A browser host needs a signalling
+provider: the developer's own signalling server (`tools/net/signal-server.mjs` or `sgpu-player --signal`, rooms of 6
+letters; native peers reach it with `net_wsc.h`), BroadcastChannel, or the Firebase adapter. Join codes are the host's address (`net_code.c`, same scheme in
+`web/js/net.js`); LAN games announce `'SGLA'` packets by broadcast (`net_lan.c` header documents the format).
 
 ## Model
 
-* Host-authoritative. The host is player slot 0. Clients get slots `1..max_players-1` (max 32 total).
+* Host-authoritative. The host is player slot 0. Clients get slots `1..max_players-1` (`max_players` up to 65535; the
+  game layer's arrays default to `SG_NETC_MAX_PLAYERS` = 32).
   Each new occupant of a slot gets a fresh generation number (`uint16`, never 0), so `(slot, generation)` identifies a
   player session even when the slot is reused.
 * Client → host: one **input record** per tick (fixed size, default 128 bytes). Each packet also carries
@@ -128,29 +151,31 @@ On the host this unpacks into the `keys768` (3×256 bytes, 0/1) argument of `sg_
 ## Wire format
 
 All integers are little endian. A datagram is at most 1200 bytes. Every datagram starts with
-`u16 magic 0x4753 ("SG") · u8 protocol (1) · u8 type`.
+`u16 magic 0x4753 ("SG") · u8 protocol (2) · u8 type`. Protocol 2 (this file): 16-bit slots, the platform in HELLO and
+the roster, split messages, 32-bit fragment indices, unreliable datagrams.
 
 | type | body |
 |---|---|
-| 2 HELLO (c→h) | `u32 nonce · u64 content_hash · u16 input_size · u8 name_len · name` (resent every 200 ms) |
-| 3 WELCOME (h→c) | `u32 nonce · u32 token · u8 slot · u16 generation · u16 tick_rate · u8 max_players · u64 server_tick` |
+| 2 HELLO (c→h) | `u32 nonce · u64 content_hash · u16 input_size · u8 name_len · name · u8 platform` (resent every 200 ms) |
+| 3 WELCOME (h→c) | `u32 nonce · u32 token · u16 slot · u16 generation · u16 tick_rate · u16 max_players · u64 server_tick` |
 | 4 REJECT (h→c) | `u32 nonce · u8 reason` (FULL, VERSION, CONTENT, INPUT) |
 | 5 DISCONNECT | `u32 token · u8 reason`, sent 3× (LEFT, KICKED, HOST_SHUTDOWN, TIMEOUT) |
 | 1 DATA | `u32 token · u32 seq · u16 msg_ack` + chunks |
 
-The host matches a DATA packet to a session by `token` **and** source address. A reconnect from the same address
+The host matches a DATA packet to a session by `token` **and** (transport, source address). A reconnect from the same address
 with a new nonce replaces the old session. `msg_ack` is the next reliable message id this side expects
 (cumulative ack). `seq` drives incoming loss measurement. Chunks are `u8 kind` + body:
 
 | chunk | body |
 |---|---|
-| 1 MSG | `u16 id · u8 kind (0 user, 1 joined, 2 left) · u16 len · bytes`. Ordered, 64-message window. Resent after `1.5·rtt + 30 ms` (clamped 50..1000) until acked |
+| 1 MSG | `u16 id · u8 kind (0 user, 1 joined, 2 left; +0x80 = more parts follow) · u16 len (≤ 1000) · bytes`. Ordered, 64-message window, growable queue; a message above 1000 bytes goes as consecutive parts and is delivered whole. Resent after `1.5·rtt + 30 ms` (clamped 50..1000) until acked. Joined: `u16 slot · u16 generation · u8 platform · u8 name_len · name`; left: `u16 slot · u8 reason` |
 | 2 INPUT (c→h) | `u8 count · u16 size` + count × (`u64 tick · bytes`), newest first, unconfirmed only |
 | 7 INPUT_ACK (h→c) | `u64 newest delivered tick` |
-| 3 FRAG (h→c) | `u32 snap_id · u32 base_id · u64 tick · u32 raw_len · u32 comp_len · u64 hash · u8 flags · u16 index · u16 count-1 · u16 len · data` (≤ 1100 data bytes) |
-| 4 STATUS (c→h) | `u32 snap_id · u32 newest_complete · u8 flags (1 = baseline missing/decode failed) · u16 first_missing · u16 nbytes · bitmap` (fragment bits from first_missing, ≤ 512 bytes) |
+| 3 FRAG (h→c) | `u32 snap_id · u32 base_id · u64 tick · u32 raw_len · u32 comp_len · u64 hash · u8 flags · u32 index · u32 count-1 · u16 len · data` (≤ 1100 data bytes) |
+| 4 STATUS (c→h) | `u32 snap_id · u32 newest_complete · u8 flags (1 = baseline missing/decode failed) · u32 first_missing · u16 nbytes · bitmap` (fragment bits from first_missing, ≤ 512 bytes) |
 | 5 PING | `u32 sender ms` |
 | 6 PONG | `u32 echoed ms · u16 held ms · u16 receiver's incoming loss ×10000` |
+| 8 DGRAM | `u16 len · bytes` (≤ 1150): unreliable, unordered, never resent (`sg_netc_send_datagram` / `on_datagram`) |
 
 **Snapshot pipeline.** The host keeps the last `snapshot_history` snapshots (refcounted). Each client pins the
 newest one it acknowledged as its *baseline*. A transfer is `delta = cur XOR baseline` (over the common length;
@@ -168,6 +193,13 @@ If the baseline is missing or the hash doesn't match, it sets flag 1 and the hos
 from `D` back, overlap allowed, so zero runs are nearly free. It uses a greedy 64K-entry hash matcher with skip
 acceleration. The decoder bounds-checks everything (it's fuzzed in the tests). A 4 MB sparse XOR delta compresses
 to about 16 KB in about 2 ms.
+
+**Stalls and keepalive.** A long gap between polls (a load, a debugger) is not counted against peers, and a small
+keepalive thread per endpoint (native only) sends `PT_KEEPALIVE` (type 6: `u32 token`) to UDP and relay peers every
+200 ms while the game thread hasn't polled for 400 ms, so a stuck but alive peer is never timed out; a vanished one
+still is after `timeout_ms` (`SGPU_NET_TIMEOUT_MS`). A host answers a dropped session's packets with DISCONNECT(TIMEOUT)
+so it rejoins at once, and a joiner connects only once its game has loaded. `SGPU_NET_DEBUG=1` traces handshakes,
+`SGPU_NET_NO_KEEPALIVE=1` turns the thread off.
 
 **Timers.** Heartbeat after 100 ms of silence, ping every 250 ms, RTT as an EWMA, disconnect after `timeout_ms`
 (default 5 s) without any packet. The client gives up connecting after `timeout_ms`.
@@ -201,12 +233,14 @@ to about 16 KB in about 2 ms.
 
 ## Known limits
 
-* IPv4 and IPv6 (the host socket is dual-stack). No NAT traversal, relay or encryption. LAN or direct IP only, and the token
-  only stops stale or spoofed-by-accident packets, not attackers.
+* IPv4 and IPv6 (the host socket is dual-stack). No NAT punching or relay yet (the transport seam carries them:
+  `SG_NET_PATH_RELAY`); UDP is unencrypted (WebRTC peers get DTLS), and the token only stops stale or
+  spoofed-by-accident packets, not attackers.
 * A client on the same baseline gets one snapshot per round trip at most when deltas are tiny, multiplied by the
   4-deep pipeline. At 20% loss and about 80 ms RTT, roughly 55% of 20 Hz snapshots reach each client.
 * Memory: the host holds `snapshot_history` raw snapshots plus pinned baselines. Each client holds up to 6
   decoded baselines. For 64 MB states that's a lot; lower the history or replicate less.
-* Snapshot size ≤ 64 MB (≤ 65535 fragments). Input record ≤ 1024 bytes (8× redundancy only fits for records
-  of ≤ 128 bytes; larger ones get proportionally less). Reliable messages ≤ 1024 bytes, queue of 256 per peer.
+* Snapshot size: `max_snapshot_bytes` (default 64 MB; 32-bit fragment indices allow 4 GiB). Input record ≤ 1024 bytes
+  (one datagram; 8× redundancy only fits for records of ≤ 128 bytes, larger ones get proportionally less). Reliable
+  messages: `max_message` (default 1 MiB), growable queue. Datagrams ≤ 1150 bytes.
 * Inputs that are lost in every redundant copy *and* overtaken by a newer delivered input are dropped by design (latest-ordered).

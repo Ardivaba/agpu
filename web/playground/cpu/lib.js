@@ -273,6 +273,7 @@ export const FRAME = {
   size: 136,
   time: 0, delta: 4, tickDelta: 8, frameDelta: 12, tick: 16, frame: 20, isTick: 24, player: 28,
   position: 32, rotation: 48, scale: 64, entity: 80, index: 84, enabled: 88, keys: 96, mouse: 104, mouseDelta: 120, log: 128,
+  touch: 136,   // appended: the touch block pointer (SG_TOUCH_TEXELS x 4 floats)
 };
 // a record's header (comp.h): entity, slot, flags, then the fields from byte 16
 export const RECORD = { entity: 0, slot: 4, flags: 8, fields: 16, ALIVE: 1, ENABLED: 2, STARTED: 4, DESTROY: 8 };
@@ -329,6 +330,12 @@ export function createLib({ memory, log = (text) => console.log(text), loopLimit
     EntityId: ["uint", FRAME.entity], ComponentIndex: ["uint", FRAME.index], Enabled: ["int", FRAME.enabled],
   });
 
+  const touchTexel = (k) => {
+    const t = mem.U32[(frame + FRAME.touch) >> 2];
+    if (!t || k < 0 || k >= 40) return [0, 0, 0, 0];
+    const i = (t >> 2) + k * 4, F = mem.F32;
+    return [F[i], F[i + 1], F[i + 2], F[i + 3]];
+  };
   const key = (code, table) => { const keys = mem.U32[(frame + FRAME.keys) >> 2]; return keys ? mem.U8[keys + table + (code & 255)] : 0; };
   const E = {
     sgIsTick: () => mem.I32[(frame + FRAME.isTick) >> 2] !== 0,
@@ -340,6 +347,18 @@ export function createLib({ memory, log = (text) => console.log(text), loopLimit
     sgAnalogMove: (_player, forward, back, left, right) => [key(forward, 0) - key(back, 0), key(left, 0) - key(right, 0), 0],
     sgLookDelta: (_player) => { const p = (frame + FRAME.mouseDelta) >> 2; return [f32(-mem.F32[p + 1] * 0.15000000596046448), f32(-mem.F32[p] * 0.15000000596046448), 0]; },
     sgLogText: (text) => log(String(text)),
+    sgTouchTexel: (k) => touchTexel(k),
+    sgTouchCount: () => touchTexel(0)[0] | 0,
+    sgTouchFlags: () => touchTexel(0)[1] | 0,
+    sgTouchScreen: () => ((touchTexel(0)[1] | 0) & 1) !== 0,
+    sgTouchControls: () => ((touchTexel(0)[1] | 0) & 2) !== 0,
+    sgTouchStick: () => { const t = touchTexel(0); return [t[2], t[3]]; },
+    sgTouchPos: (i) => { const t = touchTexel(10 + 3 * i); return [t[0], t[1]]; },
+    sgTouchId: (i) => touchTexel(10 + 3 * i)[2] | 0,
+    sgTouchPhase: (i) => touchTexel(10 + 3 * i)[3] | 0,
+    sgTouchDown: (i) => i < (touchTexel(0)[0] | 0) && (touchTexel(10 + 3 * i)[3] | 0) <= 1,
+    sgTouchStart: (i) => { const t = touchTexel(11 + 3 * i); return [t[0], t[1]]; },
+    sgTouchDelta: (i) => { const t = touchTexel(11 + 3 * i); return [t[2], t[3]]; },
     loop: (condition) => { if (++loops > loopLimit) throw new RangeError(`a loop went around more than ${loopLimit} times in one call: it would never end`); return condition; },
   };
 

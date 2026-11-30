@@ -26,6 +26,10 @@ enum {
     SG_PHYSICS_BODY_SLEEP   = 1u << 4,   /* force per-body sleep (no islands) */
     SG_PHYSICS_ASYNC_KERNELS = 1u << 5,  /* load the kernels' pipelines on loader threads: sg_physics_create returns at once and
                                             nothing records until sg_physics_ready (physics_module.c: the progressive load's rule) */
+    SG_PHYSICS_DETERMINISTIC = 1u << 6,  /* the same bits from the same state on every run and every re-simulation (rollback):
+                                            the pair list is sorted after the broadphase, the colouring uses fixed limits and
+                                            no speculative round, the overflow colour is solved serially in pair order; costs
+                                            a sort (~log2(pairs)^2 / 2 dispatches) a step */
 };
 
 typedef struct sg_physics_desc {

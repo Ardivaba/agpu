@@ -524,9 +524,11 @@ impl Shell {
             if self.device.on {
                 // the device preview (device_preview.rs): its bar, then the game letterboxed in a device frame
                 let bar = self.render_device_bar(window, cx);
-                return div().size_full().flex().flex_col().child(header).child(bar).child(div().flex_1().min_h_0().child(self.render_device_body())).into_any_element();
+                let strip = self.render_net_strip(cx);
+                return div().size_full().flex().flex_col().child(header).child(bar).child(div().flex_1().min_h_0().child(self.render_device_body())).children(strip).into_any_element();
             }
-            return div().size_full().flex().flex_col().child(header).child(div().flex_1().min_h_0().child(self.render_viewport())).into_any_element();
+            let strip = self.render_net_strip(cx);
+            return div().size_full().flex().flex_col().child(header).child(div().flex_1().min_h_0().child(self.render_viewport())).children(strip).into_any_element();
         }
         if key.plugin == EDITOR && key.view == "scene" {
             return self.render_scene_panel(cx);

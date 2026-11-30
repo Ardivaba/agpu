@@ -371,6 +371,23 @@ sealed partial class FuncEmitter
 					U.UsesRolledZero = true;
 					return m.ReturnType.SpecialType == SpecialType.System_UInt32 ? $"({P( n )} + uint(sgRolledZero))" : $"({P( n )} + sgRolledZero)";
 				}
+			case "NetInput":
+			case "NetPack":
+				{
+					// Network.Input<T>( slot ) / the capture component's Network.SgPack<T>( value ): NetInput.cs
+					if ( m.TypeArguments[0] is not INamedTypeSymbol t || !t.Has( "NetInput" ) )
+					{
+						Error( inv, $"Network.Input<{m.TypeArguments[0].Name}>(): {m.TypeArguments[0].Name} isn't the project's [NetInput] struct" );
+						return "0";
+					}
+					var layout = NetInputLayout.Of( t, ( l, msg ) => U.T.Error( l, msg ) );
+					if ( layout is null ) return "0";
+					var sname = U.StructName( t, inv.Syntax.GetLocation() );
+					var fn = (name == "NetInput" ? "sgNetInput_" : "sgNetPack_") + sname;
+					if ( NeedHelper( fn ) ) U.Helper( fn, name == "NetInput" ? layout.Unpack( fn, sname ) : layout.Pack( fn, sname ) );
+					if ( name == "NetPack" ) U.NetInput = layout;
+					return $"{fn}({Expr( args[0] )})";
+				}
 			case "First":
 				{
 					var t = m.TypeArguments[0];

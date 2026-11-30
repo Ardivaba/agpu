@@ -37,6 +37,8 @@ struct Server {
     child: Child,
     lines: mpsc::Receiver<String>,
     url: Option<String>,
+    /// served with --lan: the address other devices open (https with --https)
+    lan: Option<String>,
 }
 
 pub struct ExportState {
@@ -67,6 +69,21 @@ impl Default for ExportState {
 
 impl ExportState {
     /// An export is running.
+    /// The URL of the served web export, while one is served (multiplayer.rs: web clients, the join link).
+    pub(crate) fn served_url(&self) -> Option<String> {
+        self.server.as_ref().and_then(|s| s.url.clone())
+    }
+
+    /// The served export's address for other devices (`export.serve lan`: https on the LAN IP), when there is one.
+    pub(crate) fn served_lan_url(&self) -> Option<String> {
+        self.server.as_ref().and_then(|s| s.lan.clone())
+    }
+
+    /// Whether a web export is being served.
+    pub(crate) fn serving(&self) -> bool {
+        self.server.is_some()
+    }
+
     pub(crate) fn running(&self) -> bool {
         self.job.is_some()
     }
@@ -203,7 +220,13 @@ impl Shell {
                     self.log("export", "warn", "export cancelled".into());
                 }
             }
-            "export.serve" => self.export_serve(),
+            // export.serve [lan] [DIR]: lan = reachable from phones on the network (also while a multiplayer session
+            // runs); DIR = an existing web export folder instead of this session's last one
+            "export.serve" => {
+                let lan = rest.split_whitespace().any(|w| w == "lan") || self.net.on;
+                let dir = rest.split_whitespace().find(|w| *w != "lan").map(PathBuf::from);
+                self.export_serve(lan, dir);
+            }
             "export.stop-serve" => {
                 if let Some(mut server) = self.export.server.take() {
                     stop(&mut server.child);
@@ -312,8 +335,9 @@ impl Shell {
         }
     }
 
-    fn export_serve(&mut self) {
-        let Some(out) = self.export.last_out.clone().filter(|_| self.export.result.as_ref().is_some_and(|r| r["ok"] == true && r["target"] == "web")) else {
+    fn export_serve(&mut self, lan: bool, dir: Option<PathBuf>) {
+        let dir = dir.filter(|d| d.join("index.html").exists());
+        let Some(out) = dir.or_else(|| self.export.last_out.clone().filter(|_| self.export.result.as_ref().is_some_and(|r| r["ok"] == true && r["target"] == "web"))) else {
             self.log("export", "error", "export.serve: export the project as a website first".into());
             return;
         };
@@ -322,11 +346,17 @@ impl Shell {
         }
         let repo = crate::project::repo();
         let mut command = Command::new("node");
-        command.arg(repo.join("tools/web/serve.mjs")).arg(&out).arg("--no-open").current_dir(&repo).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.arg(repo.join("tools/web/serve.mjs")).arg(&out).arg("--no-open");
+        if lan {
+            // https: a browser on another device gets WebGPU only in a secure context (self-signed, accepted once;
+            // tools/web/serve.mjs keeps it in ~/.sgpu/lan-tls)
+            command.args(["--lan", "--https"]);
+        }
+        command.current_dir(&repo).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         match command.spawn() {
             Ok(mut child) => {
                 let lines = read_lines(&mut child);
-                self.export.server = Some(Server { child, lines, url: None });
+                self.export.server = Some(Server { child, lines, url: None, lan: None });
             }
             Err(e) => self.log("export", "error", format!("export.serve: {e}")),
         }
@@ -398,7 +428,8 @@ impl Shell {
             while let Ok(line) = server.lines.try_recv() {
                 if let Some(event) = line.strip_prefix("SGPU_WEB_SERVE ").and_then(|j| serde_json::from_str::<Value>(j).ok()) {
                     server.url = event["url"].as_str().map(str::to_string);
-                    println!("AGPU_EXPORT_SERVE {}", json!({ "url": server.url }));
+                    server.lan = event["lan"].as_str().map(str::to_string);
+                    println!("AGPU_EXPORT_SERVE {}", json!({ "url": server.url, "lan": server.lan }));
                     eprintln!("agpu-editor: export: serving {}", server.url.clone().unwrap_or_default());
                 }
             }

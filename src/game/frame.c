@@ -617,6 +617,18 @@ static void upload_input(sg_game* g, frame_ctx* f)
             }
             in[4] = d[0];
             in[5] = -d[1];
+            /* state sync's [NetInput] words (rollback writes its own block per tick): texel 64 = (flags, 0, 0, 0),
+               65 = (0, 0, 0, networked), 68.. = the words as exact 16-bit halves (sgpu.glsl sgNetInputWord) */
+            if (r->net_flags || r->net_events) {
+                float* t = in + 64 * 4;
+                t[0] = (float)(r->net_flags | (variant == 1 ? r->net_events : 0u)); t[1] = t[2] = t[3] = 0.0f;
+                t[4] = t[5] = t[6] = 0.0f; t[7] = 1.0f;
+                for (uint32_t w = 0; w < r->net_count && 68 + w / 2 < 256; w++) {
+                    float* h = in + (size_t)(68 + w / 2) * 4 + (w & 1) * 2;
+                    h[0] = (float)(r->net_words[w] & 0xFFFFu);
+                    h[1] = (float)(r->net_words[w] >> 16);
+                }
+            }
         }
         upload_rows(g, f, &g->players[variant], px, bytes, 256, 4 * g->players_n);
     }
@@ -636,7 +648,8 @@ static void handle_events(sg_game* g, const uint8_t* data)
     for (uint32_t i = 0; i < count; i++) {
         memcpy(&evs[i], data + SG_EVENT_HEADER + (size_t)i * SG_EVENT_RECORD, sizeof(sg_event));
         if (evs[i].type == SG_EVENT_SCENE) g->scene_pending = (int32_t)evs[i].a;
-        if (evs[i].type == 34) sg_touch_keyboard_event(g, evs[i].a);   /* sgShowKeyboard (SG_EVENT_KEYBOARD) */   /* sgLoadScene: the next update loads it */
+        if (evs[i].type == 34) sg_touch_keyboard_event(g, evs[i].a);   /* sgShowKeyboard (SG_EVENT_KEYBOARD) */
+        if (evs[i].type == 35) sg_touch_controls_event(g, evs[i].a, evs[i].b);   /* sgSetTouchControls (SG_EVENT_TOUCH_CONTROLS) */   /* sgLoadScene: the next update loads it */
         if (evs[i].type == SG_EVENT_LOG)
             sg_log(g->ctx, SG_LOG_INFO, "shader log: %u %u %u (%g, %g, %g, %g)", evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
         game_push_event(g, &evs[i]);
@@ -723,7 +736,9 @@ static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, cons
             stat->has_counters = true;
         }
     }
-    if (++g->profile_frames < 120) return;
+    static int every = -1;   /* SGPU_GPU_PROFILE_EVERY: frames per report (default 120) */
+    if (every < 0) { const char* e = getenv("SGPU_GPU_PROFILE_EVERY"); every = e && atoi(e) > 0 ? atoi(e) : 120; }
+    if (++g->profile_frames < (uint32_t)every) return;
     sg_log(g->ctx, SG_LOG_INFO, "SGPU_PROFILE {\"frame_end\":%llu,\"frames\":%u,\"gpu_ms\":%.5f,\"scopes\":%u}",
            (unsigned long long)slot->profile_frame, g->profile_frames, g->profile_gpu_sum / g->profile_frames, g->profile_stat_count);
     for (uint32_t i = 0; i < g->profile_stat_count; i++) {
@@ -1021,8 +1036,17 @@ sg_result game_render(sg_game* g, sg_view* view)
                 if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
             }
 
+    /* rollback (sg_game_rewind in a begin_frame): the ticks from the restored one up to where the game was run again first */
+    uint32_t resim = 0;
+    if (g->rewinding) {
+        uint64_t n = g->rewind_from > g->tick ? g->rewind_from - g->tick : 0;
+        resim = n > UINT32_MAX / 2 ? UINT32_MAX / 2 : (uint32_t)n;
+        if (g->resim_limit && resim > g->resim_limit) resim = g->resim_limit;   /* the rest in later frames */
+        g->resim_limit = 0;
+        g->rewinding = false;
+    }
     uint32_t ticks = g->ticks_due + (g->paused ? g->step_ticks : 0);
-    bool run = !g->paused || g->step_ticks > 0;
+    bool run = !g->paused || g->step_ticks > 0 || resim > 0;
     if (ticks > SG_MAX_TICKS_PER_FRAME) {
         if (g->paused) g->step_ticks = ticks - SG_MAX_TICKS_PER_FRAME;
         ticks = SG_MAX_TICKS_PER_FRAME;
@@ -1030,6 +1054,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         g->step_ticks = 0;
     }
     g->ticks_due = 0;
+    ticks += resim;   /* re-simulated ticks never count against the catch-up bound */
 
     if (run) {
         g->recording = &f;
@@ -1063,6 +1088,14 @@ sg_result game_render(sg_game* g, sg_view* view)
             u->mouse_delta[0] = t == 0 ? g->delta_tick[0] : 0.0f;
             u->mouse_delta[1] = t == 0 ? -g->delta_tick[1] : 0.0f;
             for (int c = 0; c < 4; c++) u->channel_time[c] = u->time;
+            g->resimulating = t < resim;
+            u->internal[3] = g->resimulating ? 1u : 0u;   /* sgNetResimulating(): sgEmit drops events (fire once) */
+            for (uint32_t i = 0; i < g->module_count; i++)
+                if (g->modules[i].state && g->modules[i].m->tick_input) {
+                    uint32_t scope = g->profile_enabled ? sg_game_profile_begin(g, cmd, "module:%s.tick_input", g->modules[i].m->name ? g->modules[i].m->name : "?") : UINT32_MAX;
+                    g->modules[i].m->tick_input(g, g->modules[i].state, cmd, g->tick); sg_cmd_barrier(cmd);
+                    if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
+                }
             for (uint32_t i = 0; i < g->module_count; i++)
                 if (g->modules[i].state && g->modules[i].m->pre_tick) {
                 /* (a scope of its own for each module's part of the frame: what it records outside any scope of its own is seen as its self time) */
@@ -1079,13 +1112,22 @@ sg_result game_render(sg_game* g, sg_view* view)
                 g->modules[i].m->tick(g, g->modules[i].state, cmd, g->tick); sg_cmd_barrier(cmd);
                 if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
             }
+            for (uint32_t i = 0; i < g->module_count; i++)
+                if (g->modules[i].state && g->modules[i].m->post_tick) {
+                    uint32_t scope = g->profile_enabled ? sg_game_profile_begin(g, cmd, "module:%s.post_tick", g->modules[i].m->name ? g->modules[i].m->name : "?") : UINT32_MAX;
+                    g->modules[i].m->post_tick(g, g->modules[i].state, cmd, g->tick); sg_cmd_barrier(cmd);
+                    if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
+                }
             g->tick++;
         }
+        g->resimulating = false;
+        u->internal[3] = 0;
         if (ticks) {
             memset(g->pressed_tick, 0, sizeof g->pressed_tick);
             g->delta_tick[0] = g->delta_tick[1] = 0;
             for (int i = 0; i < 64; i++) {
                 memset(g->remote[i].pressed_tick, 0, sizeof g->remote[i].pressed_tick);
+                g->remote[i].net_events = 0;   /* a state-sync join / leave: seen by exactly one tick */
                 g->remote[i].delta_tick[0] = g->remote[i].delta_tick[1] = 0;
             }
         }

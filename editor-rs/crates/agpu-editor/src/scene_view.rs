@@ -618,7 +618,7 @@ impl Shell {
                     self.game.mouse_button([agpu::MouseButton::Left, agpu::MouseButton::Right, agpu::MouseButton::Middle][button.min(2) as usize], down);
                 }
                 Kind::Wheel(notches) => self.game.mouse_wheel(notches),
-                Kind::Key { code, down, .. } => self.game.key(code, down),
+                Kind::Key { code, down, .. } => self.route_key(code, down),
             }
             return;
         }
@@ -640,7 +640,7 @@ impl Shell {
                 self.game.mouse_button([agpu::MouseButton::Left, agpu::MouseButton::Right, agpu::MouseButton::Middle][button.min(2) as usize], down);
             }
             Kind::Wheel(notches) => self.game.mouse_wheel(notches),
-            Kind::Key { code, down, .. } => self.game.key(code, down),
+            Kind::Key { code, down, .. } => self.route_key(code, down),
             Kind::Move => {}
         }
     }
@@ -1761,6 +1761,7 @@ impl Shell {
             .border_color(rgb(LINE))
             .child(self.scene_tools("game-head", false, cx))
             .child(self.chip("game-head-device", "Device", self.device.on, "device.preview", cx))
+            .child(self.chip("game-head-net", "Multiplayer", self.net.on, "net.toggle", cx))
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(DIM)).child(state))
             .into_any_element()
     }

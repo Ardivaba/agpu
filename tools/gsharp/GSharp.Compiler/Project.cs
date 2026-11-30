@@ -105,6 +105,9 @@ public sealed class GsProject
 	/// </summary>
 	public bool OpaqueRolledLoops { get; set; }
 
+	/// <summary>project.json <c>sgpu.net.mode</c> ("off", "rollback", "sync"): for networking diagnostics.</summary>
+	public string NetMode { get; set; } = "off";
+
 #if !GSHARP_ANALYZER
 	/// <summary>
 	/// Loads every .gs (and .glsl component) file under <paramref name="codeDir"/>. <paramref name="shownPrefix"/> is
@@ -240,6 +243,7 @@ public sealed class GsProject
 	{
 		var root = Json.Parse( text );
 		if ( Json.Get( root, "sgpu", "gsharp", "resolveReferences" ) is bool resolve ) ResolveReferences = resolve;
+		if ( Json.Get( root, "sgpu", "net", "mode" ) is string netMode ) NetMode = netMode;
 		if ( Json.Get( root, "sgpu", "gsharp", "memoizeInvariants" ) is bool memoize ) MemoizeInvariants = memoize;
 		if ( Json.Get( root, "sgpu", "gsharp", "frameInvariants" ) is bool frameInv ) FrameInvariants = frameInv;
 		if ( Json.Get( root, "sgpu", "gsharp", "hoistExpressions" ) is bool hoist ) HoistExpressions = hoist;

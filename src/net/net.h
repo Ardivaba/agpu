@@ -23,12 +23,15 @@
 extern "C" {
 #endif
 
-#define SG_NETC_PROTOCOL_VERSION 1
-#define SG_NETC_MAX_PLAYERS      32      /* including the host (slot 0) */
-#define SG_NETC_MAX_INPUT        1024    /* max bytes per input record */
-#define SG_NETC_MAX_MESSAGE      1024    /* max bytes per reliable message */
+#define SG_NETC_PROTOCOL_VERSION 2
+#define SG_NETC_MAX_PLAYERS      32      /* the default max_players cap of the game layer's fixed arrays, not a wire limit */
+#define SG_NETC_PLAYER_LIMIT     65535   /* max_players can go up to this (slots are u16 on the wire) */
+#define SG_NETC_MAX_INPUT        1024    /* max bytes per input record (one datagram carries at least one) */
+#define SG_NETC_MAX_MESSAGE      1024    /* default max_message; messages above ~1000 bytes are split and reassembled */
+#define SG_NETC_MAX_DATAGRAM     1150    /* max bytes per unreliable datagram (sg_netc_send_datagram) */
 #define SG_NETC_NAME_MAX         32      /* player name buffer incl. NUL */
 #define SG_NETC_DEFAULT_PORT     27015
+#define SG_NETC_MAX_TRANSPORTS   8       /* datagram transports one endpoint listens on (UDP, WebRTC, yours) */
 
 typedef struct sg_netc sg_netc;
 
@@ -70,7 +73,15 @@ typedef struct sg_netc_config {
     uint32_t    max_snapshot_bytes;   /* largest snapshot accepted (default 64 MB) */
     const char* name;                 /* local player name (UTF-8, truncated to 31 bytes) */
     const char* bind_address;         /* host: optional local address ("127.0.0.1", "::"); NULL = all */
+    /* appended (protocol 2) */
+    uint32_t    max_message;          /* largest reliable message (default 1 MiB; split into ≤ 1000-byte parts) */
+    uint32_t    platform;             /* SG_NET_PLATFORM_* sent in HELLO and in the roster */
+    uint32_t    flags;                /* SG_NETC_NO_UDP: host / join only on cfg.transports */
+    uint32_t    transport_count;      /* host: extra transports to accept players on (copied) */
+    const sg_net_transport* transports;
 } sg_netc_config;
+
+enum { SG_NETC_NO_UDP = 1 };
 
 typedef struct sg_netc_callbacks {
     /* client: WELCOME received. slot/generation are ours; server_tick is the host tick at accept time. */
@@ -88,6 +99,8 @@ typedef struct sg_netc_callbacks {
     void (*on_message)(void* user, uint32_t slot, const void* bytes, uint32_t len);
     /* client only: session ended (SG_NETC_REASON_*). Fired once. */
     void (*on_disconnected)(void* user, uint32_t reason);
+    /* appended: an unreliable, unordered datagram (sg_netc_send_datagram). host: slot = sender; client: slot = 0. */
+    void (*on_datagram)(void* user, uint32_t slot, const void* bytes, uint32_t len);
 } sg_netc_callbacks;
 
 typedef struct sg_netc_stats {
@@ -130,6 +143,12 @@ sg_result sg_netc_host(const sg_netc_config* cfg, sg_netc** out);
 /* address: "host", "host:port", "1.2.3.4:port", "[::1]:port" or a bare IPv6 address. `port` is used when
    the address has none (0 = SG_NETC_DEFAULT_PORT). Resolves synchronously, then returns in CONNECTING. */
 sg_result sg_netc_join(const sg_netc_config* cfg, const char* address, uint16_t port, sg_netc** out);
+/* client over a given transport (WebRTC channel, relay, yours) to `host` on it. The transport struct is copied. */
+sg_result sg_netc_join_via(const sg_netc_config* cfg, const sg_net_transport* transport, const sg_net_addr* host, sg_netc** out);
+/* host: also accept players on this transport from now on. Returns its index. */
+sg_result sg_netc_add_transport(sg_netc* net, const sg_net_transport* transport);
+/* the endpoint's own UDP socket (NULL with SG_NETC_NO_UDP): LAN replies, raw probes on the same port */
+struct sg_net_udp* sg_netc_udp(sg_netc* net);
 /* Sends a best-effort DISCONNECT to the peer(s) and frees everything. Fires no callbacks. */
 void      sg_netc_destroy(sg_netc* net);
 
@@ -145,9 +164,15 @@ sg_result sg_netc_send_input(sg_netc* net, uint64_t tick, const void* bytes, uin
    against the newest snapshot it acknowledged, paced to the bandwidth cap. Clients still receiving an
    older snapshot skip this one (they get the newest available when they are done). */
 sg_result sg_netc_send_snapshot(sg_netc* net, uint64_t tick, const void* bytes, uint32_t len);
+/* host: a snapshot for one client only (interest management: what that client sees). The client then gets the newer of
+   its own newest and the newest shared snapshot, delta'd against what it acknowledged, as always. */
+sg_result sg_netc_send_snapshot_to(sg_netc* net, uint32_t slot, uint64_t tick, const void* bytes, uint32_t len);
 /* Reliable ordered message (len <= SG_NETC_MAX_MESSAGE). host: slot = target client or -1 for all
    clients. client: slot ignored (always the host). Fails with SG_ERROR when the send queue is full. */
 sg_result sg_netc_send_message(sg_netc* net, int32_t slot, const void* bytes, uint32_t len);
+/* Unreliable, unordered datagram (len <= SG_NETC_MAX_DATAGRAM), sent right away, never resent. host: slot = client or
+   -1 for every client; client: slot ignored. Counted against the host's bandwidth bucket. */
+sg_result sg_netc_send_datagram(sg_netc* net, int32_t slot, const void* bytes, uint32_t len);
 /* host: tell the library the current simulation tick (sent to clients in WELCOME). send_snapshot also
    updates it. */
 void      sg_netc_set_tick(sg_netc* net, uint64_t tick);
@@ -160,10 +185,16 @@ uint32_t  sg_netc_local_slot(const sg_netc* net);
 uint16_t  sg_netc_port(const sg_netc* net);          /* bound local UDP port */
 /* 1 if slot is occupied; optionally returns generation and name (SG_NETC_NAME_MAX bytes). */
 int32_t   sg_netc_player(const sg_netc* net, uint32_t slot, uint32_t* generation, char* name);
+uint32_t  sg_netc_player_platform(const sg_netc* net, uint32_t slot);     /* SG_NET_PLATFORM_* */
+uint32_t  sg_netc_player_path(const sg_netc* net, uint32_t slot);         /* SG_NET_PATH_*: host per client, client own */
+uint32_t  sg_netc_max_players(const sg_netc* net);
 sg_result sg_netc_stats_get(const sg_netc* net, sg_netc_stats* out);
 /* host: stats of the link to one client (slot >= 1). client: slot 0 = link to the host. */
 sg_result sg_netc_peer_stats(const sg_netc* net, uint32_t slot, sg_netc_stats* out);
 void      sg_netc_set_sim(sg_netc* net, const sg_netc_sim* sim);   /* NULL disables simulation */
+/* Per link: host slot >= 1 (or -1 = every link and the default for new ones), client slot 0. bandwidth (bytes/s, 0 = no
+   cap) models a link queue that drops beyond 250 ms. */
+void      sg_netc_set_link_sim(sg_netc* net, int32_t slot, const sg_netc_sim* sim, uint32_t bandwidth);
 
 /* Codec used for snapshots (exposed for tests). Format: see README. */
 size_t    sg_netc_lz_compress(const uint8_t* src, size_t n, uint8_t* dst, size_t cap); /* 0 = didn't fit */

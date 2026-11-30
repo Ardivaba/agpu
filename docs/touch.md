@@ -47,6 +47,16 @@ It lands on one owner and keeps it until it lifts:
 | the look area | `"look"` set, anywhere else | its drag is mouse motion (`iMouseDelta`, `Input.AnalogLook`): a first-person look; a short tap clicks |
 | the game | everything else | `Input.Touches`, the gestures; the first is the mouse |
 
+**The UI comes first.** A finger that lands in the floating stick's zone first moves the pointer there; when the UI
+reports interactive screen UI under it (a button, a field: GSX or the kit, one or two frames later), the finger is the
+game's (a tap on the UI); otherwise the stick takes it where it landed. Lobby buttons, keypads and menus in the lower
+left work under a floating stick. (Without a UI module the stick takes it at once.)
+
+**The controls step aside** while a modal UI is up (`Ui.BeginModal()`, a GSX root with `modal`): hidden, claiming no
+finger, and fingers already on them let go. A game hides them itself with `Input.SetTouchControls( false )` (all) or
+`Input.SetTouchControl( TouchControl.Stick | Buttons | Menu | Look, visible )`; calling it every frame is fine (GLSL
+`sgSetTouchControls(mask, on)`, GPU event 35 / `SG_EVENT_TOUCH_CONTROLS`; CPU components: not yet).
+
 **Mouse emulation**: the first game finger moves `iMouse` and presses the left button a frame later (the game sees the
 pointer arrive first), and lets go a frame after the press at the earliest (a tap shorter than a frame still clicks). It
 is on unless the game's sources read touches (`Input.Touches`, `Input.Tap/Swipe/Pinch/Pan/LongPress`, `sgTouch*`) or project.json says `"mouse": false` (or the web's

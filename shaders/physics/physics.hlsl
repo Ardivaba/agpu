@@ -1211,7 +1211,10 @@ void EventClear( uint3 id : SV_DispatchThreadID )
 {
     uint i = id.x;
     if ( i < Events[EVH_TABLE_CAP] )
+    {
         Events[EvTable( Push.u.x ) + i * SGP_EV_SLOT_WORDS] = SGP_NONE;
+        Events[EvTable( Push.u.x ) + i * SGP_EV_SLOT_WORDS + 10] = SGP_NONE;   /* deterministic steps: the claiming pair */
+    }
     if ( i < Events[EVH_BODY_CAP] )
         Events[Events[EVH_O_HEADS] + i] = SGP_NONE;
     if ( i == 0u )
@@ -1245,12 +1248,23 @@ void EventContacts( uint3 id : SV_DispatchThreadID )
     uint cur = EvTable( Push.u.x );
     uint prev = EvTable( Push.u.x ^ 1u );
     bool full;
-    uint s = EvInsert( cur, key, full );
-    if ( s == SGP_NONE )
+    uint s;
+    if ( Push.u.w != 0u )
     {
-        if ( full )
-            InterlockedAdd( Events[EVH_OVERFLOW], 1u );
-        return;
+        /* deterministic steps: EventClaim put the body pair's smallest pair index in the slot; only that pair writes */
+        s = EvFind( cur, key );
+        if ( s == SGP_NONE || Events[cur + s * SGP_EV_SLOT_WORDS + 10] != p )
+            return;
+    }
+    else
+    {
+        s = EvInsert( cur, key, full );
+        if ( s == SGP_NONE )
+        {
+            if ( full )
+                InterlockedAdd( Events[EVH_OVERFLOW], 1u );
+            return;
+        }
     }
     uint gens = EvGens( lo, hi );
     uint ps = EvFind( prev, key );
@@ -1450,6 +1464,30 @@ void ColorArgs( uint3 id : SV_DispatchThreadID )
     uint n = BpCounters[SGC_COLOR_COUNT + c];
     uint limit = clamp( Push.u.z, 2u, (uint)COLOR_SLOTS );
     bool jacobi = Push.u.w != 0u;
+    if ( Push.u.x != 0u && c + 1u == limit && !jacobi )
+    {
+        /* deterministic steps: the overflow colour (solved serially, in list order) in pair order, whatever order the
+           atomics appended it in (shell sort on this one thread: the overflow colour is small or the step is slow anyway) */
+        uint base = c * (uint)SegCap;
+        uint m = min( n, (uint)SegCap );
+        [loop]
+        for ( uint gap = m / 2u; gap > 0u; gap /= 2u )
+        {
+            [loop]
+            for ( uint i = gap; i < m; ++i )
+            {
+                uint v = ColorList[base + i];
+                uint j = i;
+                [loop]
+                while ( j >= gap && ColorList[base + j - gap] > v )
+                {
+                    ColorList[base + j] = ColorList[base + j - gap];
+                    j -= gap;
+                }
+                ColorList[base + j] = v;
+            }
+        }
+    }
     Args[( SGA_COLOR + c ) * 4 + 0] = c + 1u == limit && !jacobi ? min( n, 1u ) : c < limit ? ( n + TG - 1 ) / TG : 0u;
     Args[( SGA_COLOR + c ) * 4 + 1] = 1;
     Args[( SGA_COLOR + c ) * 4 + 2] = 1;
@@ -2268,4 +2306,248 @@ void ExportTransforms( uint3 id : SV_DispatchThreadID )
     [unroll]
     for ( int k2 = 0; k2 < 16; ++k2 )
         ExportDst[o + k2] = asuint( m[k2] );
+}
+
+/* ================================================================== deterministic steps (SG_PHYSICS_DETERMINISTIC)
+   One compare-exchange step of an ascending bitonic sort of the pair list (physics.c records the network after
+   BroadPairs): thread i compares with i ^ Push.u.x and keeps the smaller key below. Keys: (A without the sub-manifold
+   bit, B, sub bit), so a mesh pair's two manifolds stay next to each other. Slots at or past the pair count are
+   +infinity: never touched. */
+uint2 PairSortKey( uint p ) { uint a = Pairs[p * 2]; return uint2( ( ( a & ~SGP_PAIR_SUB ) << 1 ) | ( a >> 31 ), Pairs[p * 2 + 1] ); }
+
+[numthreads( 64, 1, 1 )]
+void PairSort( uint3 id : SV_DispatchThreadID )
+{
+    uint i = id.x;
+    uint l = i ^ Push.u.x;
+    uint n = PairCount;
+    if ( l <= i || l >= n )
+        return;
+    uint2 ki = PairSortKey( i ), kl = PairSortKey( l );
+    if ( ki.x > kl.x || ( ki.x == kl.x && ki.y > kl.y ) )
+    {
+        uint a = Pairs[i * 2], b = Pairs[i * 2 + 1];
+        Pairs[i * 2] = Pairs[l * 2];
+        Pairs[i * 2 + 1] = Pairs[l * 2 + 1];
+        Pairs[l * 2] = a;
+        Pairs[l * 2 + 1] = b;
+    }
+}
+
+/* The same network inside a workgroup (groupshared, no dispatch per step): blocks of PAIR_SORT_BLOCK pairs. Push.u.x = 0:
+   sort each block completely (k = 2 .. BLOCK); else the network's step k > BLOCK, its masks below BLOCK (BLOCK/2 .. 1),
+   after physics.c recorded the masks >= BLOCK as PairSort passes. Slots past the pair count load as +infinity and are
+   never stored (they stay at the end: the sort is ascending). */
+#define PAIR_SORT_BLOCK 512u   /* 256 threads (WebGPU's default workgroup limit), two pairs each */
+groupshared uint SortA[PAIR_SORT_BLOCK];
+groupshared uint SortB[PAIR_SORT_BLOCK];
+
+uint2 SortKeyOf( uint a, uint b ) { return uint2( ( ( a & ~SGP_PAIR_SUB ) << 1 ) | ( a >> 31 ), b ); }
+
+void SortExchange( uint i, uint l )
+{
+    uint2 ki = SortKeyOf( SortA[i], SortB[i] ), kl = SortKeyOf( SortA[l], SortB[l] );
+    if ( ki.x > kl.x || ( ki.x == kl.x && ki.y > kl.y ) )
+    {
+        uint a = SortA[i], b = SortB[i];
+        SortA[i] = SortA[l]; SortB[i] = SortB[l];
+        SortA[l] = a; SortB[l] = b;
+    }
+}
+
+[numthreads( 256, 1, 1 )]
+void PairSortLocal( uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID )
+{
+    uint base = gid.x * PAIR_SORT_BLOCK;
+    uint n = PairCount;
+    uint t = tid.x;
+    [unroll]
+    for ( uint h = 0; h < 2u; ++h )
+    {
+        uint e = t + h * 256u, g = base + e;
+        SortA[e] = g < n ? Pairs[g * 2] : 0xFFFFFFFFu;
+        SortB[e] = g < n ? Pairs[g * 2 + 1] : 0xFFFFFFFFu;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint kfirst = Push.u.x == 0u ? 2u : PAIR_SORT_BLOCK * 2u;   /* (k > BLOCK: only its half masks remain) */
+    uint klast = Push.u.x == 0u ? PAIR_SORT_BLOCK : PAIR_SORT_BLOCK * 2u;
+    [loop]
+    for ( uint k = kfirst; k <= klast; k <<= 1 )
+    {
+        if ( Push.u.x == 0u )
+        {
+            /* the flip: pair t of the block's sub-blocks of k */
+            uint half = k >> 1, blk = t / half, off = t % half;
+            SortExchange( blk * k + off, blk * k + k - 1u - off );
+            GroupMemoryBarrierWithGroupSync();
+        }
+        [loop]
+        for ( uint j = ( Push.u.x == 0u ? k >> 2 : PAIR_SORT_BLOCK >> 1 ); j > 0u; j >>= 1 )
+        {
+            uint i = ( t / j ) * 2u * j + t % j;
+            SortExchange( i, i + j );
+            GroupMemoryBarrierWithGroupSync();
+        }
+    }
+    [unroll]
+    for ( uint h2 = 0; h2 < 2u; ++h2 )
+    {
+        uint e = t + h2 * 256u, g = base + e;
+        if ( g < n )
+        {
+            Pairs[g * 2] = SortA[e];
+            Pairs[g * 2 + 1] = SortB[e];
+        }
+    }
+}
+
+/* deterministic steps: one thread per pair, before EventContacts: the body pair's table slot (inserted by whichever pair
+   gets there first) records the smallest pair index touching it, so the same sub-manifold writes the record every run */
+[numthreads( TG, 1, 1 )]
+void EventClaim( uint3 id : SV_DispatchThreadID )
+{
+    uint p = id.x;
+    if ( !PairActive( p ) )
+        return;
+    uint a = PairA( p ), b = PairB( p );
+    if ( a == b )
+        return;
+    uint lo = min( a, b ), hi = max( a, b );
+    if ( hi >= 0xFFFFu )
+        return;
+    uint key = ( lo << 16 ) | hi;
+    uint cur = EvTable( Push.u.x );
+    bool full;
+    uint s = EvInsert( cur, key, full );
+    if ( s == SGP_NONE )
+        s = EvFind( cur, key );
+    if ( s == SGP_NONE )
+    {
+        if ( full )
+            InterlockedAdd( ExportDst[EVH_OVERFLOW], 1u );
+        return;
+    }
+    InterlockedMin( ExportDst[cur + s * SGP_EV_SLOT_WORDS + 10], p );
+}
+
+/* deterministic steps: the command queue is appended by many GPU threads in whatever order their atomics land. One
+   workgroup sorts the commands by a hash of their whole record (identical records are interchangeable) and one thread
+   applies them in that order (the queue's "last one wins" rules then hold in sorted order). Queues longer than the
+   sort block apply the rest in queue order after the sorted part. Push.u.z = the phase (as CmdApply). */
+#define CMD_SORT_BLOCK 1024u
+groupshared uint CmdKeyHi[CMD_SORT_BLOCK];
+groupshared uint CmdKeyLo[CMD_SORT_BLOCK];
+groupshared uint CmdIdx[CMD_SORT_BLOCK];
+
+void CmdSortExchange( uint i, uint l )
+{
+    if ( CmdKeyHi[i] > CmdKeyHi[l] || ( CmdKeyHi[i] == CmdKeyHi[l] && CmdKeyLo[i] > CmdKeyLo[l] ) )
+    {
+        uint h = CmdKeyHi[i], o = CmdKeyLo[i], x = CmdIdx[i];
+        CmdKeyHi[i] = CmdKeyHi[l]; CmdKeyLo[i] = CmdKeyLo[l]; CmdIdx[i] = CmdIdx[l];
+        CmdKeyHi[l] = h; CmdKeyLo[l] = o; CmdIdx[l] = x;
+    }
+}
+
+[numthreads( 256, 1, 1 )]
+void CmdApplyDet( uint3 tid : SV_GroupThreadID )
+{
+    uint n = CmdCount();
+    uint m = min( n, CMD_SORT_BLOCK );
+    uint t = tid.x;
+    [loop]
+    for ( uint e = t; e < CMD_SORT_BLOCK; e += 256u )
+    {
+        uint h1 = 2166136261u, h2 = 0x9747b28cu;
+        if ( e < m )
+        {
+            [loop]
+            for ( uint w = 0; w < SGP_CMD_WORDS4; ++w )
+            {
+                uint4 v = Cmds[1 + e * SGP_CMD_WORDS4 + w];
+                h1 = ( h1 ^ v.x ) * 16777619u; h1 = ( h1 ^ v.y ) * 16777619u; h1 = ( h1 ^ v.z ) * 16777619u; h1 = ( h1 ^ v.w ) * 16777619u;
+                h2 = ( h2 ^ ( v.x + 0x9E3779B9u ) ) * 0x85EBCA6Bu; h2 = ( h2 ^ ( v.y + 0x7F4A7C15u ) ) * 0x85EBCA6Bu;
+                h2 = ( h2 ^ ( v.z + 0x94D049BBu ) ) * 0xC2B2AE35u; h2 = ( h2 ^ ( v.w + 0x2545F491u ) ) * 0xC2B2AE35u;
+            }
+            CmdKeyHi[e] = h1; CmdKeyLo[e] = h2;
+        }
+        else
+        {
+            CmdKeyHi[e] = 0xFFFFFFFFu; CmdKeyLo[e] = 0xFFFFFFFFu;
+        }
+        CmdIdx[e] = e;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    [loop]
+    for ( uint k = 2; k <= CMD_SORT_BLOCK; k <<= 1 )
+    {
+        [loop]
+        for ( uint q = t; q < CMD_SORT_BLOCK / 2u; q += 256u )
+        {
+            uint half = k >> 1, blk = q / half, off = q % half;
+            CmdSortExchange( blk * k + off, blk * k + k - 1u - off );
+        }
+        GroupMemoryBarrierWithGroupSync();
+        [loop]
+        for ( uint j = k >> 2; j > 0u; j >>= 1 )
+        {
+            [loop]
+            for ( uint q2 = t; q2 < CMD_SORT_BLOCK / 2u; q2 += 256u )
+            {
+                uint i = ( q2 / j ) * 2u * j + q2 % j;
+                CmdSortExchange( i, i + j );
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+    }
+    if ( t != 0u )
+        return;
+    [loop]
+    for ( uint i = 0; i < m; ++i )
+        ApplyCommand( CmdIdx[i], Push.u.z );
+    [loop]
+    for ( uint r = m; r < n; ++r )
+        ApplyCommand( r, Push.u.z );
+}
+
+/* rollback (physics_module.c): the warm-start table packed as (slot, key, 16 floats) records, used slots only, so a saved
+   tick holds what the step stored rather than the table's capacity. Records at ExportDst[Push.v.x + 4 ..], their count at
+   ExportDst[Push.v.x] (zeroed before HashPack). Order is the atomics'; positions travel with the records, so unpacking
+   gives the table back bit for bit. */
+[numthreads( TG, 1, 1 )]
+void HashPack( uint3 id : SV_DispatchThreadID )
+{
+    uint s = id.x;
+    if ( s >= (uint)HashCap )
+        return;
+    uint key = HashKeys[s];
+    if ( key == 0xFFFFFFFFu )
+        return;
+    uint base = Push.v.x, i;
+    InterlockedAdd( ExportDst[base], 1u, i );
+    if ( i >= Push.v.y )
+        return;
+    uint o = base + 4u + i * 18u;
+    ExportDst[o] = s;
+    ExportDst[o + 1] = key;
+    [unroll]
+    for ( uint k = 0; k < 16u; ++k )
+        ExportDst[o + 2 + k] = asuint( HashData[s * 16u + k] );
+}
+
+[numthreads( TG, 1, 1 )]
+void HashUnpack( uint3 id : SV_DispatchThreadID )
+{
+    uint base = Push.v.x;
+    uint n = min( ExportDst[base], Push.v.y );
+    if ( id.x >= n )
+        return;
+    uint o = base + 4u + id.x * 18u;
+    uint s = ExportDst[o];
+    if ( s >= (uint)HashCap )
+        return;
+    HashKeys[s] = ExportDst[o + 1];
+    [unroll]
+    for ( uint k = 0; k < 16u; ++k )
+        HashData[s * 16u + k] = asfloat( ExportDst[o + 2 + k] );
 }

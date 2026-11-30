@@ -151,6 +151,16 @@ static class Symbols
 		"iChannelTime","iChannelResolution","iSampleRate","Texture","DataTexture","OnStart","OnUpdate","OnFixedUpdate",
 		"OnDestroy","OnRenderPixel","OnUpAt","OnPhysicsStep","OnAudio","OnParticle","OnCollisionStart","OnCollisionStop","mainCompute","mainImage",
 		"OnPhysicsBody","PhysicsBodyBounds","ShouldDraw","TraceBounds","shared","sgBarrier","sgKernelCount","sgLocalIndex","sgGroupIndex","sgGroupSize","sgGroupCount",
+		// keywords of the languages the GLSL is translated to later (MoltenVK's MSL, C++ for CPU components, HLSL, the
+		// web's WGSL): valid in GLSL, but a name like `auto` fails the Metal pipeline at load, with no source location
+		"auto","register","template","typename","namespace","using","class","public","private","protected","virtual",
+		"operator","new","delete","this","friend","explicit","mutable","static_cast","dynamic_cast","reinterpret_cast",
+		"const_cast","decltype","constexpr","nullptr","noexcept","alignas","alignof","typeid","throw","try","catch",
+		"kernel","vertex","fragment","device","constant","thread","threadgroup","metal","half","char","short","long",
+		"unsigned","signed","enum","union","typedef","extern","goto","sizeof","volatile","default","bool2","float2",
+		"float3","float4","int2","int3","int4","uint2","uint3","uint4","half2","half3","half4","array","texture","sampler",
+		"let","var","fn","loop","override","ptr","storage","workgroup","function","private_","uniform_","bitcast","select",
+		"groupshared","cbuffer","tbuffer","string","static","inline","line","point","triangle","matrix","vector","packoffset",
 	};
 
 	/// <summary>A safe GLSL identifier for a user name (locals, parameters, functions).</summary>

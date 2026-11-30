@@ -1,0 +1,15 @@
+{
+  "info": {
+    "name": "Net Arena",
+    "description": "State sync in a few lines: four players push physics crates around. The host simulates; each client predicts its own pawn ([Predicted]) and sees the others smoothly ([Sync( SyncFlags.Interpolate )])."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "physics": { "maxBodies": 256 },
+    "net": { "mode": "sync", "snapshotRate": 30, "replicate": ["components", "physics"] }
+  }
+}

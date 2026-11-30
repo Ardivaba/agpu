@@ -5,7 +5,7 @@
  * What the GPU sees: the touch block, SG_TOUCH_TEXELS RGBA32F texels in the local player's input row of sg_players
  * (row 4p+3, texels SG_TOUCH_TEXEL0..), read by shaders/include/sgpu.glsl sgTouch* and by CPU components through
  * comp_cpu_frame.touch (shaders/components/sgpu_cpu.hpp). Layout (k = texel index inside the block):
- *   0  count, flags (1 touch screen, 2 controls shown, 4 mouse emulation, 8 the game asked for the keyboard, 16 a UI text field has the focus), stick x, stick y (-1..1, y up)
+ *   0  count, flags (1 touch screen, 2 controls shown, 4 mouse emulation, 8 the game asked for the keyboard, 16 a UI text field has the focus, 32/64/128/256 the game hid the stick / buttons / menu / look area), stick x, stick y (-1..1, y up)
  *   1  gravity xyz (m/s^2, screen axes), valid      2  acceleration xyz, valid      3  rotation rate xyz (rad/s), valid
  *   4  tap: x, y, taps (0 none this frame, 1 single, 2 double), -
  *   5  swipe: direction x, y (unit, y up), speed (px/s), happened
@@ -41,6 +41,8 @@ uint32_t     sg_touch_overlay(sg_game* g, void* dst);
 sg_pipeline* sg_touch_pipeline(sg_game* g);
 /* GPU event 34 (sgShowKeyboard): a = 1 show, 0 hide. */
 void sg_touch_keyboard_event(sg_game* g, uint32_t show);
+/* GPU event 35 (sgSetTouchControls): a = controls (1 stick, 2 buttons, 4 menu, 8 look area), b = 1 show / 0 hide. */
+void sg_touch_controls_event(sg_game* g, uint32_t mask, uint32_t show);
 /* Every finger cancelled, every key the controls hold released (sg_input_focus_lost). */
 void sg_touch_cancel_all(sg_game* g);
 void sg_touch_free(sg_game* g);

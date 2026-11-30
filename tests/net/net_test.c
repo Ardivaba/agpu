@@ -5,11 +5,17 @@
  *   net_test --host <port>    two-process test, host side (prints "PORT <n>" once bound)
  *   net_test --client <port>  two-process test, client side
  */
+#if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 #include <mmsystem.h>
+#else
+#include <time.h>
+#include <unistd.h>
+static void Sleep(unsigned ms) { usleep(ms * 1000u); }
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,11 +28,17 @@ static int g_failures;
 
 static double now_ms(void)
 {
+#if defined(_WIN32)
     static LARGE_INTEGER f;
     LARGE_INTEGER t;
     if (!f.QuadPart) QueryPerformanceFrequency(&f);
     QueryPerformanceCounter(&t);
     return (double)t.QuadPart * 1000.0 / (double)f.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+#endif
 }
 
 static uint64_t g_rng = 0x1234567887654321ull;
@@ -67,6 +79,9 @@ typedef struct rec {
     /* messages */
     uint32_t msg_next[32];
     int      msg_err;
+    /* unreliable datagrams */
+    uint32_t dgram_count[32];
+    int      dgram_err;
 } rec;
 
 static void input_bytes(uint32_t slot, uint64_t tick, uint8_t* out)
@@ -118,6 +133,8 @@ static void cb_snapshot(void* u, uint64_t tick, const void* bytes, uint32_t len)
     memcpy(r->last_snap, bytes, len);
     r->last_snap_len = len;
 }
+/* every 10th message is big (5..7 KB: split into parts and reassembled) */
+static uint32_t msg_len(uint32_t seq) { return seq % 10 == 9 ? 5000 + (seq * 211) % 2000 : 4 + (seq * 37) % 900; }
 static void cb_message(void* u, uint32_t slot, const void* bytes, uint32_t len)
 {
     rec* r = (rec*)u;
@@ -127,7 +144,7 @@ static void cb_message(void* u, uint32_t slot, const void* bytes, uint32_t len)
     if (seq != r->msg_next[slot]) { r->msg_err++; printf("  [%s] message from %u: got %u want %u\n", r->label, slot, seq, r->msg_next[slot]); }
     const uint8_t* b = (const uint8_t*)bytes;
     for (uint32_t i = 4; i < len; i++) if (b[i] != (uint8_t)(seq + i)) { r->msg_err++; break; }
-    if (len != 4 + (seq * 37) % 900) r->msg_err++;
+    if (len != msg_len(seq)) r->msg_err++;
     r->msg_next[slot] = seq + 1;
 }
 static void cb_disconnected(void* u, uint32_t reason)
@@ -136,11 +153,20 @@ static void cb_disconnected(void* u, uint32_t reason)
     r->disconnected++; r->disc_reason = reason; r->connected = 0;
 }
 
-static const sg_netc_callbacks CB = { cb_connected, cb_joined, cb_left, cb_input, cb_snapshot, cb_message, cb_disconnected };
+static void cb_datagram(void* u, uint32_t slot, const void* bytes, uint32_t len)
+{
+    rec* r = (rec*)u;
+    const uint8_t* b = (const uint8_t*)bytes;
+    if (len < 2 || slot >= 32) { r->dgram_err++; return; }
+    for (uint32_t i = 1; i < len; i++) if (b[i] != (uint8_t)(b[0] + i)) { r->dgram_err++; return; }
+    r->dgram_count[slot]++;
+}
+
+static const sg_netc_callbacks CB = { cb_connected, cb_joined, cb_left, cb_input, cb_snapshot, cb_message, cb_disconnected, cb_datagram };
 
 static void make_message(uint32_t seq, uint8_t* buf, uint32_t* len)
 {
-    *len = 4 + (seq * 37) % 900;
+    *len = msg_len(seq);
     memcpy(buf, &seq, 4);
     for (uint32_t i = 4; i < *len; i++) buf[i] = (uint8_t)(seq + i);
 }
@@ -355,11 +381,15 @@ static void test_session(void)
     /* --- inputs + reliable messages under loss */
     {
         const int TICKS = 600, MSGS = 150;
-        uint8_t in[INPUT_SIZE], mb[1024];
+        uint8_t in[INPUT_SIZE], mb[8192], dg[600];
         uint32_t ml;
         uint32_t sent_host = 0, sent_cl[3] = { 0, 0, 0 };
         for (int t = 1; t <= TICKS; t++) {
+            uint32_t dl = 2 + (uint32_t)(t * 13) % 590;
+            for (uint32_t k = 0; k < dl; k++) dg[k] = (uint8_t)(t + k);
+            CHECK(sg_netc_send_datagram(host.net, -1, dg, dl) == SG_OK, "host send_datagram");
             for (int i = 0; i < 3; i++) {
+                CHECK(sg_netc_send_datagram(cl[i]->net, 0, dg, dl) == SG_OK, "client send_datagram");
                 input_bytes(cl[i]->slot, (uint64_t)t, in);
                 CHECK(sg_netc_send_input(cl[i]->net, (uint64_t)t, in, INPUT_SIZE) == SG_OK, "send_input");
                 if (sent_cl[i] < (uint32_t)MSGS && (t % 3) == 0) {
@@ -387,6 +417,13 @@ static void test_session(void)
         CHECK(host.input_content_err == 0, "input content errors %d", host.input_content_err);
         CHECK(st.inputs_duplicate > 0, "redundant inputs were deduplicated (%llu)", (unsigned long long)st.inputs_duplicate);
         CHECK(host.msg_err == 0 && c1.msg_err == 0 && c2.msg_err == 0 && c3.msg_err == 0, "message order/content errors");
+        for (int i = 0; i < 3; i++) {   /* 20% loss each way: most datagrams arrive, intact, none twice too often */
+            uint32_t up = host.dgram_count[cl[i]->slot], down = cl[i]->dgram_count[0];
+            CHECK(up > TICKS * 6 / 10 && up < TICKS * 11 / 10 && down > TICKS * 6 / 10 && down < TICKS * 11 / 10,
+                  "datagrams slot %u: %u up, %u down of %d", cl[i]->slot, up, down, TICKS);
+        }
+        CHECK(host.dgram_err == 0 && c1.dgram_err == 0 && c2.dgram_err == 0 && c3.dgram_err == 0, "datagram content errors");
+        printf("  datagrams ok (slot %u: %u up, %u down of %d)\n", c1.slot, host.dgram_count[c1.slot], c1.dgram_count[0], TICKS);
         printf("  inputs ok (dupes dropped %llu), messages ok (%u each way per client)\n", (unsigned long long)st.inputs_duplicate, sent_host);
         sg_netc_stats cs;
         sg_netc_stats_get(c1.net, &cs);
@@ -557,6 +594,137 @@ static void test_shutdown_and_ipv6(void)
     sg_netc_destroy(c.net);
 }
 
+/* ------------------------------------------------------------------ stalls (a slow first load) */
+
+/* A client that stops polling past the timeout (its game was loading) is dropped by the host; when it polls again it is
+   told at once (DISCONNECT, reason TIMEOUT) instead of waiting out its own timeout, and a fresh join gets back in.
+   A host that stalls doesn't drop anyone for its own silence. */
+static void test_stalls(void)
+{
+    printf("stalls: client loading 2.5 s past the timeout, then rejoin; host stall\n");
+    rec host, c;
+    memset(&host, 0, sizeof host); memset(&c, 0, sizeof c);
+    host.label = "host"; c.label = "slow";
+    sg_netc_config hc = base_config();
+    hc.max_players = 2;
+    hc.timeout_ms = 1500;
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    cc.timeout_ms = 1500;
+    CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "join");
+    c.polling = 1;
+    rec* rs[2] = { &host, &c };
+    CHECK(pump_until(rs, 2, 5000, all_connected), "connected");   /* (a loaded machine: generous) */
+    uint32_t slot = c.slot;
+    c.polling = 0;
+    pump(rs, 2, 2500);                                     /* the client "loads": the host drops it */
+    CHECK(host.left[slot] == 1 && host.left_reason[slot] == SG_NETC_REASON_TIMEOUT, "host dropped the silent client (%d, %u)", host.left[slot], host.left_reason[slot]);
+    c.polling = 1;
+    double t0 = now_ms();
+    while (!c.disconnected && now_ms() - t0 < 1000) { poll_all(rs, 2); Sleep(1); }
+    CHECK(c.disconnected && c.disc_reason == SG_NETC_REASON_TIMEOUT && now_ms() - t0 < 500, "client told within %.0f ms (reason %u)", now_ms() - t0, c.disc_reason);
+    sg_netc_destroy(c.net);                                /* what net_module's retry does */
+    c.net = NULL; c.connected = 0; c.disconnected = 0;
+    CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "rejoin");
+    CHECK(pump_until(rs, 2, 2000, all_connected), "rejoined (slot %u)", c.slot);
+    /* the host stalls past the timeout: the client times it out (it can't know), but the host keeps the client */
+    host.polling = 0;
+    Sleep(2000);
+    host.polling = 1;
+    int left_before = host.left[c.slot];
+    pump(rs, 1, 50);                                        /* only the host polls: its stall must not drop the client */
+    CHECK(host.left[c.slot] == left_before, "a host stall dropped nobody");
+    printf("  ok (rejoined into slot %u)\n", c.slot);
+    sg_netc_destroy(c.net);
+    sg_netc_destroy(host.net);
+}
+
+/* A client stuck for 3 s (twice the timeout: a load, a long re-simulation) stays in: its keepalive thread keeps telling
+   the host it's alive. The same for a stuck host. */
+static void test_keepalive(void)
+{
+    printf("keepalive: client and host stuck 3 s each (timeout 1.5 s)\n");
+    rec host, c;
+    memset(&host, 0, sizeof host); memset(&c, 0, sizeof c);
+    host.label = "host"; c.label = "stuck";
+    sg_netc_config hc = base_config();
+    hc.timeout_ms = 1500;
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    cc.timeout_ms = 1500;
+    CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "join");
+    c.polling = 1;
+    rec* rs[2] = { &host, &c };
+    CHECK(pump_until(rs, 2, 5000, all_connected), "connected");   /* (a loaded machine: generous) */
+    uint32_t slot = c.slot;
+    c.polling = 0;
+    pump(rs, 2, 3000);                                    /* client stuck, host polling */
+    CHECK(host.left[slot] == 0, "host kept the stuck client");
+    c.polling = 1;
+    host.polling = 0;
+    pump(rs, 2, 3000);                                    /* host stuck, client polling */
+    CHECK(!c.disconnected, "client kept the stuck host");
+    host.polling = 1;
+    pump(rs, 2, 300);
+    CHECK(host.left[slot] == 0 && !c.disconnected && c.connected, "still one session");
+    printf("  ok\n");
+    sg_netc_destroy(c.net);
+    sg_netc_destroy(host.net);
+}
+
+/* Rollback's traffic beside a correction stream: 60 datagrams/s (900 B) each way while the host sends 800 KB snapshots
+   twice a second (2 MB/s cap). Every datagram must arrive within the second it was sent (none held behind fragments). */
+static void test_datagrams_beside_snapshots(void)
+{
+    printf("datagrams beside 800 KB snapshots: 60/s each way for 3 s\n");
+    rec host, c;
+    memset(&host, 0, sizeof host); memset(&c, 0, sizeof c);
+    host.label = "host"; c.label = "dg";
+    sg_netc_config hc = base_config();
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "join");
+    c.polling = 1;
+    rec* rs[2] = { &host, &c };
+    CHECK(pump_until(rs, 2, 5000, all_connected), "connected");
+    uint8_t* snap = (uint8_t*)malloc(800 * 1024);
+    uint8_t dg[900];
+    for (int i = 0; i < 900; i++) dg[i] = (uint8_t)(7 + i);
+    double t0 = now_ms(), next = t0, nsnap = t0;
+    int frames = 0, worst = 1000;
+    uint32_t last_up = 0, last_down = 0;
+    while (now_ms() - t0 < 3000) {
+        while (now_ms() < next) Sleep(1);
+        next += 1000.0 / 60;
+        poll_all(rs, 2);
+        sg_netc_send_datagram(c.net, 0, dg, sizeof dg);
+        sg_netc_send_datagram(host.net, -1, dg, sizeof dg);
+        if (now_ms() >= nsnap) { nsnap += 500; fill_random(snap, 800 * 1024); sg_netc_send_snapshot(host.net, (uint64_t)frames, snap, 800 * 1024); }
+        if (++frames % 60 == 0) {
+            uint32_t up = host.dgram_count[c.slot] - last_up, down = c.dgram_count[0] - last_down;
+            if ((int)up < worst) worst = (int)up;
+            if ((int)down < worst) worst = (int)down;
+            last_up = host.dgram_count[c.slot]; last_down = c.dgram_count[0];
+        }
+    }
+    pump(rs, 2, 100);
+    CHECK(worst >= 55, "worst second: %d of 60 datagrams", worst);
+    CHECK(c.snap_count >= 4, "snapshots kept flowing (%llu)", (unsigned long long)c.snap_count);
+    printf("  ok (worst second %d/60, %llu snapshots)\n", worst, (unsigned long long)c.snap_count);
+    free(snap);
+    sg_netc_destroy(c.net);
+    sg_netc_destroy(host.net);
+}
+
 /* ------------------------------------------------------------------ bandwidth cap */
 
 static void test_bandwidth(void)
@@ -575,7 +743,7 @@ static void test_bandwidth(void)
     CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "join");
     c.polling = 1;
     rec* rs[2] = { &host, &c };
-    CHECK(pump_until(rs, 2, 2000, all_connected), "connected");
+    CHECK(pump_until(rs, 2, 5000, all_connected), "connected");   /* (a loaded machine: generous) */
     uint32_t len = 400000;
     uint8_t* snap = (uint8_t*)malloc(len);
     sg_netc_stats a, b;
@@ -602,6 +770,48 @@ static void test_bandwidth(void)
     sg_netc_destroy(c.net);
     sg_netc_destroy(host.net);
     free(c.last_snap);
+}
+
+/* per-client snapshots (interest management, sg_netc_send_snapshot_to): two clients get different streams, each
+   delta'd against its own baseline, and a shared snapshot still reaches both */
+static void test_per_client(void)
+{
+    printf("per-client snapshots: two clients, own streams, then a shared one\n");
+    rec host, a, b;
+    memset(&host, 0, sizeof host); memset(&a, 0, sizeof a); memset(&b, 0, sizeof b);
+    host.label = "host"; a.label = "pa"; b.label = "pb";
+    sg_netc_config hc = base_config();
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    CHECK(sg_netc_join(&cc, addr, 0, &a.net) == SG_OK && sg_netc_join(&cc, addr, 0, &b.net) == SG_OK, "join");
+    a.polling = b.polling = 1;
+    rec* rs[3] = { &host, &a, &b };
+    CHECK(pump_until(rs, 3, 2000, all_connected), "connected");
+    const uint32_t len = 200000;
+    uint8_t* sa = (uint8_t*)calloc(len, 1);
+    uint8_t* sb = (uint8_t*)calloc(len, 1);
+    for (uint64_t tick = 1; tick <= 40; tick++) {
+        for (uint32_t i = 0; i < 64; i++) { sa[(tick * 977 + i) % len] = (uint8_t)(tick + i); sb[(tick * 131 + i) % len] = (uint8_t)(200 - tick); }
+        sa[0] = 'A'; sb[0] = 'B';
+        CHECK(sg_netc_send_snapshot_to(host.net, a.slot, tick, sa, len) == SG_OK, "send to a");
+        CHECK(sg_netc_send_snapshot_to(host.net, b.slot, tick, sb, len) == SG_OK, "send to b");
+        pump(rs, 3, 30);
+    }
+    pump(rs, 3, 500);
+    CHECK(a.snap_count > 5 && b.snap_count > 5, "own snapshots received a %llu b %llu", (unsigned long long)a.snap_count, (unsigned long long)b.snap_count);
+    CHECK(a.last_snap && a.last_snap_len == len && memcmp(a.last_snap, sa, len) == 0, "client a's newest is its own, byte for byte");
+    CHECK(b.last_snap && b.last_snap_len == len && memcmp(b.last_snap, sb, len) == 0, "client b's newest is its own, byte for byte");
+    memset(sa, 7, len);
+    CHECK(sg_netc_send_snapshot(host.net, 41, sa, len) == SG_OK, "shared");
+    pump(rs, 3, 600);
+    CHECK(a.last_snap_tick == 41 && b.last_snap_tick == 41 && memcmp(a.last_snap, sa, len) == 0 && memcmp(b.last_snap, sa, len) == 0, "the shared snapshot reaches both");
+    CHECK(a.snap_err == 0 && b.snap_err == 0, "no snapshot errors");
+    free(sa); free(sb);
+    sg_netc_destroy(a.net); sg_netc_destroy(b.net); sg_netc_destroy(host.net);
+    free(a.last_snap); free(b.last_snap);
 }
 
 /* ------------------------------------------------------------------ two-process test */
@@ -727,19 +937,139 @@ static int tp_client(uint16_t port)
     return 1;
 }
 
+/* ------------------------------------------------------------------ join codes + LAN discovery */
+
+#include "net_lan.h"
+
+static void test_codes_lan(void)
+{
+    printf("join codes + LAN discovery\n");
+    static const struct { const char* addr; uint16_t port; uint32_t len; } cases[] = {
+        { "192.168.1.5", 27015, 4 }, { "192.168.255.254", 27030, 4 }, { "192.168.0.1", 27031, 10 }, { "10.0.0.7", 27015, 7 },
+        { "172.20.10.2", 27022, 7 }, { "8.8.4.4", 27023, 10 }, { "127.0.0.1", 9000, 10 }, { "255.255.255.255", 65535, 10 },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char code[16], ip[16];
+        uint16_t port = 0;
+        uint32_t n = sg_net_code_encode(cases[i].addr, cases[i].port, code);
+        CHECK(n == cases[i].len, "%s:%u -> %u letters (%s)", cases[i].addr, cases[i].port, n, code);
+        CHECK(sg_net_code_decode(code, ip, &port) && !strcmp(ip, cases[i].addr) && port == cases[i].port, "%s decodes to %s:%u", code, ip, port);
+        char link[64];
+        snprintf(link, sizeof link, "https://x.example/play?join=%s&name=a", code);
+        CHECK(sg_net_code_decode(link, ip, &port) && port == cases[i].port, "link %s", link);
+        uint32_t packed[2]; char back[16];
+        CHECK(sg_net_code_pack(code, packed) && sg_net_code_unpack(packed, back) == n && !strcmp(back, code), "pack %s", code);
+    }
+    char ip[16];
+    CHECK(!sg_net_code_decode("1.2.3.4:5", ip, NULL) && !sg_net_code_decode("HELLO0", ip, NULL), "non-codes rejected");
+    CHECK(sg_net_code_decode("k7qp", ip, NULL) && sg_net_code_decode("K7-QP", ip, NULL), "case and dashes ignored");
+
+    /* two hosts and a listener on this machine, all on the shared discovery port */
+    sg_net_lan *h1 = sg_net_lan_open(), *h2 = sg_net_lan_open(), *l = sg_net_lan_open();
+    CHECK(h1 && h2 && l, "discovery port shared");
+    if (!h1 || !h2 || !l) { sg_net_lan_close(h1); sg_net_lan_close(h2); sg_net_lan_close(l); return; }
+    sg_net_lan_announce a;
+    memset(&a, 0, sizeof a);
+    snprintf(a.name, sizeof a.name, "alpha"); a.port = 27015; a.players = 1; a.max_players = 8; a.content_hash = 77;
+    sg_net_lan_set_announce(h1, &a);
+    snprintf(a.name, sizeof a.name, "beta"); a.port = 27016; a.players = 3; a.content_hash = 78; a.room_state = 1;
+    sg_net_lan_set_announce(h2, &a);
+    sg_net_lan_query(l);
+    sg_net_lan_game g[8];
+    uint32_t n = 0;
+    double end = now_ms() + 2500;
+    while (now_ms() < end) {
+        sg_net_lan_poll(h1); sg_net_lan_poll(h2); sg_net_lan_poll(l);
+        n = sg_net_lan_games(l, g, 8, 77);
+        if (n >= 2) break;
+        Sleep(5);
+    }
+    int alpha = 0, beta = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (!strcmp(g[i].name, "alpha")) alpha = g[i].same_game && g[i].max_players == 8 && strstr(g[i].address, ":27015");
+        if (!strcmp(g[i].name, "beta")) beta = !g[i].same_game && g[i].players == 3 && g[i].room_state == 1;
+    }
+    CHECK(alpha && beta, "listener saw %u games (alpha %d, beta %d)", n, alpha, beta);
+    printf("  codes ok, LAN: %u games seen (%s)\n", n, n ? g[0].address : "-");
+    sg_net_lan_close(h1); sg_net_lan_close(h2); sg_net_lan_close(l);
+#if defined(__APPLE__)
+    /* Bonjour alone (no broadcast), as an iOS app without the multicast entitlement */
+    setenv("SGPU_NET_LAN_NO_BROADCAST", "1", 1);
+    h1 = sg_net_lan_open(); l = sg_net_lan_open();
+    unsetenv("SGPU_NET_LAN_NO_BROADCAST");
+    CHECK(h1 && l, "Bonjour-only discovery opens");
+    if (!h1 || !l) { sg_net_lan_close(h1); sg_net_lan_close(l); return; }
+    snprintf(a.name, sizeof a.name, "gamma"); a.port = 27019; a.players = 2; a.content_hash = 77; a.room_state = 0;
+    snprintf(a.code, sizeof a.code, "K7QP");
+    sg_net_lan_set_announce(h1, &a);
+    sg_net_lan_query(l);
+    int gamma = 0;
+    double t0 = now_ms();
+    end = t0 + 5000;
+    while (now_ms() < end && !gamma) {
+        sg_net_lan_poll(h1); sg_net_lan_poll(l);
+        n = sg_net_lan_games(l, g, 8, 77);
+        for (uint32_t i = 0; i < n; i++)
+            if (!strcmp(g[i].name, "gamma")) gamma = g[i].same_game && g[i].players == 2 && !strcmp(g[i].code, "K7QP") && strstr(g[i].address, ":27019") != NULL;
+        Sleep(5);
+    }
+    CHECK(gamma, "Bonjour: the listener saw gamma (%u games)", n);
+    printf("  Bonjour: gamma seen after %.0f ms\n", now_ms() - t0);
+    sg_net_lan_close(h1); sg_net_lan_close(l);
+
+    /* our own mDNS (what Android, Linux, Windows use) against Apple's Bonjour, both ways: no broadcast anywhere */
+    for (int dir = 0; dir < 2; dir++) {
+        setenv("SGPU_NET_LAN_NO_BROADCAST", "1", 1);
+        if (dir == 0) setenv("SGPU_NET_LAN_MDNS", "1", 1);
+        h1 = sg_net_lan_open();                            /* dir 0: host on our mDNS, dir 1: host on Bonjour */
+        if (dir == 0) unsetenv("SGPU_NET_LAN_MDNS"); else setenv("SGPU_NET_LAN_MDNS", "1", 1);
+        l = sg_net_lan_open();
+        unsetenv("SGPU_NET_LAN_MDNS");
+        unsetenv("SGPU_NET_LAN_NO_BROADCAST");
+        CHECK(h1 && l, "mDNS interop %d opens", dir);
+        if (!h1 || !l) { sg_net_lan_close(h1); sg_net_lan_close(l); continue; }
+        snprintf(a.name, sizeof a.name, dir ? "bonjour-host" : "mdns-host"); a.port = (uint16_t)(27020 + dir); a.players = 3;
+        sg_net_lan_set_announce(h1, &a);
+        sg_net_lan_query(l);
+        int seen = 0;
+        t0 = now_ms();
+        while (now_ms() < t0 + 6000 && !seen) {
+            sg_net_lan_poll(h1); sg_net_lan_poll(l);
+            n = sg_net_lan_games(l, g, 8, 77);
+            for (uint32_t i = 0; i < n; i++) if (!strcmp(g[i].name, a.name) && g[i].players == 3 && g[i].same_game) seen = 1;
+            Sleep(5);
+        }
+        CHECK(seen, "%s seen by %s", a.name, dir ? "our mDNS" : "Bonjour");
+        printf("  %s -> %s: seen after %.0f ms\n", dir ? "Bonjour host" : "our mDNS host", dir ? "our mDNS listener" : "Bonjour listener", now_ms() - t0);
+        sg_net_lan_close(h1); sg_net_lan_close(l);
+    }
+#endif
+}
+
 /* ------------------------------------------------------------------ main */
 
 int main(int argc, char** argv)
 {
+#if defined(_WIN32)
     timeBeginPeriod(1);
+#endif
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc >= 3 && strcmp(argv[1], "--host") == 0) return tp_host((uint16_t)atoi(argv[2]));
     if (argc >= 3 && strcmp(argv[1], "--client") == 0) return tp_client((uint16_t)atoi(argv[2]));
     double t0 = now_ms();
+    /* the timeout tests model a vanished peer by not polling it: without the keepalive thread (that's a stuck peer,
+       which test_keepalive covers) */
+    setenv("SGPU_NET_NO_KEEPALIVE", "1", 1);
     test_codec();
+    test_codes_lan();
     test_session();
     test_shutdown_and_ipv6();
+    test_stalls();
+    test_datagrams_beside_snapshots();
+    unsetenv("SGPU_NET_NO_KEEPALIVE");
+    test_keepalive();
     test_bandwidth();
+    test_per_client();
     printf("%s (%d failures, %.1f s)\n", g_failures ? "FAILED" : "ALL PASSED", g_failures, (now_ms() - t0) / 1000.0);
     return g_failures ? 1 : 0;
 }

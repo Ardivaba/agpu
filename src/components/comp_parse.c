@@ -185,6 +185,27 @@ static bool eval_default(const char* text, comp_field* f)
 
 typedef struct scan { char* s; size_t len, i; int line; } scan;
 
+/* "//@ net rollback|sync|local|default [keeplocal] [rate=N] [radius=N] [relevance=Method]" */
+static void parse_net_meta(comp_file* f, const char* v)
+{
+    char tok[96];
+    while (*v) {
+        while (*v == ' ' || *v == '\t') v++;
+        size_t n = 0;
+        while (*v && *v != ' ' && *v != '\t' && n < sizeof tok - 1) tok[n++] = *v++;
+        tok[n] = 0;
+        if (!n) break;
+        if (strcmp(tok, "rollback") == 0) f->net_mode = COMP_NET_ROLLBACK;
+        else if (strcmp(tok, "sync") == 0) f->net_mode = COMP_NET_SYNC;
+        else if (strcmp(tok, "local") == 0) f->net_mode = COMP_NET_LOCAL;
+        else if (strcmp(tok, "default") == 0) f->net_mode = COMP_NET_DEFAULT;
+        else if (strcmp(tok, "keeplocal") == 0) f->net_keep_local = true;
+        else if (strncmp(tok, "rate=", 5) == 0) f->net_rate = (float)atof(tok + 5);
+        else if (strncmp(tok, "radius=", 7) == 0) f->net_radius = (float)atof(tok + 7);
+        else if (strncmp(tok, "relevance=", 10) == 0) snprintf(f->net_relevance, sizeof f->net_relevance, "%s", tok + 10);
+    }
+}
+
 /* Skips whitespace, comments and preprocessor lines; collects //@ metadata. */
 static void skip_trivia(scan* sc, comp_file* f)
 {
@@ -217,6 +238,25 @@ static void skip_trivia(scan* sc, comp_file* f)
                 else if (strcmp(key, "order") == 0) f->order = atoi(val);
                 else if (strcmp(key, "cpu") == 0) f->cpu = true;
                 else if (strcmp(key, "mixed") == 0) f->mixed = true;
+                else if (strcmp(key, "net") == 0) parse_net_meta(f, val);
+                else if (strcmp(key, "netinput") == 0) {
+                    /* the whole line (the field list can be longer than val holds) */
+                    size_t L = sc->i - st - 3, at = 0;
+                    const char* raw = sc->s + st + 3;
+                    while (at < L && (raw[at] == ' ' || raw[at] == '\t')) at++;
+                    at += 8;   /* "netinput" */
+                    while (at < L && (raw[at] == ' ' || raw[at] == '\t')) at++;
+                    free(f->net_input);
+                    f->net_input = malloc(L - at + 1);
+                    if (f->net_input) {
+                        memcpy(f->net_input, raw + at, L - at);
+                        f->net_input[L - at] = 0;
+                        const char* w = strstr(f->net_input, " words=");
+                        const char* b = strstr(f->net_input, " bits=");
+                        f->net_input_words = w ? (uint32_t)atoi(w + 7) : 0;
+                        f->net_input_bits = b ? (uint32_t)atoi(b + 6) : 0;
+                    }
+                }
             }
             continue;
         }
@@ -316,9 +356,15 @@ static bool parse_attrs(scan* sc, comp_field* fld, const char* rel, sg_str* diag
         else if (strcmp(a.name, "Buffer") == 0) fld->buffer = true;
         else if (strcmp(a.name, "Shared") == 0) fld->shared = true;
         else if (strcmp(a.name, "Sync") == 0 || strcmp(a.name, "Net") == 0) { /* accepted (replicated by default) */ }
+        else if (strcmp(a.name, "Interpolate") == 0) fld->interpolate = true;
+        else if (strcmp(a.name, "FromOwner") == 0) fld->from_owner = true;
+        else if (strcmp(a.name, "Reliable") == 0) fld->reliable = true;
+        else if (strcmp(a.name, "NetHash") == 0) fld->net_hash = true;
+        else if (strcmp(a.name, "SyncRate") == 0) fld->sync_rate = a.argc ? (float)atof(a.args[0]) : 0.0f;
         else {
             static const char* known[] = { "Range", "Step", "Color", "Title", "Group", "Description", "Hide", "ReadOnly", "Order", "Owner", "Predicted", "Cpu",
-                                           "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel", "Options" };
+                                           "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel", "Options",
+                                           "Interpolate", "FromOwner", "Reliable", "NetHash", "SyncRate" };
             bool ok = false;
             for (size_t k = 0; k < sizeof known / sizeof known[0]; k++) if (strcmp(known[k], a.name) == 0) ok = true;
             if (!ok) diagf(diag, rel, sc->line, "warning", "unknown attribute '%s' (kept in the schema)", a.name);
@@ -488,8 +534,9 @@ static bool parse_method(const scan* sc, comp_file* f, const comp_field* attrs, 
                 else if (strcmp(to, "Owner") == 0) m.rpc_to = COMP_RPC_OWNER;
                 else if (strcmp(to, "Others") == 0) m.rpc_to = COMP_RPC_OTHERS;
                 else if (strcmp(to, "Host") == 0) m.rpc_to = COMP_RPC_HOST;
-                else { diagf(diag, rel, line, "error", "[Rpc] '%s': unknown target '%s' (Owner, Others, All or Host)", name, to); return false; }
+                else if (strcmp(to, "Unreliable") != 0) { diagf(diag, rel, line, "error", "[Rpc] '%s': unknown target '%s' (Owner, Others, All or Host)", name, to); return false; }
             }
+            for (int k = 0; k < rpc->argc; k++) if (strcmp(attr_word(rpc->args[k]), "Unreliable") == 0) m.unreliable = true;
         }
         uint32_t words = 0;
         for (uint32_t k = 0; k < np; k++) {
@@ -624,6 +671,7 @@ static void compute_layout(comp_file* f)
     f->buffer_hash = bh;
     /* owner prediction */
     f->owner_word = UINT32_MAX;
+    f->hash_word = UINT32_MAX;
     f->predicted_words = 0;
     memset(f->predict_mask, 0, sizeof f->predict_mask);
     uint32_t words = f->struct_size / 4;
@@ -631,6 +679,7 @@ static void compute_layout(comp_file* f)
         comp_field* fl = &f->fields[i];
         if (fl->local || fl->buffer || fl->shared) continue;
         if (fl->owner && f->owner_word == UINT32_MAX) { f->owner_word = fl->offset / 4; f->owner_signed = fl->type->base == COMP_INT; }
+        if (fl->net_hash && f->hash_word == UINT32_MAX && !fl->array_len && fl->type->comps == 1) f->hash_word = fl->offset / 4;
         if (!fl->predicted) continue;
         /* only the words the field's values occupy (not std430 padding inside arrays of vec3) */
         uint32_t elems = fl->array_len ? fl->array_len : 1;
@@ -1249,6 +1298,7 @@ void comp_file_free(comp_file* f)
 {
     if (!f) return;
     free(f->cpu_code);
+    free(f->net_input);
     free(f->fields);
     free(f->methods);
     free(f->code);
@@ -1339,6 +1389,52 @@ cJSON* comp_schema(const comp_file* f)
     }
     cJSON_AddNumberToObject(o, "size", f->struct_size);
     if (f->owner_word != UINT32_MAX) cJSON_AddNumberToObject(o, "ownerWord", f->owner_word);
+    /* networking (docs/multiplayer.md; the editor's Network inspector section) */
+    {
+        static const char* modes[] = { "default", "rollback", "sync", "local" };
+        cJSON_AddStringToObject(o, "net", modes[f->net_mode & 3]);
+        if (f->net_keep_local) cJSON_AddTrueToObject(o, "netKeepLocal");
+        if (f->net_rate > 0) cJSON_AddNumberToObject(o, "netRate", f->net_rate);
+        if (f->net_radius > 0) cJSON_AddNumberToObject(o, "netRadius", f->net_radius);
+        if (f->net_relevance[0]) cJSON_AddStringToObject(o, "netRelevance", f->net_relevance);
+        if (f->hash_word != UINT32_MAX) cJSON_AddNumberToObject(o, "hashWord", f->hash_word);
+        for (uint32_t i = 0; i < f->field_count; i++)
+            if (f->fields[i].owner && !f->fields[i].local) { cJSON_AddStringToObject(o, "owner", f->fields[i].name); break; }
+        if (f->net_input) {
+            /* "Cmd words=1 bits=6 fields=Keys:int:5,Fire:bool:1,Move:v2:8:-1:1" */
+            cJSON* ni = cJSON_AddObjectToObject(o, "netInput");
+            char name[COMP_NAME_MAX] = { 0 };
+            size_t n = 0;
+            while (f->net_input[n] && f->net_input[n] != ' ' && n < sizeof name - 1) { name[n] = f->net_input[n]; n++; }
+            cJSON_AddStringToObject(ni, "name", name);
+            cJSON_AddNumberToObject(ni, "words", f->net_input_words);
+            cJSON_AddNumberToObject(ni, "bits", f->net_input_bits);
+            cJSON* arr = cJSON_AddArrayToObject(ni, "fields");
+            const char* fl = strstr(f->net_input, " fields=");
+            uint32_t bit = 0;
+            for (const char* p = fl ? fl + 8 : NULL; p && *p;) {
+                const char* e = strchr(p, ',');
+                size_t len = e ? (size_t)(e - p) : strlen(p);
+                char part[160];
+                if (len >= sizeof part) len = sizeof part - 1;
+                memcpy(part, p, len);
+                part[len] = 0;
+                char* fs[5] = { part, NULL, NULL, NULL, NULL };
+                int k = 1;
+                for (char* c = part; *c && k < 5; c++) if (*c == ':') { *c = 0; fs[k++] = c + 1; }
+                cJSON* fj = cJSON_CreateObject();
+                cJSON_AddStringToObject(fj, "name", fs[0]);
+                cJSON_AddStringToObject(fj, "type", fs[1] ? fs[1] : "");
+                int bits = fs[2] ? atoi(fs[2]) : 32, comps = fs[1] && fs[1][0] == 'f' && fs[1][1] >= '2' && fs[1][1] <= '4' ? fs[1][1] - '0' : 1;
+                cJSON_AddNumberToObject(fj, "bits", bits);
+                cJSON_AddNumberToObject(fj, "offset", bit);
+                if (fs[3] && fs[4]) { cJSON_AddNumberToObject(fj, "min", atof(fs[3])); cJSON_AddNumberToObject(fj, "max", atof(fs[4])); }
+                cJSON_AddItemToArray(arr, fj);
+                bit += (uint32_t)(bits * comps);
+                p = e ? e + 1 : NULL;
+            }
+        }
+    }
     if (f->predicted_words) {
         cJSON* m = cJSON_AddArrayToObject(o, "predictedMask");
         for (uint32_t w = 0; w < (f->struct_size / 4 + 31) / 32; w++)
@@ -1368,6 +1464,16 @@ cJSON* comp_schema(const comp_file* f)
         cJSON_AddStringToObject(j, "kind", fl->property ? "property" : fl->local ? "local" : "state");
         if (fl->owner) cJSON_AddTrueToObject(j, "owner");
         if (fl->predicted) { cJSON_AddTrueToObject(j, "predicted"); if (fl->tolerance > 0) cJSON_AddNumberToObject(j, "tolerance", fl->tolerance); }
+        if (!fl->local) {   /* "net": how it travels (absent = this machine only) */
+            cJSON* nj = cJSON_AddObjectToObject(j, "net");
+            cJSON_AddBoolToObject(nj, "sync", true);
+            cJSON_AddBoolToObject(nj, "interpolate", fl->interpolate);
+            cJSON_AddBoolToObject(nj, "fromOwner", fl->from_owner);
+            cJSON_AddBoolToObject(nj, "predicted", fl->predicted);
+            if (fl->reliable) cJSON_AddTrueToObject(nj, "reliable");
+            if (fl->net_hash) cJSON_AddTrueToObject(nj, "hash");
+            if (fl->sync_rate > 0) cJSON_AddNumberToObject(nj, "rate", fl->sync_rate);
+        }
         if (fl->type->texture) cJSON_AddStringToObject(j, "default", fl->def_text);
         else if (fl->def_count > COMP_MAX_VALUES) {
             double* z = calloc(fl->def_count, sizeof *z);

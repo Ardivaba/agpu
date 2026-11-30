@@ -45,9 +45,6 @@ namespace Sandbox
 	[AttributeUsage( AttributeTargets.Property | AttributeTargets.Field )]
 	public sealed class HideAttribute : Attribute { }
 
-	/// <summary>s&amp;box's [Sync]: a replicated per-instance field. Same as <see cref="Sandbox.Gpu.StateAttribute"/>.</summary>
-	[AttributeUsage( AttributeTargets.Property | AttributeTargets.Field )]
-	public sealed class SyncAttribute : Attribute { }
 }
 
 namespace Sandbox.Gpu
@@ -163,6 +160,8 @@ namespace Sandbox.Gpu
 		public RpcAttribute() { }
 		public RpcAttribute( RpcTarget to ) { }
 		public RpcTarget To { get; set; }
+		/// <summary>false: sent once, may be lost (effects, frequent updates); true (default): resent until it arrives, in order.</summary>
+		public bool Reliable { get; set; } = true;
 	}
 
 	/// <summary>Rendering stages a screen-space [Draw] method can run after.</summary>
@@ -275,7 +274,7 @@ namespace Sandbox.Gpu
 	/// #include a GLSL file (relative to the .gs file, the project, or an engine include) into the generated GLSL of
 	/// this class, so [Glsl]-bound members can use what it declares.
 	/// </summary>
-	[AttributeUsage( AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true )]
+	[AttributeUsage( AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Method | AttributeTargets.Property, AllowMultiple = true )]
 	public sealed class IncludeAttribute : Attribute { public IncludeAttribute( string path ) { } }
 
 	/// <summary>

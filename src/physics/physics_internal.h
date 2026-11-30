@@ -44,6 +44,11 @@ void sgp_body_from_desc(sg_physics* phys, const sg_physics_body_desc* desc, floa
 
 /* debug/tests: the buffer bound at SGP_B_* binding */
 sg_buffer* sgp_debug_buffer(sg_physics* phys, uint32_t binding);
+/* the contact events buffer (NULL while events are off): rollback saves it (components read last step's events) */
+sg_buffer* sgp_events_buffer(sg_physics* phys);
+/* rollback: the warm-start table packed (used slots only) into buf at offset, or unpacked back (save = 0) */
+VkDeviceSize sgp_hash_pack_bytes(sg_physics* phys);
+void sgp_hash_pack(sg_physics* phys, VkCommandBuffer cmd, sg_buffer* buf, VkDeviceSize offset, int save);
 
 /* ---- ragdolls (physics_ragdoll.c; the module owns one registry) */
 #include "sgpu.h"

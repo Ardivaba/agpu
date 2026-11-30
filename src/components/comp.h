@@ -71,6 +71,12 @@ typedef struct comp_field {
     bool  shared;                 /* [Shared]: a workgroup array of the type's kernels (not stored; a private array elsewhere) */
     bool  cpu_owned;              /* a CPU / mixed component's field the CPU writes ([Cpu], and every field of a CpuComponent):
                                      uploaded to the GPU record; the others are the GPU's, read back into the CPU's copy */
+    /* networking (docs/multiplayer.md): [Sync] flags and the type's own hash field */
+    bool  interpolate;            /* [Interpolate] (GPU# [Sync( SyncFlags.Interpolate )]): remote machines blend snapshots */
+    bool  from_owner;             /* [FromOwner]: the instance's [Owner] machine is the authority for it */
+    bool  reliable;               /* [Reliable]: every change delivered in order instead of the newest value */
+    bool  net_hash;               /* [NetHash]: a uint [State] the type keeps as its own state hash (comp_file.hash_word) */
+    float sync_rate;              /* [SyncRate(n)]: snapshots per second at most (0 = the type's / project's) */
 } comp_field;
 
 /* Attributed functions: [Message], [Rpc(To)], [Draw(...)] */
@@ -104,6 +110,7 @@ typedef struct comp_method {
     int  kind;                    /* COMP_METHOD_* */
     int  line;
     int  rpc_to;                  /* COMP_RPC_* */
+    bool unreliable;              /* [Rpc(To, Unreliable)]: sent as a datagram, may be lost (GPU# Reliable = false) */
     char target[COMP_NAME_MAX];   /* mesh draw hooks: the Entity field naming the drawn mesh ("" = this GameObject) */
     int  target_field;            /* its index in fields (-1 = own entity) */
     bool vec3_result;             /* pixel / screen hooks returning vec3 instead of vec4 */
@@ -190,7 +197,17 @@ typedef struct comp_file {
        both codes: the C++ build defines SGPU_CPU and calls OnCpuStart / OnCpuFixedUpdate / OnCpuUpdate, the shaders
        don't and run the usual functions; each side leaves the other's code out with #ifdef / #ifndef SGPU_CPU. */
     bool     mixed;
+    /* networking ("//@ net <mode> [keeplocal] [rate=N] [radius=N] [relevance=M]", docs/multiplayer.md) */
+    int      net_mode;           /* COMP_NET_* (DEFAULT = the project's sgpu.net.mode) */
+    bool     net_keep_local;     /* rollback keeps this machine's [Local] fields when it rewinds */
+    float    net_rate, net_radius;
+    char     net_relevance[COMP_NAME_MAX];   /* bool M(int slot): state-sync relevancy per client ("" = everyone) */
+    uint32_t hash_word;          /* the [NetHash] field's word in the record (UINT32_MAX = none): rollback hashes it */
+    /* the project's [NetInput] struct, on gsc's synthetic SgNetCapture type ("//@ netinput Name words=W bits=B fields=...") */
+    char*    net_input;          /* the directive's text after "netinput " (NULL = none) */
+    uint32_t net_input_words, net_input_bits;
 } comp_file;
+enum { COMP_NET_DEFAULT = 0, COMP_NET_ROLLBACK = 1, COMP_NET_SYNC = 2, COMP_NET_LOCAL = 3 };
 
 /* Parses one file. Errors/warnings are appended to diag as "rel:line: error|warning: message". Returns SG_OK or
    SG_ERROR_COMPILE (the file is unusable). out must be freed with comp_file_free. */
@@ -451,6 +468,20 @@ void      comp_files_free(comp_file* files, uint32_t count);
 /* ------------------------------------------------------------ runtime accessors (comp_module.c) */
 /* Instance buffers of every type with instances (for net replication "components"): returns the count. */
 uint32_t  sg_components_buffers(sg_game* game, sg_buffer** out, uint32_t* bytes, uint32_t max);
+/* Networked input (docs/multiplayer.md): words per seat of the project's [NetInput] struct (0 = none: the raw key
+   record), and one Capture() of this machine's input for local seat `seat` (0 = the first), packed into words. */
+#define SG_NET_FILTER_RANGES 16
+typedef struct sg_net_type_filter {
+    uint32_t type_id, struct_size;
+    uint32_t relevant_word;              /* UINT32_MAX = every client gets every instance */
+    uint32_t range_count;
+    struct { uint32_t word, words; float rate; } ranges[SG_NET_FILTER_RANGES];   /* sent at most `rate` times a second */
+    uint32_t always_count;               /* [Sync( Reliable )] fields: current in every client's snapshot, relevant or not */
+    struct { uint32_t word, words; } always[SG_NET_FILTER_RANGES];
+} sg_net_type_filter;
+uint32_t  sg_components_net_filter(sg_game* game, sg_net_type_filter* out, uint32_t max);
+uint32_t  sg_components_net_input_words(sg_game* game);
+uint32_t  sg_components_net_capture(sg_game* game, int32_t seat, uint32_t* words, uint32_t max_words);
 /* The Texture properties' sampler array (set 1 of the component programs, COMP_MAX_TEXTURES slots) for other modules'
    pipelines that sample texture slots (the ui module's images). False when the components module isn't running. */
 const char* sg_components_dir(sg_game* game);   /* the components folder, NULL without components */

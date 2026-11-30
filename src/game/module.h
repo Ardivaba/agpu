@@ -116,6 +116,20 @@ typedef struct sg_module {
        its own outside the frame (an audio device, a thread, GPU work it submits itself) stops and restarts it; its
        state stays. On the game's thread, between frames, after the GPU went idle (suspend) / before the next frame. */
     void      (*suspend)(sg_game* game, void* state, int suspended);
+    /* Appended: rollback (src/net/rollback_module.c, "sgpu.net.mode": "rollback"). A module whose simulation state must be
+       saved every tick and restored to re-simulate declares it here; GPU copies only, same machine, same layout (no CPU
+       reads, no headers to parse). rollback_size returns the bytes of the module's section now (0 = nothing; a change
+       invalidates the saved ticks) and, in *hashed, how many leading bytes of it are cross-machine simulation state that
+       the per-tick state hash covers (the rest, e.g. [Local] fields, warm-start caches, is saved but not hashed).
+       rollback_save copies the state into dst at offset (inside a recorded frame, after a tick); rollback_load copies a
+       section rollback_save produced back (before re-simulating). offset and size are multiples of 16. */
+    uint32_t  (*rollback_size)(sg_game* game, void* state, uint32_t* hashed);
+    void      (*rollback_save)(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* dst, VkDeviceSize offset, uint32_t size);
+    void      (*rollback_load)(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size);
+    /* Appended: every tick (re-simulated ones too), before the pre_tick callbacks of every module (the tick's inputs:
+       rollback uploads them here) and after the tick callbacks of every module (rollback saves and hashes here). */
+    void      (*tick_input)(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t tick);
+    void      (*post_tick)(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t tick);
 } sg_module;
 #define SG_NET_RECORD_BYTES 64
 enum { SG_NET_TO_ALL = 0, SG_NET_TO_OWNER = 1, SG_NET_TO_OTHERS = 2, SG_NET_TO_HOST = 3 };
@@ -170,6 +184,11 @@ void         sg_game_push_event(sg_game* game, const sg_event* ev);
 /* Remote players' input (net): keys768 = rows held, pressed, toggled (0/1); mouse = iMouse; delta = raw motion (y down)
    since the previous call. Held/toggled/mouse/buttons replace the previous values; pressed edges and deltas accumulate
    until a frame (frame passes) and a tick (tick passes) consumed them, so each is seen exactly once by each. */
+/* State sync's [NetInput] words of a slot (docs/multiplayer.md), written into its sg_players input row where
+   sgNetInputWord / sgNetSlotFlags read them (flags: sgpu.glsl SG_NET_*; 0 = leave the row's net texels alone). */
+void         sg_game_set_player_net_input(sg_game* game, uint32_t slot, uint32_t flags, const uint32_t* words, uint32_t n);
+/* A state-sync join (4) or leave (8) of a slot, seen in its slot flags by the next tick only (OnPlayerJoined / Left). */
+void         sg_game_net_player_event(sg_game* game, uint32_t slot, uint32_t event_bits);
 void         sg_game_set_player_input(sg_game* game, uint32_t slot, const uint8_t* keys768, const float mouse[4],
                                       const float delta[2], uint32_t buttons, int32_t connected);
 /* The local player's input as it will be seen by the next frame: keys768 = rows held, pressed since the last
@@ -232,6 +251,21 @@ uint32_t     game_binding_layout(const cJSON* project, sg_binding_layout* out, u
 /* The display of the view the game last rendered into (sgpu.h sg_view_set_display; scale 1 and no insets when the host
    never set one): touch controls and UI lay out from it. Never NULL. */
 const sg_display_desc* sg_game_display(sg_game* game);
+/* Rollback (src/net/rollback_module.c). Valid inside begin_frame: the frame first re-simulates from `tick` (the module
+   restored that tick's state) up to the game's current tick, then runs its due ticks. */
+void         sg_game_rewind(sg_game* game, uint64_t tick);
+/* Re-simulate from the game's tick (whose state is in place) up to `until`, at most `limit` ticks this frame (0 = all):
+   rollback spreads a long re-simulation over frames instead of one huge command buffer. Valid inside begin_frame. */
+void         sg_game_resimulate(sg_game* game, uint64_t until, uint32_t limit);
+/* The frame's due (new) ticks, readable and replaceable inside begin_frame (time sync, stalls). */
+uint32_t     sg_game_ticks_due(sg_game* game);
+void         sg_game_set_ticks_due(sg_game* game, uint32_t ticks);
+/* 1 while the ticks being recorded re-simulate ticks that already ran (sgpu.h sg_game_resimulating). */
+int          sg_game_resimulating(sg_game* game);
+/* The images tick passes bind as sg_keyboard / sg_players (variant 0 frame passes, 1 the first tick of a frame, 2 later
+   ticks); rollback writes each tick's rows into 1 and 2 from tick_input. */
+sg_image*    sg_game_keyboard_image(sg_game* game, int variant);
+sg_image*    sg_game_players_image(sg_game* game, int variant);
 /* Physics stats hook. */
 void         sg_game_set_body_count(sg_game* game, uint32_t bodies);
 

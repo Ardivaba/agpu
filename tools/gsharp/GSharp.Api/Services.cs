@@ -57,6 +57,10 @@ namespace Sandbox
 		/// <summary>Asks for the on-screen keyboard (true) or puts it away; calling it every frame is fine.</summary>
 		[Glsl( "sgShowKeyboard({0})" )] public static void ShowKeyboard( bool show ) { }
 		[Glsl( "sgKeyboardShown()" )] public static bool KeyboardVisible => false;
+		/// <summary>Shows or hides all of the engine's on-screen controls (they also step aside by themselves while a modal UI is up). Every frame is fine.</summary>
+		[Glsl( "sgSetTouchControls(15, {0})" )] public static void SetTouchControls( bool visible ) { }
+		/// <summary>Shows or hides one of them (or several, combined).</summary>
+		[Glsl( "sgSetTouchControls(int({0}), {1})" )] public static void SetTouchControl( TouchControl which, bool visible ) { }
 		/// <summary>The character typed this frame (on-screen or hardware keyboard through sg_input_text), 0 for none.</summary>
 		[Glsl( "sgTypedChar()" )] public static int TypedChar => 0;
 	}
@@ -93,6 +97,9 @@ namespace Sandbox
 	}
 
 	public enum TouchPhase { Began = 0, Moved = 1, Ended = 2, Cancelled = 3 }
+
+	/// <summary>The engine's on-screen controls (project.json sgpu.touch), for <see cref="Input.SetTouchControl"/>.</summary>
+	public enum TouchControl { Stick = 1, Buttons = 2, Menu = 4, Look = 8, All = 15 }
 
 	[GlslType( "int" )]
 	public struct TapGesture

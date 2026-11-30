@@ -1,0 +1,14 @@
+{
+  "info": { "name": "Rollback Check", "description": "tests/net: a tick-rate compute pass that integrates every seat's arrow keys into sg_state, run in rollback mode by two players (rollback.mjs --engine)." },
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "state": { "bytes": 256 },
+    "events": { "capacity": 64 },
+    "net": { "mode": "rollback", "inputDelay": 1, "rollbackWindow": 12, "correction": "mismatch" }
+  },
+  "renderpass": [
+    { "type": "compute", "name": "Gameplay", "file": "gameplay.glsl", "sgpu": { "rate": "tick", "dispatch": [1, 1, 1], "local": [1, 1, 1] } },
+    { "type": "image", "name": "Image", "file": "image.glsl" }
+  ]
+}

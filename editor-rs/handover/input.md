@@ -97,6 +97,13 @@ Screenshots: `out/touch/touch-lab.png`, `touch-lab-gestures.png`, `topdown-still
   output was never stale across gsc builds: compiler.stamp, a hash of gsc and its assemblies, regenerates it; the stamp
   now also covers SGPU_UI_PARTS.)
 
+- **Controls vs UI** (blast): the floating stick no longer claims a finger that lands on interactive UI (the finger is
+  pending until the UI's readback says: SG_UI_SCREEN_HOT via `sg_ui_pointer_state`, ui_module.c); the controls step aside
+  while `sg_game_ui_modal`; `Input.SetTouchControls(bool)` / `SetTouchControl(TouchControl, bool)` (event 35, flags bits
+  32-256). Checked on a scratch ui-kit with a floating stick: a tap on Settings in the stick's zone opens it, the modal
+  Settings page hides the controls, a drag on the HUD's empty lower left is the stick; touch-lab hides its KEY button
+  during a pinch (out/touch/blast-*.png, touch-lab-hidebuttons.png).
+
 ## Next
 
 - The Android host: sg_input_motion (ASensorManager) and the soft keyboard (sg_input_text_requested) — android's list.

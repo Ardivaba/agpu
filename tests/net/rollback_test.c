@@ -1,0 +1,314 @@
+/*
+ * rollback_test.c — the rollback core (src/net/rollback.c) with a host and clients in one process, a simulated network
+ * (latency, jitter, loss on datagrams; latency on reliable messages and snapshots) and a CPU stand-in for the GPU
+ * simulation (state array, snapshot ring, hash readback a few frames late). Checks, in seconds of simulated time:
+ *
+ *   1. prediction + rollback: every peer's confirmed state equals the host's at the same tick (bit-identical sim)
+ *   2. healing: one client whose simulation drifts (a "float" difference) is detected by hash compare and converges
+ *      through corrections; after the drift stops, its confirmed hashes match the host's
+ *   3. late join: a client joining mid-game synchronises from a correction
+ *   4. a seat leaving: its seat stops at one tick on every peer
+ *
+ * Simulated time only (no sleeping): runs in well under a second.
+ */
+#include "rollback.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PEERS     4
+#define WORDS     64
+#define RING      64
+#define IN_MAX    4096
+static uint32_t IN_BYTES = 8;   /* --big: 3000, bigger than a datagram (FRAG pieces) */
+
+static int g_fail;
+#define CHECK(c, ...) do { if (!(c)) { printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); g_fail++; } } while (0)
+
+static uint32_t rng_state = 12345;
+static uint32_t rnd(void) { rng_state ^= rng_state << 13; rng_state ^= rng_state >> 17; rng_state ^= rng_state << 5; return rng_state; }
+
+/* ---------------------------------------------------------------- network */
+typedef struct packet {
+    double at;
+    int from, to, kind;          /* kind 0 datagram, 1 reliable, 2 snapshot */
+    uint64_t tick;
+    uint32_t len;
+    uint8_t* data;
+} packet;
+static packet* g_q; static int g_qn, g_qcap;
+static double g_now;
+static double g_latency = 40, g_jitter = 20, g_loss = 0.1;
+static int g_snapshot_bytes;
+
+static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, uint32_t len)
+{
+    if (kind == 0 && (rnd() % 1000) < (uint32_t)(g_loss * 1000)) return;
+    if (g_qn == g_qcap) { g_qcap = g_qcap ? g_qcap * 2 : 256; g_q = realloc(g_q, sizeof *g_q * g_qcap); }
+    packet* p = &g_q[g_qn++];
+    double j = kind == 0 ? (rnd() % 1000) / 1000.0 * g_jitter : 0;
+    p->at = g_now + g_latency + j; p->from = from; p->to = to; p->kind = kind; p->tick = tick; p->len = len;
+    p->data = malloc(len ? len : 1);
+    memcpy(p->data, b, len);
+    if (kind == 2) g_snapshot_bytes += len;
+}
+
+/* ---------------------------------------------------------------- peers */
+typedef struct peer {
+    int        id;               /* 0 host */
+    int        on;
+    rb_session* rb;
+    int32_t    state[WORDS];
+    int32_t    ring[RING][WORDS];
+    uint64_t   ring_tick[RING];
+    int        drift;            /* adds a "float" difference now and then */
+    double     acc;
+    struct { uint64_t tick; uint32_t gen; uint64_t hash; int frame; } hq[256];
+    int        hqn;
+    int        frame;
+    int32_t*   corr; uint64_t corr_tick; int has_corr;
+    uint64_t   rollbacks_seen;
+} peer;
+static peer g_peers[PEERS];
+
+static void send_dg(void* u, uint32_t slot, const void* b, uint32_t len)
+{
+    peer* p = u;
+    enqueue(p->id, p->id == 0 ? (int)slot : 0, 0, 0, b, len);
+}
+static void send_rel(void* u, int32_t slot, const void* b, uint32_t len)
+{
+    peer* p = u;
+    if (p->id != 0) { enqueue(p->id, 0, 1, 0, b, len); return; }
+    for (int c = 1; c < PEERS; c++) if ((slot < 0 || slot == c) && g_peers[c].on) enqueue(0, c, 1, 0, b, len);
+}
+
+static uint64_t hash_state(const int32_t* s)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < WORDS; i++) { h ^= (uint32_t)s[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+/* the "game": every seat's input moves its counter, the world mixes them */
+static void step(peer* p, uint64_t tick)
+{
+    int32_t* s = p->state;
+    uint32_t seats = rb_seats(p->rb);
+    for (uint32_t k = 0; k < seats && k < 8; k++) {
+        uint8_t in[IN_MAX];
+        uint32_t f = rb_input(p->rb, k, tick, in);
+        int32_t v; memcpy(&v, in, 4);
+        if (f & RB_SLOT_CONNECTED) { s[1 + k] += v; s[16 + k] += 1; }
+        if (f & RB_SLOT_JOINED) s[24 + k] = (int32_t)tick;
+        if (f & RB_SLOT_LEFT) s[32 + k] = (int32_t)tick;
+    }
+    uint32_t* u = (uint32_t*)s;
+    u[0] = u[0] * 31u + u[1] - u[2] + u[3] * 7u + (uint32_t)tick;
+    for (int i = 40; i < WORDS; i++) u[i] = u[i] ^ (u[i - 1] * 3u + u[0]);
+    if (p->drift && tick % 37 == 0) s[50] += 1;   /* not bit-identical on this "GPU" */
+}
+
+static void save(peer* p, uint64_t tick) { memcpy(p->ring[tick % RING], p->state, sizeof p->state); p->ring_tick[tick % RING] = tick; }
+
+static void sim_tick(peer* p, uint64_t t, int resim)
+{
+    step(p, t);
+    rb_simulated(p->rb, t, resim);
+    save(p, t + 1);
+    if (p->hqn < 256) { p->hq[p->hqn].tick = t; p->hq[p->hqn].gen = rb_sim_generation(p->rb, t); p->hq[p->hqn].hash = hash_state(p->state); p->hq[p->hqn].frame = p->frame + 2; p->hqn++; }
+}
+
+static int32_t local_input(peer* p, uint64_t frame) { return (int32_t)(((frame / 7 + p->id * 3) % 5) - 2); }
+
+static void peer_frame(peer* p, double dt)
+{
+    if (!p->on) return;
+    p->frame++;
+    /* hashes "read back" two frames late */
+    int w = 0;
+    for (int i = 0; i < p->hqn; i++) {
+        if (p->hq[i].frame <= p->frame) rb_hash(p->rb, p->hq[i].tick, p->hq[i].gen, p->hq[i].hash);
+        else p->hq[w++] = p->hq[i];
+    }
+    p->hqn = w;
+    p->acc += dt;
+    uint32_t due = 0;
+    while (p->acc >= 1000.0 / 60) { p->acc -= 1000.0 / 60; due++; }
+    rb_plan plan;
+    rb_frame_plan(p->rb, g_now, due, &plan);
+    if (plan.rewind_to != RB_NONE) {
+        uint64_t r = plan.rewind_to, target = rb_frontier(p->rb);
+        if (p->ring_tick[r % RING] == r) memcpy(p->state, p->ring[r % RING], sizeof p->state);
+        if (plan.apply_correction && p->has_corr) { memcpy(p->state, p->corr, sizeof p->state); p->has_corr = 0; }
+        if (plan.record_correction) {
+            for (int c = 1; c < PEERS; c++) if (g_peers[c].on) enqueue(0, c, 2, r, p->state, sizeof p->state);
+            rb_correction_sent(p->rb, r);
+        }
+        save(p, r);
+        rb_rewound(p->rb, r);
+        for (uint64_t t = r; t < target; t++) sim_tick(p, t, 1);
+        if (target > r) p->rollbacks_seen++;
+    }
+    int32_t n = plan.stall ? 0 : (int32_t)due + plan.tick_adjust;
+    /* like the engine: the frame's inputs are captured first, then its ticks run */
+    for (int32_t i = 0; i < n; i++) {
+        uint8_t rec[IN_MAX] = { 0 };
+        int32_t v = local_input(p, (uint64_t)p->frame + (uint64_t)i);
+        memcpy(rec, &v, 4);
+        for (uint32_t k = 4; k < IN_BYTES; k++) rec[k] = (uint8_t)(v * 7 + (int32_t)k);   /* the whole record travels */
+        rb_capture(p->rb, rec, IN_BYTES);
+    }
+    for (int32_t i = 0; i < n; i++) sim_tick(p, rb_tick(p->rb), 0);
+    rb_flush(p->rb);
+}
+
+static void deliver(void)
+{
+    int w = 0;
+    for (int i = 0; i < g_qn; i++) {
+        packet* q = &g_q[i];
+        if (q->at > g_now) { g_q[w++] = *q; continue; }
+        peer* p = &g_peers[q->to];
+        if (p->on) {
+            uint32_t from = p->id == 0 ? (uint32_t)q->from : 0;
+            if (q->kind == 0) rb_receive(p->rb, from, q->data, q->len);
+            else if (q->kind == 1) rb_receive_reliable(p->rb, from, q->data, q->len);
+            else {   /* snapshot: newest wins */
+                if (!p->corr) p->corr = malloc(sizeof p->state);
+                if (!p->has_corr || q->tick >= p->corr_tick) { memcpy(p->corr, q->data, sizeof p->state); p->corr_tick = q->tick; p->has_corr = 1; rb_correction_arrived(p->rb, q->tick); }
+            }
+        }
+        free(q->data);
+    }
+    g_qn = w;
+}
+
+static void peer_start(int id, int drift)
+{
+    peer* p = &g_peers[id];
+    memset(p, 0, sizeof *p);
+    p->id = id; p->on = 1; p->drift = drift;
+    for (int i = 0; i < RING; i++) p->ring_tick[i] = RB_NONE;
+    rb_config c = { .role = id == 0 ? RB_ROLE_HOST : RB_ROLE_CLIENT, .local_slot = (uint32_t)id, .input_bytes = IN_BYTES,
+                    .seats = 2, .window = 12, .input_delay = -1, .max_input_delay = 6, .hash_interval = 1, .tick_rate = 60 };
+    rb_callbacks cb = { .user = p, .send = send_dg, .send_reliable = send_rel };
+    p->rb = rb_create(&c, &cb);
+    if (id == 0) save(p, 0);
+    else rb_host_seat_join(g_peers[0].rb, (uint32_t)id);
+}
+
+static void run_ms(double ms)
+{
+    double end = g_now + ms;
+    while (g_now < end) {
+        g_now += 1000.0 / 60;
+        rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)g_jitter);
+        deliver();
+        for (int i = 0; i < PEERS; i++) {
+            double dt = 1000.0 / 60 * (i == 2 ? 1.004 : 1.0);   /* one clock runs a little fast */
+            peer_frame(&g_peers[i], dt);
+        }
+    }
+}
+
+/* compare a client's saved state with the host's at the newest tick both have confirmed */
+static int compare(int c, uint64_t* at)
+{
+    peer* h = &g_peers[0]; peer* p = &g_peers[c];
+    uint64_t t = rb_confirmed_tick(h->rb), tc = rb_confirmed_tick(p->rb);
+    if (tc < t) t = tc;
+    t = t + 1;   /* ring slot t = state after tick t-1 */
+    t = t > 13 ? t - 13 : t;   /* a window behind the confirmed edge: inputs that arrived this frame re-simulate next frame */
+    for (int back = 0; back < RING / 2; back++, t--) {
+        if (h->ring_tick[t % RING] == t && p->ring_tick[t % RING] == t) {
+            *at = t;
+            return memcmp(h->ring[t % RING], p->ring[t % RING], sizeof h->state) == 0 ? 1 : 0;
+        }
+    }
+    *at = 0;
+    return -1;
+}
+
+int main(int argc, char** argv)
+{
+    int big = argc > 1 && strcmp(argv[1], "--big") == 0;
+    if (big) IN_BYTES = 3000;
+    printf("rollback core: host + clients, %.0f+-%.0f ms one way, %.0f%% datagram loss\n", g_latency, g_jitter / 2, g_loss * 100);
+    peer_start(0, 0);
+    peer_start(1, 0);
+    run_ms(200);
+    peer_start(2, 1);   /* drifts */
+    run_ms(4000);
+
+    rb_stats s1, s2, sh;
+    rb_stats_get(g_peers[1].rb, &s1);
+    rb_stats_get(g_peers[2].rb, &s2);
+    rb_stats_get(g_peers[0].rb, &sh);
+    printf("  host:     tick %llu confirmed %lld delay %u rollbacks %llu (resim %llu, max depth %u) corrections sent %llu stalls %llu\n",
+           (unsigned long long)sh.tick, (long long)sh.confirmed_tick, sh.input_delay, (unsigned long long)sh.rollbacks,
+           (unsigned long long)sh.resim_ticks, sh.max_depth, (unsigned long long)sh.corrections, (unsigned long long)sh.stalls);
+    printf("  client 1: tick %llu confirmed %lld delay %u rtt %u rollbacks %llu (max depth %u) checks %llu mismatches %llu offset %.2f\n",
+           (unsigned long long)s1.tick, (long long)s1.confirmed_tick, s1.input_delay, s1.rtt_ms, (unsigned long long)s1.rollbacks,
+           s1.max_depth, (unsigned long long)s1.hash_checks, (unsigned long long)s1.hash_mismatches, s1.time_offset_ticks);
+    printf("  client 2: tick %llu confirmed %lld rollbacks %llu checks %llu mismatches %llu corrections %llu (drifting)\n",
+           (unsigned long long)s2.tick, (long long)s2.confirmed_tick, (unsigned long long)s2.rollbacks,
+           (unsigned long long)s2.hash_checks, (unsigned long long)s2.hash_mismatches, (unsigned long long)s2.corrections);
+
+    uint64_t at;
+    int eq = compare(1, &at);
+    CHECK(eq == 1, "client 1 (deterministic) state differs from the host at tick %llu (%d)", (unsigned long long)at, eq);
+    CHECK(s1.rollbacks > 10, "client 1 should have rolled back (got %llu)", (unsigned long long)s1.rollbacks);
+    CHECK(sh.rollbacks > 10, "host should have rolled back (got %llu)", (unsigned long long)sh.rollbacks);
+    CHECK(s1.hash_checks > (big ? 20u : 100u) && s1.hash_mismatches == 0, "client 1 hash checks %llu mismatches %llu", (unsigned long long)s1.hash_checks, (unsigned long long)s1.hash_mismatches);
+    CHECK(s2.hash_mismatches > 0 && s2.corrections > 1, "client 2 drift should be detected and corrected (mismatches %llu corrections %llu)",
+          (unsigned long long)s2.hash_mismatches, (unsigned long long)s2.corrections);
+    CHECK(sh.tick > 200 && s1.tick + 20 > sh.tick && s1.tick < sh.tick + 20, "client 1 tick %llu not aligned with host %llu", (unsigned long long)s1.tick, (unsigned long long)sh.tick);
+
+    if (big) {
+        for (int i = 0; i < PEERS; i++) rb_destroy(g_peers[i].rb);
+        printf(g_fail ? "rollback core (%u-byte inputs): %d FAILED\n" : "rollback core (%u-byte inputs): ok\n", IN_BYTES, g_fail);
+        return g_fail ? 1 : 0;
+    }
+    /* healing: the drift stops, the next correction makes it converge */
+    g_peers[2].drift = 0;
+    uint64_t mism = s2.hash_mismatches;
+    run_ms(2500);
+    rb_stats_get(g_peers[2].rb, &s2);
+    eq = compare(2, &at);
+    CHECK(eq == 1, "client 2 did not converge after the drift stopped (tick %llu, %d)", (unsigned long long)at, eq);
+    const rb_desync* d;
+    uint32_t nd = rb_desyncs(g_peers[2].rb, &d);
+    CHECK(nd > 0 && d[nd - 1].healed, "client 2's last desync should be marked healed (%u reports)", nd);
+    printf("  client 2 after the drift stopped: mismatches %llu -> %llu, converged at tick %llu, %u desync reports, last healed %d\n",
+           (unsigned long long)mism, (unsigned long long)s2.hash_mismatches, (unsigned long long)at, nd, nd ? d[nd - 1].healed : 0);
+
+    /* late join + leave */
+    peer_start(3, 0);
+    run_ms(1500);
+    eq = compare(3, &at);
+    CHECK(eq == 1, "late joiner differs at tick %llu (%d)", (unsigned long long)at, eq);
+    uint64_t left = rb_host_seat_leave(g_peers[0].rb, 1);
+    printf("  seat 1 leaves at tick %llu (host frontier %llu)\n", (unsigned long long)left, (unsigned long long)rb_frontier(g_peers[0].rb));
+    g_peers[1].on = 0;
+    run_ms(1500);
+    for (int i = 0; i < PEERS; i++) if (g_peers[i].on) { rb_stats x; rb_stats_get(g_peers[i].rb, &x);
+        printf("  peer %d: tick %llu confirmed %lld stalls %llu offset %.1f synced %d\n", i, (unsigned long long)x.tick, (long long)x.confirmed_tick, (unsigned long long)x.stalls, x.time_offset_ticks, x.synchronized); }
+    { char j[2048]; rb_debug_json(g_peers[3].rb, j, sizeof j); printf("%s\n", strstr(j, "players")); }
+    CHECK(g_peers[0].state[32 + 1] == (int32_t)left && g_peers[3].state[32 + 1] == (int32_t)left,
+          "seat 1 left at %llu: host saw %d, client 3 saw %d", (unsigned long long)left, g_peers[0].state[33], g_peers[3].state[33]);
+    eq = compare(3, &at);
+    CHECK(eq == 1, "after the leave client 3 differs at tick %llu (%d)", (unsigned long long)at, eq);
+    eq = compare(2, &at);
+    CHECK(eq == 1, "after the leave client 2 differs at tick %llu (%d)", (unsigned long long)at, eq);
+
+    char json[4096];
+    size_t jn = rb_debug_json(g_peers[2].rb, json, sizeof json);
+    CHECK(jn > 0 && jn < sizeof json && strstr(json, "\"desync\":["), "debug json");
+    printf("  snapshot bytes sent for corrections: %d\n", g_snapshot_bytes);
+    printf("  json: %.300s...\n", json);
+    for (int i = 0; i < PEERS; i++) rb_destroy(g_peers[i].rb);
+    printf(g_fail ? "rollback core: %d FAILED\n" : "rollback core: ok\n", g_fail);
+    return g_fail ? 1 : 0;
+}

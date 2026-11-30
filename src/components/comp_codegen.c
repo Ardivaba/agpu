@@ -137,7 +137,7 @@ char* comp_shared_glsl(comp_file* const* types, uint32_t count)
                 if (m->rpc_to == COMP_RPC_OWNER && of)
                     sg_str_appendf(&s, "    uint sg_t = %s_Find(entity);\n    int sg_o = sg_t == SG_NONE ? -1 : int(%s_Buf()._sgD[sg_t].%s);\n", T, T, of->name);
                 else sg_str_append(&s, "    int sg_o = -1;\n");
-                sg_str_appendf(&s, "    sgRpcSend(%uu, sg_o, %uu, entity, sg_a);\n", (uint32_t)m->rpc_to, w0);
+                sg_str_appendf(&s, "    sgRpcSend(%uu, sg_o, %uu, entity, sg_a);\n", (uint32_t)m->rpc_to | (m->unreliable ? 0x1000000u : 0u), w0);
             }
             sg_str_append(&s, "#endif\n}\n");
         }

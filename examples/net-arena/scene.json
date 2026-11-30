@@ -1,0 +1,724 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0,
+   13,
+   9
+  ],
+  "target": [
+   0,
+   0,
+   0.5
+  ],
+  "fov": 55,
+  "near": 0.1,
+  "far": 100
+ },
+ "environment": {
+  "sky_top": [
+   0.3,
+   0.45,
+   0.7
+  ],
+  "sky_horizon": [
+   0.75,
+   0.8,
+   0.85
+  ],
+  "sky_ground": [
+   0.3,
+   0.28,
+   0.26
+  ],
+  "sun": {
+   "direction": [
+    -0.4,
+    -0.85,
+    -0.35
+   ],
+   "color": [
+    1,
+    0.95,
+    0.85
+   ],
+   "intensity": 3,
+   "shadows": true
+  },
+  "ambient": [
+   0.28,
+   0.3,
+   0.35
+  ]
+ },
+ "materials": [
+  {
+   "name": "floor",
+   "color": [
+    0.42,
+    0.44,
+    0.46,
+    1
+   ],
+   "roughness": 0.9
+  },
+  {
+   "name": "wall",
+   "color": [
+    0.25,
+    0.27,
+    0.3,
+    1
+   ],
+   "roughness": 0.8
+  },
+  {
+   "name": "crate",
+   "color": [
+    0.72,
+    0.52,
+    0.28,
+    1
+   ],
+   "roughness": 0.7
+  },
+  {
+   "name": "p0",
+   "color": [
+    0.95,
+    0.45,
+    0.15,
+    1
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "p1",
+   "color": [
+    0.2,
+    0.6,
+    1.0,
+    1
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "p2",
+   "color": [
+    0.4,
+    0.85,
+    0.3,
+    1
+   ],
+   "roughness": 0.4
+  },
+  {
+   "name": "p3",
+   "color": [
+    0.85,
+    0.3,
+    0.8,
+    1
+   ],
+   "roughness": 0.4
+  }
+ ],
+ "meshes": [
+  {
+   "name": "floor",
+   "primitive": "box",
+   "size": [
+    16,
+    0.5,
+    16
+   ]
+  },
+  {
+   "name": "wallx",
+   "primitive": "box",
+   "size": [
+    16.5,
+    1,
+    0.5
+   ]
+  },
+  {
+   "name": "wallz",
+   "primitive": "box",
+   "size": [
+    0.5,
+    1,
+    16
+   ]
+  },
+  {
+   "name": "pawn",
+   "primitive": "sphere",
+   "radius": 0.4,
+   "segments": 24
+  },
+  {
+   "name": "crate",
+   "primitive": "box",
+   "size": [
+    0.6,
+    0.6,
+    0.6
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "mesh": "floor",
+   "material": "floor",
+   "position": [
+    0,
+    -0.25,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     16,
+     0.5,
+     16
+    ],
+    "friction": 0.7,
+    "restitution": 0.1
+   }
+  },
+  {
+   "id": 2,
+   "name": "Wall",
+   "mesh": "wallz",
+   "material": "wall",
+   "position": [
+    8.25,
+    0.5,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     0.5,
+     1,
+     16
+    ],
+    "friction": 0.5,
+    "restitution": 0.3
+   }
+  },
+  {
+   "id": 3,
+   "name": "Wall",
+   "mesh": "wallz",
+   "material": "wall",
+   "position": [
+    -8.25,
+    0.5,
+    0
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     0.5,
+     1,
+     16
+    ],
+    "friction": 0.5,
+    "restitution": 0.3
+   }
+  },
+  {
+   "id": 4,
+   "name": "Wall",
+   "mesh": "wallx",
+   "material": "wall",
+   "position": [
+    0,
+    0.5,
+    8.25
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     16.5,
+     1,
+     0.5
+    ],
+    "friction": 0.5,
+    "restitution": 0.3
+   }
+  },
+  {
+   "id": 5,
+   "name": "Wall",
+   "mesh": "wallx",
+   "material": "wall",
+   "position": [
+    0,
+    0.5,
+    -8.25
+   ],
+   "body": {
+    "type": "static",
+    "shape": "box",
+    "size": [
+     16.5,
+     1,
+     0.5
+    ],
+    "friction": 0.5,
+    "restitution": 0.3
+   }
+  },
+  {
+   "id": 10,
+   "name": "Pawn 0",
+   "mesh": "pawn",
+   "material": "p0",
+   "position": [
+    -4,
+    0.4,
+    -4
+   ],
+   "body": {
+    "type": "kinematic",
+    "shape": "sphere",
+    "radius": 0.4
+   },
+   "components": [
+    {
+     "type": "Pawn",
+     "Slot": 0
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Pawn 1",
+   "mesh": "pawn",
+   "material": "p1",
+   "position": [
+    4,
+    0.4,
+    4
+   ],
+   "body": {
+    "type": "kinematic",
+    "shape": "sphere",
+    "radius": 0.4
+   },
+   "components": [
+    {
+     "type": "Pawn",
+     "Slot": 1
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Pawn 2",
+   "mesh": "pawn",
+   "material": "p2",
+   "position": [
+    -4,
+    0.4,
+    4
+   ],
+   "body": {
+    "type": "kinematic",
+    "shape": "sphere",
+    "radius": 0.4
+   },
+   "components": [
+    {
+     "type": "Pawn",
+     "Slot": 2
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "Pawn 3",
+   "mesh": "pawn",
+   "material": "p3",
+   "position": [
+    4,
+    0.4,
+    -4
+   ],
+   "body": {
+    "type": "kinematic",
+    "shape": "sphere",
+    "radius": 0.4
+   },
+   "components": [
+    {
+     "type": "Pawn",
+     "Slot": 3
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "Crate 0",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -3.2,
+    0.3,
+    -1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 21,
+   "name": "Crate 1",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -3.2,
+    0.3,
+    0.0
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 22,
+   "name": "Crate 2",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -3.2,
+    0.3,
+    1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 23,
+   "name": "Crate 3",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -1.6,
+    0.3,
+    -1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 24,
+   "name": "Crate 4",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -1.6,
+    0.3,
+    0.0
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 25,
+   "name": "Crate 5",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    -1.6,
+    0.3,
+    1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 26,
+   "name": "Crate 6",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    0.0,
+    0.3,
+    -1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 27,
+   "name": "Crate 7",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    0.0,
+    0.3,
+    0.0
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 28,
+   "name": "Crate 8",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    0.0,
+    0.3,
+    1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 29,
+   "name": "Crate 9",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    1.6,
+    0.3,
+    -1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 30,
+   "name": "Crate 10",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    1.6,
+    0.3,
+    0.0
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 31,
+   "name": "Crate 11",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    1.6,
+    0.3,
+    1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 32,
+   "name": "Crate 12",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    3.2,
+    0.3,
+    -1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 33,
+   "name": "Crate 13",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    3.2,
+    0.3,
+    0.0
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 34,
+   "name": "Crate 14",
+   "mesh": "crate",
+   "material": "crate",
+   "position": [
+    3.2,
+    0.3,
+    1.6
+   ],
+   "body": {
+    "type": "dynamic",
+    "shape": "box",
+    "size": [
+     0.6,
+     0.6,
+     0.6
+    ],
+    "mass": 10,
+    "friction": 0.6,
+    "restitution": 0.2
+   }
+  },
+  {
+   "id": 60,
+   "name": "HUD",
+   "components": [
+    {
+     "type": "ArenaHud"
+    }
+   ]
+  }
+ ]
+}

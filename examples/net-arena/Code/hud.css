@@ -1,0 +1,13 @@
+.panel { position: absolute; left: 24px; top: 24px; width: 320px; gap: 10px; padding: 16px; border-radius: 12px; background: rgba(12, 18, 24, 0.74); color: #eef4f6; font-size: 20px; }
+button { height: 46px; padding: 0 18px; border-radius: 10px; background: #1d3a48; transition: 0.12s; }
+button:hover { background: #28566a; }
+button:disabled { opacity: 0.4; }
+.join { gap: 8px; }
+input { width: 180px; height: 46px; padding: 0 12px; border-radius: 10px; background: #0d1a22; }
+.code { font-size: 28px; font-weight: 700; letter-spacing: 3px; }
+.dim { color: #9fb0b6; font-size: 17px; }
+.player { gap: 10px; }
+.s0 { color: #f3733a; }
+.s1 { color: #3398ff; }
+.s2 { color: #66d94d; }
+.s3 { color: #d94dcc; }

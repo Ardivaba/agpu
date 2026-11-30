@@ -1,0 +1,54 @@
+#version 450
+// Rollback state hash (src/net/rollback_module.c): a 64-bit hash of the hashed ranges of one saved tick in the snapshot
+// ring, the same bits on every GPU for the same words (integer ops only, fixed order, no atomics).
+//   mode 0: one thread per chunk of `chunk` words of a range: (fnv-1a lane, murmur lane) of its words, in order, into
+//           partials[base + chunk index]
+//   mode 1: one thread folds partials[0 .. words) in order into dst (uvec4: lo, hi, count, 1)
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(local_size_x = 64) in;
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer Pairs { uvec2 p[]; };
+
+layout(push_constant) uniform Push {
+    uvec2 src;      // mode 0: the range's first word; mode 1: partials
+    uvec2 dst;      // mode 0: partials; mode 1: the record
+    uint  words;    // mode 0: words in the range; mode 1: partials to fold
+    uint  chunk;    // words per thread (mode 0)
+    uint  base;     // first partial of this range (mode 0)
+    uint  mode;
+} pc;
+
+uint rotl(uint x, uint r) { return (x << r) | (x >> (32u - r)); }
+uvec2 mixw(uvec2 h, uint w)
+{
+    h.x = (h.x ^ w) * 16777619u;
+    uint k = w * 0xcc9e2d51u;
+    k = rotl(k, 15u) * 0x1b873593u;
+    h.y = rotl(h.y ^ k, 13u) * 5u + 0xe6546b64u;
+    return h;
+}
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (pc.mode == 0u) {
+        uint first = i * pc.chunk;
+        if (first >= pc.words) return;
+        uint last = min(first + pc.chunk, pc.words);
+        Words src = Words(pc.src);
+        uvec2 h = uvec2(2166136261u, 0x9747b28cu ^ first);
+        for (uint k = first; k < last; k++) h = mixw(h, src.w[k]);
+        Pairs(pc.dst).p[pc.base + i] = h;
+    } else {
+        if (i != 0u) return;
+        Pairs parts = Pairs(pc.src);
+        uvec2 h = uvec2(2166136261u, 0x9747b28cu);
+        for (uint k = 0u; k < pc.words; k++) { uvec2 p = parts.p[k]; h = mixw(mixw(h, p.x), p.y); }
+        // final avalanche of both lanes
+        h.y ^= h.y >> 16; h.y *= 0x85ebca6bu; h.y ^= h.y >> 13; h.y *= 0xc2b2ae35u; h.y ^= h.y >> 16;
+        Words d = Words(pc.dst);
+        d.w[0] = h.x; d.w[1] = h.y; d.w[2] = pc.words; d.w[3] = 1u;
+    }
+}

@@ -303,6 +303,15 @@ impl Shell {
             // a test run leaves no emulator behind (the runner stops only one it started itself)
             command.arg("--stop-emulator");
         }
+        // a multiplayer session runs: the app joins it (LAN address; the player's --join)
+        if let Some(address) = self.net_join_address() {
+            if target == "ios" {
+                command.args(["--", "--join", &address]);
+            } else {
+                command.args(["--args", &format!("--join {address}")]);
+            }
+            self.log("mobile", "info", format!("{target}: the app joins the editor's session at {address}"));
+        }
         command.current_dir(&repo).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         match command.spawn() {
             Ok(mut child) => {

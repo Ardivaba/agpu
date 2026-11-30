@@ -253,6 +253,7 @@ struct SgCpuFrame {
 static_assert(sizeof(SgCpuFrame) == 160, "SgCpuFrame is comp_cpu_frame (comp_cpu.h)");
 extern thread_local SgCpuFrame* sg_frame;
 
+
 #define iTime        (sg_frame->time)
 #define iTimeDelta   (sg_frame->frameDelta)
 #define iTickDelta   (sg_frame->tickDelta)
@@ -373,3 +374,5 @@ inline vec2  sgLongPressPos() { vec4 v = sgTouchTexel(9); return vec2(v.x, v.y);
 inline int   sgTypedChar() { return (int)sgTouchTexel(9).w; }
 inline bool  sgKeyboardShown() { return (sgTouchFlags() & 24) != 0; }
 inline void  sgShowKeyboard(bool on) { if (sg_frame->keyboard) sg_frame->keyboard(sg_frame->host, on ? 1 : 0); }
+inline int   sgTouchHidden() { return (sgTouchFlags() >> 5) & 15; }
+inline void  sgSetTouchControls(int, bool) { }   // (CPU components: not yet; a GPU component or the game's GPU code does it)

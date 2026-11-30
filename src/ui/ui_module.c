@@ -28,6 +28,9 @@
 
 sg_scene* sg_scene_module_get(sg_game* game);   /* scene_module.c */
 const char* sg_components_dir(sg_game* game);   /* comp_module.c */
+uint32_t    sg_net_ui_words(sg_game* game);                              /* src/net/net_api.c */
+uint32_t    sg_net_ui_cpu_words(sg_game* game);
+void        sg_net_ui_fill(sg_game* game, uint32_t* words, uint32_t n);  /* src/net/net_api.c */
 
 #define UI_BINDING 25u   /* SG_BINDING_MODULES + 1: sgpu_ui.glsl; particles own binding 26 */
 
@@ -43,7 +46,10 @@ const char* sg_components_dir(sg_game* game);   /* comp_module.c */
 #define UI_GSX_ARENAS      16u
 #define UI_GSX_ARENA_WORDS (96u + 1024u * 12u + 4097u * 80u + 1024u * 34u)
 
-#define OFF_GLYPH  UI_HEADER
+/* the net region (sgpu_net_ui.glsl): the session for screens, filled each frame by src/net/net_api.c; sized from the
+   project's player count (no fixed cap) when the module activates */
+#define OFF_NET    UI_HEADER
+#define OFF_GLYPH  (UI_HEADER + st->net_words)
 #define OFF_CTX    (OFF_GLYPH + UI_FONTS_MAX * 256u * 8u)
 #define OFF_PANEL  (OFF_CTX + UI_CTXCAP * 256u)
 #define OFF_SPRIM  (OFF_PANEL + UI_PANELCAP * 16u)
@@ -69,6 +75,10 @@ typedef struct ui_state {
     bool        active, failed, checked;
     char        checked_dir[1024];
     bool        world_used;
+    uint32_t    net_words;          /* the net region's size (OFF_NET) */
+    uint32_t    net_cpu_words;      /* its CPU-written part (the rest: GPU-written viewer rows) */
+    uint32_t    net_pending[8];     /* its GPU-written words, read back (Network.SetInputWord) */
+    uint32_t*   net_fill;           /* CPU copy written each frame */
     sg_buffer   buf;
     sg_buffer   upload;          /* the glyph table, copied in once */
     bool        need_init;
@@ -90,6 +100,7 @@ typedef struct ui_state {
     int         ctx_rb_next;
     int32_t     modal;
     int32_t     typing;             /* a text field has the focus (sg_ui_text_focus) */
+    uint32_t    snap_frame, hot_frame;   /* the newest copy's UI frame, and the frame screen UI was last under the pointer */
     /* SGPU_UI_PROFILE=1: GPU time of the text kernel, the world pass and the screen pass, logged every 120 frames */
     VkQueryPool prof_pool;
     bool        prof_written[8];
@@ -128,7 +139,12 @@ static bool file_uses_ui(const char* path, bool gs)
     size_t n = 0;
     char* text = sg_read_file(path, &n);
     if (!text) return false;
-    bool uses = gs ? (strstr(text, "Ui.") != NULL) : (strstr(text, "sgpu_ui.glsl") != NULL || strstr(text, "sgpu_gsx.glsl") != NULL);
+    /* Network's session members (names, room code, LAN list, SetInputWord) read the UI buffer's net region */
+    static const char* const net_gs[] = { "Network.State", "Network.FailReason", "Network.RoomCode", "Network.JoinLink", "Network.Lan",
+                                          "Network.IsLanOnly", "Network.SetInputWord", "Network.Player(", "Network.Join(", "Network.SetName",
+                                          "Network.SetViewer", "Radius =" };
+    bool uses = gs ? (strstr(text, "Ui.") != NULL) : (strstr(text, "sgpu_ui.glsl") != NULL || strstr(text, "sgpu_gsx.glsl") != NULL || strstr(text, "sgpu_net_ui.glsl") != NULL);
+    if (gs && !uses) for (size_t i = 0; i < sizeof net_gs / sizeof *net_gs && !uses; i++) uses = strstr(text, net_gs[i]) != NULL;
     free(text);
     return uses;
 }
@@ -287,6 +303,11 @@ static void ui_render_hook(ui_state* st);
 static sg_result ui_activate(ui_state* st)
 {
     double t0 = sg_time_seconds();
+    st->net_words = sg_net_ui_words(st->game);
+    st->net_cpu_words = sg_net_ui_cpu_words(st->game);
+    free(st->net_fill);
+    st->net_fill = calloc(st->net_words, 4);
+    if (!st->net_fill) return SG_ERROR;
     sg_result r = sg_buffer_create(st->ctx, (VkDeviceSize)UI_WORDS * 4u, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | SG_BUFFER_USAGE_WEB_ATOMICS, SG_MEM_GPU, &st->buf);
     if (r) return r;
     size_t table_bytes = (size_t)UI_FONTS_MAX * 256u * 8u * 4u;
@@ -447,6 +468,9 @@ static void ui_poll(ui_state* st)
         }
         st->modal = modal;
         st->typing = typing;
+        st->snap_frame = frame;
+        st->hot_frame = w[32];   /* SG_UI_SCREEN_HOT */
+        memcpy(st->net_pending, w + OFF_NET + 56u, sizeof st->net_pending);
         uint32_t read = st->ctx_rb_frame[best];
         for (int i = 0; i < 2; i++) if (st->ctx_rb_pending[i] && (int32_t)(st->ctx_rb_frame[i] - read) <= 0) st->ctx_rb_pending[i] = false;
     }
@@ -458,6 +482,29 @@ SG_API int32_t sg_game_ui_modal(sg_game* game)
     if (!st || !st->active) return 0;
     ui_poll(st);
     return st->modal;
+}
+
+/* The words GPU code last gave Network.SetInputWord (read back a frame or two late; zeros without UI). */
+void sg_ui_net_pending(sg_game* game, uint32_t out[8])
+{
+    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
+    if (!st || !st->active) { memset(out, 0, 8 * sizeof *out); return; }
+    ui_poll(st);
+    memcpy(out, st->net_pending, 8 * sizeof *out);
+}
+
+/* Whether interactive screen UI is under the pointer, for src/game/touch.c (does a finger belong to the UI or to the
+   floating stick): 0 when the UI is off; else 1 with *now = the UI frame last recorded, *snap = the UI frame of the newest
+   finished copy and *hot = the UI frame screen UI was last under the pointer (so hot == snap: under it then). */
+int sg_ui_pointer_state(sg_game* game, uint32_t* now, uint32_t* snap, uint32_t* hot)
+{
+    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
+    if (!st || !st->active) return 0;
+    ui_poll(st);
+    *now = st->frame;   /* the UI frame last recorded: the next one sees a pointer moved now */
+    *snap = st->snap_frame;
+    *hot = st->hot_frame;
+    return 1;
 }
 
 /* 1 while a UI text field has the keyboard focus (read a frame or two late) */
@@ -543,6 +590,7 @@ static void ui_destroy(sg_game* game, void* state)
     if (st->buf.buffer) sg_buffer_destroy(st->ctx, &st->buf);
     for (int i = 0; i < 2; i++) if (st->ctx_rb[i].buffer) sg_buffer_destroy(st->ctx, &st->ctx_rb[i]);
     if (st->prof_pool) vkDestroyQueryPool(st->ctx->device, st->prof_pool, NULL);
+    free(st->net_fill);
     free(st);
 }
 
@@ -609,6 +657,17 @@ static void ui_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
         OFF_GLYPH, OFF_CTX, OFF_PANEL, OFF_SPRIM, OFF_WPRIM, OFF_RUN, OFF_GSX, 0,
     };
     vkCmdUpdateBuffer(cmd, st->buf.buffer, 0, sizeof hdr, hdr);
+    /* the net region: words 0..55 and the rows from 64 (56..63 are the GPU's: Network.SetInputWord) */
+    uint32_t net_hdr[2] = { OFF_NET, st->net_words };
+    vkCmdUpdateBuffer(cmd, st->buf.buffer, 35u * 4u, sizeof net_hdr, net_hdr);
+    sg_net_ui_fill(game, st->net_fill, st->net_words);
+    vkCmdUpdateBuffer(cmd, st->buf.buffer, (VkDeviceSize)OFF_NET * 4u, 56u * 4u, st->net_fill);
+    uint32_t cpu_end = st->net_cpu_words;   /* the viewer rows after it are the GPU's (Network.SetViewer) */
+    if (cpu_end > st->net_words) cpu_end = st->net_words;
+    for (uint32_t at = 64u; at < cpu_end; at += 16384u) {   /* vkCmdUpdateBuffer takes up to 64 KB */
+        uint32_t n = cpu_end - at < 16384u ? cpu_end - at : 16384u;
+        vkCmdUpdateBuffer(cmd, st->buf.buffer, (VkDeviceSize)(OFF_NET + at) * 4u, (VkDeviceSize)n * 4u, st->net_fill + at);
+    }
     prof_stamp(st, cmd, 6);
     st->expanded = false;
 }

@@ -1,0 +1,14 @@
+{
+  "info": {
+    "name": "Net Pong",
+    "description": "The smallest rollback multiplayer game: two paddles, one ball, integer physics. Host on any platform, join by code or LAN; a bot plays the empty side."
+  },
+  "renderpass": [],
+  "sgpu": {
+    "tickRate": 60,
+    "players": 2,
+    "scene": "scene.json",
+    "components": "Code",
+    "net": { "mode": "rollback" }
+  }
+}

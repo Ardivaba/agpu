@@ -21,6 +21,15 @@ sealed class Unit
 	readonly Dictionary<FuncKey, Func> _funcs = new();
 	readonly Queue<Func> _queue = new();
 	readonly List<string> _includes = new();
+	IMethodSymbol _relevance;
+	readonly List<string> _playerEvents = new();   // OnPlayerJoined / OnPlayerLeft overridden
+	bool _userFixed;                               // the type's own OnFixedUpdate, renamed OnFixedUpdate_sgUser
+	float _netRadius;                              // [Network( Radius = r )]
+	readonly List<(FieldInfo F, bool Owner, bool Reliable)> _netFields = new();   // [Sync( FromOwner / Reliable )]
+	readonly List<string> _extraFields = new();    // hidden fields the networking code needs (GLSL declarations)
+	bool _relevanceMask;                           // the type computes SgNetRelevant (per-client relevancy, host only)
+	bool NeedsFixedWrapper => _playerEvents.Count > 0 || _netFields.Count > 0 || _relevanceMask;
+	public NetInputLayout NetInput;                // the synthetic capture component's struct (its "//@ netinput" line)   // [Network( Relevance = ... )]: emitted under its own name (a root)
 	readonly List<GLine> _structs = new();
 	readonly HashSet<ITypeSymbol> _structSeen = new( SymbolEqualityComparer.Default );
 	readonly List<GLine> _globals = new();
@@ -49,6 +58,10 @@ sealed class Unit
 	/// </summary>
 	public void IncludeFrom( ISymbol member )
 	{
+		// an API member backed by its own engine include (Network's session members: sgpu_net_ui.glsl)
+		if ( member is not null && member.ContainingType?.IsComponent() != true )
+			foreach ( var a in member.GetAttributes().Where( a => a.AttributeClass?.Name == "IncludeAttribute" ) )
+				if ( a.StringArg() is string minc && !_includes.Contains( minc ) ) _includes.Add( minc );
 		for ( var t = member?.ContainingType; t is not null; t = t.ContainingType )
 		{
 			// user helper types, and API classes backed by an engine include (Ui: sgpu_ui.glsl)
@@ -78,6 +91,7 @@ sealed class Unit
 		var sb = new StringBuilder();
 		Header( sb );
 		CollectFields();
+		NetFields();
 		foreach ( var c in Chain() )
 			foreach ( var a in c.GetAttributes().Where( a => a.AttributeClass?.Name == "IncludeAttribute" ) )
 				if ( a.StringArg() is string inc && !_includes.Contains( inc ) ) _includes.Add( inc );
@@ -116,6 +130,7 @@ sealed class Unit
 			var span = f.Location?.IsInSource == true ? f.Location.GetMappedLineSpan() : default;
 			w.Write( f.Location?.IsInSource == true ? new GLine( span.Path, span.StartLinePosition.Line + 1, 0, FieldDecl( f ) ) : new GLine( "", 0, 0, FieldDecl( f ) ) );
 		}
+		foreach ( var x in _extraFields ) w.Write( new GLine( "", 0, 0, x ) );
 		w.Write( _structs );
 		w.Write( _globals );
 		foreach ( var l in _frameCode ) w.Write( l );
@@ -168,8 +183,10 @@ sealed class Unit
 		}
 		if ( _traced.Count > 0 ) TracedDispatcher( w );
 		if ( _frame.Count > 0 ) WritePrelude( w );
+		if ( NeedsFixedWrapper ) NetWrapper( w );
 		w.Write( new GLine( "", 0, 0, ItemsEnd ) );
 		w.Flush();
+		if ( NetInput is not null ) sb.Insert( 0, NetInput.Directive() );
 		return sb.ToString();
 	}
 
@@ -201,6 +218,32 @@ sealed class Unit
 		if ( description is not null ) sb.Append( "//@ description " ).Append( Translator.Quote( description ) ).Append( '\n' );
 		if ( orderAttr is not null && orderAttr.ConstructorArguments.Length > 0 )
 			sb.Append( "//@ order " ).Append( Convert.ToInt32( orderAttr.ConstructorArguments[0].Value, CultureInfo.InvariantCulture ) ).Append( '\n' );
+		// [Network( NetMode.Local, KeepLocal = true, Rate = 10, Radius = 2000, Relevance = nameof( M ) )] (comp_parse.c "//@ net")
+		var netAttr = Type.Attr( "Network" );
+		if ( netAttr is not null )
+		{
+			int mode = netAttr.ConstructorArguments.Length > 0 && netAttr.ConstructorArguments[0].Value is int mv ? mv : 0;
+			sb.Append( "//@ net " ).Append( mode switch { 1 => "rollback", 2 => "sync", 3 => "local", _ => "default" } );
+			foreach ( var na in netAttr.NamedArguments )
+			{
+				switch ( na.Key )
+				{
+					case "KeepLocal": if ( na.Value.Value is true ) sb.Append( " keeplocal" ); break;
+					case "Rate": sb.Append( " rate=" ).Append( Num2( na.Value.Value ) ); break;
+					case "Radius": sb.Append( " radius=" ).Append( Num2( na.Value.Value ) ); _netRadius = Convert.ToSingle( na.Value.Value, CultureInfo.InvariantCulture ); break;
+					case "Relevance":
+						{
+							var rel = na.Value.Value as string;
+							var rm = rel is null ? null : Chain().SelectMany( c => c.GetMembers( rel ) ).OfType<IMethodSymbol>().FirstOrDefault();
+							if ( rm is null || rm.ReturnType.SpecialType != SpecialType.System_Boolean || rm.Parameters.Length != 1 || rm.Parameters[0].Type.SpecialType != SpecialType.System_Int32 )
+								Error( Type.Locations.FirstOrDefault(), $"[Network( Relevance = \"{rel}\" )]: {Name} needs a method 'bool {rel}( int slot )'" );
+							else { sb.Append( " relevance=" ).Append( rel ); _relevance = rm; }
+							break;
+						}
+				}
+			}
+			sb.Append( '\n' );
+		}
 		// [Animation( Joints = 96, Poses = 8 )]: the scratch the native side gives a type with Animate (comp_parse.c)
 		var animAttr = Type.Attr( "Animation" );
 		if ( animAttr is not null )
@@ -217,6 +260,96 @@ sealed class Unit
 			if ( rootMotion ) sb.Append( " rootmotion=1" );
 			sb.Append( '\n' );
 		}
+	}
+
+	// ------------------------------------------------------------------ networking (docs/multiplayer.md)
+
+	/// <summary>[Sync( FromOwner / Reliable )] fields and per-client relevancy: hidden fields, generated RPCs, the
+	/// OnFixedUpdate wrapper (NetWrapper).</summary>
+	void NetFields()
+	{
+		// a CPU / mixed component's CPU-side state is not saved by rollback (no save / restore hook yet): say so
+		if ( (Type.IsCpuComponent() || Type.IsMixedComponent()) && T.Project.NetMode == "rollback" )
+		{
+			int mode = Type.Attr( "Network" ) is AttributeData na && na.ConstructorArguments.Length > 0 && na.ConstructorArguments[0].Value is int m ? m : 0;
+			if ( mode is 0 or 1 )
+				Warning( Type.Locations.FirstOrDefault(), $"{Name} runs on the CPU, whose state rollback does not rewind yet: in a rollback game mark it [Network( NetMode.Local )] (presentation) or keep its state in a GpuComponent" );
+		}
+		var owner = Fields.FirstOrDefault( f => f.Attrs.Contains( "Owner" ) );
+		foreach ( var f in Fields )
+		{
+			bool fo = f.Attrs.Contains( "FromOwner" ), rel = f.Attrs.Contains( "Reliable" );
+			if ( !fo && !rel ) continue;
+			if ( f.ArrayLength > 0 || f.GlslType is "Texture" or "DataTexture" ) { Error( f.Location, $"[Sync( FromOwner / Reliable )] on '{f.Name}': scalars and vectors only (send arrays with an [Rpc])" ); continue; }
+			if ( fo && owner is null ) { Error( f.Location, $"[Sync( SyncFlags.FromOwner )] on '{f.Name}': {Name} needs an [Owner] field (whose machine is the authority)" ); continue; }
+			if ( fo && !f.Attrs.Any( a => a.StartsWith( "Predicted" ) ) ) f.Attrs.Add( "Predicted" );   // the owner keeps its value over snapshots
+			if ( rel ) _extraFields.Add( $"[Local] {f.GlslType} SgPrev_{f.Name};" );
+			_netFields.Add( (f, fo, rel) );
+		}
+		if ( _netRadius > 0 || _relevance is not null )
+		{
+			_relevanceMask = true;
+			_extraFields.Add( "[State] uint SgNetRelevant[8];" );   // bit s: client slot s gets this instance (net_module.c)
+			if ( _netRadius > 0 ) UseInclude( "sgpu_net_ui.glsl" );
+		}
+		if ( _netFields.Count > 0 || _relevanceMask ) UseInclude( "sgpu_net.glsl" );
+	}
+
+	void NetWrapper( LineWriter w )
+	{
+		var owner = Fields.FirstOrDefault( f => f.Attrs.Contains( "Owner" ) );
+		// the generated RPCs: FromOwner (owner -> host, unreliable, newest wins) and Reliable (host -> others, in order)
+		foreach ( var (f, fo, rel) in _netFields )
+		{
+			var t = f.ValueType ?? f.GlslType;
+			if ( fo )
+			{
+				w.Write( Item( "SgOwn_" + f.Name ) );
+				w.Write( new GLine( "", 0, 0, $"[Rpc(Host, Unreliable)] void SgOwn_{f.Name}({t} v) {{ {f.Name} = v; }}" ) );
+			}
+			if ( rel )
+			{
+				w.Write( Item( "SgRel_" + f.Name ) );
+				w.Write( new GLine( "", 0, 0, $"[Rpc(Others)] void SgRel_{f.Name}({t} v) {{ {f.Name} = v; SgPrev_{f.Name} = v; }}" ) );
+			}
+		}
+		w.Write( Item( "OnFixedUpdate" ) );
+		w.Write( new GLine( "", 0, 0, "void OnFixedUpdate()" ) );
+		w.Write( new GLine( null, 0, 0, "{" ) );
+		if ( _playerEvents.Count > 0 )
+		{
+			w.Write( new GLine( "", 0, 1, "for (int s = 0; s < sgNetMaxPlayers(); s++)" ) );
+			w.Write( new GLine( "", 0, 1, "{" ) );
+			w.Write( new GLine( "", 0, 2, "uint f = sgNetSlotFlags(s);" ) );
+			if ( _playerEvents.Contains( "OnPlayerJoined" ) ) w.Write( new GLine( "", 0, 2, "if ((f & 4u) != 0u) OnPlayerJoined(s);" ) );
+			if ( _playerEvents.Contains( "OnPlayerLeft" ) ) w.Write( new GLine( "", 0, 2, "if ((f & 8u) != 0u) OnPlayerLeft(s);" ) );
+			w.Write( new GLine( "", 0, 1, "}" ) );
+		}
+		if ( _userFixed ) w.Write( new GLine( "", 0, 1, "OnFixedUpdate_sgUser();" ) );
+		foreach ( var (f, fo, rel) in _netFields )
+		{
+			// the owner's machine reports its value to the host about 20 times a second
+			if ( fo ) w.Write( new GLine( "", 0, 1, $"if (iNetRole == 2 && int({owner.Name}) == iPlayer && (iTick % 3) == 0) {Name}_Send_SgOwn_{f.Name}(EntityId, {f.Name});" ) );
+			// the host sends every change, in order
+			if ( rel ) w.Write( new GLine( "", 0, 1, $"if (iNetRole == 1 && {f.Name} != SgPrev_{f.Name}) {{ SgPrev_{f.Name} = {f.Name}; {Name}_Send_SgRel_{f.Name}(EntityId, {f.Name}); }}" ) );
+		}
+		if ( _relevanceMask )
+		{
+			// host: which clients get this instance in their snapshots (its owner always does)
+			w.Write( new GLine( "", 0, 1, "if (iNetRole == 1)" ) );
+			w.Write( new GLine( "", 0, 1, "{" ) );
+			w.Write( new GLine( "", 0, 2, "for (int k = 0; k < 8; k++) SgNetRelevant[k] = 0u;" ) );
+			w.Write( new GLine( "", 0, 2, "for (int s = 0; s < min(sgNetMaxPlayers(), 256); s++)" ) );
+			w.Write( new GLine( "", 0, 2, "{" ) );
+			w.Write( new GLine( "", 0, 3, "bool r = true;" ) );
+			if ( _netRadius > 0 ) w.Write( new GLine( "", 0, 3, $"vec3 sg_v; if (sgNetViewerOf(s, sg_v)) r = distance(sgEntityPosition(EntityId), sg_v) <= {Num2( _netRadius )};" ) );
+			if ( _relevance is not null ) w.Write( new GLine( "", 0, 3, $"r = r && {_relevance.Name}(s);" ) );
+			if ( owner is not null ) w.Write( new GLine( "", 0, 3, $"if (int({owner.Name}) == s) r = true;" ) );
+			w.Write( new GLine( "", 0, 3, "if (r) SgNetRelevant[s >> 5] |= 1u << uint(s & 31);" ) );
+			w.Write( new GLine( "", 0, 2, "}" ) );
+			w.Write( new GLine( "", 0, 1, "}" ) );
+		}
+		w.Write( new GLine( null, 0, 0, "}" ) );
 	}
 
 	void CollectFields()
@@ -378,7 +511,24 @@ sealed class Unit
 			string Str( int i ) => Translator.Quote( a.StringArg( i ) );
 			switch ( n )
 			{
-				case "Property": case "State": case "Sync": case "Local": case "Size": case "Buffer": case "Shared": break;
+				case "Property": case "State": case "Local": case "Size": case "Buffer": case "Shared": break;
+				case "Sync":
+					{
+						// [Sync( SyncFlags.Interpolate | SyncFlags.FromOwner, Rate = 10 )]: per-field replication (comp_parse.c)
+						int flags = a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is int fv ? fv : 0;
+						if ( (flags & 1) != 0 ) f.Attrs.Add( "Interpolate" );
+						if ( (flags & 2) != 0 ) f.Attrs.Add( "FromOwner" );
+						if ( (flags & 8) != 0 ) f.Attrs.Add( "Reliable" );
+						if ( a.Named( "Rate" ) is object rate && Convert.ToSingle( rate, CultureInfo.InvariantCulture ) > 0 ) f.Attrs.Add( $"SyncRate({Num2( rate )})" );
+						if ( (flags & 1) != 0 && f.GlslType is not ("float" or "vec2" or "vec3" or "vec4") )
+							Warning( m.Locations.FirstOrDefault(), $"[Sync( SyncFlags.Interpolate )] on '{m.Name}': only float / vector fields are blended (a rotation is a Vector4 / Rotation field); this one is shown as the newest value" );
+						break;
+					}
+				case "NetHash":
+					if ( f.GlslType is not ("uint" or "int") || f.ArrayLength > 0 || f.Kind != FieldKind.State )
+						Error( m.Locations.FirstOrDefault(), $"[NetHash] marks a uint [State] field (the type's own state hash): '{m.Name}' is {f.GlslType}" );
+					else f.Attrs.Add( "NetHash" );
+					break;
 				case "Owner": f.Attrs.Add( "Owner" ); break;
 				case "Cpu": f.Attrs.Add( "Cpu" ); break;   // a MixedComponent's field the CPU owns (the GPU reads it)
 				case "Predicted":
@@ -457,11 +607,24 @@ sealed class Unit
 	{
 		var baseType = Chain()[0].BaseType;   // GpuComponent (the virtuals are its, also under CpuComponent)
 		while ( baseType.ToDisplayString() != Symbols.GpuComponent && baseType.BaseType is not null ) baseType = baseType.BaseType;
+		// OnPlayerJoined / OnPlayerLeft( int slot ): dispatched at the start of OnFixedUpdate from the tick's slot flags
+		// (joins and leaves are tick-stamped in the input stream, so they replay in a re-simulation like everything else)
+		foreach ( var name in new[] { "OnPlayerJoined", "OnPlayerLeft" } )
+		{
+			var virt = baseType.GetMembers( name ).OfType<IMethodSymbol>().FirstOrDefault();
+			var impl = virt is null ? null : Symbols.Implementation( Type, virt );
+			if ( impl is null || !impl.InSource() ) continue;
+			if ( Type.IsCpuComponent() ) { Error( impl.Locations.FirstOrDefault(), $"{name} runs on the GPU: a CpuComponent can't have it yet (use a GpuComponent or a MixedComponent)" ); continue; }
+			Request( new FuncKey( impl, FuncMode.Self, null ), forcedName: name );
+			_playerEvents.Add( name );
+		}
+		if ( _relevance is not null ) Request( new FuncKey( _relevance, FuncMode.Self, null ), forcedName: _relevance.Name );
 		foreach ( var name in Lifecycle )
 		{
 			var virt = baseType.GetMembers( name ).OfType<IMethodSymbol>().FirstOrDefault();
 			var impl = virt is null ? null : Symbols.Implementation( Type, virt );
 			if ( impl is null || !impl.InSource() ) continue;
+			if ( name == "OnFixedUpdate" && NeedsFixedWrapper ) { _userFixed = true; Request( new FuncKey( impl, FuncMode.Self, null ), forcedName: "OnFixedUpdate_sgUser" ); continue; }
 			Request( new FuncKey( impl, FuncMode.Self, null ), forcedName: name );
 		}
 
@@ -1157,7 +1320,7 @@ sealed class Unit
 		{
 			var to = rpc.Named( "To" ) ?? (rpc.ConstructorArguments.Length > 0 ? rpc.ConstructorArguments[0].Value : null);
 			var target = to is null ? "All" : RpcTargets[Convert.ToInt32( to, CultureInfo.InvariantCulture )];
-			prefix = $"[Rpc({target})] ";
+			prefix = rpc.Named( "Reliable" ) is false ? $"[Rpc({target}, Unreliable)] " : $"[Rpc({target})] ";
 		}
 		else prefix = "[Message] ";
 		Request( new FuncKey( m, FuncMode.Self, null ), forcedName: m.Name, prefix: prefix );

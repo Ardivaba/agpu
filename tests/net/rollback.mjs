@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Builds and runs the rollback core test (src/net/rollback.c, tests/net/rollback_test.c) with the host C compiler:
+//   node tests/net/rollback.mjs            the core: host + clients in one process over a simulated network (latency,
+//                                          jitter, loss), simulated time: well under a second
+//   node tests/net/rollback.mjs --engine   also the engine: two headless sgpu-players (build/sgpu-player, node build.mjs
+//                                          first) run tests/net/rollback_project in rollback mode, host + client over
+//                                          loopback for 7 s; the client's state is perturbed once; checks rollbacks,
+//                                          hash compares, the mismatch and its healing (SGPU_ROLLBACK_REPORT lines)
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..", "..");
+const OUT = path.join(ROOT, "build", "tests");
+fs.mkdirSync(OUT, { recursive: true });
+const exe = path.join(OUT, process.platform === "win32" ? "rollback_test.exe" : "rollback_test");
+const cc = process.env.CC || (process.platform === "win32" ? path.join(ROOT, ".toolchain", "zig", "zig.exe") : "cc");
+const pre = cc.endsWith("zig.exe") ? ["cc"] : [];
+const b = spawnSync(cc, [...pre, "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-I" + path.join(ROOT, "src", "net"),
+  path.join(ROOT, "src", "net", "rollback.c"), path.join(HERE, "rollback_test.c"), "-o", exe, ...(process.platform === "win32" ? [] : ["-lm"])],
+  { stdio: "inherit" });
+if (b.status !== 0) { console.error("build failed"); process.exit(1); }
+const r = spawnSync(exe, [], { stdio: "inherit", timeout: 60000 });
+let ok = r.status === 0;
+console.log("\n== inputs bigger than a datagram");
+ok = spawnSync(exe, ["--big"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
+
+if (process.argv.includes("--engine")) {
+  const player = path.join(ROOT, "build", process.platform === "win32" ? "sgpu-player.exe" : "sgpu-player");
+  const project = path.join(HERE, "rollback_project");
+  const env = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_ROLLBACK_REPORT: "1",
+                SGPU_NET_SIM_LATENCY_MS: "40", SGPU_NET_SIM_JITTER_MS: "10", SGPU_NET_SIM_LOSS: "0.05" };
+  const down = process.platform === "win32" ? "DOWN" : "1", up = process.platform === "win32" ? "UP" : "0";
+  const keys = (list) => list.map(([f, k, d]) => `${f}:${k}:${d ? down : up}`).join(";");
+  const hostIn = keys([[5, 39, 1], [50, 39, 0], [80, 37, 1], [150, 37, 0], [200, 39, 1], [230, 39, 0], [300, 37, 1], [310, 37, 0]]);
+  const clientIn = keys([[10, 39, 1], [70, 39, 0], [90, 39, 1], [95, 39, 0], [160, 37, 1], [260, 37, 0], [270, 39, 1], [330, 39, 0]]);
+  const port = String(27600 + Math.floor(Math.random() * 300));
+  const common = ["--headless", "--realtime", "--width", "64", "--height", "64"];
+  const run = (args, extra) => new Promise((resolve) => {
+    const p = spawn(player, [project, ...common, ...args], { env: { ...env, ...extra } });
+    let out = "";
+    p.stdout.on("data", (d) => out += d);
+    p.stderr.on("data", (d) => out += d);
+    const t = setTimeout(() => p.kill(), 30000);
+    p.on("close", (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+  console.log("\n== engine: host + client sgpu-players in rollback mode (40+-5 ms, 5% loss)");
+  const host = run(["--frames", "420", "--host", port, "--input", hostIn], {});
+  await new Promise((r) => setTimeout(r, 1000));
+  const client = run(["--frames", "360", "--join", "127.0.0.1:" + port, "--input", clientIn], { SGPU_ROLLBACK_PERTURB: "200:1:777" });
+  const [h, c] = await Promise.all([host, client]);
+  const report = (o) => { const m = /SGPU_ROLLBACK (\{.*\})/.exec(o.out); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
+  const hr = report(h), cr = report(c);
+  const check = (cond, what) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) ok = false; };
+  check(hr && cr, "both players printed a rollback report");
+  if (hr && cr) {
+    const R = cr.rollback, H = hr.rollback;
+    console.log(`  host: tick ${H.tick} rollbacks ${H.rollbacks} corrections ${H.corrections}; client: tick ${R.tick} rollbacks ${R.rollbacks} ` +
+                `(max depth ${R.max_depth}) hash checks ${R.hash_checks} mismatches ${R.hash_mismatches} corrections ${R.corrections} rtt ${R.rtt_ms} ms`);
+    check(R.synchronized && R.role === 2, "the client synchronised from the host's first correction");
+    check(R.hash_checks > 100, "the client compared its GPU state hashes with the host's");
+    check(R.hash_mismatches >= 1 && cr.desync.length >= 1, "the injected desync was detected");
+    check(cr.desync.length && cr.desync[cr.desync.length - 1].healed, "and healed by a correction (later hashes match)");
+    check(R.hash_mismatches <= 2, "no other mismatches (deterministic game)");
+    const d = cr.desync.find((x) => x.detail) || {};
+    console.log(`  diagnosis: ${d.detail || "(none)"}`);
+    check(/state word [01]:/.test(d.detail || ""), "the desync report names the state words the perturbation changed (word 1, folded into word 0)");
+  }
+  if (!ok) { console.log("--- host\n" + h.out.slice(-3000) + "\n--- client\n" + c.out.slice(-3000)); }
+}
+process.exit(ok ? 0 : 1);

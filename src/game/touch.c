@@ -25,6 +25,8 @@
 #include <windows.h>   /* FindFirstFileA (POSIX: mac/compat, web: web/compat) */
 
 
+int sg_ui_pointer_state(sg_game* game, uint32_t* now, uint32_t* snap, uint32_t* hot);   /* src/ui/ui_module.c */
+
 #define SLOTS        16      /* live fingers plus lifted ones whose end hasn't been seen yet */
 #define MAX_BUTTONS  6
 #define MAX_SHAPES   24
@@ -34,7 +36,11 @@
 #define SWIPE_TIME   0.50
 #define PUSH         0.34f   /* how far (0..1) the stick goes before a direction counts (web/js/touch.js) */
 
-enum { OWN_GAME = 0, OWN_STICK, OWN_BUTTON, OWN_MENU, OWN_LOOK };
+/* OWN_PENDING: a finger in the floating stick's zone while the UI decides (is interactive screen UI under it? then it
+   is the game's, a tap on the UI; else the stick's) */
+enum { OWN_GAME = 0, OWN_STICK, OWN_BUTTON, OWN_MENU, OWN_LOOK, OWN_PENDING };
+/* the controls a game can hide (Input.SetTouchControls, GPU event 35: a = these bits, b = 1 show / 0 hide) */
+enum { TC_STICK = 1, TC_BUTTONS = 2, TC_MENU = 4, TC_LOOK = 8 };
 
 typedef struct tpoint {
     bool     used, lifted, cancelled, ended_done, long_fired;
@@ -48,6 +54,8 @@ typedef struct tpoint {
     float    gx, gy;          /* ... the gesture step */
     float    pressure, radius, travel;
     double   t0, t_end;
+    uint32_t pend_snap;      /* OWN_PENDING: the UI frame of the newest copy when it landed */
+    uint64_t pend_frame;
     bool     seen_began[2], seen_end[2];
 } tpoint;
 
@@ -97,6 +105,8 @@ typedef struct sg_touch {
     float    motion[3][4];
     /* keyboard */
     bool     keyboard, ui_typing;
+    bool     ui_modal;                  /* a modal UI is up (sg_game_ui_modal): the controls step aside */
+    uint32_t hidden;                    /* TC_* the game has hidden */
     bool     release_shift;
     uint32_t text[64];
     uint32_t text_n;
@@ -255,7 +265,12 @@ static void read_settings(sg_game* g, sg_touch* t)
 }
 
 /* (a host that does the finger-as-mouse itself, the web page, draws its own controls too: touch.js) */
-static bool controls_shown(const sg_touch* t) { return t->has_cfg && !t->host_mouse && (t->touch_screen || t->always); }
+static bool controls_shown(const sg_touch* t) { return t->has_cfg && !t->host_mouse && !t->ui_modal && (t->touch_screen || t->always); }
+/* each control: shown, and not hidden by the game */
+static bool stick_shown(const sg_touch* t) { return controls_shown(t) && t->stick_on && !(t->hidden & TC_STICK); }
+static bool buttons_shown(const sg_touch* t) { return controls_shown(t) && !(t->hidden & TC_BUTTONS); }
+static bool menu_shown(const sg_touch* t) { return controls_shown(t) && t->menu_on && !(t->hidden & TC_MENU); }
+static bool look_on(const sg_touch* t) { return controls_shown(t) && t->look && !(t->hidden & TC_LOOK); }
 static bool mouse_emulation(const sg_touch* t) { return t->cfg_mouse && !t->reads_touches && !t->host_mouse; }
 
 /* ------------------------------------------------------------------ layout (view pixels, top-left origin) */
@@ -305,13 +320,13 @@ static int hit(sg_touch* t, float x, float y, int* button)
     *button = -1;
     if (!controls_shown(t)) return OWN_GAME;
     layout(t);
-    for (uint32_t i = 0; i < t->button_count; i++) {
+    for (uint32_t i = 0; i < (buttons_shown(t) ? t->button_count : 0); i++) {
         tbutton* b = &t->buttons[i];
         if (b->down) continue;
         float dx = x - b->cx, dy = y - b->cy;
         if (dx * dx + dy * dy < b->r * b->r * 1.32f) { *button = (int)i; return OWN_BUTTON; }
     }
-    if (t->menu_on && !t->menu_down) {
+    if (menu_shown(t) && !t->menu_down) {
         float cx, cy, h;
         menu_rect(t, &cx, &cy, &h);
         h += 8.0f * t->scale;
@@ -319,16 +334,17 @@ static int hit(sg_touch* t, float x, float y, int* button)
     }
     bool stick_busy = false;
     for (int i = 0; i < SLOTS; i++) if (t->p[i].used && !t->p[i].lifted && t->p[i].owner == OWN_STICK) stick_busy = true;
-    if (t->stick_on && !stick_busy) {
+    if (stick_shown(t) && !stick_busy) {
         if (t->floating) {
-            if (x < t->vw * 0.4f && y > t->vh * 0.45f) {   /* the lower left: 40 % of the width, 55 % of the height */ t->stick_c[0] = x; t->stick_c[1] = y; return OWN_STICK; }
+            /* the lower left: 40 % of the width, 55 % of the height; the UI has the first say (OWN_PENDING) */
+            if (x < t->vw * 0.4f && y > t->vh * 0.45f) return OWN_PENDING;
         } else {
             float dx = x - t->stick_c[0], dy = y - t->stick_c[1];
             float r = t->stick_r * 1.5f;
             if (dx * dx + dy * dy < r * r) return OWN_STICK;
         }
     }
-    if (t->look) return OWN_LOOK;
+    if (look_on(t)) return OWN_LOOK;
     return OWN_GAME;
 }
 
@@ -368,6 +384,19 @@ SG_API void sg_input_touch(sg_game* g, uint64_t id, int32_t phase, float x, floa
         p->radius = radius;
         p->t0 = now;
         p->owner = hit(t, x, t->vh - y, &p->button);
+        if (p->owner == OWN_PENDING) {
+            /* the pointer goes there (no press yet) and the UI says whether something of it is under the finger; without
+               a UI, or while another finger is the mouse, the stick takes it at once */
+            uint32_t now = 0, snap = 0, hot = 0;
+            if (t->primary < 0 && mouse_emulation(t) && sg_ui_pointer_state(g, &now, &snap, &hot)) {
+                p->pend_snap = now + 1;   /* the first UI frame that sees the pointer there */
+                p->pend_frame = g->frame;
+                sg_input_mouse_move(g, x, y);
+            } else {
+                p->owner = OWN_STICK;
+                t->stick_c[0] = x; t->stick_c[1] = t->vh - y;
+            }
+        }
         if (p->owner == OWN_BUTTON) {
             t->buttons[p->button].down = true;
             sg_input_key(g, t->buttons[p->button].key, 1);
@@ -447,6 +476,13 @@ SG_API void sg_input_text(sg_game* g, const char* s)
 }
 
 void sg_touch_keyboard_event(sg_game* g, uint32_t show) { sg_touch* t = T(g); if (t) t->keyboard = show != 0; }
+void sg_touch_controls_event(sg_game* g, uint32_t mask, uint32_t show)
+{
+    sg_touch* t = T(g);
+    if (!t) return;
+    mask &= 15u;
+    if (show) t->hidden &= ~mask; else t->hidden |= mask;
+}
 void sg_touch_set_host_mouse(sg_game* g, bool on) { sg_touch* t = T(g); if (t) t->host_mouse = on; }
 
 void sg_touch_cancel_all(sg_game* g)
@@ -523,6 +559,40 @@ void sg_touch_frame(sg_game* g, sg_view* view)
     if (t->release_key) { sg_input_key(g, t->release_key, 0); t->release_key = 0; }
     if (t->release_shift) { sg_input_key(g, 16, 0); t->release_shift = false; }
     t->ui_typing = sg_ui_text_focus(g) != 0;
+    t->ui_modal = sg_game_ui_modal(g) != 0;
+    /* fingers in the stick's zone: the UI's answer, two of its frames after the pointer went there */
+    for (int i = 0; i < SLOTS; i++) {
+        tpoint* p = &t->p[i];
+        if (!p->used || p->owner != OWN_PENDING) continue;
+        uint32_t now = 0, snap = 0, hot = 0;
+        bool known = sg_ui_pointer_state(g, &now, &snap, &hot);
+        if (known && snap < p->pend_snap && g->frame - p->pend_frame < 12 && !t->ui_modal) continue;   /* not yet */
+        bool ui = t->ui_modal || (known && hot >= p->pend_snap);
+        if (!ui && !p->lifted && stick_shown(t)) {
+            p->owner = OWN_STICK;
+            t->stick_c[0] = p->sx; t->stick_c[1] = t->vh - p->sy;
+            continue;
+        }
+        /* the game's: a tap (or a drag) on the UI, or a tap that lifted before the answer with no UI there */
+        p->owner = OWN_GAME;
+        if (t->primary < 0 && mouse_emulation(t)) {
+            t->primary = i;
+            t->mstate = 1;
+            t->press_frame = g->frame;   /* the pointer has been there for a frame already */
+            sg_input_mouse_move(g, p->x, p->y);
+        }
+    }
+    /* the controls step aside (a modal UI, the game hid them): their fingers let go */
+    for (int i = 0; i < SLOTS; i++) {
+        tpoint* p = &t->p[i];
+        if (!p->used || p->lifted) continue;
+        bool gone = (p->owner == OWN_STICK && !stick_shown(t)) || (p->owner == OWN_BUTTON && !buttons_shown(t))
+                 || (p->owner == OWN_MENU && !menu_shown(t)) || (p->owner == OWN_LOOK && !look_on(t));
+        if (!gone) continue;
+        if (p->owner == OWN_BUTTON && p->button >= 0) { t->buttons[p->button].down = false; sg_input_key(g, t->buttons[p->button].key, 0); }
+        if (p->owner == OWN_MENU) { t->menu_down = false; sg_input_key(g, t->menu_key, 0); }
+        p->lifted = true; p->cancelled = true; p->t_end = t->clock; p->ended_done = true;
+    }
     t->typed = 0;
     if (t->text_n) {
         uint32_t c = t->text[0];
@@ -574,7 +644,7 @@ void sg_touch_frame(sg_game* g, sg_view* view)
         }
     }
     if (!stick_found) { t->stick_v[0] = t->stick_v[1] = 0; t->stick_knob[0] = t->stick_knob[1] = 0; }
-    if (t->stick_on) {
+    if (t->stick_on) {   /* (a hidden stick has no finger: its keys let go) */
         bool want[4] = { t->stick_v[1] > PUSH, t->stick_v[0] < -PUSH, t->stick_v[1] < -PUSH, t->stick_v[0] > PUSH };   /* up, left, down, right */
         for (int k = 0; k < 4; k++)
             if (want[k] != t->stick_held[k]) { t->stick_held[k] = want[k]; sg_input_key(g, t->stick_keys[k], want[k] ? 1 : 0); }
@@ -655,7 +725,7 @@ void sg_touch_frame(sg_game* g, sg_view* view)
 
     /* control fingers that lifted are done with */
     for (int i = 0; i < SLOTS; i++)
-        if (t->p[i].used && t->p[i].lifted && t->p[i].owner != OWN_GAME && i != t->primary) t->p[i].used = false;
+        if (t->p[i].used && t->p[i].lifted && t->p[i].owner != OWN_GAME && t->p[i].owner != OWN_PENDING && i != t->primary) t->p[i].used = false;
 }
 
 void sg_touch_block(sg_game* g, int variant, float* out)
@@ -691,7 +761,8 @@ void sg_touch_block(sg_game* g, int variant, float* out)
         o[8] = p->pressure > 0 ? p->pressure : 1.0f; o[9] = p->radius * kx; o[10] = age(p, now);
         shown++;
     }
-    uint32_t flags = (t->touch_screen ? 1u : 0u) | (controls_shown(t) ? 2u : 0u) | (mouse_emulation(t) ? 4u : 0u) | (t->keyboard ? 8u : 0u) | (t->ui_typing ? 16u : 0u);
+    uint32_t flags = (t->touch_screen ? 1u : 0u) | (controls_shown(t) ? 2u : 0u) | (mouse_emulation(t) ? 4u : 0u) | (t->keyboard ? 8u : 0u) | (t->ui_typing ? 16u : 0u)
+                   | (t->hidden & 15u) << 5;   /* 32 stick, 64 buttons, 128 menu, 256 look: hidden by the game */
     out[0] = (float)shown; out[1] = (float)flags; out[2] = t->stick_v[0]; out[3] = t->stick_v[1];
     for (int k = 0; k < 3; k++) memcpy(out + (1 + k) * 4, t->motion[k], 16);
     if (edges) {
@@ -798,14 +869,14 @@ uint32_t sg_touch_overlay(sg_game* g, void* dst)
     o->scale = t->scale * t->size;
     layout(t);
     if (controls) {
-        if (t->stick_on) {
+        if (stick_shown(t)) {
             bool held = t->stick_v[0] != 0 || t->stick_v[1] != 0;
             for (int i = 0; i < SLOTS; i++) if (t->p[i].used && !t->p[i].lifted && t->p[i].owner == OWN_STICK) held = true;
             shape* b = add(o, K_BASE, t->stick_c[0], t->stick_c[1], t->stick_r, held ? 1.0f : 0.0f);
             if (b && t->floating && !held) b->col[1] = 0.6f;
             add(o, K_KNOB, t->stick_c[0] + t->stick_knob[0], t->stick_c[1] + t->stick_knob[1], t->knob_r, held ? 1.0f : 0.0f);
         }
-        for (uint32_t i = 0; i < t->button_count; i++) {
+        for (uint32_t i = 0; i < (buttons_shown(t) ? t->button_count : 0); i++) {
             const tbutton* b = &t->buttons[i];
             shape* s = add(o, b->main ? K_MAIN : K_BUTTON, b->cx, b->cy, b->r, b->down ? 1.0f : 0.0f);
             if (!s) break;
@@ -813,7 +884,7 @@ uint32_t sg_touch_overlay(sg_game* g, void* dst)
             for (const char* c = b->label; *c && n < 4; c++, n++) glyph(*c, &s->glyphs[n * 2], &s->glyphs[n * 2 + 1]);
             s->col[2] = (float)n;
         }
-        if (t->menu_on) {
+        if (menu_shown(t)) {
             float cx, cy, h;
             menu_rect(t, &cx, &cy, &h);
             add(o, K_MENU, cx, cy, h, t->menu_down ? 1.0f : 0.0f);

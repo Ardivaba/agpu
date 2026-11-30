@@ -16,6 +16,12 @@
 // moltenvk  MoltenVK's release (static MoltenVK.xcframework: ios-arm64 and ios-arm64_x86_64-simulator, plus its Vulkan
 //           headers) → .toolchain/moltenvk; build.mjs --ios / --ios-sim link it statically (no loader on iOS)
 //
+// With --net[=TARGETS], also the native WebRTC data-channel stack for multiplayer with browsers (src/net/net_rtc.c):
+// libdatachannel + Mbed TLS built from pinned sources by tools/build-datachannel.mjs into .toolchain/datachannel/<target>.
+// TARGETS: comma list of macos, ios, ios-sim, ios-catalyst, android-arm64-v8a, android-x86_64, windows, or all
+// (default: this machine, plus the iOS targets with --ios). Needs cmake + git. Without it the runtime still builds:
+// native peers play over UDP, only browser joiners need it.
+//
 // With --web, also what the web (WebGPU) build needs (web/README.md):
 // python    embeddable CPython, only to bootstrap emsdk (emsdk then installs its own); elsewhere the system python3
 // emsdk     emscripten SDK (emcc + the emdawnwebgpu port for webgpu.h); `emsdk install/activate` run after unpacking
@@ -183,5 +189,13 @@ for (const t of tools) {
     console.error(`${t.name}: ${e.message}`);
     if (!t.optional) failed = true;
   }
+}
+const netArg = process.argv.find((a) => a === "--net" || a.startsWith("--net="));
+if (netArg) {
+  const host = process.platform === "darwin" ? "macos" : WIN ? "windows" : "linux";
+  const targets = netArg.includes("=") ? netArg.split("=")[1] : [host, ...(ios ? ["ios", "ios-sim", "ios-catalyst"] : [])].join(",");
+  try {
+    execFileSync(process.execPath, [join(native, "tools", "build-datachannel.mjs"), "--target", targets, ...(force ? ["--force"] : [])], { stdio: "inherit" });
+  } catch { console.error("datachannel: failed"); failed = true; }
 }
 process.exit(failed ? 1 : 0);

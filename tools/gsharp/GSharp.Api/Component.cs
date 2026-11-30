@@ -310,6 +310,13 @@ namespace Sandbox.Gpu
 		/// <summary>The bodies stopped touching (or the other one was destroyed). Contact is zero.</summary>
 		protected virtual void OnCollisionStop( Collision collision ) { }
 		/// <summary>
+		/// A player took slot <paramref name="slot"/> (also mid-match), at the tick the host stamped: called at the start of
+		/// that tick's OnFixedUpdate on every machine, re-simulations included (docs/multiplayer.md).
+		/// </summary>
+		protected virtual void OnPlayerJoined( int slot ) { }
+		/// <summary>The player of <paramref name="slot"/> left (or timed out), at the tick the host stamped.</summary>
+		protected virtual void OnPlayerLeft( int slot ) { }
+		/// <summary>
 		/// Ray traced drawing, per pixel of each view: return true to make color the pixel's colour; lower hitT to put
 		/// this surface (depth, pick id) there. Read-only on fields.
 		/// </summary>

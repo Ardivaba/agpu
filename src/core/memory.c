@@ -97,9 +97,24 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
     return SG_OK;
 }
 
+#if defined(__APPLE__) || defined(__linux__) || defined(__ANDROID__)
+#include <dlfcn.h>
+#define SG_TRACE_DESTROY 1
+#endif
 void sg_buffer_destroy(sg_context* ctx, sg_buffer* buf)
 {
     if (!buf) return;
+#ifdef SG_TRACE_DESTROY
+    {   /* SGPU_TRACE_DESTROY=1: who destroys GPU buffers (debugging churn) */
+        static int tr = -1;
+        if (tr < 0) { const char* e = getenv("SGPU_TRACE_DESTROY"); tr = e && e[0] == '1'; }
+        if (tr && buf->buffer) {
+            Dl_info di; void* ra = __builtin_return_address(0);
+            const char* fn = dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?";
+            fprintf(stderr, "[destroy] %llu bytes from %s\n", (unsigned long long)buf->size, fn);
+        }
+    }
+#endif
     if (buf->buffer && sg_indirect_emu_on()) sg_indirect_emu_unregister(buf->buffer);
     if (buf->buffer && sg_defer_buffer_destroy(ctx, buf->buffer, buf->memory)) { memset(buf, 0, sizeof *buf); return; }
     if (buf->buffer) vkDestroyBuffer(ctx->device, buf->buffer, NULL);

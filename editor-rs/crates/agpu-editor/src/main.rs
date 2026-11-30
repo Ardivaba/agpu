@@ -67,6 +67,8 @@ mod layout;
 mod libraries_panel;
 mod math;
 mod mobile_run;
+mod multiplayer;
+mod qr;
 mod native_input;
 mod recorder;
 mod scene_view;
@@ -214,6 +216,16 @@ fn main() {
         std::thread::spawn(move || {
             std::thread::sleep(limit);
             eprintln!("agpu-editor: the script's quit never ran (no frames: is the window fully covered?)");
+            // exit() runs no Drop: the processes the editor started (a web server, net clients, an export) go first
+            let children = project::child_processes();
+            for pid in &children {
+                // SAFETY: plain kill(2) on our own child processes
+                unsafe { libc::kill(*pid as i32, libc::SIGTERM) };
+            }
+            if !children.is_empty() {
+                eprintln!("agpu-editor: stopped child processes {children:?}");
+                std::thread::sleep(Duration::from_millis(300));
+            }
             std::process::exit(2);
         });
     }

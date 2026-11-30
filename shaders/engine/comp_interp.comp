@@ -1,0 +1,52 @@
+#version 450
+// State sync interpolation ([Sync( SyncFlags.Interpolate )], src/components, docs/multiplayer.md). On a client, once a
+// frame before OnUpdate: the interpolated float words of every instance this machine doesn't control are set to the
+// blend of the last two snapshots (prev -> last by alpha: the remote state shown one snapshot interval behind, smooth
+// whatever the snapshot rate). Instances owned by this machine's player keep their own values (they are predicted).
+//
+// meta: mask words (1 bit per record word, set = interpolated float word).
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(local_size_x = 64) in;
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+
+layout(push_constant) uniform Push {
+    uvec2 prev;         // the snapshot before the last (count * words)
+    uvec2 last;         // the last snapshot
+    uvec2 dst;          // the type's instance buffer
+    uvec2 meta;
+    uint  count;
+    uint  words;        // record size in 32-bit words
+    uint  ownerWord;    // 0xFFFFFFFF = no [Owner] field
+    uint  ownerSigned;
+    int   localSlot;
+    uint  maskWords;
+    float alpha;        // 0 = prev, 1 = last
+    uint  pad;
+} pc;
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.count) return;
+    Words prev = Words(pc.prev);
+    Words last = Words(pc.last);
+    Words dst = Words(pc.dst);
+    Words meta = Words(pc.meta);
+    uint base = i * pc.words;
+    uint e = dst.w[base];
+    if (e == 0u || last.w[base] != e) return;            // word 0 = entity id: the same instance in all three
+    bool havePrev = prev.w[base] == e;
+    if (pc.ownerWord != 0xFFFFFFFFu) {
+        uint ov = last.w[base + pc.ownerWord];
+        bool owned = pc.ownerSigned != 0u ? int(ov) == pc.localSlot : ov == uint(pc.localSlot);
+        if (owned) return;
+    }
+    for (uint k = 0u; k < pc.words; k++) {
+        if (((meta.w[k >> 5u] >> (k & 31u)) & 1u) == 0u) continue;
+        float b = uintBitsToFloat(last.w[base + k]);
+        float a = havePrev ? uintBitsToFloat(prev.w[base + k]) : b;
+        dst.w[base + k] = floatBitsToUint(mix(a, b, clamp(pc.alpha, 0.0, 1.0)));
+    }
+}

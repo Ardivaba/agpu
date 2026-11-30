@@ -59,8 +59,12 @@ layout(set = 0, binding = 6, std430) buffer SG_EventBuffer {
     SG_EventRecord sg_events[];
 };
 
+// Rollback: a tick that re-simulates (sg_internal.w bit 0 in tick passes) already emitted its events the first time it
+// ran: they fire once, so they are dropped here (sounds, particles, logs, UI, user events).
+bool sgNetResimulating() { return (sg_internal.y & 1u) == 1u && (sg_internal.w & 1u) == 1u; }
 void sgEmit(uint type, uint a, uint b, uint c, vec4 data)
 {
+    if (sgNetResimulating()) return;
     uint i = atomicAdd(sg_event_count, 1u);
     if (i < sg_event_capacity) sg_events[i] = SG_EventRecord(uvec4(type, a, b, c), data);
     else atomicAdd(sg_event_dropped, 1u);
@@ -117,6 +121,30 @@ SG_Input sgInput(int p)
     return SG_Input(a, b.xy, int(b.z), b.w > 0.5);
 }
 
+// ------------------------------------------------------------------ networked input (rollback, src/net/rollback_module.c)
+// Each seat's input for the tick being simulated (confirmed or predicted; the same in re-simulation), in the seat's
+// input row (4p+3): texel 64 = (slot flags, resimulating, predicted ticks, input delay), texel 65 = (confirmed tick low
+// 16 bits, high 16 bits, desyncs, rollback active), texels 68.. = the input words as exact 16-bit halves, two words a
+// texel. Offline and outside rollback mode everything reads 0 (sgNetSlotFlags says connected for seat 0 when offline).
+#define SG_NET_CONNECTED 1u   // the seat is in the game at this tick
+#define SG_NET_PREDICTED 2u   // its input for this tick is a prediction (not confirmed yet)
+#define SG_NET_JOINED    4u   // the seat joined at this tick (every peer sees it at the same tick)
+#define SG_NET_LEFT      8u   // the seat left at this tick
+#define SG_NET_LOCAL     16u  // one of this machine's seats
+#define SG_NET_TEXEL     64
+uint sgNetSlotFlags(int slot)      { return uint(texelFetch(sg_players, ivec2(SG_NET_TEXEL, 4 * slot + 3), 0).x); }
+uint sgNetInputWord(int slot, int w)
+{
+    vec4 t = texelFetch(sg_players, ivec2(SG_NET_TEXEL + 4 + (w >> 1), 4 * slot + 3), 0);
+    vec2 h = (w & 1) == 0 ? t.xy : t.zw;
+    return uint(h.x) | (uint(h.y) << 16u);
+}
+int  sgNetPredictedTicks()         { return int(texelFetch(sg_players, ivec2(SG_NET_TEXEL, 3), 0).z); }
+int  sgNetInputDelay()             { return int(texelFetch(sg_players, ivec2(SG_NET_TEXEL, 3), 0).w); }
+int  sgNetConfirmedTick()          { vec4 t = texelFetch(sg_players, ivec2(SG_NET_TEXEL + 1, 3), 0); return int(uint(t.x) | (uint(t.y) << 16u)); }
+int  sgNetDesyncs()                { return int(texelFetch(sg_players, ivec2(SG_NET_TEXEL + 1, 3), 0).z); }
+bool sgNetRollbackActive()         { return texelFetch(sg_players, ivec2(SG_NET_TEXEL + 1, 3), 0).w > 0.5; }
+
 // ------------------------------------------------------------------ touch (docs/touch.md, src/game/touch.h)
 // The local player's fingers, gestures and device motion: texels 2.. of its input row. Positions are pixels with a
 // bottom-left origin (like iMouse); a finger's phase is SG_TOUCH_BEGAN / MOVED / ENDED / CANCELLED (the began and the
@@ -169,6 +197,11 @@ bool  sgKeyboardShown()         { return (sgTouchFlags() & 24) != 0; }   // aske
 // Asks the host for (or away with) the on-screen keyboard. Call it from one thread; it only sends an event while the
 // host's state differs (a frame or two), so calling it every frame is fine.
 void  sgShowKeyboard(bool on)   { if (on != ((sgTouchFlags() & 8) != 0)) sgEmit(SG_EVENT_KEYBOARD, on ? 1u : 0u, 0u, 0u, vec4(0.0)); }
+// The engine's on-screen controls: which = 1 stick, 2 buttons, 4 menu button, 8 look area (or several; 15 all). They
+// also step aside by themselves while a modal UI is up. Calling it every frame is fine (an event only on a change).
+#define SG_EVENT_TOUCH_CONTROLS 35u
+int   sgTouchHidden()           { return (sgTouchFlags() >> 5) & 15; }
+void  sgSetTouchControls(int which, bool on) { int h = sgTouchHidden(); if (on ? (h & which) != 0 : (h & which) != which) sgEmit(SG_EVENT_TOUCH_CONTROLS, uint(which), on ? 1u : 0u, 0u, vec4(0.0)); }
 
 // ------------------------------------------------------------------ misc
 // Which kind of pass is running: true in "tick" rate passes.

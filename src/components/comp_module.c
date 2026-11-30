@@ -56,7 +56,13 @@ typedef struct comp_rt {
     sg_buffer   lbuf;              /* [Local] fields (SgCompL_<Type>), never replicated */
     sg_buffer   heads;             /* messages: list head per instance (SG_NONE = empty) */
     sg_buffer   predict_meta;   /* owner prediction: mask words + tolerance table (host visible), built on first restore */
+    /* state sync interpolation ([Interpolate] fields, shaders/engine/comp_interp.comp): the last two snapshots of the
+       type's records, their mask, and when the last one arrived */
+    sg_buffer   interp_prev, interp_last, interp_meta;
+    double      interp_t, interp_dt;
+    uint32_t    interp_have;       /* snapshots kept (0, 1, 2) */
     uint32_t    count, map_pairs;
+    uint32_t    rb_cap;            /* rollback: instance capacity of the type's part of a saved tick (grows, never shrinks) */
     uint32_t*   ents;              /* CPU copy: entity id of each instance (0 = destroy-pending / dead) */
     bool        start_pending, destroy_pending;
     bool        heads_reset;       /* progressive load: the type went live, its message lists hold stale links (messages_apply clears them) */
@@ -200,6 +206,12 @@ typedef struct comp_pending {
     uint32_t     jobs;               /* pipelines queued */
 } comp_pending;
 
+/* rollback: per saved tick (ring address), the inbox parity and each type's instance count (comp_rollback_copy) */
+typedef struct comp_rb_parity {
+    VkDeviceAddress key; uint32_t write_box; uint32_t* counts; uint32_t ncounts;
+    uint8_t* cpu; size_t cpu_len, cpu_cap;   /* CPU / mixed components: their CPU records and transforms at that tick */
+} comp_rb_parity;
+
 typedef struct comp_state {
     sg_game*      game;
     sg_context*   ctx;
@@ -230,6 +242,7 @@ typedef struct comp_state {
     bool          need_g, need_ray;  /* what the loaded files need from the scene (a reload with other needs blocks) */
     comp_garbage* garbage; uint32_t garbage_count, garbage_cap;
     sg_pipeline   merge;             /* owner-prediction snapshot merge (shaders/engine/comp_merge.comp) */
+    sg_pipeline   interp;            /* state sync interpolation (shaders/engine/comp_interp.comp) */
     /* Texture / DataTexture properties: one array of COMP_MAX_TEXTURES combined image samplers (set 1), append-only
        slots (instances store the slot), each distinct (file, kind, filter, wrap) loaded once */
     st_texture_cache      tex_cache;
@@ -363,6 +376,10 @@ typedef struct comp_state {
        document did not change: their values may be the game's own) */
     uint32_t        doc_gen;
     bool            keep_props;
+    /* rollback: the inbox parity of each saved tick, keyed by its ring address (comp_rollback_save) */
+    struct comp_rb_parity* rb_parity;
+    sg_pipeline     rb_copy;           /* shaders/engine/net_copy.comp: an inbox's used records only */
+    uint32_t        rb_parity_n, rb_parity_cap;
 } comp_state;
 
 #define COMP_GATE_BYTES        4096u
@@ -2687,9 +2704,17 @@ static void sched_dispatch_add(comp_state* st, VkCommandBuffer cmd, sg_pipeline*
     if (solo) sched_end(st);
 }
 
+/* rollback re-simulates ticks that already ran: a //@ net local type isn't rewound, so its tick code must not run again
+   (it would apply its effects twice: spawns, physics commands, counters) */
+static bool comp_skip_resim(const comp_state* st, const comp_rt* rt)
+{
+    return rt->f.net_mode == COMP_NET_LOCAL && sg_game_resimulating(st->game);
+}
+
 static void dispatch(comp_state* st, VkCommandBuffer cmd, comp_rt* rt, int ev)
 {
     if (!rt->has[ev] || !rt->count || !rt->pipe[ev].pipeline) return;
+    if ((ev == COMP_EV_FIXED || ev == COMP_EV_START || ev == COMP_EV_PHYSICS) && comp_skip_resim(st, rt)) return;
     /* the profiler is opt-in and emits no queries when disabled */
     char name[160];
     snprintf(name, sizeof name, "event:%s.%s", rt->f.name, comp_event_names[ev]);
@@ -2791,6 +2816,7 @@ static void kernels_ex(comp_state* st, VkCommandBuffer cmd, int stage, int prelu
         comp_rt* rt = &st->types[st->order[k]];
         if (stage == COMP_STAGE_FRAME && sg_game_is_editing(st->game) && !editor_preview_type(st, rt->f.name)) continue;
         if (!rt->f.kernel_count || !rt->count) continue;
+        if ((stage == COMP_STAGE_TICK || stage == COMP_STAGE_AFTER_PHYSICS) && comp_skip_resim(st, rt)) continue;
         if (stage == COMP_STAGE_PRELUDE && !type_wants_prelude(rt, prelude_for)) continue;
         uint32_t kn = 0;
         for (uint32_t q = 0; q < rt->f.method_count && kn < COMP_MAX_KERNELS; q++) {
@@ -5530,9 +5556,11 @@ static void free_types(comp_state* st, comp_rt* types, uint32_t count, bool defe
         }
         if (deferred) {
             retire(st, &rt->buf, NULL); retire(st, &rt->map, NULL); retire(st, &rt->predict_meta, NULL); retire(st, &rt->lbuf, NULL); retire(st, &rt->heads, NULL);
+            retire(st, &rt->interp_prev, NULL); retire(st, &rt->interp_last, NULL); retire(st, &rt->interp_meta, NULL);
             retire(st, &rt->abuf, NULL); retire(st, &rt->aprev, NULL); retire(st, &rt->bbuf, NULL);
         } else {
             sg_buffer_destroy(st->ctx, &rt->buf); sg_buffer_destroy(st->ctx, &rt->map); sg_buffer_destroy(st->ctx, &rt->predict_meta);
+            sg_buffer_destroy(st->ctx, &rt->interp_prev); sg_buffer_destroy(st->ctx, &rt->interp_last); sg_buffer_destroy(st->ctx, &rt->interp_meta);
             sg_buffer_destroy(st->ctx, &rt->lbuf); sg_buffer_destroy(st->ctx, &rt->heads);
             sg_buffer_destroy(st->ctx, &rt->abuf); sg_buffer_destroy(st->ctx, &rt->aprev); sg_buffer_destroy(st->ctx, &rt->bbuf);
         }
@@ -5690,6 +5718,7 @@ static void comp_destroy(sg_game* game, void* state)
     if (frame_scene) sg_scene_set_frame_user(frame_scene, NULL);
     sg_buffer_destroy(st->ctx, &st->frame_user);
     sg_pipeline_destroy(st->ctx, &st->merge);
+    sg_pipeline_destroy(st->ctx, &st->interp);
     for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &st->link_pipe[i]);
     fused_groups_destroy(st->ctx, &st->fgroups);
     sg_buffer_destroy(st->ctx, &st->kernel_args);
@@ -5707,6 +5736,9 @@ static void comp_destroy(sg_game* game, void* state)
     free(st->net_out);
     free(st->order);
     free(st->garbage);
+    for (uint32_t k = 0; k < st->rb_parity_n; k++) { free(st->rb_parity[k].counts); free(st->rb_parity[k].cpu); }
+    free(st->rb_parity);
+    if (st->rb_copy.pipeline) sg_pipeline_destroy(st->ctx, &st->rb_copy);
     free(st);
 }
 
@@ -5999,6 +6031,10 @@ static bool     cpu_anim_entity(void* ctx, uint32_t entity, float* trs10)
     return true;
 }
 
+/* rollback (src/net/rollback_module.c): the local seat's keys and mouse as the tick being simulated uses them (its
+   scheduled input record, the same in re-simulation); weak: the engine links without it */
+int sg_rollback_tick_keys(sg_game* game, uint64_t tick, uint8_t* keys768, float mouse[4], float delta[2]) __attribute__((weak));
+
 static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
 {
     comp_cpu_lib* lib = NULL;
@@ -6020,6 +6056,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
     float delta2[2] = { 0 };
     uint32_t buttons = 0;
     sg_game_get_local_input(st->game, keys, frame.mouse, delta2, &buttons);
+    if (tick && sg_rollback_tick_keys) sg_rollback_tick_keys(st->game, sg_game_tick_index(st->game), keys, frame.mouse, delta2);
     sg_game_stats stats = { .size = sizeof stats };
     sg_game_get_stats(st->game, &stats);
     frame.tick_delta = (float)sg_game_tick_delta(st->game);
@@ -6046,6 +6083,7 @@ static void cpu_run(comp_state* st, VkCommandBuffer cmd, bool tick)
         comp_rt* rt = &st->types[st->order[k]];
         const comp_file* f = &rt->f;
         if (!f->cpu || !rt->cpu_img || !rt->buf.buffer) continue;
+        if (tick && comp_skip_resim(st, rt)) continue;
         if (rt->cpu_sig != st->cpu_sig) {
             for (int ev = 0; ev < COMP_EV_COUNT; ev++) rt->cpu_fn[ev] = comp_cpu_event_name(f, ev) ? comp_cpu_function(lib, f->name, ev) : NULL;
             rt->cpu_sig = st->cpu_sig;
@@ -6198,9 +6236,12 @@ static void comp_tick(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t 
     sched_end(st);
 }
 
+static void interp_frame(sg_game* game, comp_state* st, VkCommandBuffer cmd);
+
 static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     comp_state* st = state;
+    if (!sg_game_is_editing(game)) interp_frame(game, st, cmd);
     sg_scene* frame_scene = sg_scene_module_get(game);
     if (frame_scene && st->frame_user.buffer) sg_scene_set_frame_user(frame_scene, &st->frame_user);
     /* the frame invariants (gsc's Prelude kernels) are computed from the final frame state, in edit mode too: graphics
@@ -6508,7 +6549,8 @@ static void comp_snapshot_record(sg_game* game, void* state, VkCommandBuffer cmd
     VkDeviceSize o = offset + 16 + 16 * (VkDeviceSize)types;
     for (uint32_t t = 0; t < types; t++) {
         comp_rt* rt = &st->types[t];
-        uint32_t bytes = rt->count * rt->f.struct_size;
+        /* a Local type ([Network( NetMode.Local )]: HUD, camera, effects) is never restored on a client: not sent */
+        uint32_t bytes = rt->f.net_mode == COMP_NET_LOCAL ? 0u : rt->count * rt->f.struct_size;
         header[4 + 4 * t] = rt->f.type_id; header[5 + 4 * t] = bytes; header[6 + 4 * t] = rt->f.struct_size; header[7 + 4 * t] = rt->count;
         if (bytes && rt->buf.buffer) {
             VkBufferCopy c = { 0, o, bytes };
@@ -6567,6 +6609,105 @@ static bool ensure_merge(comp_state* st, comp_rt* rt)
     return true;
 }
 
+/* ---- state sync interpolation ([Sync( SyncFlags.Interpolate )]): a client keeps the last two snapshots of a type with
+   interpolated fields and, every frame before OnUpdate, blends those words of the instances it doesn't own
+   (shaders/engine/comp_interp.comp) */
+typedef struct interp_push {
+    uint64_t prev, last, dst, meta;
+    uint32_t count, words, owner_word, owner_signed;
+    int32_t  local_slot;
+    uint32_t mask_words;
+    float    alpha;
+    uint32_t pad;
+} interp_push;
+_Static_assert(sizeof(interp_push) == 64, "interp push constants (comp_interp.comp Push)");
+
+static bool interpolates(const comp_rt* rt)
+{
+    for (uint32_t i = 0; i < rt->f.field_count; i++) {
+        const comp_field* f = &rt->f.fields[i];
+        if (f->interpolate && !f->local && !f->buffer && !f->shared && f->type->base == COMP_FLOAT) return true;
+    }
+    return false;
+}
+
+static void interp_keep(comp_state* st, comp_rt* rt, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize o, uint32_t bytes)
+{
+    VkDeviceSize need = (VkDeviceSize)bytes;
+    if (rt->interp_last.buffer && rt->interp_last.size < need) {
+        retire(st, &rt->interp_prev, NULL); retire(st, &rt->interp_last, NULL);
+        rt->interp_have = 0;
+    }
+    if (!rt->interp_last.buffer) {
+        if (sg_buffer_create(st->ctx, need, 0, SG_MEM_GPU, &rt->interp_prev) != SG_OK) return;
+        if (sg_buffer_create(st->ctx, need, 0, SG_MEM_GPU, &rt->interp_last) != SG_OK) return;
+        rt->interp_have = 0;
+    }
+    if (!rt->interp_meta.buffer) {
+        uint32_t words = rt->f.struct_size / 4, mask_words = (words + 31) / 32;
+        if (sg_buffer_create(st->ctx, (VkDeviceSize)mask_words * 4, 0, SG_MEM_UPLOAD, &rt->interp_meta) != SG_OK) return;
+        uint32_t* m = rt->interp_meta.mapped;
+        memset(m, 0, (size_t)mask_words * 4);
+        for (uint32_t i = 0; i < rt->f.field_count; i++) {
+            const comp_field* f = &rt->f.fields[i];
+            if (!f->interpolate || f->local || f->buffer || f->shared || f->type->base != COMP_FLOAT) continue;
+            uint32_t elems = f->array_len ? f->array_len : 1;
+            for (uint32_t e = 0; e < elems; e++)
+                for (uint32_t c = 0; c < f->type->comps; c++) {
+                    uint32_t w = (f->offset + e * f->stride + c * 4) / 4;
+                    if (w < words) m[w / 32] |= 1u << (w % 32);
+                }
+        }
+    }
+    sg_cmd_barrier(cmd);
+    if (rt->interp_have) { VkBufferCopy c = { 0, 0, need }; vkCmdCopyBuffer(cmd, rt->interp_last.buffer, rt->interp_prev.buffer, 1, &c); sg_cmd_barrier(cmd); }
+    VkBufferCopy c = { o, 0, need };
+    vkCmdCopyBuffer(cmd, src->buffer, rt->interp_last.buffer, 1, &c);
+    double now = sg_time_seconds();
+    if (rt->interp_have) {
+        double dt = now - rt->interp_t;
+        if (dt > 0.001 && dt < 1.0) rt->interp_dt = rt->interp_dt > 0 ? rt->interp_dt * 0.8 + dt * 0.2 : dt;
+    }
+    rt->interp_t = now;
+    if (rt->interp_have < 2) rt->interp_have++;
+}
+
+static void interp_frame(sg_game* game, comp_state* st, VkCommandBuffer cmd)
+{
+    bool any = false;
+    for (uint32_t t = 0; t < st->type_count && !any; t++) any = st->types[t].interp_have > 0;
+    if (!any) return;
+    sg_game_stats stats = { .size = sizeof stats };
+    sg_game_get_stats(game, &stats);
+    if (stats.net_role != 2) return;   /* the host (and offline) simulate everything themselves */
+    if (!st->interp.pipeline) {
+        sg_spirv spv = { (uint32_t*)sg_spv_comp_interp_comp, sizeof sg_spv_comp_interp_comp };
+        if (traced_compute_pipeline_create(st->ctx, &spv, NULL, 0, sizeof(interp_push), VK_NULL_HANDLE, &st->interp, "components.Interpolate") != SG_OK) {
+            sg_log(st->ctx, SG_LOG_ERROR, "components: interpolation kernel: %s", sg_last_error());
+            for (uint32_t t = 0; t < st->type_count; t++) st->types[t].interp_have = 0;
+            return;
+        }
+    }
+    double now = sg_time_seconds();
+    bool barrier = false;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!rt->interp_have || !rt->buf.buffer || !rt->interp_meta.buffer || (VkDeviceSize)rt->count * rt->f.struct_size > rt->interp_last.size) continue;
+        double dt = rt->interp_dt > 0 ? rt->interp_dt : 0.05;
+        uint32_t words = rt->f.struct_size / 4;
+        interp_push p = {
+            .prev = rt->interp_have > 1 ? rt->interp_prev.address : rt->interp_last.address, .last = rt->interp_last.address,
+            .dst = rt->buf.address, .meta = rt->interp_meta.address, .count = rt->count, .words = words,
+            .owner_word = rt->f.owner_word, .owner_signed = rt->f.owner_signed ? 1u : 0u,
+            .local_slot = (int32_t)sg_game_local_slot(game), .mask_words = (words + 31) / 32,
+            .alpha = (float)((now - rt->interp_t) / dt),
+        };
+        if (!barrier) { sg_cmd_barrier(cmd); barrier = true; }
+        sg_cmd_dispatch(cmd, &st->interp, NULL, 0, &p, sizeof p, (rt->count + 63) / 64, 1, 1);
+    }
+    if (barrier) sg_cmd_barrier(cmd);
+}
+
 static void comp_restore_record(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size)
 {
     comp_state* st = state;
@@ -6579,7 +6720,7 @@ static void comp_restore_record(sg_game* game, void* state, VkCommandBuffer cmd,
         uint32_t t = 0, bytes = e[1];
         if (o + bytes > offset + size) break;
         while (t < st->type_count && st->types[t].f.type_id != e[0]) t++;   /* by stable type id (comp.h) */
-        if (t < st->type_count && st->types[t].f.struct_size == e[2] && st->types[t].count == e[3] && bytes && st->types[t].buf.buffer) {
+        if (t < st->type_count && st->types[t].f.net_mode != COMP_NET_LOCAL /* never replicated */ && st->types[t].f.struct_size == e[2] && st->types[t].count == e[3] && bytes && st->types[t].buf.buffer) {
             comp_rt* rt = &st->types[t];
             if (predicts(rt) && ensure_merge(st, rt)) {
                 uint32_t words = rt->f.struct_size / 4, tols = 0;
@@ -6595,16 +6736,286 @@ static void comp_restore_record(sg_game* game, void* state, VkCommandBuffer cmd,
                 VkBufferCopy c = { o, 0, bytes };
                 vkCmdCopyBuffer(cmd, src->buffer, rt->buf.buffer, 1, &c);
             }
+            if (interpolates(rt)) interp_keep(st, rt, cmd, src, o, bytes);
         }
         o += COMP_ALIGN16(bytes);
     }
     sg_cmd_barrier(cmd);
 }
 
+/* ------------------------------------------------------------------ rollback (module.h rollback_*, src/net/rollback_module.c)
+ *
+ * The section, GPU copies only, laid out by each rolled-back type's capacity (a power of two >= its instance count that
+ * only grows), so spawning instances doesn't change the layout and the saved ticks survive:
+ *   hashed: per type either its records (cap * struct_size; the slots past the instance count zeroed) or, for a type
+ *           with a [NetHash] field, only that word of every instance (cap * 4: the game's own hash stands for the type)
+ *   saved:  the full records of the [NetHash] types, then per type its [Local] records (unless //@ net keeplocal) and
+ *           message heads, then both inboxes when a rolled-back type receives messages
+ * Types marked //@ net sync or local are left alone. The inbox parity and each type's instance count of a saved tick
+ * are CPU state, kept per ring address. A tick restored with fewer instances than now leaves the newer ones as they are
+ * (spawns aren't undone: rollback games spawn from pools; said once). */
+static bool comp_rolls_back(const comp_rt* rt) { return rt->f.net_mode == COMP_NET_DEFAULT || rt->f.net_mode == COMP_NET_ROLLBACK; }
+
+
+/* the message inboxes are rollback state only when a rolled-back type receives messages (presentation-only traffic
+   between local types isn't saved: it would cost two inboxes a tick for nothing) */
+static bool comp_rb_inboxes(const comp_state* st)
+{
+    if (!st->msg_on) return false;
+    for (uint32_t t = 0; t < st->type_count; t++)
+        if (comp_rolls_back(&st->types[t]) && st->types[t].f.message_count && st->types[t].count) return true;
+    return false;
+}
+
+static uint32_t comp_rb_cap(comp_rt* rt)
+{
+    uint32_t c = rt->rb_cap ? rt->rb_cap : 1;
+    while (c < rt->count) c *= 2;
+    rt->rb_cap = c;
+    return c;
+}
+
+static bool comp_rb_hashes_word(const comp_rt* rt) { return rt->f.hash_word != UINT32_MAX && rt->f.hash_word < rt->f.struct_size / 4; }
+
+/* where each part of type t lives in the section (offsets from its start) */
+typedef struct comp_rb_where { VkDeviceSize hashed, records, local, heads; } comp_rb_where;
+
+static VkDeviceSize comp_rb_layout(comp_state* st, comp_rb_where* w, uint32_t* hashed_out)
+{
+    VkDeviceSize o = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (w) memset(&w[t], 0xFF, sizeof w[t]);
+        if (!comp_rolls_back(rt) || !rt->buf.buffer) continue;
+        uint32_t cap = comp_rb_cap(rt);
+        if (w) w[t].hashed = o;
+        if (comp_rb_hashes_word(rt)) o += COMP_ALIGN16(cap * 4u);
+        else { if (w) w[t].records = o; o += COMP_ALIGN16(cap * rt->f.struct_size); }
+    }
+    if (hashed_out) *hashed_out = (uint32_t)o;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!comp_rolls_back(rt) || !rt->buf.buffer) continue;
+        uint32_t cap = rt->rb_cap;
+        if (comp_rb_hashes_word(rt)) { if (w) w[t].records = o; o += COMP_ALIGN16(cap * rt->f.struct_size); }
+        if (!rt->f.net_keep_local && rt->f.local_size && rt->lbuf.buffer) { if (w) w[t].local = o; o += COMP_ALIGN16(cap * rt->f.local_size); }
+        if (rt->heads.buffer) { if (w) w[t].heads = o; o += COMP_ALIGN16(cap * 4u); }
+    }
+    if (comp_rb_inboxes(st)) for (int i = 0; i < 2; i++) if (st->inbox[i].buffer) o += COMP_ALIGN16((uint32_t)st->inbox[i].size);
+    return o;
+}
+
+static uint32_t comp_rollback_size(sg_game* game, void* state, uint32_t* hashed)
+{
+    comp_state* st = state;
+    (void)game;
+    if (!st || !st->type_count) return 0;
+    VkDeviceSize n = comp_rb_layout(st, NULL, hashed);
+    return n > UINT32_MAX ? 0 : (uint32_t)n;
+}
+
+static comp_rb_parity* comp_rb_slot(comp_state* st, VkDeviceAddress key, bool add)
+{
+    for (uint32_t k = 0; k < st->rb_parity_n; k++) if (st->rb_parity[k].key == key) return &st->rb_parity[k];
+    if (!add) return NULL;
+    if (st->rb_parity_n == st->rb_parity_cap) {
+        uint32_t cap = st->rb_parity_cap ? st->rb_parity_cap * 2 : 16;
+        comp_rb_parity* p = realloc(st->rb_parity, sizeof *p * cap);
+        if (!p) return NULL;
+        st->rb_parity = p;
+        st->rb_parity_cap = cap;
+    }
+    comp_rb_parity* e = &st->rb_parity[st->rb_parity_n++];
+    memset(e, 0, sizeof *e);
+    e->key = key;
+    return e;
+}
+
+static void comp_rb_copy(VkCommandBuffer cmd, sg_buffer* a, VkDeviceSize ao, sg_buffer* b, VkDeviceSize bo, VkDeviceSize n)
+{
+    if (!n || !a->buffer || !b->buffer || ao + n > a->size || bo + n > b->size) return;
+    VkBufferCopy c = { ao, bo, n };
+    vkCmdCopyBuffer(cmd, a->buffer, b->buffer, 1, &c);
+}
+
+static void comp_rollback_copy(comp_state* st, VkCommandBuffer cmd, sg_buffer* buf, VkDeviceSize offset, uint32_t size, bool save)
+{
+    comp_rb_where* w = calloc(st->type_count ? st->type_count : 1, sizeof *w);
+    if (!w) return;
+    VkDeviceSize total = comp_rb_layout(st, w, NULL);
+    if (total > size) { free(w); return; }
+    comp_rb_parity* slot = comp_rb_slot(st, buf->address + offset, save);
+    if (save && slot && slot->ncounts < st->type_count) {
+        uint32_t* c = realloc(slot->counts, sizeof *c * st->type_count);
+        if (!c) { free(w); return; }
+        slot->counts = c;
+        slot->ncounts = st->type_count;
+    }
+    static bool spawn_said;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (w[t].records == (VkDeviceSize)-1) continue;
+        uint32_t cap = rt->rb_cap, n = rt->count;
+        if (!save && slot && t < slot->ncounts && slot->counts[t] != rt->count) {
+            if (slot->counts[t] < n) n = slot->counts[t];
+            if (!spawn_said) {
+                spawn_said = true;
+                sg_log(st->ctx, SG_LOG_WARN, "components: %s has %u instances, %u at the restored tick: rollback doesn't undo spawns (spawn from a pool)",
+                       rt->f.name, rt->count, slot->counts[t]);
+            }
+        }
+        VkDeviceSize rec = (VkDeviceSize)n * rt->f.struct_size, o = offset + w[t].records;
+        if (save) {
+            comp_rb_copy(cmd, &rt->buf, 0, buf, o, rec);
+            if ((VkDeviceSize)cap * rt->f.struct_size > rec) vkCmdFillBuffer(cmd, buf->buffer, o + rec, COMP_ALIGN16(cap * rt->f.struct_size) - rec, 0);
+            if (comp_rb_hashes_word(rt)) {
+                /* the [NetHash] word of every instance, gathered into the hashed part (one region per instance) */
+                VkDeviceSize h = offset + w[t].hashed;
+                vkCmdFillBuffer(cmd, buf->buffer, h, COMP_ALIGN16(cap * 4u), 0);
+                if (n) {
+                    sg_cmd_barrier(cmd);
+                    VkBufferCopy* r = malloc(sizeof *r * n);
+                    for (uint32_t i = 0; r && i < n; i++) r[i] = (VkBufferCopy){ (VkDeviceSize)i * rt->f.struct_size + rt->f.hash_word * 4u, h + (VkDeviceSize)i * 4, 4 };
+                    if (r) vkCmdCopyBuffer(cmd, rt->buf.buffer, buf->buffer, n, r);
+                    free(r);
+                }
+            }
+            if (slot) slot->counts[t] = rt->count;
+        } else {
+            comp_rb_copy(cmd, buf, o, &rt->buf, 0, rec);
+        }
+        if (w[t].local != (VkDeviceSize)-1) {
+            VkDeviceSize lb = (VkDeviceSize)n * rt->f.local_size;
+            if (save) comp_rb_copy(cmd, &rt->lbuf, 0, buf, offset + w[t].local, lb); else comp_rb_copy(cmd, buf, offset + w[t].local, &rt->lbuf, 0, lb);
+        }
+        if (w[t].heads != (VkDeviceSize)-1) {
+            VkDeviceSize hb = (VkDeviceSize)cap * 4 < rt->heads.size ? (VkDeviceSize)cap * 4 : rt->heads.size;
+            if (save) comp_rb_copy(cmd, &rt->heads, 0, buf, offset + w[t].heads, hb); else comp_rb_copy(cmd, buf, offset + w[t].heads, &rt->heads, 0, hb);
+        }
+    }
+    if (comp_rb_inboxes(st)) {
+        VkDeviceSize o = offset + total;
+        for (int i = 1; i >= 0; i--) if (st->inbox[i].buffer) o -= COMP_ALIGN16((uint32_t)st->inbox[i].size);
+        if (!st->rb_copy.pipeline) {
+            sg_spirv spv = { (uint32_t*)sg_spv_net_copy_comp, sizeof sg_spv_net_copy_comp };
+            if (sg_compute_pipeline_create(st->ctx, &spv, "main", NULL, 0, 32, &st->rb_copy) != SG_OK)
+                sg_log(st->ctx, SG_LOG_WARN, "components: rollback inbox copy: %s (whole inboxes are copied)", sg_last_error());
+        }
+        sg_cmd_barrier(cmd);
+        for (int i = 0; i < 2; i++) {
+            if (!st->inbox[i].buffer) continue;
+            if (st->rb_copy.pipeline) {
+                /* the header (word 0 = the record count) and the used records only; the link program rebuilds its lists
+                   from the records every tick */
+                struct { uint64_t src, dst; uint32_t head, stride, cap, pad; } p = {
+                    save ? st->inbox[i].address : buf->address + o, save ? buf->address + o : st->inbox[i].address, 4, COMP_MSG_WORDS, COMP_MSG_CAPACITY, 0 };
+                sg_cmd_dispatch(cmd, &st->rb_copy, NULL, 0, &p, sizeof p, (4 + COMP_MSG_CAPACITY * COMP_MSG_WORDS + 255) / 256, 1, 1);
+            } else if (save) comp_rb_copy(cmd, &st->inbox[i], 0, buf, o, st->inbox[i].size);
+            else comp_rb_copy(cmd, buf, o, &st->inbox[i], 0, st->inbox[i].size);
+            o += COMP_ALIGN16((uint32_t)st->inbox[i].size);
+        }
+    }
+    sg_cmd_barrier(cmd);
+    if (save && slot) slot->write_box = st->write_box;
+    else if (!save && slot) st->write_box = slot->write_box;
+    /* CPU and mixed components run their ticks on the CPU (cpu_run, from pre_tick, re-simulated ticks included): their
+       CPU-side records and transforms are part of the saved tick too */
+    if (slot) {
+        size_t need = 0;
+        for (uint32_t t = 0; t < st->type_count; t++) {
+            comp_rt* rt = &st->types[t];
+            if (!rt->f.cpu || !rt->cpu_img || !comp_rolls_back(rt)) continue;
+            need += 8 + (size_t)rt->cpu_count * rt->f.struct_size + (rt->cpu_xf && rt->cpu_xf_count == rt->cpu_count ? (size_t)rt->cpu_count * 40 : 0);
+        }
+        if (save) {
+            if (need > slot->cpu_cap) { uint8_t* c = realloc(slot->cpu, need); if (c) { slot->cpu = c; slot->cpu_cap = need; } }
+            size_t o = 0;
+            for (uint32_t t = 0; t < st->type_count && slot->cpu && need <= slot->cpu_cap; t++) {
+                comp_rt* rt = &st->types[t];
+                if (!rt->f.cpu || !rt->cpu_img || !comp_rolls_back(rt)) continue;
+                uint32_t xf = rt->cpu_xf && rt->cpu_xf_count == rt->cpu_count;
+                memcpy(slot->cpu + o, &rt->cpu_count, 4); memcpy(slot->cpu + o + 4, &xf, 4); o += 8;
+                memcpy(slot->cpu + o, rt->cpu_img, (size_t)rt->cpu_count * rt->f.struct_size); o += (size_t)rt->cpu_count * rt->f.struct_size;
+                if (xf) { memcpy(slot->cpu + o, rt->cpu_xf, (size_t)rt->cpu_count * 40); o += (size_t)rt->cpu_count * 40; }
+            }
+            slot->cpu_len = need <= slot->cpu_cap ? need : 0;
+        } else if (slot->cpu_len == need) {
+            size_t o = 0;
+            for (uint32_t t = 0; t < st->type_count; t++) {
+                comp_rt* rt = &st->types[t];
+                if (!rt->f.cpu || !rt->cpu_img || !comp_rolls_back(rt)) continue;
+                uint32_t n, xf;
+                memcpy(&n, slot->cpu + o, 4); memcpy(&xf, slot->cpu + o + 4, 4); o += 8;
+                if (n != rt->cpu_count) break;   /* instances came or went since: the CPU side keeps its present */
+                memcpy(rt->cpu_img, slot->cpu + o, (size_t)n * rt->f.struct_size); o += (size_t)n * rt->f.struct_size;
+                if (xf && rt->cpu_xf && rt->cpu_xf_count == n) { memcpy(rt->cpu_xf, slot->cpu + o, (size_t)n * 40); o += (size_t)n * 40; }
+                else if (xf) o += (size_t)n * 40;
+            }
+        }
+    }
+    free(w);
+}
+
+static void comp_rollback_save(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* dst, VkDeviceSize offset, uint32_t size)
+{
+    (void)game;
+    if (state) comp_rollback_copy(state, cmd, dst, offset, size, true);
+}
+
+static void comp_rollback_load(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size)
+{
+    (void)game;
+    if (state) comp_rollback_copy(state, cmd, src, offset, size, false);
+}
+
+/* Desync diagnosis (rollback_module.c, CPU): the first word that differs between this machine's saved tick and the
+   host's saved tick of the same tick (both comp_rollback_save layouts: a rollback correction carries the host's ring
+   slot), named "Type#instance (entity E).Field[i] word W: here vs host". Returns 1 when one was found. */
+int sg_components_rollback_diff(sg_game* game, const uint8_t* mine, const uint8_t* host, uint32_t size, char* out, size_t cap);
+int sg_components_rollback_diff(sg_game* game, const uint8_t* mine, const uint8_t* host, uint32_t size, char* out, size_t cap)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (!st) return 0;
+    comp_rb_where* w = calloc(st->type_count ? st->type_count : 1, sizeof *w);
+    if (!w) return 0;
+    comp_rb_layout(st, w, NULL);
+    int found = 0;
+    for (uint32_t t = 0; t < st->type_count && !found; t++) {
+        comp_rt* rt = &st->types[t];
+        if (w[t].records == (VkDeviceSize)-1 || w[t].records + (VkDeviceSize)rt->count * rt->f.struct_size > size) continue;
+        const uint32_t* a = (const uint32_t*)(mine + w[t].records);
+        const uint32_t* b = (const uint32_t*)(host + w[t].records);
+        uint32_t words = rt->f.struct_size / 4;
+        for (uint32_t i = 0; i < rt->count && !found; i++)
+            for (uint32_t j = 0; j < words; j++) {
+                uint32_t x = a[i * words + j], y = b[i * words + j];
+                if (x == y) continue;
+                const comp_field* f = NULL;
+                for (uint32_t q = 0; q < rt->f.field_count; q++) {
+                    const comp_field* c = &rt->f.fields[q];
+                    if (c->local || c->buffer || c->shared) continue;
+                    uint32_t span = c->size ? c->size : 4;
+                    if (j * 4 >= c->offset && j * 4 < c->offset + span) { f = c; break; }
+                }
+                char idx[32] = "";
+                if (f && f->array_len && f->stride) snprintf(idx, sizeof idx, "[%u]", (j * 4 - f->offset) / f->stride);
+                float fx, fy;
+                memcpy(&fx, &x, 4); memcpy(&fy, &y, 4);
+                snprintf(out, cap, "%s#%u (entity %u).%s%s word %u: %d / %g here, %d / %g on the host", rt->f.name, i, a[i * words],
+                         f ? f->name : "?", idx, j, (int32_t)x, fx, (int32_t)y, fy);
+                found = 1;
+                break;
+            }
+    }
+    free(w);
+    return found;
+}
+
 static const sg_module components_module = {
     .name = "components", .order = 25,
     .layout = comp_layout, .precompile = comp_precompile, .glsl_dir = comp_glsl_dir,
     .snapshot_size = comp_snapshot_size, .snapshot_record = comp_snapshot_record, .restore_record = comp_restore_record,
+    .rollback_size = comp_rollback_size, .rollback_save = comp_rollback_save, .rollback_load = comp_rollback_load,
     .create = comp_create, .destroy = comp_destroy, .reset = comp_reset, .bind = comp_bind,
     .update = comp_update, .begin_frame = comp_begin_frame, .pre_tick = comp_pre_tick, .pre_frame = comp_pre_frame, .tick = comp_tick,
     .frame = comp_frame, .net_outgoing = comp_net_outgoing, .net_incoming = comp_net_incoming,
@@ -6615,6 +7026,102 @@ SG_MODULE_REGISTER(components_module)
 /* ------------------------------------------------------------------ accessors (net replication, tests) */
 
 /* The components folder of the running game (the project's Code/, or the editor's), NULL without components. */
+/* ------------------------------------------------------------------ networked input (docs/multiplayer.md)
+ * The project's [NetInput] struct lives on gsc's synthetic CPU type SgNetCapture ("//@ netinput"): rollback calls
+ * sg_components_net_capture once per new tick for the local seat; it runs Capture() on this machine's input (keys
+ * with the touch controls' virtual keys, touches, mouse) and returns the packed words. */
+static const comp_file* net_capture_type(comp_state* st)
+{
+    for (uint32_t t = 0; st && t < st->type_count; t++)
+        if (st->types[t].f.net_input && st->types[t].f.cpu) return &st->types[t].f;
+    return NULL;
+}
+
+uint32_t sg_components_net_input_words(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    const comp_file* f = net_capture_type(st);
+    return f ? f->net_input_words : 0;
+}
+
+void sg_ui_net_pending(sg_game* game, uint32_t out[8]);   /* src/ui/ui_module.c */
+
+uint32_t sg_components_net_capture(sg_game* game, int32_t seat, uint32_t* words, uint32_t max_words)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    const comp_file* f = net_capture_type(st);
+    if (!f || !words || !max_words) return 0;
+    comp_cpu_lib* lib = cpu_library(st);
+    if (!lib) return 0;
+    uint8_t keys[768];
+    comp_cpu_frame frame;
+    memset(&frame, 0, sizeof frame);
+    float delta2[2] = { 0 };
+    uint32_t buttons = 0;
+    sg_game_get_local_input(game, keys, frame.mouse, delta2, &buttons);
+    frame.tick_delta = frame.delta = (float)sg_game_tick_delta(game);
+    frame.frame_delta = frame.tick_delta;
+    frame.tick = (int32_t)sg_game_tick_index(game);
+    frame.is_tick = 1;
+    frame.time = (float)((double)frame.tick * sg_game_tick_delta(game));
+    frame.player = (int32_t)sg_game_local_slot(game) + seat;
+    frame.keys = keys;
+    frame.mouse_delta[0] = delta2[0];
+    frame.mouse_delta[1] = -delta2[1];
+    frame.log = cpu_log;
+    float touch[SG_TOUCH_TEXELS * 4];
+    sg_touch_block(game, 1, touch);
+    frame.touch = touch;
+    frame.host = game;
+    frame.keyboard = cpu_keyboard;
+    uint32_t pending[8];
+    sg_ui_net_pending(game, pending);
+    uint32_t n = f->net_input_words < max_words ? f->net_input_words : max_words;
+    uint32_t got = comp_cpu_net_capture(lib, f, &frame, pending, words, n);
+    return got ? n : 0;
+}
+
+/* State sync interest management (net_module.c builds each client's snapshot): per type, the word of its relevancy
+   mask (gsc's SgNetRelevant: bit s = client s gets the instance) and the word ranges of [Sync( Rate = n )] fields. */
+uint32_t sg_components_net_filter(sg_game* game, sg_net_type_filter* out, uint32_t max)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    uint32_t n = 0;
+    for (uint32_t t = 0; st && t < st->type_count && n < max; t++) {
+        const comp_file* f = &st->types[t].f;
+        sg_net_type_filter x;
+        memset(&x, 0, sizeof x);
+        x.type_id = f->type_id;
+        x.struct_size = f->struct_size;
+        x.relevant_word = UINT32_MAX;
+        for (uint32_t i = 0; i < f->field_count; i++) {
+            const comp_field* fl = &f->fields[i];
+            if (fl->local || fl->buffer || fl->shared) continue;
+            if (strcmp(fl->name, "SgNetRelevant") == 0) x.relevant_word = fl->offset / 4;
+            if (fl->reliable && x.always_count < SG_NET_FILTER_RANGES) {
+                x.always[x.always_count].word = fl->offset / 4;
+                x.always[x.always_count].words = (fl->size + 3) / 4;
+                x.always_count++;
+            }
+            float rate = fl->sync_rate > 0 ? fl->sync_rate : 0;
+            if (rate > 0 && x.range_count < SG_NET_FILTER_RANGES) {
+                x.ranges[x.range_count].word = fl->offset / 4;
+                x.ranges[x.range_count].words = (fl->size + 3) / 4;
+                x.ranges[x.range_count].rate = rate;
+                x.range_count++;
+            }
+        }
+        if (f->net_rate > 0 && x.range_count < SG_NET_FILTER_RANGES) {   /* [Network( Rate = n )]: the whole record */
+            x.ranges[x.range_count].word = COMP_HEADER_BYTES / 4;
+            x.ranges[x.range_count].words = f->struct_size / 4 - COMP_HEADER_BYTES / 4;
+            x.ranges[x.range_count].rate = f->net_rate;
+            x.range_count++;
+        }
+        if (x.relevant_word != UINT32_MAX || x.range_count) out[n++] = x;
+    }
+    return n;
+}
+
 const char* sg_components_dir(sg_game* game)
 {
     comp_state* st = game ? sg_game_module_state(game, "components") : NULL;

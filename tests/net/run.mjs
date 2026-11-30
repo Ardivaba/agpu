@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds and runs the src/net tests:  node tests/net/run.mjs [--no-two-process]
-//   1. zig cc src/net/*.c + tests/net/net_test.c → build/tests/net_test.exe
+//   1. zig cc src/net/*.c + tests/net/net_test.c → build/tests/net_test.exe (Windows; macOS / Linux: the system cc → build/tests/net_test)
 //   2. in-process tests (host + clients on loopback, simulated loss/latency/reorder)
 //   3. two-process test: spawns `net_test --host 0` and `net_test --client <port>` over real sockets
 import { spawn, spawnSync } from "node:child_process";
@@ -12,22 +12,23 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
 const ZIG = path.join(ROOT, ".toolchain", "zig", process.platform === "win32" ? "zig.exe" : "zig");
 const OUT_DIR = path.join(ROOT, "build", "tests");
-const EXE = path.join(OUT_DIR, "net_test.exe");
+const WIN = process.platform === "win32";
+const NATIVE = !WIN && !fs.existsSync(ZIG);   // macOS / Linux without the Windows toolchain: build and run natively
+const EXE = path.join(OUT_DIR, NATIVE ? "net_test" : "net_test.exe");
 const args = new Set(process.argv.slice(2));
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const sources = [
-  ...fs.readdirSync(path.join(ROOT, "src", "net")).filter(f => f.endsWith(".c") && f !== "net_module.c") /* the transport only; net_module.c is game-layer glue */.map(f => path.join(ROOT, "src", "net", f)),
+  // the transport only: net_module.c / net_debug.c / net_config.c / rollback* are game-layer glue, net_rtc.c needs libdatachannel
+  ...["net.c", "net_codec.c", "net_udp.c", "net_code.c", "net_lan.c", "net_mdns.c"].filter(f => fs.existsSync(path.join(ROOT, "src", "net", f))).map(f => path.join(ROOT, "src", "net", f)),
   path.join(HERE, "net_test.c"),
 ];
-const flags = [
-  "cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror",
-  "-fno-strict-aliasing", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX",
-  "-I" + path.join(ROOT, "include"), "-I" + path.join(ROOT, "src", "net"),
-  ...sources, "-o", EXE, "-lws2_32", "-lwinmm",
-];
-console.log("build: net_test.exe");
-const b = spawnSync(ZIG, flags, { stdio: "inherit", cwd: ROOT });
+const common = ["-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fno-strict-aliasing",
+  "-I" + path.join(ROOT, "include"), "-I" + path.join(ROOT, "src", "net"), ...sources, "-o", EXE];
+const flags = NATIVE ? ["-std=gnu11", ...common, "-lpthread"]
+  : ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", ...common, "-lws2_32", "-lwinmm", "-liphlpapi"];
+console.log(`build: ${path.basename(EXE)}`);
+const b = spawnSync(NATIVE ? "cc" : ZIG, flags, { stdio: "inherit", cwd: ROOT });
 if (b.status !== 0) { console.error("build failed"); process.exit(1); }
 
 console.log("\n== in-process tests");
@@ -76,6 +77,20 @@ if (!args.has("--no-two-process")) {
   const ok = await twoProcess();
   if (!ok) { console.error("two-process test failed"); failed = true; }
   else console.log("two-process test passed");
+}
+
+// native ↔ native over WebRTC data channels (src/net/net_rtc.c), when libdatachannel is built for this machine
+const DC = path.join(ROOT, ".toolchain", "datachannel", process.platform === "darwin" ? "macos" : WIN ? "windows" : "linux");
+if (NATIVE && fs.existsSync(path.join(DC, "lib", "libdatachannel.a")) && !args.has("--no-rtc")) {
+  console.log("\n== WebRTC loopback (native <-> native)");
+  const RTC = path.join(OUT_DIR, "rtc_test");
+  const lib = (n) => path.join(DC, "lib", n);
+  const rb = spawnSync("cc", ["-std=gnu11", "-O2", "-g", "-Wall", "-DSGPU_HAVE_DATACHANNEL", "-DRTC_STATIC", "-I" + path.join(ROOT, "include"), "-I" + path.join(ROOT, "src", "net"),
+    "-I" + path.join(DC, "include"), ...["net.c", "net_codec.c", "net_udp.c", "net_rtc.c"].map(f => path.join(ROOT, "src", "net", f)), path.join(HERE, "rtc_test.c"),
+    "-o", RTC, ...["libdatachannel.a", "libjuice.a", "libusrsctp.a", "libmbedtls.a", "libmbedx509.a", "libmbedcrypto.a"].map(lib),
+    ...(process.platform === "darwin" ? ["-lc++"] : ["-lstdc++", "-lpthread"])], { stdio: "inherit", cwd: ROOT });
+  const rr = rb.status === 0 ? spawnSync(RTC, [], { stdio: "inherit", timeout: 60000 }) : { status: 1 };
+  if (rr.status !== 0) { console.error("WebRTC loopback failed"); failed = true; }
 }
 
 console.log(failed ? "\nNET TESTS FAILED" : "\nNET TESTS PASSED");

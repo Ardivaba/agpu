@@ -77,6 +77,11 @@ sg_result   comp_cpu_load(comp_file* const* types, uint32_t count, const char* c
 bool        comp_cpu_available(void);
 comp_cpu_fn comp_cpu_function(comp_cpu_lib* lib, const char* type, int event);
 void        comp_cpu_free(comp_cpu_lib* lib);
+/* The synthetic CPU component gsc writes for a project's [NetInput] struct (docs/multiplayer.md). */
+#define COMP_NET_CAPTURE_TYPE "SgNetCapture"
+/* Runs the [NetInput] Capture() once on this machine's input (frame: keys, touch, mouse, time; pending: the words GPU
+   code set with Network.SetInputWord, or NULL) and copies max_words packed words into words. 0 = no [NetInput]. */
+uint32_t    comp_cpu_net_capture(comp_cpu_lib* lib, const comp_file* f, comp_cpu_frame* frame, const uint32_t pending[8], uint32_t* words, uint32_t max_words);
 /* The C++ source comp_cpu_load compiles (malloc'd): for tests and for reading. */
 char*       comp_cpu_source(comp_file* const* types, uint32_t count, sg_str* diag);
 

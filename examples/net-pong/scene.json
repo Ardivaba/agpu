@@ -1,0 +1,214 @@
+{
+ "schema": 1,
+ "camera": {
+  "position": [
+   0,
+   9,
+   4.2
+  ],
+  "target": [
+   0,
+   0,
+   0.2
+  ],
+  "fov": 55,
+  "near": 0.1,
+  "far": 100
+ },
+ "environment": {
+  "sky_top": [
+   0.05,
+   0.07,
+   0.12
+  ],
+  "sky_horizon": [
+   0.1,
+   0.12,
+   0.18
+  ],
+  "sky_ground": [
+   0.05,
+   0.05,
+   0.06
+  ],
+  "sun": {
+   "direction": [
+    -0.3,
+    -0.9,
+    -0.3
+   ],
+   "color": [
+    1,
+    0.96,
+    0.9
+   ],
+   "intensity": 3,
+   "shadows": true
+  },
+  "ambient": [
+   0.3,
+   0.32,
+   0.38
+  ]
+ },
+ "materials": [
+  {
+   "name": "court",
+   "color": [
+    0.08,
+    0.18,
+    0.16,
+    1
+   ],
+   "roughness": 0.9
+  },
+  {
+   "name": "left",
+   "color": [
+    0.95,
+    0.45,
+    0.15,
+    1
+   ],
+   "roughness": 0.5
+  },
+  {
+   "name": "right",
+   "color": [
+    0.2,
+    0.6,
+    1.0,
+    1
+   ],
+   "roughness": 0.5
+  },
+  {
+   "name": "ball",
+   "color": [
+    0.95,
+    0.95,
+    0.9,
+    1
+   ],
+   "roughness": 0.3
+  },
+  {
+   "name": "line",
+   "color": [
+    0.6,
+    0.7,
+    0.7,
+    1
+   ],
+   "roughness": 0.8
+  }
+ ],
+ "meshes": [
+  {
+   "name": "court",
+   "primitive": "plane",
+   "size": [
+    12.6,
+    7.6
+   ]
+  },
+  {
+   "name": "paddle",
+   "primitive": "box",
+   "size": [
+    0.25,
+    0.3,
+    1.22
+   ]
+  },
+  {
+   "name": "ball",
+   "primitive": "sphere",
+   "radius": 0.1,
+   "segments": 20
+  },
+  {
+   "name": "net",
+   "primitive": "box",
+   "size": [
+    0.04,
+    0.02,
+    7.1
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "id": 1,
+   "name": "Court",
+   "mesh": "court",
+   "material": "court",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "components": [
+    {
+     "type": "Pong",
+     "LeftPaddle": 2,
+     "RightPaddle": 3,
+     "Ball": 4
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Left paddle",
+   "mesh": "paddle",
+   "material": "left",
+   "position": [
+    -5.6,
+    0.15,
+    0
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Right paddle",
+   "mesh": "paddle",
+   "material": "right",
+   "position": [
+    5.6,
+    0.15,
+    0
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Ball",
+   "mesh": "ball",
+   "material": "ball",
+   "position": [
+    0,
+    0.1,
+    0
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Net",
+   "mesh": "net",
+   "material": "line",
+   "position": [
+    0,
+    0.01,
+    0
+   ]
+  },
+  {
+   "id": 6,
+   "name": "HUD",
+   "components": [
+    {
+     "type": "PongHud"
+    }
+   ]
+  }
+ ]
+}

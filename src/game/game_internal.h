@@ -133,6 +133,11 @@ typedef struct remote_input {
     float    delta_tick[2];       /* ... since the last tick (consumed by the first tick of a frame) */
     uint32_t buttons;
     bool     connected;
+    /* state sync's [NetInput] words for this slot (net_api.c / net_module.c; rollback writes its own block): the
+       sg_players input row's net texels (64: flags, 68..: the words as 16-bit halves), written while net_flags != 0 */
+    uint32_t  net_flags, net_count;
+    uint32_t* net_words;
+    uint32_t  net_events;         /* joined (4) / left (8) since the last tick: in the first tick's rows only, then cleared */
 } remote_input;
 
 struct sg_game {
@@ -186,6 +191,10 @@ struct sg_game {
     double           tick_acc;
     uint32_t         ticks_due;
     uint32_t         step_ticks;
+    uint64_t         rewind_from;     /* sg_game_rewind in begin_frame: the tick the frame re-simulates up to (0 = none) */
+    bool             rewinding;
+    uint32_t         resim_limit;     /* sg_game_set_resim_limit: re-simulated ticks this frame at most (0 = all) */
+    bool             resimulating;    /* the ticks being recorded re-simulate (sg_game_resimulating) */
     uint64_t         ticks_dropped;   /* backlog dropped by the tickBacklog guard (sg_game_update) */
     bool             paused;
     bool             suspended;        /* sg_game_set_suspended: no updates or renders, audio stopped, the clock held */

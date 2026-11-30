@@ -35,7 +35,8 @@
     X(RagdollCommands) X(RagdollTick) X(RagdollTrack) X(RagdollExport) \
     X(NarrowphasePrim) X(NarrowphaseHull) X(NarrowphaseMesh) X(NarrowphaseVox) X(CcdClampWeb) \
     X(EventClear) X(EventContacts) X(EventStops) \
-    X(GsFusedBias) X(GsFusedRelax) X(GsFusedRestitution)
+    X(GsFusedBias) X(GsFusedRelax) X(GsFusedRestitution) \
+    X(PairSort) X(PairSortLocal) X(EventClaim) X(CmdApplyDet) X(HashPack) X(HashUnpack)
 
 enum {
 #define X(n) K_##n,
@@ -536,6 +537,10 @@ static void record_events(sg_physics* p, VkCommandBuffer cmd)
     ps.u[2] = (uint32_t)(p->events.address >> 32);
     uint32_t n = p->ev_table_cap > p->desc.max_bodies ? p->ev_table_cap : p->desc.max_bodies;
     dispatch(p, cmd, K_EventClear, &ps, (n + 63) / 64);
+    if (p->desc.flags & SG_PHYSICS_DETERMINISTIC) {   /* the same sub-manifold writes each pair's record every run */
+        ps.u[3] = 1;
+        dispatch_ind(p, cmd, K_EventClaim, &ps, SGA_PAIRS);
+    }
     dispatch_ind(p, cmd, K_EventContacts, &ps, SGA_PAIRS);
     dispatch(p, cmd, K_EventStops, &ps, (p->ev_table_cap + 63) / 64);
     p->binds[SGP_B_EXPORT].buffer = &p->export_dummy;
@@ -1695,10 +1700,32 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
     }
     for (uint32_t phase = 1; phase <= 5; phase++) {
         push_u(&ps, 0, 0, phase, 0);
-        dispatch_ind(p, cmd, K_CmdApply, &ps, SGA_CMDS);
+        /* deterministic steps: sorted by record and applied by one thread (spawns take the same slots every run) */
+        if (d->flags & SG_PHYSICS_DETERMINISTIC) dispatch(p, cmd, K_CmdApplyDet, &ps, 1);
+        else dispatch_ind(p, cmd, K_CmdApply, &ps, SGA_CMDS);
     }
     dispatch(p, cmd, K_CmdFinish, NULL, 1);
     dispatch_ind(p, cmd, K_CmdWakeRegions, NULL, SGA_BODIES);
+
+    /* an empty world (no body slot ever used, no joints, no ragdolls: the newest stats, a few steps old) only applies its
+       commands and answers its queries: the ~150-300 dispatches of a full step cost ~10 ms on some GPUs for nothing. The
+       first spawn shows up in the stats a few steps later, and from then on every step is a full one. Never in
+       deterministic mode (the stats' lag differs run to run). */
+    {
+        sg_physics_stats ist;
+        static int idle_off = -1;
+        if (idle_off < 0) { const char* e = getenv("SGPU_PHYSICS_IDLE"); idle_off = e && strcmp(e, "0") == 0; }
+        if (!idle_off && !(d->flags & SG_PHYSICS_DETERMINISTIC) && p->recorded_steps > STATS_SLOTS + 2 &&
+            sg_physics_get_stats(p, &ist) == SG_OK && ist.body_slots == 0 && ist.bodies_alive == 0 && ist.joints == 0 &&
+            hc == 0) {   /* (ragdoll parts count as alive bodies) */
+            if (!(d->flags & SG_PHYSICS_NO_QUERIES)) record_queries(p, cmd);
+            VkBufferCopy icp = { 0, (VkDeviceSize)slot * SGC_COUNT * 4, SGC_COUNT * 4 };
+            vkCmdCopyBuffer(cmd, p->counters.buffer, p->stats_rb.buffer, 1, &icp);
+            sg_cmd_barrier(cmd);
+            if (p->ts_ok) vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, p->ts_pool, slot * 2 + 1);
+            return;
+        }
+    }
 
     /* ---- joint colouring (only when joints changed: indirect args are 0 otherwise) */
     if (d->max_joints) {
@@ -1716,6 +1743,27 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
     dispatch(p, cmd, K_ScanAdd, NULL, (p->grid_cap + 255) / 256);
     dispatch_ind(p, cmd, K_BroadScatter, NULL, SGA_BODIES);
     dispatch_ind(p, cmd, K_BroadPairs, NULL, SGA_BODIES);
+    if (d->flags & SG_PHYSICS_DETERMINISTIC) {
+        /* the broadphase appends pairs in whatever order its atomics land: sort them (ascending bitonic network over the
+           capacity rounded up to a power of two; the slots past the pair count are +infinity and never move), so pair p
+           is the same pair on every run and everything indexed by it (colours, manifolds, warm starts) follows */
+        /* blocks of 512 sorted in groupshared memory in one dispatch, then per larger k: its masks >= 512 as global
+           passes and the rest in groupshared again (21 dispatches for 16K pairs instead of 105) */
+        const uint32_t block = 512;
+        uint32_t n2 = block;
+        while (n2 < p->pair_cap) n2 <<= 1;
+        sgp_push sp;
+        push_u(&sp, 0, 0, 0, 0);
+        dispatch(p, cmd, K_PairSortLocal, &sp, n2 / block);
+        for (uint32_t k = block * 2; k <= n2; k <<= 1) {
+            for (uint32_t j = k; j > block; j >>= 1) {
+                push_u(&sp, j == k ? k - 1 : j >> 1, 0, 0, 0);   /* partner = i ^ mask: the flip first, then the halves */
+                dispatch(p, cmd, K_PairSort, &sp, (n2 + 63) / 64);
+            }
+            push_u(&sp, k, 0, 0, 0);
+            dispatch(p, cmd, K_PairSortLocal, &sp, n2 / block);
+        }
+    }
     dispatch(p, cmd, K_PairArgs, NULL, 1);
 
     /* ---- narrowphase */
@@ -1766,7 +1814,29 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
            as soon as anything overflows and shrinks (a colour per step) only after a calm second. */
         sg_physics_stats st;
         uint32_t L = p->color_limit;
-        if (sg_physics_get_stats(p, &st) == SG_OK && st.step > p->color_seen) {
+        const bool det = (d->flags & SG_PHYSICS_DETERMINISTIC) != 0;
+        if (det) {
+            /* fixed limits: the adaptive ones follow stats that arrive a few steps late, a different step each run */
+            /* 8 slots (7 parallel colours + the serial overflow, which is in pair order here): every slot is a dispatch per
+               pass, and most scenes colour in 4-6; SGPU_PHYSICS_DET_COLORS overrides (2..COLOR_SLOTS) */
+            static uint32_t det_colors;
+            if (!det_colors) {
+                const char* e = getenv("SGPU_PHYSICS_DET_COLORS");
+                det_colors = e ? (uint32_t)atoi(e) : 8;
+                if (det_colors < 2) det_colors = 2;
+                if (det_colors > COLOR_SLOTS) det_colors = COLOR_SLOTS;
+            }
+            L = p->color_limit = det_colors;
+            p->jp_rounds = 8;
+            p->ovf_jacobi = 0;
+            /* the fused substep records the same passes in the same order (two dispatches instead of ~40): its on/off
+               choice may follow the late stats without changing a bit of the result */
+            if (sg_physics_get_stats(p, &st) == SG_OK && st.step > p->color_seen) {
+                p->color_seen = st.step;
+                if (!p->fused_allowed) { const char* e = getenv("SGPU_PHYSICS_FUSED"); p->fused_allowed = e && strcmp(e, "0") == 0 ? -1 : 1; }
+                p->fused = p->fused_allowed > 0 && st.contacts <= SGP_FUSED_MAX && st.joints <= SGP_FUSED_MAX;
+            }
+        } else if (sg_physics_get_stats(p, &st) == SG_OK && st.step > p->color_seen) {
             p->color_seen = st.step;
             /* (the colours in use and the overflow's slot: every slot is dispatched every pass, and a colour more than this
                step has goes to the overflow until the limit has grown) */
@@ -1794,10 +1864,13 @@ void sg_physics_record_step(sg_physics* p, VkCommandBuffer cmd, float dt)
             push_u(&ps, 0, 0, L, r);
             dispatch_ind(p, cmd, K_ColorRound, &ps, SGA_PAIRS);
         }
-        push_u(&ps, 0, 1, L, 0);
-        dispatch_ind(p, cmd, K_ColorRound, &ps, SGA_PAIRS);
+        if (!det) {   /* the speculative round races (atomics): deterministic steps send what's left to the overflow colour */
+            push_u(&ps, 0, 1, L, 0);
+            dispatch_ind(p, cmd, K_ColorRound, &ps, SGA_PAIRS);
+        }
         push_u(&ps, 0, 0, L, J);
         dispatch_ind(p, cmd, K_ColorOverflow, &ps, SGA_PAIRS);
+        push_u(&ps, det ? 1u : 0u, 0, L, J);   /* x = 1: ColorArgs puts the overflow colour in pair order (serial solve) */
         dispatch(p, cmd, K_ColorArgs, &ps, 1);
         if (J) {   /* the overflow colour's per-body lists (0 groups while it is empty) */
             dispatch_ind(p, cmd, K_GsOverflowClear, &ps, SGA_OVF_BODIES);
@@ -1961,6 +2034,31 @@ sg_result sg_physics_read_counters(sg_physics* p, uint32_t* out)
 {
     if (!p || !out) return sg_fail(SG_ERROR_INVALID_ARG, "sg_physics_read_counters: bad argument");
     return sg_immediate_download(p->ctx, &p->counters, 0, out, SGC_COUNT * 4);
+}
+
+sg_buffer* sgp_events_buffer(sg_physics* p) { return p && p->ev_on && p->events.buffer ? &p->events : NULL; }
+
+/* rollback: the warm-start table as packed records at dst + offset (16-byte header with the count, then up to pair_cap
+   records of 18 words), or back. */
+VkDeviceSize sgp_hash_pack_bytes(sg_physics* p) { return p ? 16 + (VkDeviceSize)p->pair_cap * 18 * 4 : 0; }
+void sgp_hash_pack(sg_physics* p, VkCommandBuffer cmd, sg_buffer* buf, VkDeviceSize offset, int save)
+{
+    if (!p || !buf || !buf->buffer || (offset & 3)) return;
+    sgp_push ps;
+    memset(&ps, 0, sizeof ps);
+    ps.v[0] = (uint32_t)(offset / 4);
+    ps.v[1] = p->pair_cap;
+    p->binds[SGP_B_EXPORT].buffer = buf;
+    p->binds[SGP_B_EXPORT].offset = 0;
+    if (save) {
+        vkCmdFillBuffer(cmd, buf->buffer, offset, 16, 0);
+        sg_cmd_barrier(cmd);
+        dispatch(p, cmd, K_HashPack, &ps, (p->hash_cap + 63) / 64);
+    } else {
+        dispatch(p, cmd, K_HashClear, NULL, (p->hash_cap + 255) / 256);
+        dispatch(p, cmd, K_HashUnpack, &ps, (p->pair_cap + 63) / 64);
+    }
+    p->binds[SGP_B_EXPORT].buffer = &p->export_dummy;
 }
 
 sg_buffer* sgp_debug_buffer(sg_physics* p, uint32_t binding)

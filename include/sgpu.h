@@ -256,6 +256,185 @@ SG_API sg_result sg_net_join(sg_game* game, const char* address, uint16_t port);
 SG_API void      sg_net_leave(sg_game* game);
 /* Appended: the local player's name sent when hosting/joining (UTF-8, up to 31 bytes). Call before host/join. */
 SG_API void      sg_net_set_name(sg_game* game, const char* name);
+/* Appended (editor-net): the game's networking as one JSON text for debuggers: role, state, tick, every peer's link
+   (rtt, loss, rates, path), snapshot / input counters, and rollback's "rollback" + "desync" members when present
+   (src/net/net_debug.c documents the keys). Returns the length needed without the NUL; writes it when it fits. */
+SG_API size_t    sg_net_debug_json(sg_game* game, char* out, size_t cap);
+
+/* ---- rollback and prediction ("sgpu": { "net": { "mode": "rollback" } }; docs/multiplayer.md "Rollback")
+   Every peer simulates every seat. Each seat's input for a tick (the game's [NetInput] struct, else the 128-byte raw
+   key record) is captured once per new tick and scheduled `input delay` ticks ahead; missing remote inputs are
+   predicted (repeat the last); a late input that differs rewinds to that tick: the engine restores the whole
+   simulation state of that tick from its GPU snapshot ring and re-simulates up to the present in the same frame.
+   Events emitted by re-simulated ticks are dropped (they fired the first time). The host is the authority: it sends
+   per-tick GPU state hashes; a client that disagrees gets a correction snapshot at a confirmed tick and re-simulates
+   forward with its buffered inputs, so games that aren't bit-identical across GPUs converge. */
+typedef struct sg_rollback_info {
+    uint32_t size;                  /* sizeof(sg_rollback_info) */
+    int32_t  active;                /* 1 in a session (0 offline: rollback mode, nothing networked) */
+    int32_t  role;                  /* 0 offline, 1 host, 2 client */
+    int32_t  resimulating;          /* the ticks being recorded re-simulate (also sg_game_is_resimulating) */
+    uint64_t tick;                  /* the game's tick */
+    int64_t  confirmed_tick;        /* every seat's input is known up to this tick (-1: none yet) */
+    uint32_t predicted_ticks;       /* ticks simulated past it */
+    uint32_t input_delay;           /* ticks (adaptive unless "inputDelay" is a number) */
+    uint32_t window;                /* max rollback ("rollbackWindow") */
+    uint32_t input_bytes;           /* per seat per tick */
+    uint32_t desyncs;               /* reports kept (sg_net_debug_json "desync") */
+    uint32_t rtt_ms;
+    uint64_t rollbacks, resim_ticks;
+    uint32_t last_depth, max_depth;
+    uint64_t corrections;           /* applied (client) / sent (host) */
+    uint64_t hash_checks, hash_mismatches;
+    uint64_t stalls;                /* frames held because the prediction would pass the window */
+    float    time_offset_ms;        /* client: ahead (+) / behind (-) the host's tick */
+    int32_t  synchronized;          /* client: the first correction arrived */
+    uint64_t ring_bytes;            /* GPU memory of the snapshot ring */
+} sg_rollback_info;
+SG_API sg_result sg_rollback_status(sg_game* game, sg_rollback_info* out);
+/* 1 while re-simulating (inside the frame's recording; GPU code reads sgNetResimulating()). */
+SG_API int32_t   sg_game_is_resimulating(sg_game* game);
+/* The local seat's input for the next new tick, instead of the game's capture / the raw key record (len <= input
+   bytes; the rest is zero). Applies to the ticks of the next rendered frame. */
+SG_API sg_result sg_rollback_set_local_input(sg_game* game, const void* bytes, uint32_t len);
+/* A seat's input for a tick as the simulation uses it now (out: up to cap bytes). Returns the sgNetSlotFlags bits
+   (1 connected, 2 predicted, 4 joined at this tick, 8 left at this tick, 16 local seat), 0 when unknown. */
+SG_API uint32_t  sg_rollback_input(sg_game* game, uint32_t slot, uint64_t tick, void* out, uint32_t cap);
+/* "rollback":{...},"desync":[...] without braces (sg_net_debug_json splices it in); 0 when not in a session. */
+SG_API size_t    sg_rollback_debug_json(sg_game* game, char* out, size_t cap);
+/* Debug ("Inject desync"): sets 32-bit word `word` of the state buffer to `value` on this machine only, before the next
+   frame's ticks. The next hash compare reports it and a correction heals it. */
+SG_API sg_result sg_rollback_debug_perturb(sg_game* game, uint32_t word, uint32_t value);
+
+/* ---- multiplayer sessions on every platform (transport: src/net/README.md, docs/multiplayer.md "Transport")
+   Each pair of peers takes the best path: native ↔ native (macOS, Windows, Linux, Android, iOS, headless) plain UDP,
+   a browser on either end WebRTC data channels (unordered, no retransmits). Nothing reliable or ordered is forced on
+   game traffic: net.c adds reliability per message where it's asked for. Everything is standalone: a native host
+   serves the signalling a browser joiner needs on its own game port (TCP WebSocket), LAN games announce themselves
+   by UDP broadcast, and a join code is the host's address. Signalling providers (Firebase, ...) are optional. */
+
+/* Join codes: the host's address in the alphabet below (no 0 O 1 I). 4 chars = 192.168.x.y on port 27015+k (k < 16),
+   7 chars = any IPv4 + port 27015+k (k < 8), 10 chars = any IPv4 + any port. sg_net_join accepts a code, a
+   "host:port" address or a link ending in a code ("agpu://join/K7QP", "https://.../?join=K7QP"). */
+#define SG_NET_CODE_ALPHABET "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+/* address → code (out: >= 16 bytes). Returns the code's length, 0 for an address that has no code (IPv6). */
+SG_API uint32_t  sg_net_code_encode(const char* address, uint16_t port, char* out);
+/* code → "a.b.c.d" (out: >= 16 bytes) + port. 0 = not a code. Case, spaces and '-' are ignored. */
+SG_API int32_t   sg_net_code_decode(const char* code, char* out, uint16_t* port);
+/* code ↔ two uints for the GPU: x = chars 0..5 (5 bits each, first char lowest), y = chars 6..9, length in bits 28..31. */
+SG_API int32_t   sg_net_code_pack(const char* code, uint32_t out[2]);
+SG_API uint32_t  sg_net_code_unpack(const uint32_t in[2], char* out /* >= 16 */);
+
+enum { SG_NET_PLATFORM_MACOS = 0, SG_NET_PLATFORM_WEB = 1, SG_NET_PLATFORM_ANDROID = 2, SG_NET_PLATFORM_IOS = 3,
+       SG_NET_PLATFORM_WINDOWS = 4, SG_NET_PLATFORM_HEADLESS = 5, SG_NET_PLATFORM_LINUX = 6, SG_NET_PLATFORM_EDITOR = 7 };
+/* The platform this game reports to other players (SG_NET_PLATFORM_*), before host / join; the default is the build's
+   own (SGPU_NET_PLATFORM=headless|editor|N overrides it process-wide). The editor marks its Game view and clients. */
+SG_API void      sg_net_set_platform(sg_game* game, uint32_t platform);
+enum { SG_NET_PATH_NONE = 0, SG_NET_PATH_UDP = 1, SG_NET_PATH_WEBRTC = 2, SG_NET_PATH_RELAY = 3, SG_NET_PATH_CUSTOM = 4 };
+enum { SG_NET_ROOM_LAN = 1,          /* announce on the LAN (default on) */
+       SG_NET_ROOM_NO_WEB = 2,       /* don't accept browser joiners (no WebSocket signalling, no WebRTC) */
+       SG_NET_ROOM_PRIVATE = 4 };    /* not announced on the LAN even with SG_NET_ROOM_LAN */
+enum { SG_NET_ROOM_STATE_LOBBY = 0, SG_NET_ROOM_STATE_MATCH = 1, SG_NET_ROOM_STATE_CLOSED = 2 };
+
+typedef struct sg_net_room_desc {
+    uint32_t    size;               /* sizeof(sg_net_room_desc) */
+    uint32_t    flags;              /* SG_NET_ROOM_*; 0 = LAN announce + browser joiners */
+    uint16_t    port;               /* 0 = project "sgpu.net.port" (default 27015); busy ports move up by one */
+    uint16_t    reserved;
+    uint32_t    max_players;        /* 0 = project "sgpu.players" */
+    const char* name;               /* room name shown in LAN lists (NULL = the player name) */
+} sg_net_room_desc;
+/* Hosts a session: UDP on `port` (+ TCP WebSocket signalling and WebRTC for browsers) + LAN announce. The code and
+   link to share are in sg_net_get_info right away. The same as sg_net_host with a desc. */
+SG_API sg_result sg_net_host_room(sg_game* game, const sg_net_room_desc* desc);
+/* LOBBY / MATCH / CLOSED, shown in LAN lists (quick match picks LOBBY rooms with a free seat). */
+SG_API void      sg_net_set_room_state(sg_game* game, uint32_t state);
+/* Join by code / link / address (the same as sg_net_join(game, code, 0)). */
+SG_API sg_result sg_net_join_room(sg_game* game, const char* code);
+
+enum { SG_NET_STATE_OFFLINE = 0, SG_NET_STATE_CONNECTING = 1, SG_NET_STATE_CONNECTED = 2, SG_NET_STATE_FAILED = 3 };
+enum { SG_NET_INFO_LAN_ONLY = 1 /* the host's address is private: same network only */, SG_NET_INFO_WEB = 2 /* browsers can join */ };
+typedef struct sg_net_info {
+    uint32_t size;                  /* sizeof(sg_net_info) */
+    int32_t  role;                  /* 0 offline, 1 host, 2 client */
+    int32_t  state;                 /* SG_NET_STATE_* */
+    uint32_t reason;                /* the last disconnect / reject reason (SG_NET_REASON_*: net.h SG_NETC_REASON_*) */
+    uint32_t flags;                 /* SG_NET_INFO_* */
+    uint32_t local_slot;
+    uint32_t player_count;
+    uint32_t room_state;            /* SG_NET_ROOM_STATE_* */
+    char     code[16];              /* host: the join code ("" when the address has none) */
+    char     address[64];           /* host: "192.168.1.5:27015" (the LAN address); client: the host we joined */
+    char     link[192];             /* host: project "sgpu.net.join_url" (default "agpu://join/") + code (or + room) */
+    char     room[16];              /* host: the 6-letter room on the developer's signalling server ("sgpu.net.server"), "" without */
+} sg_net_info;
+SG_API sg_result sg_net_get_info(sg_game* game, sg_net_info* out);
+
+typedef struct sg_net_player_info {
+    uint32_t size;
+    uint32_t connected;
+    uint32_t generation;
+    uint32_t platform;              /* SG_NET_PLATFORM_* */
+    uint32_t transport;             /* SG_NET_PATH_*: how this peer reaches the host (host: per client; client: own path) */
+    uint32_t rtt_ms;
+    char     name[32];
+} sg_net_player_info;
+SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out);
+
+typedef struct sg_net_lan_game {
+    char     name[32];
+    char     address[64];           /* "192.168.1.5:27015": pass to sg_net_join */
+    char     code[16];
+    uint32_t players, max_players;
+    uint32_t room_state;            /* SG_NET_ROOM_STATE_* */
+    uint32_t platform;              /* the host's SG_NET_PLATFORM_* */
+    uint32_t same_game;             /* 1 = same project content (joinable) */
+    uint32_t age_ms;                /* since its last announce */
+} sg_net_lan_game;
+/* Games announced on the LAN in the last 3 s (listening starts with the first call). Returns how many were written.
+   On the web: always 0 (browsers can't broadcast). */
+SG_API uint32_t  sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t max);
+
+/* Network conditions this endpoint simulates on what it sends. client: slot 0 (to the host); host: slot >= 1 = the link
+   to that client, -1 = every link. NULL = off. Kept across reconnects. */
+typedef struct sg_net_sim {
+    uint32_t size;
+    float    loss, duplicate;       /* 0..1 */
+    uint32_t latency_ms, jitter_ms; /* one way; jitter reorders */
+    uint32_t bandwidth;             /* bytes/s, 0 = no cap (a queue that drops beyond 250 ms) */
+} sg_net_sim;
+SG_API void      sg_net_set_sim(sg_game* game, int32_t slot, const sg_net_sim* sim);
+
+/* SG_EVENT_NET in sg_game_poll_events: a = SG_NET_EV_*, b = slot or reason, c = SG_NET_PATH_* (joins) */
+enum { SG_EVENT_NET = 35 };
+enum { SG_NET_EV_HOSTING = 1, SG_NET_EV_CONNECTING = 2, SG_NET_EV_CONNECTED = 3, SG_NET_EV_PLAYER_JOINED = 4,
+       SG_NET_EV_PLAYER_LEFT = 5, SG_NET_EV_DISCONNECTED = 6, SG_NET_EV_FAILED = 7, SG_NET_EV_LAN_CHANGED = 8 };
+
+/* The self-hostable signalling server (relay for browser hosts and pages that need a trusted certificate; the same
+   protocol as a native host's endpoint and tools/net/signal-server.mjs). Blocks; seconds 0 = until *stop (or forever).
+   cert/key: PEM files for wss, NULL = a self-signed certificate. `sgpu-player --signal [PORT]` runs it. */
+SG_API sg_result sg_net_signal_serve(uint16_t port, const char* cert_pem, const char* key_pem, double seconds, volatile int* stop);
+
+/* ---- bring your own transport: any datagram carrier (Steam sockets, a relay, a custom backend). Addresses are opaque
+   bytes, compared byte for byte; a datagram is at most `mtu` bytes. Both callbacks are called from the game thread
+   inside sg_game_update, never block, and may drop (best effort, like UDP). */
+typedef struct sg_net_addr { uint32_t len; uint8_t data[28]; } sg_net_addr;
+typedef struct sg_net_transport {
+    uint32_t    size;               /* sizeof(sg_net_transport) */
+    uint32_t    mtu;                /* largest datagram (0 = 1200; net.c never sends more than 1200) */
+    void*       user;
+    const char* name;               /* shown in debuggers ("udp", "webrtc", "steam", ...) */
+    uint32_t    path;               /* SG_NET_PATH_* reported for peers on it (0 = SG_NET_PATH_CUSTOM) */
+    /* returns bytes sent or < 0 */
+    int32_t   (*send)(void* user, const sg_net_addr* to, const void* data, uint32_t len);
+    /* one pending datagram: its length (and sender), or < 0 when there is none */
+    int32_t   (*recv)(void* user, sg_net_addr* from, void* buf, uint32_t cap);
+} sg_net_transport;
+/* Host on your transport, alongside the built-in ones (the transport struct is copied; keep `user` alive until leave).
+   Call after sg_net_host / sg_net_host_room. */
+SG_API sg_result sg_net_host_add_transport(sg_game* game, const sg_net_transport* transport);
+/* Join a host reachable at `host` over your transport. */
+SG_API sg_result sg_net_join_transport(sg_game* game, const sg_net_transport* transport, const sg_net_addr* host);
 /* Appended: a game with no project.json: no passes, only the scene module with an empty scene (the editor builds it
    through the sg_scene_* live API). flags = SG_GAME_*. sg_game_render presents the scene. */
 SG_API sg_result sg_game_create_scene(sg_context* ctx, uint32_t flags, sg_game** out);
@@ -1257,6 +1436,9 @@ SG_API void      sg_input_motion(sg_game* game, const sg_motion* motion);
    press of its JavaScript key code, one per frame, and GPU# Input.TypedChar); Backspace / Enter as sg_input_key 8 / 13. */
 /* (the request travels as GPU event SG_EVENT_KEYBOARD, a = 1 show / 0 hide; it is also in sg_game_poll_events) */
 enum { SG_EVENT_KEYBOARD = 34 };
+/* GPU# Input.SetTouchControls: a = controls (1 stick, 2 buttons, 4 menu, 8 look area), b = 1 show / 0 hide; the engine
+   applies it itself (also in sg_game_poll_events) */
+enum { SG_EVENT_TOUCH_CONTROLS = 35 };
 SG_API int32_t   sg_input_text_requested(sg_game* game);
 SG_API void      sg_input_text(sg_game* game, const char* utf8);
 

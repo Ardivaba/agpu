@@ -14,7 +14,7 @@
  * "physics" block: { "maxBodies", "maxJoints", "maxPairs", "maxMeshTriangles", "maxMeshes", "maxCommands",
  *   "maxQueries", "gravity": [x,y,z], "substeps", "iterations", "relaxIterations", "solver": "graph"|"jacobi",
  *   "cellSize", "sleep": true|false|"island"|"body", "contactHertz", "jointHertz",
- *   "maxRagdolls" (32), "ragdollParts" (24) }   (tick rate = "sgpu"."tickRate"; ragdolls: physics_ragdoll.c)
+ *   "maxRagdolls" (32), "ragdollParts" (24), "deterministic": true|false (sorted pairs, fixed colouring: rollback) }   (tick rate = "sgpu"."tickRate"; ragdolls: physics_ragdoll.c)
  */
 #include "physics.h"
 #include "physics_internal.h"
@@ -46,6 +46,7 @@ typedef struct phys_module {
     uint32_t    entry_count, entry_cap;
     bool        api_bodies;      /* entries came from the editor API (scene bodies are not loaded) */
     bool        editing;         /* last tick's edit mode */
+    uint32_t    rb_bodies;       /* rollback: body slots saved a tick (grows in powers of two, never shrinks) */
     bool        synced;
     bool        authoring_queries_dirty;
     char        last_error[256];
@@ -759,6 +760,10 @@ static sg_result physics_create(sg_game* game, const cJSON* project, void** stat
         d.joint_hertz = jnum(ph, "jointHertz", 0);
         const cJSON* so = cJSON_GetObjectItemCaseSensitive(ph, "solver");
         if (cJSON_IsString(so) && strcmp(so->valuestring, "jacobi") == 0) d.solver = SG_PHYSICS_SOLVER_JACOBI;
+        /* "deterministic": true — bit-identical steps (rollback games: exact re-simulation, and the same bits on every
+           peer with the same GPU); the Jacobi solver is never deterministic (atomic float sums) */
+        const cJSON* det = cJSON_GetObjectItemCaseSensitive(ph, "deterministic");
+        if (cJSON_IsTrue(det)) { d.flags |= SG_PHYSICS_DETERMINISTIC; d.solver = SG_PHYSICS_SOLVER_GRAPH_COLOR; }
         d.ragdoll_blocks = (uint32_t)jnum(ph, "maxRagdolls", (float)d.ragdoll_blocks);
         d.ragdoll_block_size = (uint32_t)jnum(ph, "ragdollParts", (float)d.ragdoll_block_size);
         const cJSON* sl = cJSON_GetObjectItemCaseSensitive(ph, "sleep");   /* true | false | "island" | "body" */
@@ -1010,12 +1015,118 @@ static void physics_restore_record(sg_game* game, void* state, VkCommandBuffer c
     if (m && m->phys && !m->editing) snap_copy(m, cmd, src, offset, size, false);
 }
 
+/* ------------------------------------------------------------------ rollback (module.h rollback_*, src/net/rollback_module.c)
+ *
+ * Everything a step reads from the previous one, so a re-simulated step gives the same bits as the first run:
+ *   [bodies 0..n) (hashed: positions, velocities, sleep)] [counters] [scratch: free-slot stacks] [joints] [body extras]
+ *   [islands] [warm-start hash keys] [warm-start hash data]
+ * n = the body slot high-water mark + 64, as for net snapshots. Whole buffers otherwise (GPU copies; no recolour or island
+ * reset on load: the saved islands and warm starts are the ones the step expects). */
+static const uint32_t RB_PARTS[] = { SGP_B_COUNTERS, SGP_B_SCRATCH, SGP_B_JOINTS, SGP_B_BODY_EXTRA, SGP_B_ISLANDS };   /* + the warm-start table, packed */
+
+static VkDeviceSize rb_body_bytes(phys_module* m)
+{
+    uint32_t max = sg_physics_max_bodies(m->phys), n = 64;
+    sg_physics_stats st;
+    if (sg_physics_get_stats(m->phys, &st) == SG_OK) while (n < st.body_slots + 64) n *= 2;
+    if (n < m->rb_bodies) n = m->rb_bodies;   /* a stable size: the ring keeps its saved ticks */
+    if (n > max) n = max;
+    m->rb_bodies = n;
+    return (VkDeviceSize)n * SGP_BODY_FLOATS * 4;
+}
+
+static uint32_t physics_rollback_size(sg_game* game, void* state, uint32_t* hashed)
+{
+    phys_module* m = state;
+    if (!m || !m->phys || m->editing) return 0;
+    /* a world without bodies has nothing to roll back (the ring re-forms once, when the first body appears) */
+    sg_physics_stats ps;
+    if (!m->rb_bodies && (sg_physics_get_stats(m->phys, &ps) != SG_OK || !ps.body_slots)) return 0;
+    VkDeviceSize total = rb_body_bytes(m);
+    if (hashed) *hashed = (uint32_t)total;
+    for (size_t i = 0; i < sizeof RB_PARTS / sizeof RB_PARTS[0]; i++) {
+        sg_buffer* b = sgp_debug_buffer(m->phys, RB_PARTS[i]);
+        if (b && b->buffer) total += (b->size + 15) & ~(VkDeviceSize)15;
+    }
+    sg_buffer* ev = sgp_events_buffer(m->phys);
+    if (ev) total += (ev->size + 15) & ~(VkDeviceSize)15;
+    total += (sgp_hash_pack_bytes(m->phys) + 15) & ~(VkDeviceSize)15;
+    return total > UINT32_MAX ? 0 : (uint32_t)total;
+}
+
+static void physics_rollback_copy(phys_module* m, VkCommandBuffer cmd, sg_buffer* buf, VkDeviceSize offset, uint32_t size, bool save)
+{
+    VkDeviceSize o = offset, end = offset + size, body = (VkDeviceSize)m->rb_bodies * SGP_BODY_FLOATS * 4;   /* as rollback_size measured it */
+    sg_buffer* bodies = sgp_debug_buffer(m->phys, SGP_B_BODIES);
+    if (bodies && bodies->buffer && body <= bodies->size && o + body <= end) {
+        VkBufferCopy c = save ? (VkBufferCopy){ 0, o, body } : (VkBufferCopy){ o, 0, body };
+        if (save) vkCmdCopyBuffer(cmd, bodies->buffer, buf->buffer, 1, &c); else vkCmdCopyBuffer(cmd, buf->buffer, bodies->buffer, 1, &c);
+    }
+    o += body;
+    for (size_t i = 0; i < sizeof RB_PARTS / sizeof RB_PARTS[0]; i++) {
+        sg_buffer* b = sgp_debug_buffer(m->phys, RB_PARTS[i]);
+        if (!b || !b->buffer) continue;
+        if (o + b->size > end) break;
+        VkBufferCopy c = save ? (VkBufferCopy){ 0, o, b->size } : (VkBufferCopy){ o, 0, b->size };
+        if (save) vkCmdCopyBuffer(cmd, b->buffer, buf->buffer, 1, &c); else vkCmdCopyBuffer(cmd, buf->buffer, b->buffer, 1, &c);
+        o += (b->size + 15) & ~(VkDeviceSize)15;
+    }
+    sg_buffer* ev = sgp_events_buffer(m->phys);
+    if (ev && o + ev->size <= end) {
+        VkBufferCopy c = save ? (VkBufferCopy){ 0, o, ev->size } : (VkBufferCopy){ o, 0, ev->size };
+        if (save) vkCmdCopyBuffer(cmd, ev->buffer, buf->buffer, 1, &c); else vkCmdCopyBuffer(cmd, buf->buffer, ev->buffer, 1, &c);
+        o += (ev->size + 15) & ~(VkDeviceSize)15;
+    }
+    /* the warm-start table: its used slots only, packed (sgp_hash_pack) */
+    VkDeviceSize hp = sgp_hash_pack_bytes(m->phys);
+    if (hp && o + hp <= end) { sg_cmd_barrier(cmd); sgp_hash_pack(m->phys, cmd, buf, o, save); }
+    sg_cmd_barrier(cmd);
+}
+
+static void physics_rollback_save(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* dst, VkDeviceSize offset, uint32_t size)
+{
+    phys_module* m = state;
+    (void)game;
+    if (m && m->phys && !m->editing) physics_rollback_copy(m, cmd, dst, offset, size, true);
+}
+
+static void physics_rollback_load(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size)
+{
+    phys_module* m = state;
+    (void)game;
+    if (m && m->phys && !m->editing) physics_rollback_copy(m, cmd, src, offset, size, false);
+}
+
+/* Desync diagnosis (rollback_module.c): the first body word that differs between this machine's saved tick and the
+   host's (both physics_rollback_save layouts: bodies first). */
+int sg_physics_rollback_diff(sg_game* game, const uint8_t* mine, const uint8_t* host, uint32_t size, char* out, size_t cap);
+int sg_physics_rollback_diff(sg_game* game, const uint8_t* mine, const uint8_t* host, uint32_t size, char* out, size_t cap)
+{
+    phys_module* m = game ? sg_game_module_state(game, "physics") : NULL;
+    if (!m || !m->phys) return 0;
+    uint64_t body = (uint64_t)m->rb_bodies * SGP_BODY_FLOATS * 4, words = (body < size ? body : size) / 4;
+    const uint32_t* a = (const uint32_t*)mine;
+    const uint32_t* b = (const uint32_t*)host;
+    for (uint64_t i = 0; i < words; i++) {
+        if (a[i] == b[i]) continue;
+        float x, y;
+        memcpy(&x, &a[i], 4); memcpy(&y, &b[i], 4);
+        snprintf(out, cap, "physics body %llu float %llu: %g here, %g on the host", (unsigned long long)(i / SGP_BODY_FLOATS),
+                 (unsigned long long)(i % SGP_BODY_FLOATS), x, y);
+        return 1;
+    }
+    for (uint64_t i = words; i < size / 4; i++)
+        if (a[i] != b[i]) { snprintf(out, cap, "physics solver state byte %llu (warm starts, islands, joints)", (unsigned long long)(i * 4 - body)); return 1; }
+    return 0;
+}
+
 static const sg_module physics_module_desc = {
     .name = "physics", .order = 10,
     .glsl = physics_glsl, .layout = physics_layout,
     .create = physics_create, .destroy = physics_destroy, .reset = physics_reset, .bind = physics_bind,
     .tick = physics_tick, .update = physics_update, .begin_frame = physics_begin_frame, .frame = physics_frame,
     .snapshot_size = physics_snapshot_size, .snapshot_record = physics_snapshot_record, .restore_record = physics_restore_record,
+    .rollback_size = physics_rollback_size, .rollback_save = physics_rollback_save, .rollback_load = physics_rollback_load,
 };
 SG_MODULE_REGISTER(physics_module_desc)
 

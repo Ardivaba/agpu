@@ -164,6 +164,8 @@ pub struct Shell {
     pub(crate) export: crate::export_panel::ExportState,
     /// The Game view's device preview: phone / tablet sizes, touch, tilt, lifecycle (device_preview.rs).
     pub(crate) device: crate::device_preview::DevicePreview,
+    /// Multiplayer playtesting: the session, local clients, conditions, the net debugger (multiplayer.rs).
+    pub(crate) net: crate::multiplayer::Multiplayer,
     pub(crate) palette: Option<String>,
     ui_events: u32,
     reloads: u32,
@@ -231,6 +233,8 @@ impl Shell {
         // the toolbar carries the editor's name, not the project's
         let name: SharedString = "A&GPU".into();
 
+        let net_context = context.clone();
+        let project_root = project.root.clone();
         let (view, surface) = match options.mode {
             Mode::Native => {
                 let surface = Surface::new(crate::native_input::Panel::Game, window, cx);
@@ -259,6 +263,7 @@ impl Shell {
             ViewInfo { key: ViewKey::new(EDITOR, "libraries"), title: "Libraries".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "animation"), title: "Animation".into(), dock: "bottom".into(), host: String::new() },
             ViewInfo { key: ViewKey::new(EDITOR, "export"), title: "Export".into(), dock: "bottom".into(), host: String::new() },
+            ViewInfo { key: ViewKey::new(EDITOR, "network"), title: "Network".into(), dock: "right".into(), host: String::new() },
         ];
         let docks = crate::docks::Docks::open(&options.project);
         // the asset browser; plugins read it through the bus (assets.list / assets.get)
@@ -309,6 +314,7 @@ impl Shell {
             acoustics: Default::default(),
             export: Default::default(),
             device: Default::default(),
+            net: crate::multiplayer::Multiplayer::new(net_context, project_root),
             palette: None,
             ui_events: 0,
             reloads: 0,
@@ -390,6 +396,7 @@ impl Shell {
         all.extend(self.anim_commands());
         all.extend(self.export_commands());
         all.extend(self.device_commands());
+        all.extend(self.net_commands());
         all.extend(self.layout_commands());
         all.extend(self.plugin_commands.iter().cloned());
         all
@@ -439,6 +446,7 @@ impl Shell {
             _ if self.anim_command(id) => {}
             _ if self.export_command(id) => {}
             _ if self.device_command(id) => {}
+            _ if self.net_command(id) => {}
             _ if self.layout_command(id) => {}
             _ => match id.strip_prefix("editor.restart-host.") {
                 Some(host) => self.extensions.restart_host(host),
@@ -618,6 +626,7 @@ impl Shell {
             ("animation", id) => self.anim_event(id, kind, value),
             ("export", id) => self.export_event(id, kind, value),
             ("device", id) => self.device_event(id, kind, value),
+            ("network", id) => self.net_event(id, kind, value),
             ("toolbar", id) => self.toolbar_event(id, kind, value),
             ("hosts", id) => {
                 if let Some(host) = id.strip_prefix("restart.") {
@@ -636,6 +645,7 @@ impl Shell {
             "libraries" => self.libraries_tree(),
             "animation" => self.anim_tree(),
             "export" => self.export_tree(),
+            "network" => self.net_tree(),
             "hosts" => {
                 let mut rows = Vec::new();
                 for host in &self.hosts {
@@ -698,6 +708,8 @@ impl Shell {
         self.scene.game_shown = false;
         let start = Instant::now();
         self.step(window);
+        // the session's other players keep their network alive too (a client that stops polling times out)
+        self.net_tick(window);
         let since = *self.unseen.1.get_or_insert(start);
         self.unseen.0 += 1;
         if since.elapsed().as_secs_f64() >= 5.0 {
@@ -710,7 +722,8 @@ impl Shell {
     fn step(&mut self, window: &mut Window) {
         let now = Instant::now();
         // the device preview's frame-rate cap (mobile pacing): a frame waits until its time has come
-        if let (Some(interval), Some(last)) = (self.device_frame_interval(), self.last_frame) {
+        // (and a multiplayer session: the game steps at 60 fps as a player does, not as fast as the editor draws)
+        if let (Some(interval), Some(last)) = (self.device_frame_interval().or_else(|| self.net_frame_interval()), self.last_frame) {
             if now - last < interval {
                 return;
             }
@@ -1111,6 +1124,9 @@ impl Render for Shell {
         self.inspector_live(); // readbacks before this frame's renders are submitted (ops.rs)
         self.perf.lap("inspector_live", t);
         self.step(window);
+        let net_start = Instant::now();
+        self.net_tick(window);
+        self.perf.lap("net_tick", net_start);
         let t = Instant::now().max(t);
         self.anim_tick();
         self.export_tick();
@@ -1323,7 +1339,7 @@ impl Render for Shell {
                         }
                     }
                 } else if let Some(key) = js_key(&stroke.key) {
-                    this.game.key(key, true);
+                    this.route_key(key, true);
                 }
                 cx.notify();
             }))
@@ -1332,7 +1348,7 @@ impl Render for Shell {
                     return;
                 }
                 if let Some(key) = js_key(&event.keystroke.key) {
-                    this.game.key(key, false);
+                    this.route_key(key, false);
                 }
             }))
             .child(top)

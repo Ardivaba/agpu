@@ -115,6 +115,12 @@ Instance fields and auto-properties of a component are its per-instance storage 
 | `float timer;` (no attribute) | `[Local]` | like s&box: a field without [Sync] is local to each machine |
 | `[Property, Owner] int Slot { get; set; }` | `[Owner]` | the player slot that owns the instance (prediction, RPC routing) |
 | `[State, Predicted( Tolerance = 64 )] Vector3 Feet;` | `[Predicted(Tolerance = 64.0)]` | the owner's client keeps its own value over snapshots |
+| `[Sync( SyncFlags.Interpolate )] Vector3 Pos;` | `[State, Interpolate]` | state sync: machines that don't own the instance see it blended between snapshots |
+| `[State, NetHash] uint Hash;` | `[State, NetHash]` | rollback compares this number for the type instead of hashing its records |
+
+Networking per type: `[Network( NetMode.Rollback | Sync | Local )]` (GLSL `//@ net rollback|sync|local`); the game's
+input: a `[NetInput]` struct read with `Network.Input<T>( slot )`. Everything about multiplayer:
+[multiplayer.md](multiplayer.md).
 
 **Array sizes.** A field holds up to 64 scalars when it is a `[Property]` or has a default (`float[16]`, `Vector4[16]`):
 those go through the inspector, the scene file and the parser's flattened defaults. A `[State]` or `[Local]` array
@@ -736,7 +742,8 @@ foreach ( var runner in Scene.All<Runner>() )
 * **RPCs**: `[Rpc( To = Rpc.Owner )]` (also `Rpc.Host`, `Rpc.All` — the default — and `Rpc.Others`) go through the same
   inbox on the target machines, before their next tick. Every machine runs the same gameplay, so a call is emitted
   only by the machine that controls the sender (whose player slot is the sender's `[Owner]`, else the host). Owner
-  routes to the target instance's `[Owner]` slot. Offline everything is delivered locally. Have RPCs change `[Local]`
+  routes to the target instance's `[Owner]` slot (`[Rpc( Reliable = false )]` marks one that may be lost; today all are
+  delivered). Offline everything is delivered locally. Have RPCs change `[Local]`
   fields (effects) or go through normal replicated state.
 * `Scene.All<T>()` visits every enabled instance of T and of its subclasses (an abstract T loops over each concrete
   type); `Scene.Count<T>()`, `Scene.First<T>()`. `x is Crate`, `x as Crate`, `Get<T>()` and `IsValid()` test types.
@@ -780,7 +787,12 @@ its GLSL as a `[Glsl( "template" )]`, so the API is data and `gsc --api` prints 
   `MouseDelta`, `KeyDown( Keys.V )`, `Connected`); `Input.*` for this machine; `Players.Local`, `Players.Count`.
   Action names come from `ProjectSettings/Input.config` (s&box's defaults otherwise) and become key codes at compile
   time; an unknown action is a compile error.
-* `Networking.IsHost/IsClient/IsActive`, `Game.IsEditor`.
+* `Network` ([multiplayer.md](multiplayer.md)): `IsHost/IsClient/IsActive`, `LocalSlot`, `Player( slot )` (`Connected`,
+  `Name`, `Platform`, `Rtt`, `Quality`), `Input<T>( slot )` (the `[NetInput]` struct), `IsPredicted( slot )`,
+  `IsResimulating`, `PredictedTicks`, `InputDelay`, `DesyncCount`, `Controls( ownerSlot )`; sessions: `Host()`,
+  `Join( code )`, `JoinLan( i )`, `Leave()`, `State`, `RoomCode`, `JoinLink`, `LanCount`, `Lan( i )`.
+  `OnPlayerJoined( int slot )` / `OnPlayerLeft( int slot )` run at the start of the tick the host stamped.
+  `Networking.IsHost/IsClient/IsActive` (s&box's names) still work; `Game.IsEditor`.
 * Physics: `Rigidbody` (`SetTransform`, `SetVelocity`, `SetKinematicTarget`, `ApplyImpulse`, `Position`, `Velocity`,
   `Type`...), `Physics.RaycastAt/SphereCastAt( slot, ... )` + `Physics.Result( slot )` (queries are answered before the
   next tick), `PhysicsStep` in `OnPhysicsStep`: this body (`Velocity`, `AddForce`...) or any body as a force field

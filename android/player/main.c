@@ -86,6 +86,8 @@ typedef struct player {
     char        build[64];          /* the APK's build stamp (assets/sgpu-build.txt) */
     /* the test extras */
     char        scene[256];
+    char        net_join[256], net_name[64];   /* --join CODE|LINK|HOST[:PORT], --name (multiplayer) */
+    int         net_host;                      /* --host [PORT]: 0 = no, else PORT + 1 (1 = the project's port) */
     char        dump[128];          /* --dump-components NAME: the components' values at --frames' end, into <files>/shots/ */
     long long   frames;             /* 0 = run until closed */
     double      dt;                 /* 0 = wall clock */
@@ -186,6 +188,46 @@ static void redirect_stdio(void)
     pthread_detach(t);
 }
 
+/* ------------------------------------------------------------------ JNI: Wi-Fi multicast lock (LAN discovery) */
+
+/* Wi-Fi drivers drop multicast (and on some devices broadcast) while no app holds a MulticastLock: LAN games
+   (src/net/net_lan.c broadcast, src/net/net_mdns.c mDNS) need one. Held for the app's life; the system releases it on
+   exit. Needs CHANGE_WIFI_MULTICAST_STATE (tools/android/apk.mjs). Called on the activity's thread with g_env. */
+static void multicast_lock(struct android_app* app, JNIEnv* env)
+{
+    if (!env) return;
+    jobject act = app->activity->clazz;
+    jclass acls = (*env)->GetObjectClass(env, act);
+    jmethodID get_ctx = (*env)->GetMethodID(env, acls, "getApplicationContext", "()Landroid/content/Context;");
+    jobject ctx = get_ctx ? (*env)->CallObjectMethod(env, act, get_ctx) : NULL;
+    jobject wifi = NULL;
+    if (ctx) {
+        jclass ccls = (*env)->GetObjectClass(env, ctx);
+        jmethodID gss = (*env)->GetMethodID(env, ccls, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+        jstring name = (*env)->NewStringUTF(env, "wifi");
+        wifi = gss ? (*env)->CallObjectMethod(env, ctx, gss, name) : NULL;
+        (*env)->DeleteLocalRef(env, name);
+        (*env)->DeleteLocalRef(env, ccls);
+    }
+    if (wifi && !(*env)->ExceptionCheck(env)) {
+        jclass wcls = (*env)->GetObjectClass(env, wifi);
+        jmethodID create = (*env)->GetMethodID(env, wcls, "createMulticastLock", "(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;");
+        jstring tag = (*env)->NewStringUTF(env, "sgpu-lan");
+        jobject lock = create ? (*env)->CallObjectMethod(env, wifi, create, tag) : NULL;
+        if (lock && !(*env)->ExceptionCheck(env)) {
+            jclass lcls = (*env)->GetObjectClass(env, lock);
+            jmethodID acquire = (*env)->GetMethodID(env, lcls, "acquire", "()V");
+            if (acquire) (*env)->CallVoidMethod(env, lock, acquire);
+            if (!(*env)->ExceptionCheck(env)) { (*env)->NewGlobalRef(env, lock); LOGI("Wi-Fi multicast lock held (LAN discovery)"); }
+            (*env)->DeleteLocalRef(env, lcls);
+        }
+        (*env)->DeleteLocalRef(env, tag);
+        (*env)->DeleteLocalRef(env, wcls);
+    }
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); LOGW("no Wi-Fi multicast lock: LAN lists may stay empty"); }
+    (*env)->DeleteLocalRef(env, acls);
+}
+
 /* ------------------------------------------------------------------ JNI: the intent's "args" extra */
 
 static bool intent_args(struct android_app* app, char* out, size_t cap)
@@ -238,6 +280,7 @@ static void parse_args(player* p, const char* args)
         const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--no-vfs")) { p->no_vfs = true; continue; }
+        if (!strcmp(a, "--host")) { int num = v && v[0] >= '0' && v[0] <= '9'; p->net_host = 1 + (num ? atoi(v) : 0); if (num) i++; continue; }
         if (!v) break;
         if (!strcmp(a, "--env")) {   /* --env NAME=VALUE: the runtime's SGPU_* switches (tests, diagnosis) */
             char kv[512];
@@ -248,6 +291,9 @@ static void parse_args(player* p, const char* args)
         } else if (!strcmp(a, "--render-scale")) { p->arg_scale = (float)atof(v); i++; }
         else if (!strcmp(a, "--dump-components")) { snprintf(p->dump, sizeof p->dump, "%s", v); i++; }
         else if (!strcmp(a, "--scene")) { snprintf(p->scene, sizeof p->scene, "%s", v); i++; }
+        else if (!strcmp(a, "--join")) { snprintf(p->net_join, sizeof p->net_join, "%s", v); i++; }
+        else if (!strcmp(a, "--name")) { snprintf(p->net_name, sizeof p->net_name, "%s", v); i++; }
+
         else if (!strcmp(a, "--frames")) { p->frames = atoll(v); i++; }
         else if (!strcmp(a, "--dt")) { p->dt = atof(v); i++; }
         else if (!strcmp(a, "--pause-at")) { sscanf(v, "%lld:%lf", &p->pause_at, &p->pause_seconds); i++; }
@@ -427,6 +473,12 @@ static bool load(player* p)
         return false;
     }
     if (p->scene[0] && sg_game_load_scene(p->game, p->scene) != SG_OK) LOGW("--scene %s: %s", p->scene, sg_last_error());
+    if (p->net_name[0]) sg_net_set_name(p->game, p->net_name);
+    if (p->net_host) {
+        sg_net_room_desc rd = { .size = sizeof rd, .port = (uint16_t)(p->net_host - 1) };
+        if (sg_net_host_room(p->game, &rd) != SG_OK) LOGW("--host: %s", sg_last_error());
+    }
+    if (p->net_join[0] && sg_net_join(p->game, p->net_join, 0) != SG_OK) LOGW("--join %s: %s", p->net_join, sg_last_error());
     if (sg_input_set_touch_screen) sg_input_set_touch_screen(p->game, 1);
     LOGI("game: %s", sg_game_name(p->game));
     /* the render scale: --render-scale, project.json "sgpu": { "mobile": { "renderScale": 0.75 } } (1 = every pixel),
@@ -1239,6 +1291,7 @@ void android_main(struct android_app* app)
     LOGI("A&GPU player started (%s)", app->activity->internalDataPath);
 
     if ((*app->activity->vm)->AttachCurrentThread(app->activity->vm, &g_env, NULL) != JNI_OK) g_env = NULL;
+    multicast_lock(app, g_env);
     sensors_init(app);
     pthread_mutex_lock(&g_sync.mu);
     query_screen(app);

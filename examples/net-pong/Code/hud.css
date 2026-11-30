@@ -1,0 +1,17 @@
+.hud { padding: 28px; gap: 18px; color: #eef4f6; font-size: 22px; align-items: center; }
+.score { gap: 24px; font-size: 72px; font-weight: 700; }
+.left { color: #f3843a; }
+.right { color: #4aa3ff; }
+.sep { color: #8a9aa0; }
+.panel { position: absolute; left: 28px; top: 28px; width: 340px; gap: 10px; padding: 16px; border-radius: 12px; background: rgba(10, 16, 22, 0.72); }
+button { height: 48px; padding: 0 20px; border-radius: 10px; background: #1d3a48; transition: 0.12s; }
+button:hover { background: #28566a; }
+button:disabled { opacity: 0.4; }
+.join { gap: 8px; }
+input { width: 190px; height: 48px; padding: 0 12px; border-radius: 10px; background: #0d1a22; }
+.code { font-size: 30px; font-weight: 700; letter-spacing: 3px; }
+.hint { color: #9fb0b6; font-size: 18px; }
+.player { gap: 10px; }
+.dot { font-size: 20px; }
+.you { color: #9fb0b6; }
+.rtt { color: #9fb0b6; }

@@ -101,6 +101,18 @@ fn api_report() -> Value {
     json!({ "touch": api::touch().is_some(), "touch_screen": api::touch_screen().is_some(), "motion": api::motion().is_some(), "display": api::set_display().is_some(), "suspend": api::set_suspended().is_some(), "text": api::text_requested().is_some() })
 }
 
+/// A small view rendering as `dev` would, scaled to `w` x `h` pixels (multiplayer.rs: a client's picture in a device
+/// frame): the device's safe area and orientation, at the scale that keeps its point size.
+pub(crate) fn set_view_display(view: &agpu::View, dev: &Device, w: u32, h: u32) {
+    let Some(set) = api::set_display() else { return };
+    let (pw, _) = dev.pixels(false);
+    let s = dev.scale * w as f32 / pw.max(1) as f32;
+    let i = dev.safe(false);
+    let desc = SgDisplay { size: std::mem::size_of::<SgDisplay>() as u32, width: w, height: h, scale: s, safe_left: i[0] * s, safe_top: i[1] * s, safe_right: i[2] * s, safe_bottom: i[3] * s, orientation: 1, refresh_hz: dev.refresh };
+    // SAFETY: a live view, a sg_display_desc
+    unsafe { set(view.handle(), &desc) };
+}
+
 // ------------------------------------------------------------------------------------------------------ devices
 
 #[derive(Clone, Copy, Debug, PartialEq)]

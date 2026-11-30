@@ -76,6 +76,8 @@ static void reset_clock(sg_game* g)
     g->time_scale = 1.0;
     g->frame = 0;
     g->tick = 0;
+    g->rewinding = g->resimulating = false;
+    g->rewind_from = 0;
     g->tick_acc = 0;
     g->ticks_due = 0;
     g->step_ticks = 0;
@@ -217,6 +219,7 @@ SG_API void sg_game_destroy(sg_game* g)
     free(g->project_text);
     free(g->diag_copy);
     free(g->queue);
+    for (int i = 0; i < 64; i++) free(g->remote[i].net_words);
     free(g->sound_prev);
     sg_touch_free(g);
     free(g);
@@ -626,6 +629,38 @@ double       sg_game_tick_delta(sg_game* g) { return g->prog ? 1.0 / g->prog->pr
 uint32_t     sg_game_max_players(sg_game* g) { return g->players_n ? g->players_n : 1; }
 void         sg_game_push_event(sg_game* g, const sg_event* ev) { if (g && ev) game_push_event(g, ev); }
 void         sg_game_set_body_count(sg_game* g, uint32_t bodies) { g->body_count = bodies; }
+void sg_game_rewind(sg_game* g, uint64_t tick)
+{
+    if (!g) return;
+    if (tick > g->tick) {   /* a jump forward (a client loading a correction from the host's present): nothing re-runs */
+        if (g->rewinding && tick < g->rewind_from) g->tick = tick;
+        else { g->tick = tick; g->rewinding = false; }
+        return;
+    }
+    if (!g->rewinding) g->rewind_from = g->tick;
+    g->rewinding = true;
+    g->tick = tick;
+}
+/* rollback: re-simulate the ticks from the game's tick up to `until` (the state of the game's tick is in place already),
+   at most `limit` of them this frame (0 = all); the rest continue in later frames */
+void sg_game_resimulate(sg_game* g, uint64_t until, uint32_t limit)
+{
+    if (!g) return;
+    if (until > g->tick) { g->rewind_from = until; g->rewinding = true; }
+    g->resim_limit = limit;
+}
+/* paused games run the ticks sg_game_step asked for */
+uint32_t  sg_game_ticks_due(sg_game* g) { return g ? g->ticks_due + (g->paused ? g->step_ticks : 0) : 0; }
+void      sg_game_set_ticks_due(sg_game* g, uint32_t ticks)
+{
+    if (!g) return;
+    if (g->paused) { g->step_ticks = ticks; g->ticks_due = 0; }
+    else g->ticks_due = ticks;
+}
+int       sg_game_resimulating(sg_game* g) { return g && g->resimulating ? 1 : 0; }
+SG_API int32_t sg_game_is_resimulating(sg_game* g) { return sg_game_resimulating(g); }
+sg_image* sg_game_keyboard_image(sg_game* g, int variant) { return g && variant >= 0 && variant < 3 ? &g->keyboard[variant] : NULL; }
+sg_image* sg_game_players_image(sg_game* g, int variant) { return g && variant >= 0 && variant < 3 ? &g->players[variant] : NULL; }
 
 SG_API sg_result sg_game_file_changed(sg_game* g, const char* path)
 {
@@ -654,6 +689,27 @@ sg_image* sg_game_buffer_image(sg_game* g, int index)
 {
     if (index < 0 || index >= ST_MAX_BUFFERS || !g->buffers[index].exists) return NULL;
     return &g->buffers[index].img[g->buffers[index].front];
+}
+
+void sg_game_set_player_net_input(sg_game* g, uint32_t slot, uint32_t flags, const uint32_t* words, uint32_t n)
+{
+    if (!g || slot >= 64) return;
+    remote_input* r = &g->remote[slot];
+    if (n > 376) n = 376;   /* the input row's texels 68..255, two words a texel (rollback adds rows beyond) */
+    if (n > r->net_count) {
+        uint32_t* w = realloc(r->net_words, n * sizeof *w);
+        if (!w) return;
+        r->net_words = w;
+    }
+    if (n && words) memcpy(r->net_words, words, n * sizeof *words);
+    else if (n) memset(r->net_words, 0, n * sizeof *words);
+    r->net_count = n;
+    r->net_flags = flags;
+}
+
+void sg_game_net_player_event(sg_game* g, uint32_t slot, uint32_t event_bits)
+{
+    if (g && slot < 64) g->remote[slot].net_events |= event_bits;
 }
 
 void sg_game_set_player_input(sg_game* g, uint32_t slot, const uint8_t* keys768, const float mouse[4],

@@ -106,6 +106,10 @@ sig("sgAnglesToRotation", ["vec3"], "vec4"); sig("sgRotationToAngles", ["vec4"],
 sig("sgRotationLerp", ["vec4", "vec4", "float"], "vec4"); sig("sgRotationSlerp", ["vec4", "vec4", "float"], "vec4");
 sig("sgPerpendicular", ["vec3"], "vec3"); sig("sgAnalogMove", ["int", "int", "int", "int", "int"], "vec3"); sig("sgLookDelta", ["int"], "vec3");
 sig("sgLogText", ["string"], "void");
+// touch (the frame's touch block, src/game/touch.h): what a [NetInput] Capture() and CPU components read on phones
+sig("sgTouchTexel", ["int"], "vec4"); sig("sgTouchCount", [], "int"); sig("sgTouchFlags", [], "int"); sig("sgTouchScreen", [], "bool");
+sig("sgTouchControls", [], "bool"); sig("sgTouchStick", [], "vec2"); sig("sgTouchPos", ["int"], "vec2"); sig("sgTouchId", ["int"], "int");
+sig("sgTouchPhase", ["int"], "int"); sig("sgTouchDown", ["int"], "bool"); sig("sgTouchStart", ["int"], "vec2"); sig("sgTouchDelta", ["int"], "vec2");
 // animation as code on the web (shaders/components/sgpu_anim.glsl, SGPU_CPU_JS): the host, implemented by lib.js
 // against the wasm engine's scene_anim.c (comp_cpu.c's anim host). sgaBegin selects the entity the others read.
 sig("sgaBegin", ["uint"], "bool"); sig("sgaJointCount", [], "uint"); sig("sgaSkeleton", [], "uint"); sig("sgaSelfRig", [], "uint");

@@ -34,6 +34,7 @@ export const KERNELS = [
   "NarrowphasePrim", "NarrowphaseHull", "NarrowphaseMesh", "NarrowphaseVox", "CcdClampWeb",
   "EventClear", "EventContacts", "EventStops",
   "GsFusedBias", "GsFusedRelax", "GsFusedRestitution",
+  "PairSort", "PairSortLocal", "EventClaim", "CmdApplyDet", "HashPack", "HashUnpack",
 ];
 
 const args = new Set(process.argv.slice(2));

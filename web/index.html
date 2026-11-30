@@ -232,7 +232,7 @@ const deviceLost = (info) => {
 
 const run = async () => {
   if (!navigator.gpu) return;
-  const { startGame, NoWebGPU } = await import("./js/player.js?v=" + BUILD);
+  const { startGame, NoWebGPU, parseJoinCode } = await import("./js/player.js?v=" + BUILD);
   try {
     let net = null;
     // multiplayer: ?host (open a room) or ?join=CODE; signalling through the Firebase database in net.json,
@@ -240,9 +240,13 @@ const run = async () => {
     if (q.has("host") || q.get("join")) {
       let netConfig = {};
       try { netConfig = await (await fetch("net.json?v=" + BUILD, { cache: "no-cache" })).json(); } catch { }
-      const signalling = q.get("net") === "local" ? "local" : "firebase";
-      if (signalling === "firebase" && !netConfig.databaseURL) throw new Error("Multiplayer isn't set up for this site (no net.json: deploy with multiplayer enabled).");
-      net = { mode: q.has("host") ? "host" : "join", room: q.get("join") || q.get("room") || "", signalling, databaseURL: netConfig.databaseURL, name: q.get("name") || "" };
+      // a join code (or ip:port) is a native host's address: it answers itself, no provider needed
+      const direct = q.get("join") && parseJoinCode(q.get("join"));
+      // ?server=wss://... (or net.json "server"): the developer's own signalling server, for browser hosts and rooms
+      const server = q.get("server") || netConfig.server || "";
+      const signalling = q.get("net") === "local" ? "local" : direct ? "direct" : server ? "server" : "firebase";
+      if (signalling === "firebase" && !netConfig.databaseURL) throw new Error("Hosting or joining a browser room needs a signalling server (?server=wss://..., tools/net/signal-server.mjs), ?net=local, or the Firebase adapter (net.json). Native hosts' join codes work without one.");
+      net = { mode: q.has("host") ? "host" : "join", room: q.get("join") || q.get("room") || "", signalling, server, stun: q.get("stun") || netConfig.stun || "", databaseURL: netConfig.databaseURL, ice: netConfig.ice || [], name: q.get("name") || "" };
     }
     const slow = setTimeout(() => $("note").classList.add("show"), 6000);
     if (safe) console.log("sgpu: safe mode (the GPU was reset earlier in this session)");
@@ -258,7 +262,7 @@ const run = async () => {
     window.__runner = game;
     if (game.room && q.has("host")) {
       const link = new URL(location.href);
-      link.search = "?join=" + game.room + (q.get("net") === "local" ? "&net=local" : "");
+      link.search = "?join=" + game.room + (q.get("net") === "local" ? "&net=local" : "") + (q.get("server") ? "&server=" + encodeURIComponent(q.get("server")) : "");
       $("room").innerHTML = "Room <b>" + game.room + "</b> · invite: <a href=\"" + link + "\" target=\"_blank\">" + link + "</a>";
       $("room").style.display = "block";
     }

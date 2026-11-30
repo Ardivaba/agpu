@@ -108,6 +108,12 @@ public static class GsCompiler
 		}
 		if ( !result.Success ) return result;
 
+#if !GSHARP_ANALYZER
+		// a [NetInput] struct: the synthetic CPU component that captures it (NetInput.cs)
+		var netCapture = NetInputLayout.SyntheticSource( trees, result.Diagnostics );
+		if ( !result.Success ) return result;
+		if ( netCapture is not null ) trees.Add( CSharpSyntaxTree.ParseText( netCapture, parse, path: "<net input>" ) );
+#endif
 		var interop = InteropDeclarations( project );
 		if ( interop.Length > 0 ) trees.Add( CSharpSyntaxTree.ParseText( interop, parse, path: "<glsl components>" ) );
 

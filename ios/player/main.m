@@ -36,6 +36,8 @@
 
 typedef struct options {
     char scene[256], screenshot[1024], tools[1024], orientation[16], dump[1024], taps[512];
+    char join[256], name[64];      /* --join CODE|LINK|HOST[:PORT], --name (multiplayer) */
+    int  host;                     /* --host [PORT]: 0 = no, else PORT + 1 (1 = the project's port) */
     double render_scale, fps;
     long long frames, quit_after, rotate_at;
     bool log_fps;
@@ -66,6 +68,7 @@ static void parse_args(options* o)
         const char* v = i + 1 < args.count ? args[i + 1].UTF8String : NULL;
 #define STR(name, field) if (!strcmp(a, name) && v) { snprintf(o->field, sizeof o->field, "%s", v); i++; continue; }
         STR("--scene", scene) STR("--screenshot", screenshot) STR("--tools", tools) STR("--orientation", orientation) STR("--dump-components", dump) STR("--tap", taps)
+        STR("--join", join) STR("--name", name)
 #undef STR
         if (!strcmp(a, "--render-scale") && v) { o->render_scale = atof(v); i++; }
         else if (!strcmp(a, "--fps") && v) { o->fps = atof(v); i++; }
@@ -73,6 +76,7 @@ static void parse_args(options* o)
         else if (!strcmp(a, "--quit-after") && v) { o->quit_after = atoll(v); i++; }
         else if (!strcmp(a, "--rotate-at") && v) { o->rotate_at = atoll(v); i++; }
         else if (!strcmp(a, "--log-fps")) o->log_fps = true;
+        else if (!strcmp(a, "--host")) { int num = v && v[0] >= '0' && v[0] <= '9'; o->host = 1 + (num ? atoi(v) : 0); if (num) i++; }
     }
 }
 
@@ -499,6 +503,12 @@ static uint32_t js_key(long hid)
                 if (loaded) { sg_game_destroy(loaded); loaded = NULL; }
             } else {
                 if (g_opt.scene[0] && sg_game_load_scene(loaded, g_opt.scene) != SG_OK) fprintf(stderr, "sgpu-player: --scene: %s\n", sg_last_error());
+                if (g_opt.name[0]) sg_net_set_name(loaded, g_opt.name);
+                if (g_opt.host) {
+                    sg_net_room_desc rd = { .size = sizeof rd, .port = (uint16_t)(g_opt.host - 1) };
+                    if (sg_net_host_room(loaded, &rd) != SG_OK) fprintf(stderr, "sgpu-player: --host: %s\n", sg_last_error());
+                }
+                if (g_opt.join[0] && sg_net_join(loaded, g_opt.join, 0) != SG_OK) fprintf(stderr, "sgpu-player: --join: %s\n", sg_last_error());
                 const char* ts = getenv("SGPU_TOUCH_SCREEN");   /* 0: no on-screen controls (A/B tests) */
             sg_input_set_touch_screen(loaded, !(ts && ts[0] == '0'));
                 char v[32];

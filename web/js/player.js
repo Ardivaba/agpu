@@ -10,7 +10,8 @@ const jspi = typeof WebAssembly.Suspending === "function";
 const runtime = (jspi ? "../sgpu.js" : "../sgpu-asyncify.js") + V;
 import { translate, capLoops, withoutSubgroups } from "./spvweb/translate.js";
 import * as naga from "./naga/index.js";
-import { createNet, localSignalling, firebaseSignalling, roomCode } from "./net.js";
+import { createNet, localSignalling, firebaseSignalling, serverSignalling, roomCode, parseJoinCode } from "./net.js";
+export { parseJoinCode };
 
 export class NoWebGPU extends Error {}
 // {{NO_SUBGROUPS}} (export.mjs --no-subgroups): shaders translated in the page match the exported ones
@@ -134,12 +135,23 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
   try { wgslCache = JSON.parse(new TextDecoder().decode(await fetchBytes(base + "shaders/wgsl.json.gz"))); } catch { }
   const translated = { cached: 0, live: 0, ms: 0 };
 
-  // multiplayer: net = { mode: "host" | "join", room, signalling: "local" | "firebase", databaseURL, name }
+  // multiplayer: net = { mode: "host" | "join", room, signalling: "direct" | "local" | "firebase", databaseURL, ice, name }
+  // (joining a native host by code / address needs no provider: net.js directSignalling)
   let sgpuNet = null;
   if (net && net.mode) {
     const makeSignalling = net.signalling === "local" ? (room) => localSignalling(room)
-      : (room) => firebaseSignalling(net.databaseURL, room);
-    sgpuNet = createNet({ makeSignalling, log: (s) => console.log("sgpu net: " + s) });
+      : net.signalling === "server" ? (room) => serverSignalling(net.server, room, (s) => console.log("sgpu net: " + s))
+      : net.signalling === "firebase" ? (room) => firebaseSignalling(net.databaseURL, room)
+      : () => { throw new Error("hosting from a page needs a signalling provider (?net=local, or Firebase in net.json)"); };
+    // the developer's signalling server also answers STUN on its UDP port: server-reflexive candidates for internet play
+    const ice = [...(net.ice || [])];
+    if (net.server) {
+      try {
+        const u = new URL(/^wss?:\/\//.test(net.server) ? net.server : "ws://" + net.server);
+        ice.push({ urls: net.stun || `stun:${u.hostname}:${u.port && u.protocol === "ws:" ? u.port : 27100}` });
+      } catch { }
+    }
+    sgpuNet = createNet({ makeSignalling, ice, name: net.name || "", log: (s) => console.log("sgpu net: " + s) });
   }
 
   phase("translator");
@@ -214,7 +226,15 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
       return r.wgsl;
     },
     locateFile: (f) => base + f + V,
-    preRun: [(M) => { if (new URLSearchParams(location.search).has("dumpmisses")) M.ENV.SGPU_DUMP_MISSES = "1"; if (new URLSearchParams(location.search).has("debugwaits")) M.ENV.SGPU_DEBUG_WAITS = "1"; }],
+    preRun: [(M) => {
+      const qp = new URLSearchParams(location.search);
+      if (qp.has("dumpmisses")) M.ENV.SGPU_DUMP_MISSES = "1";
+      if (qp.has("debugwaits")) M.ENV.SGPU_DEBUG_WAITS = "1";
+      // ?replay=<log next to the page>&replaySeat=k: rollback's offline replay of a recorded session (the log is fetched
+      // into /replay.log below, before the game starts); ?rollbackLog: also write this run's own log (console: /rollback.log)
+      if (qp.get("replay")) { M.ENV.SGPU_ROLLBACK_REPLAY = "/replay.log"; M.ENV.SGPU_ROLLBACK_REPLAY_SEAT = qp.get("replaySeat") || "0"; }
+      if (qp.has("rollbacklog")) M.ENV.SGPU_ROLLBACK_LOG = "/rollback.log";
+    }],
     print: (s) => console.log(s),
     printErr: (s) => console.warn(s),
   });
@@ -242,6 +262,11 @@ export async function startGame({ canvas, base = "./", onStatus = () => {}, onEr
       onStatus(`Downloading ${(bytes / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`, 0.03 + 0.07 * bytes / Math.max(1, total), "download");
     }
   }));
+  // ?rollbacklog: window.__rollbackLog() returns this run's rollback log (record / replay proof, read by test tools)
+  if (new URLSearchParams(location.search).has("rollbacklog"))
+    window.__rollbackLog = () => { try { return new TextDecoder().decode(Module.FS.readFile("/rollback.log")); } catch { return ""; } };
+  // rollback replay (?replay=): the recorded session's log, where the runtime reads it at start
+  { const rp = new URLSearchParams(location.search).get("replay"); if (rp) Module.FS.writeFile("/replay.log", await fetchBytes(new URL(rp, location.href).href)); }
   // a staged download (manifest "pending", js/stream.js): what comes later is there as empty files, which the runtime
   // takes as "on its way"
   for (const p of manifest.pending || []) {

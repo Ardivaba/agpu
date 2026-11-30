@@ -535,6 +535,29 @@ void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host)
 #endif
 }
 
+/* Networked input (docs/multiplayer.md): the project's [NetInput] struct is captured by the synthetic CPU type
+   SgNetCapture that gsc writes: its OnUpdate calls Capture() and packs the result into its own SgOut field, reading the
+   GPU-set words from SgPending. Plain field code, so the native library and the web's translation both run it, on a
+   scratch record of the type. */
+uint32_t comp_cpu_net_capture(comp_cpu_lib* lib, const comp_file* f, comp_cpu_frame* frame, const uint32_t pending[8], uint32_t* words, uint32_t max_words)
+{
+    if (!lib || !lib->handle || !f || !words || !max_words) return 0;
+    comp_cpu_fn update = comp_cpu_function(lib, f->name, COMP_EV_UPDATE);
+    const comp_field *out = NULL, *pend = NULL;
+    for (uint32_t i = 0; i < f->field_count; i++) {
+        if (strcmp(f->fields[i].name, "SgOut") == 0) out = &f->fields[i];
+        if (strcmp(f->fields[i].name, "SgPending") == 0) pend = &f->fields[i];
+    }
+    if (!update || !out || f->struct_size > 8192) return 0;
+    static _Alignas(16) unsigned char scratch[8192];
+    memset(scratch, 0, f->struct_size);
+    if (pend && pending) memcpy(scratch + pend->offset, pending, 8 * 4);
+    update(scratch, frame);
+    uint32_t n = out->array_len < max_words ? out->array_len : max_words;
+    memcpy(words, scratch + out->offset, (size_t)n * 4);
+    return n;
+}
+
 comp_cpu_fn comp_cpu_function(comp_cpu_lib* lib, const char* type, int event)
 {
     if (!lib || !lib->handle || event < 0 || event >= COMP_EV_COUNT) return NULL;

@@ -94,8 +94,8 @@ for (const src of sources) {
   const obj = path.join(OBJ, rel.replace(/\.c$/, ".o"));
   const extra = [];
   if (src.endsWith("volk.c")) extra.push("-DvolkInitialize=volk_unused_initialize", "-DVK_USE_PLATFORM_WIN32_KHR");
-  // net.c's UDP sockets go to the WebRTC datagram layer (web/compat/net_web.h)
-  if (src.endsWith(path.join("net", "net.c"))) extra.push("-include", path.join(NATIVE, "web", "compat", "net_web.h"));
+  // the UDP transport's sockets go to the WebRTC datagram layer (web/compat/net_web.h)
+  if (src.endsWith(path.join("net", "net_udp.c"))) extra.push("-include", path.join(NATIVE, "web", "compat", "net_web.h"));
   const key = [...CFLAGS, ...extra].join(" ");
   if (!stale(obj, src, key)) continue;
   jobs.push({ src, obj, argv: ["-c", src, "-o", obj, "-MMD", "-MF", obj.replace(/\.o$/, ".d"), ...CFLAGS, ...extra, ...INCLUDES], key });

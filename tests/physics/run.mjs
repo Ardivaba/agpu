@@ -16,6 +16,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NATIVE = path.resolve(HERE, "..", "..");
 const TC = path.join(NATIVE, ".toolchain");
 const ZIG = path.join(TC, "zig", "zig.exe");
+// macOS: the same tests built natively with the system clang (mac/compat serves the Win32 calls, as build.mjs does);
+// module and ragdoll tests link build/libsgpu.dylib
+const MAC = process.platform === "darwin";
+const BREW = ["/opt/homebrew", "/usr/local"].find(d => fs.existsSync(d)) || "/opt/homebrew";
+const EXT = MAC ? "" : ".exe";
 const OUT = path.join(NATIVE, "build", "tests", "physics");
 const argv = process.argv.slice(2);
 const names = argv.filter(a => !a.startsWith("--"));
@@ -82,8 +87,18 @@ if (!coreText.includes("STB_IMAGE_WRITE_IMPLEMENTATION") && coreText.includes("s
 }
 const inc = ["include", "src", "src/core", "third_party/volk", "third_party/cjson", "third_party/stb"].map(p => "-I" + path.join(NATIVE, p));
 inc.push("-I" + path.join(TC, "vulkan-headers", "include"), "-I" + path.join(NATIVE, "build", "gen"));
-const exe = path.join(OUT, "physics_test.exe");
+const exe = path.join(OUT, "physics_test" + EXT);
 console.log("building physics_test ...");
+if (MAC) {
+  const vh = [path.join(TC, "vulkan-headers", "include"), path.join(BREW, "include")].find(d => fs.existsSync(d));
+  const fw = n => n.flatMap(x => ["-framework", x]);
+  r = spawnSync("cc", ["-std=gnu11", "-O2", "-g", "-Wall", "-Wno-comment", "-Wno-macro-redefined", "-Wno-unused-function", "-Wno-unused-variable",
+    "-Wno-unused-but-set-variable", "-fno-strict-aliasing", "-DSGPU_BUILD", "-D_CRT_SECURE_NO_WARNINGS", "-DNOMINMAX",
+    "-include", path.join(NATIVE, "mac", "compat", "sgpu_posix_prelude.h"), "-DVK_USE_PLATFORM_METAL_EXT",
+    "-I" + path.join(NATIVE, "mac", "compat"), ...inc, "-I" + vh, ...sources, path.join(NATIVE, "mac", "compat", "win32_posix.c"),
+    "-o", exe, ...fw(["CoreFoundation", "Foundation", "QuartzCore", "Metal", "Cocoa"]), "-lpthread", "-lm"],
+    { stdio: "inherit", cwd: NATIVE });
+} else
 r = spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", "-g", "-Wall", "-Wno-comment", "-Wno-macro-redefined",
   "-fno-strict-aliasing", "-DSGPU_BUILD", "-D_CRT_SECURE_NO_WARNINGS", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-D_WIN32_WINNT=0x0A00",
   "-DVK_USE_PLATFORM_WIN32_KHR", ...inc, ...sources, "-o", exe, "-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32"],
@@ -91,7 +106,8 @@ r = spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O2", "-
 if (r.status !== 0) process.exit(r.status ?? 1);
 
 // 4. run
-const env = { ...process.env, VK_ADD_LAYER_PATH: path.join(TC, "vvl"), VK_INSTANCE_LAYERS: "" };
+const env = MAC ? { ...process.env, VK_ADD_LAYER_PATH: path.join(BREW, "share", "vulkan", "explicit_layer.d"), DYLD_FALLBACK_LIBRARY_PATH: path.join(BREW, "lib") }
+                : { ...process.env, VK_ADD_LAYER_PATH: path.join(TC, "vvl"), VK_INSTANCE_LAYERS: "" };
 if (argv.includes("--source")) env.SGPU_PHYSICS_FROM_SOURCE = "1";
 else env.SGPU_PHYSICS_SHADER_DIR = path.join(NATIVE, "build", "shaders", "physics");
 const unitNames = names.filter(n => n !== "module" && !n.startsWith("ragdoll"));
@@ -108,8 +124,12 @@ if ((!names.length || unitNames.length) && !(names.length && !unitNames.length))
 if (!names.length || names.includes("module")) {
   const b = spawnSync(process.execPath, [path.join(NATIVE, "build.mjs"), "--no-copy"], { stdio: "inherit" });
   if (b.status !== 0) process.exit(1);
-  const mexe = path.join(OUT, "module_test.exe");
-  const c = spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O1", "-g", "-Wall", "-Wno-comment",
+  const mexe = path.join(OUT, "module_test" + EXT);
+  const c = MAC
+    ? spawnSync("cc", ["-std=gnu11", "-O1", "-g", "-Wall", "-Wno-comment", "-D__declspec(x)=", "-include", path.join(NATIVE, "mac", "compat", "sgpu_posix_prelude.h"),
+        "-I" + path.join(NATIVE, "mac", "compat"), "-I" + path.join(NATIVE, "include"), "-I" + path.join(NATIVE, "src"), path.join(HERE, "module_test.c"),
+        path.join(NATIVE, "mac", "compat", "win32_posix.c"), path.join(NATIVE, "build", "libsgpu.dylib"), "-Wl,-rpath," + path.join(NATIVE, "build"), "-o", mexe], { stdio: "inherit" })
+    : spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O1", "-g", "-Wall", "-Wno-comment",
     "-I" + path.join(NATIVE, "include"), "-I" + path.join(NATIVE, "src"), path.join(HERE, "module_test.c"),
     path.join(NATIVE, "build", "sgpu.lib"), "-o", mexe], { stdio: "inherit" });
   if (c.status !== 0) process.exit(1);
@@ -124,8 +144,12 @@ const rag = names.find(n => n === "ragdoll" || n.startsWith("ragdoll="));
 if (!names.length || rag) {
   const b = spawnSync(process.execPath, [path.join(NATIVE, "build.mjs"), "--no-copy"], { stdio: "inherit" });
   if (b.status !== 0) process.exit(1);
-  const rexe = path.join(OUT, "ragdoll_test.exe");
-  const c = spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O1", "-g", "-Wall", "-Wno-comment",
+  const rexe = path.join(OUT, "ragdoll_test" + EXT);
+  const c = MAC
+    ? spawnSync("cc", ["-std=gnu11", "-O1", "-g", "-Wall", "-Wno-comment", "-D__declspec(x)=", "-include", path.join(NATIVE, "mac", "compat", "sgpu_posix_prelude.h"),
+        "-I" + path.join(NATIVE, "mac", "compat"), "-I" + path.join(NATIVE, "include"), path.join(HERE, "ragdoll_test.c"),
+        path.join(NATIVE, "mac", "compat", "win32_posix.c"), path.join(NATIVE, "build", "libsgpu.dylib"), "-Wl,-rpath," + path.join(NATIVE, "build"), "-o", rexe], { stdio: "inherit" })
+    : spawnSync(ZIG, ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-O1", "-g", "-Wall", "-Wno-comment",
     "-I" + path.join(NATIVE, "include"), path.join(HERE, "ragdoll_test.c"), path.join(NATIVE, "build", "sgpu.lib"), "-o", rexe], { stdio: "inherit" });
   if (c.status !== 0) process.exit(1);
   const scratch = path.join(OUT, "ragdoll_project");

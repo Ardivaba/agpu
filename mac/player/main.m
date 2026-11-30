@@ -1,7 +1,11 @@
 /*
  * sgpu-player for macOS — runs an A&GPU project in a Cocoa window (Vulkan on Metal through MoltenVK), or headless
- * into an offscreen view for tests. The small sibling of src/player/main.c (Windows): no recorder, networking flags
- * or pointer lock yet.
+ * into an offscreen view for tests. The sibling of src/player/main.c (Windows).
+ *
+ * Multiplayer: --host [PORT] hosts a room (UDP for native peers, browser signalling + WebRTC on the same port, LAN
+ * announce) and prints its join code; --join CODE|LINK|HOST[:PORT] joins; --name NAME. A dedicated server is
+ * `sgpu-player <project> --headless --host --realtime --frames 0` (0 = run until killed). --event-log FILE writes every
+ * event (headless) as "frame type a b c x y z w".
  *
  *   sgpu-player [project_dir_or_json] [--width W --height H] [--fullscreen] [--validation]
  *               [--headless --frames N --dt seconds --screenshot out.png] [--input "F:KEY:DOWN;..."] [--scene NAME]
@@ -56,6 +60,10 @@ typedef struct options {
     bool realtime;          /* --realtime: headless frame f starts at f * dt wall seconds (--pace S: every S seconds) */
     double pace;
     long long quit_after;   /* a window: frames to run, then (a screenshot and) quit; 0 = until closed */
+    int  host_port;         /* --host [PORT]: -1 = don't host, 0 = the project's port */
+    char join[512], name[64], event_log[1024];
+    int  signal_port;       /* --signal [PORT]: run the signalling server only (no game) */
+    char cert[1024], key[1024];
 } options;
 
 static sg_context* g_ctx;
@@ -83,7 +91,9 @@ static void usage(void)
            "            [--touch] [--display-scale S | --scale S] [--safe-area L,T,R,B] [--orientation portrait|landscape|...]\n"
            "            [--suspend-at FRAME[:FRAMES]] [--baked] [--data-dir DIR] [--frame-rate HZ]   (phones: docs/mobile.md)\n"
            "            [--realtime | --pace SECONDS]   (headless: frames keep wall-clock pace)  [--audio-capture out.wav]\n"
-           "            [--assets-root DIR] [--tools DIR] [--cache DIR]\n");
+           "            [--assets-root DIR] [--tools DIR] [--cache DIR]\n"
+           "            [--host [PORT] | --join CODE|LINK|HOST[:PORT]] [--name NAME] [--event-log FILE]   (multiplayer; --frames 0 = forever)\n"
+           "sgpu-player --signal [PORT] [--cert cert.pem --key key.pem]   (the self-hostable signalling server only)\n");
 }
 
 static bool parse_args(options* o, int argc, char** argv)
@@ -91,6 +101,7 @@ static bool parse_args(options* o, int argc, char** argv)
     o->width = 1280; o->height = 720; o->frames = 60; o->dt = 1.0 / 60.0;
     o->record_start = o->record_stop = -1;
     o->suspend_at = -1;
+    o->host_port = -1;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -147,6 +158,14 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--editor")) o->editor = true;            /* open the code editor at start */
         else if (!strcmp(a, "--background")) o->background = true;    /* don't take the keyboard focus (tests) */
         else if (!strcmp(a, "--quit-after")) { if (!v) return false; o->quit_after = atoll(v); i++; }
+        else if (!strcmp(a, "--host")) { o->host_port = 0; if (v && v[0] >= '0' && v[0] <= '9') { o->host_port = atoi(v); i++; } }
+        else if (!strcmp(a, "--room")) { if (o->host_port < 0) o->host_port = 0; if (v && v[0] != '-') i++; }   /* --room [CODE]: hosting a room (codes are addresses) */
+        else if (!strcmp(a, "--join")) { if (!v) return false; snprintf(o->join, sizeof o->join, "%s", v); i++; }
+        else if (!strcmp(a, "--name")) { if (!v) return false; snprintf(o->name, sizeof o->name, "%s", v); i++; }
+        else if (!strcmp(a, "--event-log")) { if (!v) return false; snprintf(o->event_log, sizeof o->event_log, "%s", v); i++; }
+        else if (!strcmp(a, "--signal")) { o->signal_port = 27100; if (v && v[0] >= '0' && v[0] <= '9') { o->signal_port = atoi(v); i++; } }
+        else if (!strcmp(a, "--cert")) { if (!v) return false; snprintf(o->cert, sizeof o->cert, "%s", v); i++; }
+        else if (!strcmp(a, "--key")) { if (!v) return false; snprintf(o->key, sizeof o->key, "%s", v); i++; }
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) return false;
         else if (a[0] == '-') { fprintf(stderr, "unknown option %s\n", a); return false; }
         else snprintf(o->project, sizeof o->project, "%s", a);
@@ -355,7 +374,37 @@ static int load_game(options* o, uint32_t ctx_flags)
     }
     /* --scene NAME: start in that scene of the project (sgpu.scenes) instead of its first */
     if (o->scene[0] && sg_game_load_scene(g_game, o->scene) != SG_OK) fprintf(stderr, "sgpu-player: --scene: %s\n", sg_last_error());
+    /* multiplayer */
+    if (o->name[0]) sg_net_set_name(g_game, o->name);
+    if (o->host_port >= 0) {
+        sg_net_room_desc rd = { .size = sizeof rd, .port = (uint16_t)o->host_port, .name = o->name[0] ? o->name : NULL };
+        if (sg_net_host_room(g_game, &rd) != SG_OK) { fprintf(stderr, "sgpu-player: --host: %s\n", sg_last_error()); return 1; }
+    }
+    if (o->join[0] && sg_net_join(g_game, o->join, 0) != SG_OK) { fprintf(stderr, "sgpu-player: --join: %s\n", sg_last_error()); return 1; }
     return 0;
+}
+
+/* once per frame: the room's code when it is known, every event into --event-log */
+static void net_frame(const options* o, uint64_t frame, FILE* elog)
+{
+    static bool announced;
+    if (o->host_port >= 0 && !announced) {
+        sg_net_info info = { .size = sizeof info };
+        if (sg_net_get_info(g_game, &info) == SG_OK && info.address[0]) {
+            announced = true;
+            printf("SGPU_ROOM {\"code\":\"%s\",\"address\":\"%s\",\"link\":\"%s\",\"web\":%d,\"lan_only\":%d}\n", info.code, info.address, info.link,
+                   (info.flags & SG_NET_INFO_WEB) ? 1 : 0, (info.flags & SG_NET_INFO_LAN_ONLY) ? 1 : 0);
+            fflush(stdout);
+        }
+    }
+    if (!elog) return;
+    sg_event evs[256];
+    uint32_t n = 0;
+    while (sg_game_poll_events(g_game, evs, 256, &n) == SG_OK && n) {
+        for (uint32_t i = 0; i < n; i++)
+            fprintf(elog, "%llu %u %u %u %u %g %g %g %g\n", (unsigned long long)frame, evs[i].type, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
+        if (n < 256) break;
+    }
 }
 
 static void unload(void)
@@ -395,6 +444,7 @@ static int run_headless(options* o)
     /* a headless recording needs the mix rendered on the game clock (a headless context has no device, so the
        recorder's tap would only ever see silence): a capture into /dev/null unless --audio-capture, as the Windows player */
     if (o->record_start >= 0 && !(getenv("SGPU_AUDIO_CAPTURE") && getenv("SGPU_AUDIO_CAPTURE")[0])) setenv("SGPU_AUDIO_CAPTURE", "/dev/null", 1);
+    if (o->host_port >= 0 && !getenv("SGPU_NET_PLATFORM")) setenv("SGPU_NET_PLATFORM", "headless", 1);   /* a dedicated host */
     if (load_game(o, SG_CONTEXT_HEADLESS)) { unload(); return 1; }
     if (sg_view_create_offscreen(g_ctx, o->width, o->height, &g_view) != SG_OK) {
         fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
@@ -408,6 +458,9 @@ static int run_headless(options* o)
     recorder_setup(o);
     struct timespec start;
     clock_gettime(CLOCK_MONOTONIC, &start);
+    FILE* elog = o->event_log[0] ? fopen(o->event_log, "w") : NULL;
+    if (o->event_log[0] && !elog) fprintf(stderr, "sgpu-player: can't write --event-log %s\n", o->event_log);
+    if (o->frames == 0 && (o->host_port >= 0 || o->join[0])) o->frames = UINT64_MAX;   /* a dedicated server: until killed */
     for (uint64_t frame = 0; frame < o->frames; frame++) {
         if (o->realtime) {   /* wall-clock pace, as the Windows player: frames never run ahead of the clock */
             for (;;) {
@@ -453,7 +506,14 @@ static int run_headless(options* o)
             sg_game_set_suspended(g_game, 0);
         }
         sg_game_update(g_game, o->dt);
+        net_frame(o, frame, elog);
         if (sg_game_render(g_game, g_view) != SG_OK) { fprintf(stderr, "sgpu-player: %s\n", sg_last_error()); code = 1; break; }
+        /* --screenshots PREFIX, headless: one picture every 30 frames (the editor's multiplayer strip shows the newest) */
+        if (o->shots[0] && frame && frame % 30 == 0) {
+            char shot[1100];
+            snprintf(shot, sizeof shot, "%s%03llu.png", o->shots, (unsigned long long)(frame / 30) % 1000);
+            sg_view_screenshot(g_view, shot);
+        }
         if (o->touch) {   /* what a phone's host does with the keyboard request, logged (tests) */
             static int shown = 0;
             int want = sg_input_text_requested(g_game);
@@ -461,6 +521,7 @@ static int run_headless(options* o)
         }
     }
     recorder_stop(o, true);
+    if (elog) fclose(elog);
     if (!code && o->screenshot[0] && sg_view_screenshot(g_view, o->screenshot) != SG_OK) {
         fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
         code = 1;
@@ -781,6 +842,7 @@ static int run_window(options* o)
                     sg_view_screenshot(g_view, shot);
                 }
                 sg_game_update(g_game, dt);
+                net_frame(o, 0, NULL);
                 if (o->quit_after && ++frames_run >= o->quit_after) g_running = false;
                 if (sg_game_render(g_game, g_view) != SG_OK) {   /* FIFO present paces the loop */
                     fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
@@ -802,6 +864,15 @@ int main(int argc, char** argv)
     options o;
     memset(&o, 0, sizeof o);
     if (!parse_args(&o, argc, argv)) { usage(); return 2; }
+    /* --signal [PORT] [--cert F --key F]: the self-hostable signalling server, nothing else (docs/multiplayer.md) */
+    if (o.signal_port) {
+        double secs = o.frames && o.frames != 60 ? (double)o.frames * o.dt : 0;   /* --frames N bounds it (tests) */
+        if (sg_net_signal_serve((uint16_t)o.signal_port, o.cert[0] ? o.cert : NULL, o.key[0] ? o.key : NULL, secs, NULL) != SG_OK) {
+            fprintf(stderr, "sgpu-player: --signal: %s\n", sg_last_error());
+            return 1;
+        }
+        return 0;
+    }
     if (!o.project[0]) {
         char dir[1024];
         exe_dir(dir, sizeof dir);

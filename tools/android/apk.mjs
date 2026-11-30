@@ -47,6 +47,11 @@ export function manifest({ pkg, name, versionCode, versionName, orientation, deb
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="true" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+  <!-- multiplayer (src/net): UDP / WebRTC peers, the browser signalling a host serves, LAN discovery by broadcast -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <application android:label="${xml(name)}" android:hasCode="false" android:extractNativeLibs="false"
       android:isGame="true" android:appCategory="game"${icon ? ' android:icon="@mipmap/ic_launcher"' : ""}${debuggable ? ' android:debuggable="true"' : ""}>
     <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"

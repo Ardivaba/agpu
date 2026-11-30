@@ -127,6 +127,8 @@ bool sgRpcMayEmit() { return iNetRole == 0 || sgControllingSlot(_sgSendOwner) ==
 void sgRpcSend(uint mode, int owner, uint w0, uint entity, uint a[11])
 {
     if (!sgRpcMayEmit()) return;
+    uint flags = mode & 0xFF000000u;   /* bit 24: unreliable (a datagram) */
+    mode &= 0xFFu;
     int dest = sgControllingSlot(owner);
     bool here, there;
     if (iNetRole == 0) { here = mode != SG_RPC_OTHERS; there = false; }
@@ -135,8 +137,8 @@ void sgRpcSend(uint mode, int owner, uint w0, uint entity, uint a[11])
         there = mode == SG_RPC_OTHERS || mode == SG_RPC_ALL || (mode == SG_RPC_OWNER && dest != iPlayer) || (mode == SG_RPC_HOST && iNetRole == 2);
     }
     if (here) _sgMsgAppend(sg_comp_table[0], w0, entity, _sgMsgKey(), _sgSendInst, _sgSendSeq, a);
-    /* the net module routes by w2: bits 0-7 = mode, 8-15 = destination slot (Owner) */
-    if (there) _sgMsgAppend(sg_comp_table[2], w0, entity, mode | (uint(dest) << 8), _sgSendInst, _sgSendSeq, a);
+    /* the net module routes by w2: bits 0-7 = mode, 8-15 = destination slot (Owner), 16-23 origin, 24 unreliable */
+    if (there) _sgMsgAppend(sg_comp_table[2], w0, entity, mode | (uint(dest) << 8) | flags, _sgSendInst, _sgSendSeq, a);
     _sgSendSeq++;
 }
 /* messages lost since the start: inbox full (dropped) or no such target instance */

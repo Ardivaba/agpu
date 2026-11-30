@@ -85,6 +85,24 @@ const MAC_DYLIB_LIBS = [...fw(["CoreFoundation", "CoreAudio", "AudioToolbox", "A
   "CoreText", "CoreGraphics"]), "-lpthread", "-lm"];
 const MAC_EXE_LIBS = fw(["Cocoa", "QuartzCore", "Metal"]);
 
+// Native WebRTC data channels (src/net/net_rtc.c): libdatachannel + libjuice + usrsctp + Mbed TLS, built per target into
+// .toolchain/datachannel/<target> by `node tools/fetch-toolchain.mjs --net` (tools/build-datachannel.mjs). When a target's
+// folder is missing the runtime builds without it: native peers over UDP still work, browsers can't join that host.
+const DC_LIBS = ["libdatachannel.a", "libjuice.a", "libusrsctp.a", "libmbedtls.a", "libmbedx509.a", "libmbedcrypto.a"];
+function datachannel(target) {
+  const dir = path.join(TOOLCHAIN, "datachannel", target);
+  if (!fs.existsSync(path.join(dir, "lib", "libdatachannel.a"))) return null;
+  return { cflags: ["-DSGPU_HAVE_DATACHANNEL", "-DRTC_STATIC", "-I" + path.join(dir, "include")], libs: DC_LIBS.map(l => path.join(dir, "lib", l)) };
+}
+// only net_rtc.c (libdatachannel) and net_ws.c (Mbed TLS for wss) see the stack (two units rebuild when it appears)
+const dcFlags = (src, dc) => {
+  const rel = src.replace(/\\/g, "/");
+  if (!dc) return [];
+  if (rel.endsWith("src/net/net_rtc.c")) return dc.cflags;
+  if (rel.endsWith("src/net/net_ws.c")) return ["-DSGPU_HAVE_MBEDTLS", ...dc.cflags.filter(f => f.startsWith("-I"))];
+  return [];
+};
+
 function log(...a) { console.log(...a); }
 
 function run(cmd, argv, { quiet = false } = {}) {
@@ -343,7 +361,8 @@ async function buildAndroid(t0) {
       const name = src.startsWith(ndk) ? "ndk/" + path.basename(src) : rel;
       return { src, obj: path.join(obj, name.replace(/\.c$/, ".o")), flags: f };
     };
-    const dllUnits = dllSources.slice().sort().map(s => unit(s, ["-DSGPU_BUILD", "-fvisibility=hidden"]));
+    const dc = datachannel("android-" + abi);
+    const dllUnits = dllSources.slice().sort().map(s => unit(s, ["-DSGPU_BUILD", "-fvisibility=hidden", ...dcFlags(s, dc)]));
     const exeUnits = playerSources.map(s => unit(s, []));
     const saved = CC.slice();
     CC.splice(0, CC.length, cc);
@@ -354,7 +373,7 @@ async function buildAndroid(t0) {
     const so = path.join(out, "libsgpu.so"), player = path.join(out, "libsgpu-player.so");
     if (built || mtime(so) < Math.max(...dllUnits.map(u => mtime(u.obj)))) {
       const r = await run(cc, ["-shared", "-o", so, "-Wl,-soname,libsgpu.so", "-Wl,--no-undefined", "-Wl,-z,max-page-size=16384", ...(release ? ["-s"] : []),
-        ...dllUnits.map(u => u.obj), "-landroid", "-llog", "-ldl", "-lm"]);
+        ...dllUnits.map(u => u.obj), ...(dc ? [...dc.libs, "-lc++_static", "-lc++abi"] : []), "-landroid", "-llog", "-ldl", "-lm"]);
       if (r.code !== 0) { console.error(`link libsgpu.so (${abi}) failed`); process.exit(1); }
     }
     if (built || mtime(player) < Math.max(...exeUnits.map(u => mtime(u.obj)), mtime(so))) {
@@ -418,7 +437,8 @@ async function buildIos(t0, name) {
     path.join(ROOT, "third_party", "stb", "stb_impl.c"), path.join(ROOT, "mac", "compat", "win32_posix.c"));
   // -fno-common: volk's `PFN_vkX vkX;` would otherwise be common symbols, which ld -r keeps global and which a real
   // vkX (MoltenVK's function) silently replaces at the app's link
-  const dllUnits = dllSources.sort().map(s => unit(s, ["-DSGPU_BUILD", "-fvisibility=hidden", "-fno-common"]));
+  const dc = datachannel(name);
+  const dllUnits = dllSources.sort().map(s => unit(s, ["-DSGPU_BUILD", "-fvisibility=hidden", "-fno-common", ...dcFlags(s, dc)]));
   const exeUnits = walk(path.join(ROOT, "ios", "player"), p => p.endsWith(".m") || p.endsWith(".c")).sort().map(s => unit(s, []));
   const saved = CC.slice();
   CC.splice(0, CC.length, "xcrun", "--sdk", t.sdk, "clang");
@@ -437,7 +457,7 @@ async function buildIos(t0, name) {
     if (r.code !== 0) { console.error("libtool libsgpu.a failed"); process.exit(1); }
   }
   const player = path.join(out, "sgpu-player");
-  const linkArgs = [...clang, ...linkFlags, "-o", player, ...exeUnits.map(u => u.obj), lib, ...(t.staticVulkan ? [mvk] : []),
+  const linkArgs = [...clang, ...linkFlags, "-o", player, ...exeUnits.map(u => u.obj), lib, ...(dc ? dc.libs : []), ...(t.staticVulkan ? [mvk] : []),
     "-lc++", ...fw(IOS_FRAMEWORKS), ...(release ? ["-Wl,-dead_strip"] : [])];
   if (built || mtime(player) < Math.max(...exeUnits.map(u => mtime(u.obj)), mtime(lib))) {
     const r = await run("xcrun", linkArgs);
@@ -470,7 +490,8 @@ async function main() {
   dllSources.push(path.join(ROOT, "third_party", "volk", "volk.c"), path.join(ROOT, "third_party", "cjson", "cJSON.c"),
     path.join(ROOT, "third_party", "stb", "stb_impl.c"));
   if (MAC) dllSources.push(path.join(ROOT, "mac", "compat", "win32_posix.c"));
-  const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD"]));
+  const dc = datachannel(MAC ? "macos" : "windows");
+  const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD", ...dcFlags(s, dc)]));
   const exeUnits = MAC ? walk(path.join(ROOT, "mac", "player"), p => p.endsWith(".m")).sort().map(s => unitFor(s, []))
     : walk(path.join(srcDir, "player"), p => p.endsWith(".c")).map(s => unitFor(s, []));
 
@@ -481,7 +502,8 @@ async function main() {
     const dylib = path.join(BUILD, "libsgpu.dylib");
     const player = path.join(BUILD, "sgpu-player");
     if (built || mtime(dylib) < Math.max(...dllUnits.map(u => mtime(u.obj)))) {
-      const r = await run(CC[0], ["-dynamiclib", "-o", dylib, "-install_name", "@rpath/libsgpu.dylib", ...dllUnits.map(u => u.obj), ...MAC_DYLIB_LIBS]);
+      const r = await run(CC[0], ["-dynamiclib", "-o", dylib, "-install_name", "@rpath/libsgpu.dylib", ...dllUnits.map(u => u.obj),
+        ...(dc ? [...dc.libs, "-lc++"] : []), ...MAC_DYLIB_LIBS]);
       if (r.code !== 0) { console.error("link libsgpu.dylib failed"); process.exit(1); }
     }
     if (built || mtime(player) < Math.max(...exeUnits.map(u => mtime(u.obj)), mtime(dylib))) {
@@ -498,7 +520,7 @@ async function main() {
   const newestDllObj = Math.max(...dllUnits.map(u => mtime(u.obj)));
   if (built || mtime(dll) < newestDllObj || !fs.existsSync(implib)) {
     const r = await run(ZIG, ["cc", ...TARGET, "-shared", ...(release ? ["-s"] : ["-g"]), "-o", dll, ...dllUnits.map(u => u.obj),
-      `-Wl,--out-implib,${implib}`, ...DLL_LIBS]);
+      `-Wl,--out-implib,${implib}`, ...(dc ? [...dc.libs, "-lc++", "-liphlpapi", "-lbcrypt"] : []), ...DLL_LIBS]);
     if (r.code !== 0) { console.error("link sgpu.dll failed"); process.exit(1); }
   }
   // Windows resources of the player (icon): zig cc compiles .rc scripts itself

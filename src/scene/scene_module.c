@@ -265,11 +265,61 @@ static void scene_events(sg_game* game, void* state, const sg_event* evs, uint32
     }
 }
 
+/* ------------------------------------------------------------------ rollback (module.h rollback_*, src/net/rollback_module.c)
+ * The entities' instance records (transforms components write and read: a re-simulated tick must see the positions of
+ * its own tick, not the newest frame's) and the GPU spawn pool's allocator. Saved, not hashed (the components' and the
+ * bodies' state is what the hash compares). */
+static uint32_t scene_rollback_size(sg_game* game, void* state, uint32_t* hashed)
+{
+    scene_module* m = state;
+    (void)game;
+    if (hashed) *hashed = 0;
+    if (!m || !m->scene || getenv("SGPU_RB_NOSCENE")) return 0;
+    sg_scene_gpu g;
+    sg_scene_get_gpu(m->scene, &g);
+    VkDeviceSize n = 0;
+    if (g.instances && g.instances->buffer) n += (g.instances->size + 15) & ~(VkDeviceSize)15;
+    if (g.alloc && g.alloc->buffer && !getenv("SGPU_RB_SCENE_NOALLOC")) n += (g.alloc->size + 15) & ~(VkDeviceSize)15;
+    return n > UINT32_MAX ? 0 : (uint32_t)n;
+}
+
+static void scene_rollback_copy(scene_module* m, VkCommandBuffer cmd, sg_buffer* buf, VkDeviceSize offset, uint32_t size, bool save)
+{
+    sg_scene_gpu g;
+    sg_scene_get_gpu(m->scene, &g);
+    sg_buffer* parts[2] = { g.instances, getenv("SGPU_RB_SCENE_NOALLOC") ? NULL : g.alloc };
+    VkDeviceSize o = offset, end = offset + size;
+    for (int i = 0; i < 2; i++) {
+        sg_buffer* b = parts[i];
+        if (!b || !b->buffer) continue;
+        if (o + b->size > end) break;
+        VkBufferCopy c = save ? (VkBufferCopy){ 0, o, b->size } : (VkBufferCopy){ o, 0, b->size };
+        if (save) vkCmdCopyBuffer(cmd, b->buffer, buf->buffer, 1, &c); else vkCmdCopyBuffer(cmd, buf->buffer, b->buffer, 1, &c);
+        o += (b->size + 15) & ~(VkDeviceSize)15;
+    }
+    sg_cmd_barrier(cmd);
+}
+
+static void scene_rollback_save(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* dst, VkDeviceSize offset, uint32_t size)
+{
+    (void)game;
+    scene_module* m = state;
+    if (m && m->scene) scene_rollback_copy(m, cmd, dst, offset, size, true);
+}
+
+static void scene_rollback_load(sg_game* game, void* state, VkCommandBuffer cmd, sg_buffer* src, VkDeviceSize offset, uint32_t size)
+{
+    (void)game;
+    scene_module* m = state;
+    if (m && m->scene) scene_rollback_copy(m, cmd, src, offset, size, false);
+}
+
 static const sg_module scene_module_desc = {
     .name = "scene", .order = 20,
     .glsl = scene_glsl, .glsl_dir = scene_glsl_dir, .layout = scene_layout,
     .create = scene_create, .destroy = scene_destroy, .reset = scene_reset, .begin_frame = scene_begin_frame, .pre_tick = scene_pre_tick, .bind = scene_bind, .frame = scene_module_frame,
     .file_changed = scene_file_changed, .events = scene_events,
+    .rollback_size = scene_rollback_size, .rollback_save = scene_rollback_save, .rollback_load = scene_rollback_load,
 };
 SG_MODULE_REGISTER(scene_module_desc)
 

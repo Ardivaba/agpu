@@ -1,5 +1,6 @@
 // Headless Chromium (Chrome, else Edge) with WebGPU, plus a tiny static file server — for the web tools and tests.
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -29,9 +30,10 @@ const TYPES = {
 // mounts: [["/url", "dir"], ...] more folders under a URL prefix. compress: gzip .html/.js/.json/.wasm/.css for a
 // browser that asks, as static hosts do (Firebase, Netlify, GitHub Pages), so sizes and times are a host's.
 // host: "127.0.0.1" (default), "0.0.0.0" to be reachable from other devices on the network.
-export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [], compress = false, host = "127.0.0.1" } = {}) {
+// tls: { cert, key } (PEM text) serves https: a LAN IP is only a secure context (WebGPU) over https.
+export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [], compress = false, host = "127.0.0.1", tls = null } = {}) {
   const zipped = new Map();   // file -> { mtime, body }
-  const server = http.createServer((req, res) => {
+  const handler = (req, res) => {
     let u = decodeURIComponent(new URL(req.url, "http://x").pathname);
     let file = extra[u] || path.join(root, u), base = root;
     for (const [prefix, dir] of mounts) if (u.startsWith(prefix + "/")) { file = path.join(dir, u.slice(prefix.length)); base = dir; }
@@ -49,9 +51,10 @@ export function serve(root, { port = 0, extra = {}, quiet = true, mounts = [], c
       res.writeHead(200, headers);
       res.end(data);
     });
-  });
+  };
+  const server = tls ? https.createServer({ cert: tls.cert, key: tls.key }, handler) : http.createServer(handler);
   return new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, host, () => {
-    resolve({ url: `http://localhost:${server.address().port}`, port: server.address().port, close: () => server.close() });
+    resolve({ url: `${tls ? "https" : "http"}://localhost:${server.address().port}`, port: server.address().port, close: () => server.close() });
   }); });
 }
 

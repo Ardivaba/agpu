@@ -2,6 +2,7 @@
 #include <emscripten.h>
 #include <errno.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
@@ -32,7 +33,7 @@ EM_JS(int, sgw_js_recv, (int sock, uint8_t* buf, int cap, uint32_t* ip, int* por
     return n;
 });
 EM_JS(void, sgw_js_close, (int sock), { if (Module.sgpuNet) Module.sgpuNet.close(sock); });
-/* a room code -> the host's virtual address (and the page starts connecting to it) */
+/* a join code, "ip:port" or a provider room name -> the host's virtual address (and the page starts connecting to it) */
 EM_JS(uint32_t, sgw_js_resolve, (const char* name), { return Module.sgpuNet ? Module.sgpuNet.resolve(UTF8ToString(name)) >>> 0 : 0; });
 
 static sgw_sock* get(int s) { return s >= SGW_SOCK_BASE && s < SGW_SOCK_BASE + 16 && g_socks[s - SGW_SOCK_BASE].used ? &g_socks[s - SGW_SOCK_BASE] : NULL; }
@@ -157,8 +158,12 @@ int sgw_getaddrinfo(const char* node, const char* service, const struct addrinfo
     uint32_t ip = 0;
     if (node && node[0]) {
         struct in_addr a;
-        if (inet_pton(AF_INET, node, &a) == 1) ip = ntohl(a.s_addr);
-        else ip = sgw_js_resolve(node);
+        if (inet_pton(AF_INET, node, &a) == 1 && hints && (hints->ai_flags & AI_PASSIVE)) ip = ntohl(a.s_addr);
+        else if (inet_pton(AF_INET, node, &a) == 1) {   /* a native host by address: the page signals it directly */
+            char hp[96];
+            snprintf(hp, sizeof hp, "%s:%s", node, service ? service : "27015");
+            ip = sgw_js_resolve(hp);
+        } else ip = sgw_js_resolve(node);
         if (!ip) return EAI_NONAME;
     }
     int port = service ? atoi(service) : 0;
