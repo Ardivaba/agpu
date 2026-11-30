@@ -19,7 +19,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { createInterface } from "node:readline";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const AGPU = path.resolve(HERE, "../..");
@@ -41,7 +42,7 @@ const T0 = Date.now();
 const log = (...a) => { const s = `[${((Date.now() - T0) / 1000).toFixed(1).padStart(6)}] ${a.join(" ")}`; console.log(s); fs.writeSync(logFile, s + "\n"); };
 const clock = {};
 const mark = (name, extra = {}) => { clock[name] = { ms: Date.now(), t: (Date.now() - T0) / 1000, ...extra }; fs.writeFileSync(path.join(TAKE, "clock.json"), JSON.stringify(clock, null, 1)); log("mark", name); };
-const quietEnv = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_NET_DEBUG: "1" };
+const quietEnv = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_NET_DEBUG: "1", SGPU_ROLLBACK_REPORT: "1" };
 // replay mode (tools/video-mac/replay.mjs): the devices play the host's input log offline as a seat, no host
 // --light: the live proof run: small pictures, no recordings but the device screens' if --record-devices
 const LIGHT = argv.includes("--light"), REC_DEVICES = !LIGHT || argv.includes("--record-devices");
@@ -51,7 +52,11 @@ const REPLAY = opt("--replay", null), REPLAY_SEAT = opt("--replay-seat", "1");
 const owned = [];
 function own(name, child, outFile) {
 	owned.push({ name, child });
-	if (outFile) { const f = fs.createWriteStream(outFile); child.stdout?.pipe(f); child.stderr?.pipe(f); }
+	// every line gets the wall clock of when it ARRIVED here (a player that buffers its stdout shows up late)
+	if (outFile) {
+		const f = fs.createWriteStream(outFile);
+		for (const s of [child.stdout, child.stderr]) if (s) createInterface({ input: s }).on("line", l => f.write(`${new Date().toISOString().slice(11, 23)} ${l}\n`));
+	}
 	child.on("exit", code => log(`${name} exited ${code}`));
 	child.on("error", e => log(`${name} failed: ${e.message}`));
 	return child;
@@ -63,7 +68,7 @@ async function cleanup() {
 	for (const { child } of owned) if (child.exitCode === null && child.signalCode === null) { try { child.kill("SIGKILL"); } catch { } }
 	// the editor's export.serve child outlives the editor: stop the one serving this work folder's export
 	spawnSync("pkill", ["-f", `serve.mjs ${path.join(WORK, "builds", "web")}`]);
-	if (emulatorStarted) { spawnSync(adbBin(), ["-s", SERIAL, "emu", "kill"], { timeout: 20000 }); log("emulator stopped"); }
+	if (emulatorStarted) { clockPair("clock-pair-end"); spawnSync(adbBin(), ["-s", SERIAL, "emu", "kill"], { timeout: 20000 }); log("emulator stopped"); }
 	if (simBooted) { spawnSync("xcrun", ["simctl", "shutdown", SIM_UDID]); log("simulator shut down"); }
 	fs.writeFileSync(path.join(TAKE, "clock.json"), JSON.stringify(clock, null, 1));
 }
@@ -89,6 +94,11 @@ function adbBin() {
 	return ADB ??= SDK.adb();
 }
 const adb = (...a) => spawnSync(adbBin(), ["-s", SERIAL, ...a], { encoding: "utf8", timeout: 120000 });
+// host/guest clock pair (logcat is on the guest's clock): the guest's time was read between beforeMs and afterMs
+function clockPair(name) {
+	const beforeMs = Date.now(), guest = (spawnSync(adbBin(), ["-s", SERIAL, "shell", "date", "+%s.%N"], { encoding: "utf8", timeout: 15000 }).stdout || "").trim();
+	mark(name, { beforeMs, afterMs: Date.now(), guest: guest || null });
+}
 async function bootEmulator() {
 	const { bin: emuBin, sdk } = SDK.emulator();
 	const devs = spawnSync(adbBin(), ["devices"], { encoding: "utf8" }).stdout;
@@ -116,6 +126,13 @@ async function bootSim() {
 // ---- the take
 const builds = path.join(WORK, "builds"), roles = path.join(WORK, "roles");
 const dry = argv.includes("--dry");
+// what was run: proof.mjs proves nothing about a take without it
+const sha = f => { try { return createHash("sha1").update(fs.readFileSync(f)).digest("hex").slice(0, 12); } catch { return null; } };
+fs.writeFileSync(path.join(TAKE, "build.json"), JSON.stringify({
+	when: new Date().toISOString(), command: process.argv.slice(1).join(" "),
+	libsgpu: sha(path.join(AGPU, "build/libsgpu.dylib")), player: sha(path.join(AGPU, "build/sgpu-player")), editor: sha(path.join(AGPU, "editor-rs/target/debug/agpu-editor")),
+	web: sha(path.join(builds, "web/sgpu.wasm")), apk: sha(path.join(builds, "android/Office Blast.apk")), ios: sha(path.join(builds, "ios/Office Blast.app/office-blast")),
+	engine: spawnSync("git", ["-C", AGPU, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim(), roles: fs.existsSync(path.join(roles, "SOURCE.txt")) ? fs.readFileSync(path.join(roles, "SOURCE.txt"), "utf8").trim() : null }, null, 1));
 try {
 	// 1. devices first (slow), installed and ready before the host exists
 	if (ONLY.has("android")) {
@@ -191,7 +208,7 @@ try {
 	// the host's simulated tick, from its log (the end and the leave can wait for a tick of the match)
 	const hostTick = () => { try { const t = fs.readFileSync(path.join(TAKE, "host-rollback.log"), "utf8"); const m = t.slice(-4000).match(/\n(\d+) [0-9a-f]{16}/g); return m ? +m[m.length - 1].trim().split(" ")[0] : -1; } catch { return -1; } };
 	// the tick the host's Begin (Office Blast's Ctl word, op 0 with a generation) entered the confirmed inputs
-	const beginTick = () => { try { for (const line of fs.readFileSync(path.join(TAKE, "host-rollback.log"), "utf8").split("\n")) { const f = line.split(" "); if (!/^\d+$/.test(f[0]) || !f[2]) continue; const ctl = +(f[2].split(":")[1] || "0,0").split(",")[1]; if (ctl && (ctl & 63) && ((ctl >> 6) & 3) === 0) return +f[0]; } } catch { } return -1; };
+	const beginTick = () => { try { for (const line of fs.readFileSync(path.join(TAKE, "host-rollback.log"), "utf8").split("\n")) { const f = line.split(" "); if (!/^\d+$/.test(f[0]) || !f[2]) continue; const ctl = parseInt((f[2].split(":")[1] || "0,0").split(",")[1], 16) >>> 0; if (ctl && (ctl & 63) && ((ctl >> 6) & 3) === 0) return +f[0]; } } catch { } return -1; };
 	const untilBegin = async (after, wallLimit) => { const end = Date.now() + wallLimit * 1000; let b = -1; while (Date.now() < end) { b = beginTick(); if (b >= 0 && hostTick() >= b + after) break; await sleep(2000); } log(`begin at tick ${b}, host tick ${hostTick()}`); mark("begin+" + after, { begin: b, tick: hostTick() }); };
 	const untilTick = async (tick, wallLimit) => { const end = Date.now() + wallLimit * 1000; while (hostTick() < tick && Date.now() < end) await sleep(1000); log(`host tick ${hostTick()} (waited for ${tick})`); };
 	const hostUp = REPLAY || CLIENTS_FIRST ? Date.now() : argv.includes("--player-host") ? Date.now() + 8000 : Date.now() + (E.start + 4) * 1000;
@@ -234,7 +251,8 @@ try {
 			what = `--env SGPU_ROLLBACK_REPLAY=/data/user/0/game.agpu.officeblast/files/replay.log --env SGPU_ROLLBACK_REPLAY_SEAT=${REPLAY_SEAT}`;
 		}
 		if (LIGHT) what += " --render-scale 0.35";
-		const r = adb("shell", "am", "start", "-n", "game.agpu.officeblast/android.app.NativeActivity", "--es", "args", `'${what} --env SGPU_AUDIO_BACKEND=null --env SGPU_ROLLBACK_LOG=/data/user/0/game.agpu.officeblast/files/rollback.log'`);
+		const r = adb("shell", "am", "start", "-n", "game.agpu.officeblast/android.app.NativeActivity", "--es", "args", `'${what} --env SGPU_AUDIO_BACKEND=null --env SGPU_NET_DEBUG=1 --env SGPU_ROLLBACK_REPORT=1 --env SGPU_ROLLBACK_LOG=/data/user/0/game.agpu.officeblast/files/rollback.log'`);
+		clockPair("clock-pair-start");
 		mark("android-launch", { out: (r.stdout || "").trim().slice(0, 200) });
 	}
 	if (ONLY.has("ios")) {
@@ -246,7 +264,7 @@ try {
 			mark("ios-record");
 		}
 		const p = spawn("xcrun", ["simctl", "launch", "--terminate-running-process", `--stdout=${path.join(dir, "app.out")}`, `--stderr=${path.join(dir, "app.err")}`, SIM_UDID, "game.agpu.officeblast", ...(REPLAY ? [] : ["--join", join, "--name", "IPHONE"]), ...(LIGHT ? ["--render-scale", "0.35"] : [])],
-			{ env: { ...process.env, SIMCTL_CHILD_SGPU_AUDIO_BACKEND: "null", SIMCTL_CHILD_SGPU_AUDIO_SILENT: "1", SIMCTL_CHILD_SGPU_ROLLBACK_LOG: path.join(dir, "rollback.log"), ...(REPLAY ? { SIMCTL_CHILD_SGPU_ROLLBACK_REPLAY: REPLAY, SIMCTL_CHILD_SGPU_ROLLBACK_REPLAY_SEAT: REPLAY_SEAT } : {}) }, stdio: ["ignore", "pipe", "pipe"] });
+			{ env: { ...process.env, SIMCTL_CHILD_SGPU_AUDIO_BACKEND: "null", SIMCTL_CHILD_SGPU_AUDIO_SILENT: "1", SIMCTL_CHILD_SGPU_NET_DEBUG: "1", SIMCTL_CHILD_SGPU_ROLLBACK_REPORT: "1", SIMCTL_CHILD_SGPU_ROLLBACK_LOG: path.join(dir, "rollback.log"), ...(REPLAY ? { SIMCTL_CHILD_SGPU_ROLLBACK_REPLAY: REPLAY, SIMCTL_CHILD_SGPU_ROLLBACK_REPLAY_SEAT: REPLAY_SEAT } : {}) }, stdio: ["ignore", "pipe", "pipe"] });
 		own("ios-launch", p);
 		mark("ios-launch");
 	}

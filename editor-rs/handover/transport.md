@@ -95,7 +95,8 @@ third party", "standalone first" principles). Not committed (the lead commits).
 - Host() while already hosting (same port / port 0) is a no-op (logs "already hosting"). It wasn't the cause of
   blast's HOST_SHUTDOWN (instrumented rerun: never fired). Reason 4 explained by blast with the new DISCONNECT trace
   (SGPU_NET_DEBUG=1): the host process ending (its --frames ran out under 7-10 s stalls on an overloaded Mac). Not a bug. Reconnects don't wait for loads.
-  Blast's --match repro: session up for the client's whole 18 s; host frames of 6-8 s and hash divergence are rollback's.
+  Blast's --match repro: session up for the client's whole 18 s; host poll gaps of 2.5-8 s, cause unknown. (WITHDRAWN: "hash
+  divergence": 79/289 compared predicted ticks and shows nothing either way.)
 
 ## Round 6: datagram timing
 
@@ -104,6 +105,26 @@ third party", "standalone first" principles). Not committed (the lead commits).
   are no longer charged to the snapshot bucket.
 
 ## Round 7: the "LEFT after a catch-up burst" blocker
+
+CORRECTION: the reported drop was never reproduced. The failing "catch-up burst" run had SGPU_NET_NO_KEEPALIVE=1 (set for
+the suite): a 2.5 s stall against a 2 s timeout, nothing to do with a burst or a browser. It was then moved to run with
+the keepalive on and passed; the 20 s WebRTC timeout is a separate guess that no test exercises. "A stuck native peer is
+never dropped" is also false: the keepalive is armed only after a client has PROCESSED the WELCOME (ka_refresh), while the
+host's timeout starts at the HELLO. See take3 below.
+
+No log of a spurious LEFT is known (blast relayed the claim from rollback). The surviving LEFT logs
+(office-blast/out/loopback-failing-30nov) end in a client exit. Also withdrawn by blast: round 5's "Reason 4 explained"
+for the FIRST report (its log is gone) and load as the established cause of those stalls. Both open.
+
+Also don't use 3/441 and 65/1892 (confirmed flags of event 2001): the flag is written only at a tick's first simulation
+(sgEmit returns while re-simulating), so it can't say whether inputs arrived. The network is neither cleared nor accused.
+HELLO-to-WELCOME unit test: only after ROLLBACK says its measurement is over (lead).
+
+take3 (Android emulator, reason 2), from logs only: the host dropped it (host.log: join, 3568 ms unpolled, drop at
+6115 ms silent). The client's own 5 s timeout is ruled out by logcat (connected 03:21:47.3, gone 49.1). Likely but not
+proven: the client sent HELLO >= ~7.8 s before it processed WELCOME, unprotected. Unknown: what the client was doing in
+that window, whether any packet was lost, why no second HELLO came before the end. No code changed, no run made.
+
 
 - Not the burst itself (tests/net "catch-up burst": 1500 inputs + 1500 datagrams after a stall, all delivered). Fixed the
   real gap: peers without a keepalive (WebRTC = browsers; a page's own link, now labelled WEBRTC instead of UDP) get at

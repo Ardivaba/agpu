@@ -24,6 +24,7 @@ export default {
 	...base,
 	work: path.join(work, "draft1"),
 	sources,
+	match: false,   // lobby only
 	audioSource: "mac",
 	shots: [
 		{ id: "title", dur: 6, t: 0, audio: false, layout: () => [], bg: card("A&GPU", "everyone plays with everyone"), fadeIn: 0.3 },

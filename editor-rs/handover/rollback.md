@@ -205,3 +205,78 @@ Repro: host `build/sgpu-player ~/Desktop/vidwork/xplat/roles/host --headless --r
 - Verified (/private/tmp/claude-501/rb/rp2: run.sh, cmp.sh, web-replay.mjs): macOS host + client live, host log replayed
   as seat 0 and 1 on macOS and in headless Chrome: 644/644 equal hashes each (client 345/345), no zero hashes.
 - Builds: macOS 03:03, Android arm64-v8a + iOS sim/device 03:05, web 03:15 (the web fix is #ifdef __EMSCRIPTEN__ only).
+
+## Lead's note, 30 Nov evening: evidence withdrawn
+
+- "644/644 equal hashes" (above, and in commit 353800d's message): its logs are no longer on disk, so it can't be
+  audited. Treat it as unproven. video withdrew 814/814 (lobby demo, not a match; 751 ticks unhashed), iOS 259/259
+  (zero equals zero) and part of Mac 991/1565. 167/167 (blast) was the two-player loopback; what it covered was not
+  re-checked.
+- A determinism or replay claim from here on states: a match ran (Begin in the host log), ticks total / hashed /
+  non-zero / equal, the platforms, the build, and where the logs are (not /private/tmp: keep them in ~/Desktop/vidwork).
+- NO platform has been through a networked Office Blast match yet in a log we hold.
+- The "confirmed" flag of Office Blast's event 2001 is written only at a tick's first simulation (sgEmit returns while
+  re-simulating), so no confirmed ratio from it (526, 590, 1123/1195, 3/441, 65/1892, 63/1890, 96/2253) says whether
+  inputs got confirmed. 125/125 and 167/167 mostly cover ticks that never rolled back. Use SGPU_ROLLBACK_LOG's final
+  per-tick hashes, and report rolled-back ticks separately.
+
+## 30 Nov, 17:09-17:25 (rollback, stopped by the developer mid-measurement)
+
+Evidence: ~/Desktop/vidwork/proof/memory. build/ untouched (libsgpu.dylib 03:03). Corrects my 03:00-03:20 notes above.
+
+**Freeze A/B: NO RESULT.** 0 of 8 runs finished. lobby-default-1 was killed about 80 s in: no host.log / client.log, only
+partial event files and mem.txt (17:20:09-17:21:22). In it free memory went 76 % -> 42 % at the last sample and Swapouts
+stayed at 6897192 for the whole sample: that run did NOT swap out. Don't count it for or against the theory, but it
+means two players don't always swap. The 17:10 lobby run (03:03 dylib, lobby1/) did: free 75 % -> 7 %, swap used 4.03
+-> ~6.1 GB, Swapouts +226k pages; client stalled in 38 of 47 trace samples, 20 corrections, gaps 0.3-1.8 s on both
+sides. So joining in the lobby does not avoid the problem (one run). The freezes' cause is OPEN; correlation only.
+The 03:24 run's "datagram bursts" are the two processes starving each other (clocks aligned), not net.c.
+
+**Narrowphase memory (solid).** Driver memory, IOAccelerator "In use system memory"; process footprint (430-450 MB) does not
+show it; our own allocations >= 4 MB total 138 MB. One Office Blast player: 0.78 -> 7.42 GB (03:03 dylib). Private build,
+one player, 640x360, peak over base in MB, same binary, only dispatches skipped by SPIR-V size:
+  nothing skipped 5595 | all pipelines 609 | graphics 5525 | >= 400 KB 822 | >= 300 KB 832 | >= 200 KB 889
+  60-200 KB 5631 | < 60 KB 3643 | < 200 KB 3611 (small kernels feed later ones: not a clean attribution)
+  Narrowphase only (671244 B) 1899 | QueryRun only (1491504 B) 5563 | CcdClamp only (434408 B) 5484 | 434408..671244 1764
+  (second number range excludes 671245 and up)
+Split kernels, env only (SGPU_NARROW_VARIANTS=1), interleaved: default 6076, split 1810, default 5629, split 1752.
+(I told the lead "one valid pair": the repeats did finish, there are two.) Also there with SGPU_NET_MODE=off and at 64x64.
+State-sync not measured (the "syncmode" row is mode off). "Metal per-thread scratch" is my guess: only the trigger is shown.
+VOID rows in bv2l3kjr7.output: noUI (still compiling), noComponents (defaults to Code, components were on), noScene (shader
+errors). The GSX-kernel theory is dead: the skip test doesn't involve them.
+**Untested theory**: physics.c's empty-world skip needs recorded_steps > STATS_SLOTS + 2, so the first steps of every game
+run Narrowphase, which may be enough to take the 5 GB (Office Blast has no bodies). Test: skip it before the first body.
+
+**Input divergence** (take3, video's find, recounted: 364 common ticks, 346 same, 2 flag only, 11 differ predicted on seat 0,
+5 differ CONFIRMED: 2146..2150 seat 1, host 1:0,0, Mac 1:60,0; all hashes equal, so the lobby state is blind to it).
+By reading only: a client ignores its own seat in the host's relay (PK_INPUTS) and learns the host's decisions only through
+PK_FORCED, so its own captured input counts as confirmed before the host accepted it. NOT separated: adopted late (after
+the log line) or never adopted. Predicted lines in a client log are not intended; my explanation (a correction jump sets
+every seat's next) does NOT fit 9640, 11199, 11864: unexplained. tests/net/rollback_test.c never compares inputs, and
+compares state at one tick per phase.
+**Log limits**: client lines with no hash are left out (count missing ticks); 0 = never landed; "w" again at each client
+session start; the log's hash cache skips rb_hash's generation check, so a line can hold a pre-rewind hash. Not final state.
+
+**Withdrawn (mine)**: 644/644 and "cross-platform bit-identical" (rollback_project, one GPU, logs gone); "a real hash on
+every line"; "not memory" (measured after the players had exited); web "03:15" (file is 03:07; the RBM_WROTE fix IS in it).
+
+**Private copy**: proof/memory/private-copy-debug-only.patch (context.c, memory.c, pipeline.c: MEMT allocation log, BLO/BHI
+skip hook). Debug only, never apply. No unfinished code of mine is in the repo.
+
+**Next, in this order** (lead's): 1. freeze A/B; every run reported, add runs if a cell disagrees. 2. the first-steps test;
+report physics results before/after split kernels, change no default without the lead. 3. input fix: core test FIRST (late
+and lost client input, asserts confirmed inputs equal between peers, must fail before the fix); then log v2 (generation
+check, per-tick simulation count, final ticks only, header 2; send blast the format). 4. proof match: changing keys
+(office-blast menu-split loopback --keys, unrun), Begin in the host log, per-seat input changes, ticks rolled back and the
+equal hashes on those, then its replay; logs under ~/Desktop/vidwork/proof. Also open: the host's longest frame and where
+its time went. Ask video before writing build/. blast is holding compiles for the machine.
+
+Commands (the private build was in the session scratchpad and may be gone: rsync src/include/shaders/mac/third_party/tools
++ build.mjs to a new folder, `node build.mjs --jobs 8` there, hook.py + the patch only for the skip test):
+  one player A/B:  python3 proof/memory/b2.py  (bis.py beside it; set S/ob/B: ob = a copy of office-blast, B = the player)
+  skip test:       python3 proof/memory/b1.py 0-0 671244-671245
+  two players:     edit AGPU_ROOT in proof/memory/two/all.sh, then
+                   editor-rs/tools/slot --exclusive perl -e 'alarm 1500; exec @ARGV' bash ~/Desktop/vidwork/proof/memory/two/all.sh
+                   (a run took > 80 s, not 42: raise the alarm; results in two/summary.txt via ana.py)
+  driver memory:   ioreg -r -c IOAccelerator -d1 -w0 | grep -oE '"In use system memory"=[0-9]+'
+  Don't wait with pgrep -f on a string in your own command line (it matches itself).

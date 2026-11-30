@@ -84,3 +84,49 @@ autopilot), so an engine regression since 00:10 (sent to rollback). 7814971 = gu
 Status (30 Nov 03:10): 03:03 lib (transport catch-up-burst fix): control run net-clean (no stalls, no stray
 DISCONNECT), host 1..1195 (1123 confirmed), but the joined client only advances 486 -> 590 in ~12 s (60 events, 28
 confirmed, desyncs 0). Sent to the new rollback session a133feeee33cf4e1f. Not clear to film yet. Latest game: e452100.
+
+CORRECTIONS (30 Nov; they replace the conflicting status notes above). From df0d5d8 on, loopback.mjs prints only CONFIRMED
+ticks, and I read its "ticks A..B" as ticks simulated. So "host reached 526 of 1200", "host stops at 478 / 757 at the
+join" were never shown (kept 02:38 log: host ran 1..1195; client joined at host frame 756, the host exited at 1200 while
+the client had run 9 frames). The client freezes ("not polled") were real, but that they came from the iOS simulator was
+not shown: they went on after it was shut down. "Regression since 00:10 / clean at 00:00" has no baseline either: the
+167/167 run was on 29 Nov, before --match and without a confirmed filter. 9/9 and 1/1 equal confirmed ticks are too few
+to show anything. A spurious LEFT was never in my logs (I relayed it): the LEFTs I have are the client process ending.
+Kept logs: out/loopback-control (02:38 lib, control), out/loopback-failing-30nov (not my run). The 03:03 run is gone.
+
+Android menu (30 Nov, open): the emulator refuses Menu.OnUpdate (216,460 B of SPIR-V, -1000012000). Branch menu-split in
+office-blast: Menu.gs (state, acts) + MenuPages.gsx (MenuPage, MenuTitle, MenuPause, MenuOptions), worktree ob-menu in the
+session scratchpad. NOT COMPILED. The main working tree stays at e452100 (others run from it). Cached sizes (03:03 macOS
+build): Menu 216 KB, two more UI programs 264 and 329 KB (Hud / Lobby, not told apart), one non-UI 202 KB (probably
+Match). take3 refuses only Menu, so size alone does not explain it. To do: compile, all sizes, split Hud / Lobby, desktop
+shots before / after, Android screenshot (later).
+
+NUMBER AUDIT (30 Nov). Confirmed-only, misread as simulated: 526, 478, 757, client "479..964", and the tool line "host
+exit 0, N match ticks". Raw event counts (not misread): host 1387 / 1446 / 1908, client 486..590. Events are not ticks run:
+re-simulated ticks log none and corrections jump ticks. Before the join the host confirms every tick, so confirmed totals
+mislead: 02:38 control 754/754 before, 3/441 after; 17:09 run 477/477 before, 65/1892 after. 03:03 host 1123: at most
+~640 can be after the join; log gone. Equal-hash counts before df0d5d8 (64/295, 79/289, 248/340) prove no desync:
+predicted ticks were compared. The "~12 s" of 486..590 was assumed, not timed.
+
+EVENT 2001 IS NOT A ROLLBACK TEST (lead, 30 Nov): sgEmit drops events while re-simulating, so its confirmed flag is only a
+tick's first simulation. A low ratio means remote input came later than inputDelay then, nothing more; 125/125 and 167/167
+hardly cover a rewound tick. Use SGPU_ROLLBACK_LOG final hashes: tools/rollback-log.mjs (menu-split branch; tested on
+made-up logs only). Also false: the tool's "joined: true" (its pattern matches "disconnected"); --match autopilot is a
+constant input bit and provokes almost no rewinds (use --keys). loopback-failing-30nov = the 03:24 run (17:09 is the copy
+time): 63/1890 after the leading confirmed run = 65/1892 from the join frame; loopback (17:10): 96/2253 = 98/2255.
+
+SGPU_ROLLBACK_LOG is not final per-tick state yet (rollback, 30 Nov): its hash cache has no generation check, so a hash from
+before a late rewind can be in it. Wait for that fix and the per-tick simulation count (the parser then needs the new
+format; it reports lines it does not understand). Client logs leave out ticks whose hash never landed. Still holding.
+
+rollback-log.mjs 859edbd (menu-split): moves / words / flags counted apart, predicted lines left out. take1, read only: 972
+host/mac input differences all on lines flagged predicted; host/ios differ on ticks 0..1 unflagged (told rollback); 240
+equal of 240 pairs with both hashes landed, no match in the log. mac2 10 of 99 event-2001 differences (match ticks
+325..334): inconclusive either way. Parser: waits for rollback's new log format.
+
+STOPPED (developer, 30 Nov). master = e452100, clean. Branch menu-split (worktree in the session scratchpad, ob-menu; if
+it is gone: git worktree prune, then check the branch out again): NOT COMPILED, do not merge. Next: 1) rollback releases
+the machine; 2) on the branch: node tools/build.mjs, gsc, SPIR-V size of every program, split Hud / Lobby as needed; 3)
+desktop shots before / after; 4) Android screenshot with the menu, no "Menu never goes live" in logcat; 5) the new
+SGPU_ROLLBACK_LOG format (simulation count) in rollback-log.mjs, then one loopback with --keys. Never seen in a live
+session: guest seat, RECONNECTING, bot takeover, StartDelay. Nothing of mine is running.

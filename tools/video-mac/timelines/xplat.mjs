@@ -1,5 +1,7 @@
-// "A&GPU cross-platform multiplayer": one real Office Blast match, the editor hosting, a Mac, Chrome, an Android phone
-// and an iPhone joining by the room code. Footage: <work>/takes/<take> (tools/video-mac/session.mjs), lined up by
+// "A&GPU cross-platform multiplayer" (DRAFT script). HONESTY: every device here runs on ONE Mac (Android = emulator,
+// iPhone = simulator): never say "different machines". Match views are replays of a real networked match filmed one
+// platform at a time: never caption or narrate them as recorded live together. As of 30 Nov no session had played a
+// match. Lines not yet earned by a checked session: cold, phones, unison, proof, mean, rollback, leave, winner. Footage: <work>/takes/<take> (tools/video-mac/session.mjs), lined up by
 // tools/video-mac/sync.mjs (<take>/sync.json). Render: node tools/video-mac/compose.mjs <this file> [--draft].
 //
 // Times: `t` of a shot is SESSION time (seconds after the editor's net.start); the shot shows every view at that same
@@ -52,6 +54,7 @@ const full = (src, extra = {}) => [{ src, x: 0, y: 0, w: 2560, h: 1440, ...extra
 
 const T = {
 	work,
+	take,
 	size: [2560, 1440],
 	fps: 60,
 	sources,
@@ -61,22 +64,22 @@ const T = {
 	music: { prompt: "light playful modern electronic music bed for a party video game trailer, soft plucky synths, warm bass, gentle groove, no vocals, steady volume", gain: 0.16 },
 	shots: [],
 	lines: [
-		{ id: "cold", text: "Five screens. Five different machines... all playing ONE match." },
-		{ id: "thesis", text: "This is A and G P U. Everyone plays with everyone, on anything." },
+		{ id: "cold", text: "Five screens... and ONE match." },
+		{ id: "thesis", text: "This is A and G P U. One game, played together from a Mac, a browser, and a phone." },
 		{ id: "host", text: "I'm in the editor, building the game. One click on Multiplayer... and it's hosting." },
 		{ id: "loop", text: "No server. No accounts. So how does a phone even find it? Hold that thought." },
 		{ id: "mac", text: "The Mac joins with the room code." },
 		{ id: "web", text: "Chrome just opens the link." },
 		{ id: "phones", text: "Android... and the iPhone. That's everyone." },
-		{ id: "unison", text: "Every screen runs the whole game by itself... and they agree on every bomb, every desk, every frame." },
-		{ id: "proof", text: "Same moves in, same match out. Down to the last bit." },
+		{ id: "unison", text: "Every screen runs the whole game by itself... and they land on the same result." },
+		{ id: "proof", text: "Same moves in, same match out." },
 		{ id: "mean", text: "Now let's be mean. I give the Android phone a terrible connection." },
 		{ id: "rollback", text: "Its moves arrive late, so the game quietly rewinds a few frames and replays them. You never see it." },
 		{ id: "leave", text: "And if someone has to go? [chuckles] A bot takes their seat. Nobody waits." },
 		{ id: "peak", text: "Last two standing..." },
 		{ id: "winner", text: "Five screens. One winner." },
 		{ id: "answer", text: "Oh, and those four letters? They're the editor's address on your Wi-Fi. That's the whole trick." },
-		{ id: "end", text: "A and G P U. Everyone plays." },
+		{ id: "end", text: "A and G P U. Come play." },
 	],
 	sfx: [],
 };
@@ -85,7 +88,7 @@ const T = {
 if (beats.ready) {
 	T.shots = [
 		{ id: "cold", dur: 6, t: B("coldBlast") - 2.5, layout: () => five(), overlays: [] },
-		{ id: "title", dur: 3.4, t: 0, audio: false, layout: () => [], bg: card("A&GPU", "everyone plays with everyone"), fadeIn: 0.2 },
+		{ id: "title", dur: 3.4, t: 0, audio: false, layout: () => [], bg: card("A&GPU", "one game, played together"), fadeIn: 0.2 },
 		{ id: "host", chapter: "ONE CLICK", dur: 9, t: B("hostClick") - 3, layout: () => full("editor", { crop: EDITOR_CROP }), overlays: [{ html: chapter("ONE CLICK"), x: 120, y: 80, w: 1400, h: 140, from: 0, to: 1.8 }] },
 		{ id: "code", dur: 6, t: B("hostClick") + 6, layout: () => full("editor", { crop: EDITOR_CROP, zoom: { from: [0.75, 0.4, 1], to: [0.82, 0.38, 1.7] } }), overlays: [{ html: pill(`ROOM ${room.code}`), x: 1700, y: 1240, w: 700, h: 100, from: 1.2 }] },
 		{ id: "joins", chapter: "JOIN", dur: 16, t: B("macJoin") - 1.5, layout: () => five(), overlays: [{ html: chapter("JOIN"), x: 120, y: 80, w: 800, h: 140, from: 0, to: 1.8 }, ...fiveLabels] },
@@ -94,7 +97,7 @@ if (beats.ready) {
 		{ id: "leave", chapter: "LEFT", dur: 9, t: B("leave") - 2, layout: () => five(), overlays: [] },
 		{ id: "peak", dur: 9, t: B("final") - 6, layout: () => five(), overlays: [] },
 		{ id: "answer", dur: 7, t: B("final") + 3, layout: () => full("editor", { crop: EDITOR_CROP, zoom: { from: [0.8, 0.38, 1.6], to: [0.8, 0.38, 1.9] } }), overlays: [] },
-		{ id: "end", dur: 4.5, t: 0, audio: false, layout: () => [], bg: card("A&GPU", "everyone plays."), fadeOut: 0.8 },
+		{ id: "end", dur: 4.5, t: 0, audio: false, layout: () => [], bg: card("A&GPU", "come play."), fadeOut: 0.8 },
 	];
 	T.lines = T.lines.map(l => ({ ...l, ...(beats.lines?.[l.id] || {}) }));
 }

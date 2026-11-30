@@ -4,59 +4,60 @@ The developer: "Make a easy to understand marketing video how this platform supp
 incliding from the editor without any off the fuss, show all the platforms working in unison perfectly, if there's not
 enough compute, it's fine to fake the emulator views as long as they're pixel perfect with actual emulators."
 
-## Plan
+## State when work stopped (30 Nov, evening)
 
-One real Office Blast match: the editor hosts (Game view, Multiplayer chip, Network panel), the macOS player, Chrome
-(web export), an Android emulator and an iOS simulator join by the room code; every seat on autopilot (Lobby.Autopilot:
-the bot brain plays the seat through its input), host auto-starts at 5 players (Lobby.StartWhen/StartSeed/StartSeats/
-StartWins, blast). Each view recorded on its own recorder at the same time (editor built-in recorder, macOS player
-headless --record-*, Chrome canvas MediaRecorder, adb screenrecord, simctl recordVideo), lined up by wall clock + a
-visual event, composed with ffmpeg + headless-Chrome overlays. Narration ElevenLabs eleven_v4 (voice Chris), music bed,
-sfx via tools/sfx.mjs. No stand-ins planned; if one is needed, pixel-identity proof goes in the work folder.
+ON HOLD by the lead; the developer stopped work. Nothing of video's runs; emulator and simulator are down.
+**There is no film of a multiplayer match and no evidence yet that any two platforms stay in sync through one.**
+Only Draft 1 exists (37 s, lobby only; `_Latest.mp4` is the same file). Its limits: "Draft1 - KNOWN OFF.txt" on the Desktop.
 
-## Tools (tracked, tools/video-mac/)
+## Unproven, or known wrong: don't claim
 
-| file | what |
+- Match: takes 1-4 hold none (Ctl words all 0). Tests mac2 / mac3 started one and stalled.
+- Sync: no lobby hash is evidence (lobby state ignores the seat's input). take3, 364 common Mac ticks, all hashes equal:
+  inputs differ on 16 = 11 on Mac lines flagged predicted (seat 0) + 5 not flagged (seat 1, 2146..2150: host 0, Mac 60 hex;
+  OPEN, with rollback); 2 more differ in the flag only. take1 iOS ticks 0, 1 differ too (with rollback).
+- mac2: match ticks 325..334 unequal (10 of 99), UNEXPLAINED. Event 2001 fires on a tick's first run only; build unknown.
+- Withdrawn: "814/814" (lobby demo), "iOS 259/259", "Mac 991/1565", "18 differ", rollback's 644/644.
+- Never seen working: leave -> bot takes over, RECONNECTING recovering, bad signal staying smooth, all five together, the
+  editor as a stable host with several platforms, Chrome / Android / iOS replays (only macOS ever ran, on a lobby log).
+- Android emulator: Menu.OnUpdate does not compile (-1000012000, 211 KB), so no menu. Real phones unknown. Owner: blast.
+- take3's drops (Chrome, Android): host timeouts while the host itself stalled 3-6 s; cause not established (transport).
+- Stall: joining in the lobby does not avoid it (rollback, one run). Memory is a suspect only.
+- Everything runs on ONE Mac and one GPU: never "different machines". Replays are not live footage: never say so.
+- pixel-identity: no stand-ins made, nothing proven.
+
+## Standard for any claim (lead)
+
+A match ran (Begin in the host log); ticks total / hashed / non-zero / equal; platforms; build; log path under
+~/Desktop/vidwork. Scripted, CHANGING moves on the host and every live client (autopilot is one constant bit: no test);
+no prediction / rollback narration without rolled-back ticks. A platform counts as working only with a screenshot of the
+running game (Android: with its menu). No Draft 2 before a real networked match is in the logs.
+
+## Tools (tools/video-mac/; the edits after commit 353800d are NOT committed)
+
+| file | state |
 |---|---|
-| `roles.mjs` | per-role copies of the game (host / client scene props) in `<work>/roles`, exports web/android/ios to `<work>/builds` (slot --exclusive) |
-| `session.mjs` | the filmed take: boots emulator (emulator-5580, -no-window -no-audio) + own simulator (iPhone 17, not the shared iPhone 15), editor in a background window hosting, clients join by code, all recorders, optional `--sim-at` (net.sim) and `--leave`; `<work>/takes/<take>/clock.json` |
-| `web-take.mjs` | headless Chrome client + canvas recording |
-| `compose.mjs` | timeline -> shots (ffmpeg) -> narration (takes checked by STT) -> mix (music, sfx, ducking) -> sheets |
-| `overlay.mjs`, `frames.mjs` | HTML -> transparent PNG (Chrome); device frames (iPhone, Android, Chrome window, Mac window) |
-| `eleven.mjs` | ElevenLabs TTS / STT / music; key from Keychain only, in memory |
+| proof.mjs | enforces the standard; `--selftest` 14 made-up cases pass; no real take has passed |
+| session.mjs | live takes. Since the last run: build.json, line timestamps, clock pairs, phone NET_DEBUG, ROLLBACK_REPORT, hex Begin: syntax-checked only |
+| replay.mjs | macOS run once (lobby); web / Android / iOS never run |
+| compose.mjs | refuses match footage without proof.json proven (refusal seen; pass never). Does NOT check rollbackProven |
+| roles.mjs, web-take.mjs | used; every role copy is Autopilot |
+| sync.mjs | never run |
+| overlay, frames, eleven | used for Draft 1; key from the Keychain, in memory only |
+| timelines/xplat.mjs | draft script; unearned lines listed at its top |
 
-Work folder: `~/Desktop/vidwork/xplat` (never committed).
+Work folder ~/Desktop/vidwork/xplat. Evidence logs of mac2, mac3, take1, take3, take4 are write-protected: keep them.
+Builds there: office-blast e452100, exported 30 Nov 03:09-03:10 (wasm identical to web/build, 03:07).
 
-## Commands
+## Next steps, in order
 
-```bash
-node tools/video-mac/roles.mjs --work ~/Desktop/vidwork/xplat                       # role copies + web/android/ios exports
-editor-rs/tools/slot --exclusive perl -e 'alarm 900; exec @ARGV' node tools/video-mac/session.mjs --take take1 --seconds 200 --sim-at 90 --leave ios --leave-at 130
-node tools/video-mac/sync.mjs ~/Desktop/vidwork/xplat/takes/take1                   # sync.json (clock + brightness correlation)
-# write <take>/beats.json (beat times in session seconds, crops, "ready": true), then
-XPLAT_TAKE=take1 node tools/video-mac/compose.mjs tools/video-mac/timelines/xplat.mjs --draft --out ~/Desktop/...
-```
+1. Wait for the lead's release. rollback asks before rebuilding build/ (answer: yes, video is not recording).
+2. Waiting on: rollback (stall, the 5 ticks, predicted lines in the log), blast (Menu split, branch menu-split), one
+   engine-level input script for all players and the editor (lead assigns), Chrome reporting rolled-back ticks.
+3. Check rollback's two-player match log with proof.mjs. Then re-sync roles and re-export once.
+4. One small session: host + one platform, scripted moves, a screenshot of each view. Check that SGPU_ROLLBACK_REPORT
+   prints when a player is stopped. Add platforms only once proof.mjs passes.
+5. Per-platform replays, then Draft 2 (lead: zoom into the code and the QR; thesis in one breath), fresh-eyes review.
 
-## State
-
-- 30 Nov 02:35: **Draft 1 on the Desktop** (37 s: title, ONE CLICK, JOIN from live take t5: editor recorder + macOS
-  player recorder). Notes: `~/Desktop/vidwork/xplat/Draft1-notes.txt`; timeline `tools/video-mac/timelines/xplat-draft1.mjs`.
-- Pipeline checked end to end: roles + exports, session (editor recorder finalises on a normal quit; macOS player
-  ends itself so its .mp4 is finished; Chrome records its canvas; emulator/simulator boot+warm+install), compose
-  (normalise sources to CFR 60, shots, voice takes + rules, music, sfx, ducking, loudnorm, sheets).
-- Live sessions still stall after a join (rollback: physics-with-no-bodies + catch-up fixed; transport: host marks
-  the client LEFT after its catch-up burst, open). Plan B (lead): one live proof session with input/hash logs +
-  per-platform replays (rollback is adding SGPU_ROLLBACK_LOG / SGPU_ROLLBACK_REPLAY / _SEAT; web via ?replay= in
-  player.js preRun M.ENV).
-- Findings fixed by teammates: editor link 404 / ?join= twice, EDITOR platform tag (7), 60 fps editor step while
-  hosting, LAN link over https (http LAN = no WebGPU), orphaned export.serve children on the timeout exit; blast:
-  Autopilot / StartWhen / StartSeed / StartSeats / StartWins / StartDelay / TestSeed demo seed, guest YOU row,
-  RECONNECTING banner.
-- Rules kept: every multi-process run and every render inside `editor-rs/tools/slot --exclusive`.
-
-## Pending
-
-1. Transport's LEFT fix and rollback's replay mode -> live proof session (host + Chrome + Android + iOS + Mac,
-   logs), then per-platform replays filmed one at a time; hashes replay == live kept in the work folder.
-2. Editor hero take (film layout: bottom dock closed) incl. net.sim on the Android peer and the leave.
-3. Draft 2 with the match; fresh-eyes review; final.
+Rules: silent; every multi-process run and render in `editor-rs/tools/slot --exclusive`; devices down right after; own
+simulator iPhone 17 (B0244198), emulator-5580; an alarm on a wrapper does not stop its children (mac2 overran the slot).

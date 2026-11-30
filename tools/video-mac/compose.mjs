@@ -285,6 +285,11 @@ const only = opt("--only", null)?.split(",").map(Number);
 let lines = [];
 if (["voice", "all", "mix"].includes(stage)) lines = await voiceStage();
 if (stage === "voice") process.exit(0);
+// a cut that uses a match needs the take's proof (proof.mjs --need ...); a timeline without a match says match: false
+if (TL.match !== false) {
+	const f = path.join(TL.take || "", "proof.json");
+	if (!TL.take || !fs.existsSync(f) || !JSON.parse(fs.readFileSync(f, "utf8")).proven) { console.error(`compose: no proven match behind this cut (${f})`); process.exit(1); }
+}
 const files = [];
 for (const [i, s] of TL.shots.entries()) {
 	if (only && !only.includes(i)) continue;
