@@ -188,3 +188,20 @@ Repro: host `build/sgpu-player ~/Desktop/vidwork/xplat/roles/host --headless --r
 7. Inbox save is whole buffers (~360 KB each): copy only the used records with a small GPU copy kernel reading the
    inbox count (incremental), and trim tick_input to the one players/keyboard variant the tick binds.
 8. Larger inputs than one datagram (> ~1100 B a tick) need splitting in send_inputs_to.
+
+## 30 Nov, 03:00-03:20 (new rollback session)
+
+- **Log = a real hash on every line**: SGPU_ROLLBACK_LOG now keeps the ring + GPU hash on while offline too (a host's
+  lobby before Host is part of its session; it was all 0000 before), hashes are kept in a module cache (8192 ticks,
+  survives the offline -> host session switch), a client's log restarts at its join (its pre-join offline ticks are
+  another timeline) and leaves out ticks a correction jumped over. RBM_IO_SLOTS 4 -> 8 (hash readbacks never run out).
+- **Roster in the log** (for the replay views video films): `R tick slot connected platform transport rtt name` on any
+  seat change (rtt at most once a second), `N tick code room_state flags link` on room changes. A replay answers
+  sg_net_player_info_get / sg_net_get_info from them (net_session.c calls rbm_replay_player_info / rbm_replay_net_info):
+  names, platforms, rtt (a client seat sees the host at its own rtt), state CONNECTED, role + local slot of the seat,
+  code + link (QR) for seat 0. Tick-line parsers (replay_load, video's proof.mjs) skip R/N lines.
+- **Web hashes**: the hash kernel stores to the readback slot through a buffer address, which vkweb can't see; without
+  `vkweb_cmd_wrote` (RBM_WROTE) every web hash was 0, so web clients never did desync checks. Fixed.
+- Verified (/private/tmp/claude-501/rb/rp2: run.sh, cmp.sh, web-replay.mjs): macOS host + client live, host log replayed
+  as seat 0 and 1 on macOS and in headless Chrome: 644/644 equal hashes each (client 345/345), no zero hashes.
+- Builds: macOS 03:03, Android arm64-v8a + iOS sim/device 03:05, web 03:15 (the web fix is #ifdef __EMSCRIPTEN__ only).

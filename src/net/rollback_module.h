@@ -29,6 +29,10 @@ void rbm_datagram(sg_game* game, uint32_t slot, const void* bytes, uint32_t len)
 /* client: a snapshot arrived (rollback: a correction of `tick`) */
 void rbm_snapshot(sg_game* game, uint64_t tick, const void* bytes, uint32_t len);
 
+/* a replay (SGPU_ROLLBACK_REPLAY) answers sg_net_player_info_get / sg_net_get_info from its log: 1 = filled */
+int  rbm_replay_player_info(sg_game* game, uint32_t slot, sg_net_player_info* p);
+int  rbm_replay_net_info(sg_game* game, sg_net_info* i);
+
 /* net_module.c, for rollback: record the replicated resources as they are now (inside a frame) as a snapshot of `tick`
    and send it when its readback lands; load a snapshot blob into the live resources (recorded into cmd). */
 void net_module_record_snapshot(sg_game* game, VkCommandBuffer cmd, uint64_t tick);

@@ -147,6 +147,7 @@ try {
 		if (ONLY.has("android")) { spawnSync(adbBin(), ["-s", SERIAL, "exec-out", "screencap", "-p"], { timeout: 20000, stdio: ["ignore", fs.openSync(path.join(TAKE, "warm-android.png"), "w"), "ignore"] }); adb("shell", "am", "force-stop", "game.agpu.officeblast"); }
 		if (ONLY.has("ios")) { spawnSync("xcrun", ["simctl", "io", SIM_UDID, "screenshot", path.join(TAKE, "warm-ios.png")], { timeout: 20000 }); spawnSync("xcrun", ["simctl", "terminate", SIM_UDID, "game.agpu.officeblast"]); }
 	}
+	if (LIGHT && emulatorStarted) { const emu = owned.find(o => o.name === "emulator"); if (emu) { spawnSync("renice", ["+10", "-p", String(emu.child.pid)]); for (const c of spawnSync("pgrep", ["-P", String(emu.child.pid)], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)) spawnSync("renice", ["+10", "-p", c]); log("emulator reniced +10"); } }
 	if (dry) throw new Error("dry run: devices ready, stopping");
 
 	// 2. the editor hosts. Its script: Game view in game mode, the built-in recorder on, the session started.
@@ -177,7 +178,23 @@ try {
 		mark("editor-launch", { script: E });
 		clock.editor_record_at = E.record; clock.editor_start_at = E.start;
 	}
-	const hostUp = REPLAY ? Date.now() : Date.now() + (E.start + 4) * 1000;
+	// --player-host: a headless macOS player hosts instead of the editor (when the editor can't be filmed unattended)
+	const startPlayerHost = () => {
+		const p = spawn(path.join(AGPU, "build/sgpu-player"), [path.join(roles, "host"), "--headless", "--realtime", "--frames", "0", "--width", "640", "--height", "360", "--host", String(PORT), "--name", "HOST", "--event-log", path.join(TAKE, "host-events.txt")],
+			{ env: { ...quietEnv, SGPU_ROLLBACK_LOG: path.join(TAKE, "host-rollback.log") }, stdio: ["ignore", "pipe", "pipe"] });
+		own("host", p, path.join(TAKE, "host.log"));
+		mark("host-launch");
+	};
+	// --clients-first: every client starts (and loads) first and keeps retrying the join; the host comes last
+	const CLIENTS_FIRST = argv.includes("--clients-first");
+	if (argv.includes("--player-host") && !CLIENTS_FIRST) startPlayerHost();
+	// the host's simulated tick, from its log (the end and the leave can wait for a tick of the match)
+	const hostTick = () => { try { const t = fs.readFileSync(path.join(TAKE, "host-rollback.log"), "utf8"); const m = t.slice(-4000).match(/\n(\d+) [0-9a-f]{16}/g); return m ? +m[m.length - 1].trim().split(" ")[0] : -1; } catch { return -1; } };
+	// the tick the host's Begin (Office Blast's Ctl word, op 0 with a generation) entered the confirmed inputs
+	const beginTick = () => { try { for (const line of fs.readFileSync(path.join(TAKE, "host-rollback.log"), "utf8").split("\n")) { const f = line.split(" "); if (!/^\d+$/.test(f[0]) || !f[2]) continue; const ctl = +(f[2].split(":")[1] || "0,0").split(",")[1]; if (ctl && (ctl & 63) && ((ctl >> 6) & 3) === 0) return +f[0]; } } catch { } return -1; };
+	const untilBegin = async (after, wallLimit) => { const end = Date.now() + wallLimit * 1000; let b = -1; while (Date.now() < end) { b = beginTick(); if (b >= 0 && hostTick() >= b + after) break; await sleep(2000); } log(`begin at tick ${b}, host tick ${hostTick()}`); mark("begin+" + after, { begin: b, tick: hostTick() }); };
+	const untilTick = async (tick, wallLimit) => { const end = Date.now() + wallLimit * 1000; while (hostTick() < tick && Date.now() < end) await sleep(1000); log(`host tick ${hostTick()} (waited for ${tick})`); };
+	const hostUp = REPLAY || CLIENTS_FIRST ? Date.now() : argv.includes("--player-host") ? Date.now() + 8000 : Date.now() + (E.start + 4) * 1000;
 	const at = async (s) => { const w = hostUp + s * 1000 - Date.now(); if (w > 0) await sleep(w); };
 
 	// 3. the clients, a few seconds apart, after the host is up
@@ -205,7 +222,7 @@ try {
 	if (ONLY.has("android")) {
 		await at(+opt("--android-at", "8"));
 		const dir = path.join(TAKE, "android"); fs.mkdirSync(dir, { recursive: true });
-		adb("shell", "rm", "-f", "/sdcard/take.mp4");
+		if (REC_DEVICES) adb("shell", "rm", "-f", "/sdcard/take.mp4");
 		if (REC_DEVICES) androidRec = spawn(adbBin(), ["-s", SERIAL, "shell", "screenrecord", "--bit-rate", "24000000", "--time-limit", "180", "/sdcard/take.mp4"], { stdio: ["ignore", "pipe", "pipe"] });
 		if (androidRec) { own("android-rec", androidRec); mark("android-record"); }
 		const logcat = spawn(adbBin(), ["-s", SERIAL, "logcat", "-s", "sgpu:*"], { stdio: ["ignore", "pipe", "pipe"] });
@@ -233,17 +250,18 @@ try {
 		own("ios-launch", p);
 		mark("ios-launch");
 	}
+	if (CLIENTS_FIRST && argv.includes("--player-host")) { await at(+opt("--host-after", "90")); startPlayerHost(); }
 	// 4. optional: one player leaves mid-match (a bot takes the seat)
 	const leave = opt("--leave", null), leaveAt = +opt("--leave-at", "90");
 	if (leave) {
-		await at(leaveAt);
+		if (opt("--leave-after-begin", null)) await untilBegin(+opt("--leave-after-begin"), SECONDS); else if (opt("--leave-tick", null)) await untilTick(+opt("--leave-tick"), SECONDS); else await at(leaveAt);
 		if (leave === "ios") spawnSync("xcrun", ["simctl", "terminate", SIM_UDID, "game.agpu.officeblast"]);
 		else if (leave === "android") adb("shell", "am", "force-stop", "game.agpu.officeblast");
 		else { const o = owned.find(x => x.name === leave); o?.child.kill("SIGINT"); }
 		mark("leave", { who: leave });
 	}
 	// 5. run to the end, stop the device recorders cleanly, pull the files
-	await at(SECONDS - 2);
+	if (opt("--end-after-begin", null)) await untilBegin(+opt("--end-after-begin"), SECONDS); else if (opt("--end-tick", null)) await untilTick(+opt("--end-tick"), SECONDS); else await at(SECONDS - 2);
 	if (androidRec) { androidRec.kill("SIGINT"); spawnSync(adbBin(), ["-s", SERIAL, "shell", "pkill", "-INT", "screenrecord"]); await sleep(2500); adb("pull", "/sdcard/take.mp4", path.join(TAKE, "android", "take.mp4"));
 		spawnSync(adbBin(), ["-s", SERIAL, "exec-out", "run-as", "game.agpu.officeblast", "cat", "files/rollback.log"], { timeout: 30000, stdio: ["ignore", fs.openSync(path.join(TAKE, "android", "rollback.log"), "w"), "ignore"] }); adb("shell", "am", "force-stop", "game.agpu.officeblast"); mark("android-stop"); }
 	if (iosRec) { iosRec.kill("SIGINT"); await sleep(2500); spawnSync("xcrun", ["simctl", "terminate", SIM_UDID, "game.agpu.officeblast"]); mark("ios-stop"); }

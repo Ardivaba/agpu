@@ -121,6 +121,22 @@ Every engine call is looked up with dlsym, so the editor runs against older libr
   says a device accepts the certificate once for the page and once for the game host; plain-http LAN links get a
   warning (no WebGPU outside a secure context).
 
+## Editor core: a covered / minimised --background editor keeps drawing (30 Nov, assigned by the lead)
+
+- `shell.rs`: the existing 4 ms ticker now also asks `forced_draw`: for a `--background` run, a running recording, or
+  `AGPU_DRAW_OCCLUDED=1`, once the window has had no real frame for 14.5 ms it calls GPUI's own `displayLayer:` on the
+  window's content view, outside any GPUI update. That is AppKit's synchronous-frame path in gpui-pre-macos (it takes a
+  drawable from the layer with the display link detached), so render() runs: the script clock (welcome::Root),
+  the game, the panels, and the recorder's frame hook in GPUI's Metal renderer all see real frames. App Nap is held
+  off for a background run too. `AGPU_RESULT` has `forced_frames`; the first forced frame logs one line.
+- Script verbs for tests: `window:hide` (orderOut), `window:minimize`, `window:show`.
+- Checked (slot --exclusive, silent, net-pong, `--background`): window hidden at 2 s, then `editor.record`,
+  `net.start`, `net.report`, record stop, quit all ran on time; the .mp4 has 199 frames at 2800x1800 showing the whole
+  editor incl. the Game view's native game surface and the player strip (scratchpad `occl/frame5.png`). Minimised
+  instead: 242 frames, 371 forced frames. Forced frames run ~66 fps without a recording and ~20-24 fps while recording
+  (each forced frame presents synchronously and waits for the recorder's copy of a retina frame); timestamps are host
+  time, so the video plays in real time.
+
 ## Waiting on teammates / next
 
 - transport: done (see the update above). Native clients' host-side conditions: only their own uplink (the

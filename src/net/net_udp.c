@@ -444,8 +444,13 @@ void sg_net_udp_transport(sg_net_udp* u, sg_net_transport* out)
     out->size = sizeof *out;
     out->mtu = 1200;
     out->user = u;
+#if defined(SGPU_WEB)
+    out->name = "webrtc";              /* a page's "UDP" is web/js/net.js's WebRTC data channel */
+    out->path = SG_NET_PATH_WEBRTC;
+#else
     out->name = "udp";
     out->path = SG_NET_PATH_UDP;
+#endif
     out->send = tp_send;
     out->recv = tp_recv;
 }

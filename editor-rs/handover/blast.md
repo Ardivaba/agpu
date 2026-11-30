@@ -80,3 +80,7 @@ video's film wait for that load to go (asked the lead). Hash log x = confirmed t
 Status (30 Nov ~01:10): simulator shut down by the lead; machine quiet. Clean check still fails: the client's frame
 freezes 3-4 s (CPU-side, gpu_ms 8.35), the host waits from the join tick; reproduces in plain control mode (no
 autopilot), so an engine regression since 00:10 (sent to rollback). 7814971 = guest seat YOU / RECONNECTING / EDITOR tag.
+
+Status (30 Nov 03:10): 03:03 lib (transport catch-up-burst fix): control run net-clean (no stalls, no stray
+DISCONNECT), host 1..1195 (1123 confirmed), but the joined client only advances 486 -> 590 in ~12 s (60 events, 28
+confirmed, desyncs 0). Sent to the new rollback session a133feeee33cf4e1f. Not clear to film yet. Latest game: e452100.

@@ -725,6 +725,51 @@ static void test_datagrams_beside_snapshots(void)
     sg_netc_destroy(host.net);
 }
 
+/* A client that was stuck 2.5 s (past half the timeout) and then catches up: 1500 frames back to back, one input record and
+   one 900 B datagram each, polling the host only now and then. Nobody leaves; afterwards both directions keep working. */
+static void test_catchup_burst(void)
+{
+    printf("catch-up burst: client stuck 2.5 s, then 1500 inputs + 1500 datagrams at once\n");
+    rec host, c;
+    memset(&host, 0, sizeof host); memset(&c, 0, sizeof c);
+    host.label = "host"; c.label = "burst";
+    sg_netc_config hc = base_config();
+    hc.timeout_ms = 2000;
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    cc.timeout_ms = 2000;
+    CHECK(sg_netc_join(&cc, addr, 0, &c.net) == SG_OK, "join");
+    c.polling = 1;
+    rec* rs[2] = { &host, &c };
+    CHECK(pump_until(rs, 2, 5000, all_connected), "connected");
+    uint32_t slot = c.slot;
+    c.polling = 0;
+    pump(rs, 2, 2500);
+    c.polling = 1;
+    uint8_t in[INPUT_SIZE], dg[900];
+    for (int i = 0; i < 900; i++) dg[i] = (uint8_t)(3 + i);
+    for (uint64_t t = 1; t <= 1500; t++) {
+        sg_netc_poll(c.net, &CB, &c);
+        input_bytes(slot, t, in);
+        sg_netc_send_input(c.net, t, in, INPUT_SIZE);
+        sg_netc_send_datagram(c.net, 0, dg, sizeof dg);
+        if (t % 50 == 0) sg_netc_poll(host.net, &CB, &host);
+    }
+    uint32_t down0 = c.dgram_count[0];
+    for (int i = 0; i < 60; i++) { sg_netc_send_datagram(host.net, -1, dg, sizeof dg); pump(rs, 2, 16); }
+    CHECK(host.left[slot] == 0 && !c.disconnected, "still one session (left %d, disconnected %d)", host.left[slot], c.disconnected);
+    CHECK(host.last_input[slot] == 1500, "the newest input arrived (%llu)", (unsigned long long)host.last_input[slot]);
+    CHECK(host.dgram_count[slot] >= 1300, "burst datagrams delivered: %u of 1500", host.dgram_count[slot]);
+    CHECK(c.dgram_count[0] - down0 >= 55, "host -> client after the burst: %u of 60", c.dgram_count[0] - down0);
+    printf("  ok (%u of 1500 burst datagrams, newest input %llu, %u/60 back)\n", host.dgram_count[slot],
+           (unsigned long long)host.last_input[slot], c.dgram_count[0] - down0);
+    sg_netc_destroy(c.net);
+    sg_netc_destroy(host.net);
+}
+
 /* ------------------------------------------------------------------ bandwidth cap */
 
 static void test_bandwidth(void)
@@ -1068,6 +1113,7 @@ int main(int argc, char** argv)
     test_datagrams_beside_snapshots();
     unsetenv("SGPU_NET_NO_KEEPALIVE");
     test_keepalive();
+    test_catchup_burst();   /* with the keepalive thread, as players run */
     test_bandwidth();
     test_per_client();
     printf("%s (%d failures, %.1f s)\n", g_failures ? "FAILED" : "ALL PASSED", g_failures, (now_ms() - t0) / 1000.0);

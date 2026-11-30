@@ -472,6 +472,17 @@ static void ka_refresh(sg_netc* n);
 
 static uint32_t npeers(const sg_netc* n) { return n->role == SG_NETC_ROLE_HOST ? n->cap : 1; }
 
+/* How long a peer may stay silent. Peers on UDP / relay paths have a keepalive thread on both ends, so their silence
+   really means gone; a WebRTC peer is usually a browser tab, which has no thread to speak while its page is busy
+   (pipeline compiles, a background tab): it gets at least 20 s before it counts as gone. */
+static double peer_timeout(const sg_netc* n, const netc_peer* p)
+{
+    double t = n->cfg.timeout_ms;
+    uint32_t path = p->tp < n->tp_count ? n->tps[p->tp].t.path : SG_NET_PATH_UDP;
+    if (path != SG_NET_PATH_UDP && path != SG_NET_PATH_RELAY && t < 20000.0) t = 20000.0;
+    return t;
+}
+
 static void ka_refresh(sg_netc* n)
 {
 #if !defined(SGPU_WEB)
@@ -1802,7 +1813,7 @@ void sg_netc_poll(sg_netc* n, const sg_netc_callbacks* cb, void* user)
             netc_peer* p = &n->peers[s];
             if (!p->active) continue;
             if (p->kick_pending) { host_drop(n, s, SG_NETC_REASON_KICKED); continue; }
-            if (n->now - p->last_recv > n->cfg.timeout_ms) { host_drop(n, s, SG_NETC_REASON_TIMEOUT); continue; }
+            if (n->now - p->last_recv > peer_timeout(n, p)) { host_drop(n, s, SG_NETC_REASON_TIMEOUT); continue; }
             host_pump(n, p);
             peer_flush(n, p);
         }
@@ -1811,7 +1822,7 @@ void sg_netc_poll(sg_netc* n, const sg_netc_callbacks* cb, void* user)
         else if (n->now - n->last_hello >= NETC_HELLO_MS) send_hello(n);
     } else if (n->state == SG_NETC_STATE_CONNECTED) {
         netc_peer* p = &n->peers[0];
-        if (n->now - p->last_recv > n->cfg.timeout_ms) client_disconnect(n, SG_NETC_REASON_TIMEOUT);
+        if (n->now - p->last_recv > peer_timeout(n, p)) client_disconnect(n, SG_NETC_REASON_TIMEOUT);
         else peer_flush(n, p);
     }
     flush_delayed(n);

@@ -26,11 +26,12 @@ const out = [`host (editor): ${host.size} ticks ${Math.min(...host.keys())}..${M
 for (const [name, rel] of Object.entries(peers)) {
 	const p = read(path.join(TAKE, rel));
 	if (!p) continue;
-	let both = 0, same = 0, sameIn = 0, first = null;
-	for (const [t, v] of p) { const h = host.get(t); if (!h) continue; both++; if (h.hash === v.hash) same++; else if (first == null) first = t; if (h.inputs === v.inputs) sameIn++; }
+	let both = 0, same = 0, sameIn = 0, first = null, unhashed = 0;
+	const ZERO = /^0+$/;
+	for (const [t, v] of p) { const h = host.get(t); if (!h) continue; if (ZERO.test(h.hash) || ZERO.test(v.hash)) { unhashed++; continue; } both++; if (h.hash === v.hash) same++; else if (first == null) first = t; if (h.inputs === v.inputs) sameIn++; }
 	const span = p.size ? `${Math.min(...p.keys())}..${Math.max(...p.keys())}` : "-";
-	out.push(`${name.padEnd(15)} ticks ${span.padEnd(12)} common ${String(both).padStart(6)}  equal hashes ${String(same).padStart(6)} (${both ? (100 * same / both).toFixed(2) : 0} %)  equal inputs ${sameIn}${first != null ? `  first difference at tick ${first}` : ""}`);
-	json.peers[name] = { ticks: p.size, common: both, equal: same, equalInputs: sameIn, firstDiff: first };
+	out.push(`${name.padEnd(15)} ticks ${span.padEnd(12)} common ${String(both).padStart(6)}  equal hashes ${String(same).padStart(6)} (${both ? (100 * same / both).toFixed(2) : 0} %)  equal inputs ${sameIn}${unhashed ? `  (${unhashed} ticks not hashed on one side, left out)` : ""}${first != null ? `  first difference at tick ${first}` : ""}`);
+	json.peers[name] = { unhashed, ticks: p.size, common: both, equal: same, equalInputs: sameIn, firstDiff: first };
 }
 fs.writeFileSync(path.join(TAKE, "proof.txt"), out.join("\n") + "\n");
 fs.writeFileSync(path.join(TAKE, "proof.json"), JSON.stringify(json, null, 1));

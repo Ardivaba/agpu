@@ -197,7 +197,8 @@ to about 16 KB in about 2 ms.
 **Stalls and keepalive.** A long gap between polls (a load, a debugger) is not counted against peers, and a small
 keepalive thread per endpoint (native only) sends `PT_KEEPALIVE` (type 6: `u32 token`) to UDP and relay peers every
 200 ms while the game thread hasn't polled for 400 ms, so a stuck but alive peer is never timed out; a vanished one
-still is after `timeout_ms` (`SGPU_NET_TIMEOUT_MS`). A host answers a dropped session's packets with DISCONNECT(TIMEOUT)
+still is after `timeout_ms` (`SGPU_NET_TIMEOUT_MS`). WebRTC peers (browser tabs, which have no thread to speak while
+the page is busy) get at least 20 s. A host answers a dropped session's packets with DISCONNECT(TIMEOUT)
 so it rejoins at once, and a joiner connects only once its game has loaded. `SGPU_NET_DEBUG=1` traces handshakes,
 `SGPU_NET_NO_KEEPALIVE=1` turns the thread off.
 

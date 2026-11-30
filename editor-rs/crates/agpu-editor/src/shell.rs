@@ -129,6 +129,8 @@ pub struct Shell {
     unseen: (u32, Option<Instant>),
     /// When the last render() returned its elements.
     render_end: Option<Instant>,
+    /// Frames forced while the window got none (forced_draw).
+    forced: (u64,),
     numbers: Numbers,
     shown: String,
     shown_at: Instant,
@@ -291,6 +293,7 @@ impl Shell {
             no_nap: None,
             unseen: (0, None),
             render_end: None,
+            forced: (0,),
             numbers: Numbers::default(),
             shown: String::new(),
             shown_at: Instant::now(),
@@ -718,6 +721,28 @@ impl Shell {
         }
     }
 
+    /// A frame forced while macOS gives the window none (covered, minimised, another Space): for a `--background` run
+    /// (its script and recorder must go on), a recording, or AGPU_DRAW_OCCLUDED=1. Some(content view) when one is due:
+    /// up to 60 a second, only after 14.5 ms without a real frame. The ticker draws it outside this update.
+    fn forced_draw(&mut self, window: &mut Window) -> Option<usize> {
+        static ALWAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let always = *ALWAYS.get_or_init(|| std::env::var_os("AGPU_DRAW_OCCLUDED").is_some_and(|v| v == "1"));
+        let recording = crate::recorder::state() != crate::recorder::State::Idle;
+        if !(self.options.background || recording || always) {
+            return None;
+        }
+        if self.render_end.is_some_and(|end| end.elapsed() < std::time::Duration::from_micros(14_500)) {
+            return None;
+        }
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw() else { return None };
+        if self.forced.0 == 0 {
+            eprintln!("agpu-editor: the window gets no frames from macOS: drawing it from the ticker (background run / recording)");
+        }
+        self.forced.0 += 1;
+        Some(handle.ns_view.as_ptr() as usize)
+    }
+
     /// One frame of the game: resize when the viewport changed, advance, render (and read back, in texture mode).
     fn step(&mut self, window: &mut Window) {
         let now = Instant::now();
@@ -820,6 +845,27 @@ impl Shell {
             let (verb, rest) = action.split_once(':').unwrap_or((action, ""));
             let view_key = |text: &str| text.rsplit_once('/').map(|(p, v)| ViewKey::new(p, v));
             match verb {
+                // window:hide (ordered out: no window frames, as a fully covered window), window:minimize, window:show
+                // (tests of the forced frames: the script and a recording must go on)
+                "window" => {
+                    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                    if let Ok(RawWindowHandle::AppKit(handle)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+                        // SAFETY: the window's live NSView, on the main thread
+                        unsafe {
+                            let ns_window: *mut AnyObject = msg_send![handle.ns_view.as_ptr() as *mut AnyObject, window];
+                            match rest {
+                                "hide" => { let _: () = msg_send![ns_window, orderOut: std::ptr::null_mut::<AnyObject>()]; }
+                                "minimize" => { let _: () = msg_send![ns_window, miniaturize: std::ptr::null_mut::<AnyObject>()]; }
+                                _ => {
+                                    let _: () = msg_send![ns_window, deminiaturize: std::ptr::null_mut::<AnyObject>()];
+                                    let _: () = msg_send![ns_window, orderBack: std::ptr::null_mut::<AnyObject>()];
+                                }
+                            }
+                            let state: usize = msg_send![ns_window, occlusionState];
+                            eprintln!("agpu-editor: window:{rest}: occlusion visible {}", state & 2 != 0);
+                        }
+                    }
+                }
                 "pause" => self.set_playing(false),
                 "play" => self.set_playing(true),
                 "stop" => self.run_command("editor.stop"),
@@ -1007,7 +1053,7 @@ impl Shell {
         let skip = |v: &[f64]| v[v.len().min(30)..].to_vec();
         let (intervals, steps, readbacks) = (skip(&n.intervals_ms), skip(&n.step_ms), skip(&n.readback_ms));
         println!(
-            "AGPU_RESULT {{\"mode\":\"{:?}\",\"seconds\":{:.2},\"frames\":{},\"fps\":{:.1},\"interval_ms\":{{\"mean\":{:.2},\"p50\":{:.2},\"p99\":{:.2},\"max\":{:.2}}},\"game_step_ms\":{{\"mean\":{:.2},\"p99\":{:.2}}},\"readback_ms\":{{\"mean\":{:.2},\"p99\":{:.2}}},\"gpu_ms\":{:.2},\"cpu_percent\":{:.0},\"view\":[{},{}],\"views\":{},\"hosts\":{},\"ui_events\":{},\"plugin_reloads\":{},\"console_lines\":{},\"recordings\":{}}}",
+            "AGPU_RESULT {{\"mode\":\"{:?}\",\"seconds\":{:.2},\"frames\":{},\"fps\":{:.1},\"interval_ms\":{{\"mean\":{:.2},\"p50\":{:.2},\"p99\":{:.2},\"max\":{:.2}}},\"game_step_ms\":{{\"mean\":{:.2},\"p99\":{:.2}}},\"readback_ms\":{{\"mean\":{:.2},\"p99\":{:.2}}},\"gpu_ms\":{:.2},\"cpu_percent\":{:.0},\"view\":[{},{}],\"views\":{},\"hosts\":{},\"ui_events\":{},\"plugin_reloads\":{},\"console_lines\":{},\"recordings\":{},\"forced_frames\":{}}}",
             self.options.mode,
             wall,
             n.step_ms.len(),
@@ -1030,6 +1076,7 @@ impl Shell {
             self.reloads,
             self.console.len(),
             self.recorded,
+            self.forced.0,
         );
     }
 
@@ -1142,14 +1189,30 @@ impl Render for Shell {
             self.ticker = Some(cx.spawn_in(window, async move |this, cx| {
                 loop {
                     cx.background_executor().timer(std::time::Duration::from_millis(4)).await;   // paced to 60 fps in unseen_step (a 16 ms timer was coalesced to ~50 ms in a background app)
-                    if this.update_in(cx, |shell, window, _| shell.unseen_step(window)).is_err() {
+                    let Ok(draw) = this.update_in(cx, |shell, window, _| {
+                        shell.unseen_step(window);
+                        shell.forced_draw(window)
+                    }) else {
                         break;
+                    };
+                    if let Some(view) = draw {
+                        // outside every GPUI update: AppKit's own path for a synchronous frame (GPUI's displayLayer:
+                        // takes a drawable from the layer and presents it, display link or not), so the window's
+                        // elements, the script and the recorder's frame hook run while macOS gives the window no frames
+                        // SAFETY: the window's live content view, on the main thread
+                        unsafe {
+                            let view = view as *mut AnyObject;
+                            let layer: *mut AnyObject = msg_send![view, layer];
+                            if !layer.is_null() {
+                                let _: () = msg_send![view, displayLayer: layer];
+                            }
+                        }
                     }
                 }
             }));
         }
-        if self.playing != self.no_nap.is_some() {
-            self.no_nap = self.playing.then(|| cx.background_executor().prevent_app_nap("A&GPU editor: the game is playing"));
+        if (self.playing || self.options.background) != self.no_nap.is_some() {
+            self.no_nap = (self.playing || self.options.background).then(|| cx.background_executor().prevent_app_nap("A&GPU editor: the game is playing"));
         }
 
         let button = |id: &'static str, label: &'static str, color: u32| div().id(id).px_3().py_1().rounded_md().bg(rgb(color)).cursor_pointer().text_sm().child(label);

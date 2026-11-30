@@ -29,8 +29,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RBM_IO_SLOTS   4
+#define RBM_IO_SLOTS   8
 #define RBM_NET_TEXEL  64          /* sgpu.glsl SG_NET_TEXEL */
+#ifdef __EMSCRIPTEN__
+void vkweb_cmd_wrote(VkCommandBuffer cmd, VkBuffer buf, VkDeviceSize off, VkDeviceSize size);
+#define RBM_WROTE(cmd, b, o, n) vkweb_cmd_wrote((cmd), (b), (o), (n))
+#else
+#define RBM_WROTE(cmd, b, o, n) ((void)0)
+#endif
+#define RBM_LOG_HASHES 8192u       /* ticks of landed hashes the log keeps (a log runs a window behind) */
 #define RBM_ALIGN16(x) (((x) + 15u) & ~(VkDeviceSize)15u)
 #define RBM_RAW_BYTES  128u        /* the raw key record (src/net/README.md "Input record") */
 
@@ -52,6 +59,9 @@ typedef struct rbm_io {            /* a host-visible buffer used by one recorded
     uint32_t  n;                   /* records (hash) */
     uint64_t* tick; uint32_t* gen; uint32_t cap;
 } rbm_io;
+
+typedef struct rbm_meta_seat { uint64_t tick; uint32_t slot, connected, platform, transport, rtt; char name[32]; } rbm_meta_seat;
+typedef struct rbm_meta_info { uint64_t tick; uint32_t room_state, flags; char code[16]; char link[192]; } rbm_meta_info;
 
 typedef struct rbm {
     sg_game*     g;
@@ -107,8 +117,16 @@ typedef struct rbm {
     /* record / replay (SGPU_ROLLBACK_LOG, SGPU_ROLLBACK_REPLAY[_SEAT]): every confirmed tick's seats (flags + input words)
        and state hash as text; a replay runs offline as one seat of the recorded session, tick by tick from the log */
     FILE*        log_fp;
+    char*        log_path;
     uint64_t     log_next; int log_started;
+    uint64_t*    lg_tick;          /* the newest landed hash per tick (tick + 1 as tag), kept across sessions: the log's hashes */
+    uint64_t*    lg_hash;
     int          replay; uint32_t rp_seat, rp_seats, rp_words; uint64_t rp_first, rp_count;
+    /* the session around the inputs, for a replay's Network.* view: "R tick slot connected platform transport rtt name"
+       when a seat changes (rtt at most once a second), "N tick code room_state flags link" when the room changes */
+    rbm_meta_seat* lm_seat; uint32_t lm_seats; char lm_info[256];
+    rbm_meta_seat* rp_meta; uint32_t rp_meta_n, rp_meta_cap;
+    rbm_meta_info* rp_info; uint32_t rp_info_n, rp_info_cap;
     uint32_t*    rp_data;          /* per tick: hash lo, hash hi, then per seat flags + words */      /* ticks a frame at most (re-simulated + new): SGPU_ROLLBACK_TICK_BUDGET, default 4 */
     uint8_t*     trace_last;
     int64_t      env_perturb_frame; uint32_t env_perturb_word, env_perturb_value;
@@ -188,6 +206,14 @@ void rbm_session_start(sg_game* game, sg_netc* net, int role, uint32_t local_slo
     if (!s || !s->enabled) return;
     s->net = net;
     session_create(s, role == SG_NETC_ROLE_HOST ? RB_ROLE_HOST : RB_ROLE_CLIENT, local_slot, sg_game_tick_index(game));
+    if (role != SG_NETC_ROLE_HOST && s->log_fp && s->log_path) {
+        /* a client's log is its session: the ticks it ran offline before joining are another timeline */
+        fclose(s->log_fp);
+        s->log_fp = fopen(s->log_path, "w");
+        s->log_started = 0;
+        if (s->lm_seat) memset(s->lm_seat, 0xff, s->lm_seats * sizeof *s->lm_seat);
+        s->lm_info[0] = 0;
+    }
     sg_log(sg_game_context(game), SG_LOG_INFO, "rollback: %s session, seat %u, %u input bytes, window %u, delay %s",
            role == SG_NETC_ROLE_HOST ? "host" : "client", local_slot, s->words * 4, rb_window(s->rb),
            s->cfg.input_delay < 0 ? "auto" : "fixed");
@@ -329,6 +355,7 @@ static void collect_hashes(rbm* s)
                 }
             }
             if (s->rb) rb_hash(s->rb, io->tick[k], io->gen[k], h);
+            if (s->lg_tick) { uint32_t li = (uint32_t)(io->tick[k] % RBM_LOG_HASHES); s->lg_tick[li] = io->tick[k] + 1; s->lg_hash[li] = h; }
         }
         io->pending = 0;
         io->n = 0;
@@ -504,6 +531,7 @@ static void record_hash(rbm* s, VkCommandBuffer cmd, uint64_t tick)
     p.dst = io->buf.address + (VkDeviceSize)io->n * 16;
     p.words = part; p.chunk = 0; p.base = 0; p.mode = 1;
     sg_cmd_dispatch(cmd, &s->hash_pipe, NULL, 0, &p, sizeof p, 1, 1, 1);
+    RBM_WROTE(cmd, io->buf.buffer, (VkDeviceSize)io->n * 16, 16);   /* the web build sees address stores only when told */
     sg_cmd_barrier(cmd);
     io->tick[io->n] = tick;
     io->gen[io->n] = rb_sim_generation(s->rb, tick);
@@ -689,6 +717,138 @@ static uint32_t seat_input(rbm* s, uint32_t seat, uint64_t tick, uint8_t* out)
     return f | (seat == s->rp_seat ? RB_SLOT_LOCAL : 0u);
 }
 
+static void meta_word(const char** c, char* out, size_t cap)
+{
+    while (**c == ' ') (*c)++;
+    size_t n = 0;
+    while (**c && **c != ' ' && **c != '\n' && **c != '\r') { if (n + 1 < cap) out[n++] = **c; (*c)++; }
+    out[n] = 0;
+    if (!strcmp(out, "-")) out[0] = 0;
+}
+
+static void replay_meta_line(rbm* s, const char* line)
+{
+    unsigned long long t; int used = 0;
+    if (line[0] == 'R') {
+        rbm_meta_seat m; memset(&m, 0, sizeof m);
+        if (sscanf(line, "R %llu %u %u %u %u %u%n", &t, &m.slot, &m.connected, &m.platform, &m.transport, &m.rtt, &used) != 6) return;
+        m.tick = t;
+        const char* c = line + used;
+        if (*c == ' ') c++;
+        size_t n = strcspn(c, "\r\n");
+        if (n >= sizeof m.name) n = sizeof m.name - 1;
+        memcpy(m.name, c, n); m.name[n] = 0;
+        if (s->rp_meta_n == s->rp_meta_cap) {
+            uint32_t cap = s->rp_meta_cap ? s->rp_meta_cap * 2 : 64;
+            rbm_meta_seat* d = realloc(s->rp_meta, cap * sizeof *d);
+            if (!d) return;
+            s->rp_meta = d; s->rp_meta_cap = cap;
+        }
+        s->rp_meta[s->rp_meta_n++] = m;
+    } else {
+        rbm_meta_info m; memset(&m, 0, sizeof m);
+        if (sscanf(line, "N %llu%n", &t, &used) != 1) return;
+        m.tick = t;
+        const char* c = line + used;
+        char w[192];
+        meta_word(&c, m.code, sizeof m.code);
+        meta_word(&c, w, sizeof w); m.room_state = (uint32_t)strtoul(w, NULL, 10);
+        meta_word(&c, w, sizeof w); m.flags = (uint32_t)strtoul(w, NULL, 10);
+        meta_word(&c, m.link, sizeof m.link);
+        if (s->rp_info_n == s->rp_info_cap) {
+            uint32_t cap = s->rp_info_cap ? s->rp_info_cap * 2 : 16;
+            rbm_meta_info* d = realloc(s->rp_info, cap * sizeof *d);
+            if (!d) return;
+            s->rp_info = d; s->rp_info_cap = cap;
+        }
+        s->rp_info[s->rp_info_n++] = m;
+    }
+}
+
+/* the live side: what the net session says now, logged when it changes */
+static void log_meta(rbm* s)
+{
+    uint32_t np = sg_game_max_players(s->g);
+    uint64_t t = sg_game_tick_index(s->g);
+    if (s->lm_seats < np) {
+        rbm_meta_seat* d = realloc(s->lm_seat, np * sizeof *d);
+        if (!d) return;
+        memset(d + s->lm_seats, 0xff, (np - s->lm_seats) * sizeof *d);   /* never logged: differs from anything */
+        s->lm_seat = d; s->lm_seats = np;
+    }
+    for (uint32_t k = 0; k < np; k++) {
+        sg_net_player_info p = { .size = sizeof p };
+        if (sg_net_player_info_get(s->g, k, &p) != SG_OK) continue;
+        rbm_meta_seat* o = &s->lm_seat[k];
+        int changed = o->connected != p.connected || o->platform != p.platform || o->transport != p.transport ||
+                      strncmp(o->name, p.name, sizeof o->name) != 0;
+        int rtt = o->rtt != p.rtt_ms && t >= o->tick + 60;
+        if (!changed && !rtt) continue;
+        o->tick = t; o->slot = k; o->connected = p.connected; o->platform = p.platform; o->transport = p.transport; o->rtt = p.rtt_ms;
+        snprintf(o->name, sizeof o->name, "%s", p.name);
+        for (char* c = o->name; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+        fprintf(s->log_fp, "R %llu %u %u %u %u %u %s\n", (unsigned long long)t, k, o->connected, o->platform, o->transport, o->rtt, o->name);
+    }
+    sg_net_info i = { .size = sizeof i };
+    if (sg_net_get_info(s->g, &i) == SG_OK) {
+        char b[256];
+        snprintf(b, sizeof b, "%s %u %u %s", i.code[0] ? i.code : "-", i.room_state, i.flags, i.link[0] ? i.link : "-");
+        for (char* c = b; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+        if (strcmp(b, s->lm_info)) {
+            snprintf(s->lm_info, sizeof s->lm_info, "%s", b);
+            fprintf(s->log_fp, "N %llu %s\n", (unsigned long long)t, b);
+        }
+    }
+}
+
+/* net_session.c: a replay answers the session queries from its log (the recorded seat's view) */
+int rbm_replay_player_info(sg_game* game, uint32_t slot, sg_net_player_info* p)
+{
+    rbm* s = get(game);
+    if (!s || !s->replay || !s->rp_meta_n) return 0;
+    uint64_t t = sg_game_tick_index(game);
+    const rbm_meta_seat* m = NULL;
+    for (uint32_t i = 0; i < s->rp_meta_n; i++)
+        if (s->rp_meta[i].slot == slot && s->rp_meta[i].tick <= t) m = &s->rp_meta[i];
+    if (!m) return 1;
+    p->connected = m->connected;
+    p->platform = m->platform;
+    p->transport = m->transport;
+    p->rtt_ms = m->rtt;
+    snprintf(p->name, sizeof p->name, "%s", m->name);
+    if (slot == 0 && s->rp_seat != 0) {
+        /* a client sees the host at its own round trip, over its own path */
+        for (uint32_t i = 0; i < s->rp_meta_n; i++)
+            if (s->rp_meta[i].slot == s->rp_seat && s->rp_meta[i].tick <= t) { p->rtt_ms = s->rp_meta[i].rtt; p->transport = s->rp_meta[i].transport; }
+    }
+    return 1;
+}
+
+int rbm_replay_net_info(sg_game* game, sg_net_info* i)
+{
+    rbm* s = get(game);
+    if (!s || !s->replay) return 0;
+    uint64_t t = sg_game_tick_index(game);
+    i->role = s->rp_seat == 0 ? 1 : 2;
+    i->state = SG_NET_STATE_CONNECTED;
+    i->local_slot = s->rp_seat;
+    uint32_t players = 0;
+    if (t >= s->rp_first && t < s->rp_first + s->rp_count)
+        for (uint32_t k = 0; k < s->rp_seats; k++) players += (s->rp_data[(size_t)(t - s->rp_first) * rp_stride(s) + 2 + (size_t)k * (1 + s->rp_words)] & RB_SLOT_CONNECTED) ? 1 : 0;
+    i->player_count = players ? players : 1;
+    const rbm_meta_info* m = NULL;
+    for (uint32_t k = 0; k < s->rp_info_n; k++) if (s->rp_info[k].tick <= t) m = &s->rp_info[k];
+    if (m) {
+        i->room_state = m->room_state;
+        i->flags = m->flags;
+        if (s->rp_seat == 0) {   /* the code and link are the host's to show */
+            snprintf(i->code, sizeof i->code, "%s", m->code);
+            snprintf(i->link, sizeof i->link, "%s", m->link);
+        }
+    }
+    return 1;
+}
+
 static int replay_load(rbm* s, const char* path)
 {
     FILE* f = fopen(path, "rb");
@@ -702,6 +862,7 @@ static int replay_load(rbm* s, const char* path)
     while (fgets(line, sizeof line, f)) {
         unsigned long long t, h;
         int used = 0;
+        if (line[0] == 'R' || line[0] == 'N') { replay_meta_line(s, line); continue; }
         if (sscanf(line, "%llu %llx%n", &t, &h, &used) != 2) continue;
         if (s->rp_count && t != prev + 1) break;   /* a gap ends the usable log */
         if (!s->rp_count) s->rp_first = t;
@@ -746,7 +907,11 @@ static void log_write(rbm* s, uint64_t limit)
     (void)seats;
     while (s->log_next < limit) {
         uint64_t t = s->log_next, h = 0;
-        if (!rb_hash_of(s->rb, t, &h) && t + 30 > limit) break;   /* its hash is still on its way */
+        uint32_t li = (uint32_t)(t % RBM_LOG_HASHES);
+        int have = s->lg_tick && s->lg_tick[li] == t + 1;
+        if (have) h = s->lg_hash[li];
+        if (!have && t + 30 > limit) break;   /* its hash is still on its way */
+        if (!have && s->role == RB_ROLE_CLIENT) { s->log_next++; continue; }   /* jumped over (a correction): never simulated here */
         fprintf(s->log_fp, "%llu %016llx", (unsigned long long)t, (unsigned long long)h);
         for (uint32_t k = 0; k < np; k++) {
             uint32_t f = seat_input(s, k, t, in) & ~(uint32_t)RB_SLOT_LOCAL;
@@ -825,7 +990,12 @@ static sg_result rbm_create(sg_game* game, const cJSON* project, void** state)
         s->st_hash = calloc(s->st_cap, sizeof *s->st_hash);
     } else s->st_every = 0;
     const char* lg = getenv("SGPU_ROLLBACK_LOG");
-    if (lg && lg[0]) s->log_fp = fopen(lg, "w");
+    if (lg && lg[0] && (s->log_fp = fopen(lg, "w"))) {
+        /* logging hashes every tick, offline ones too (a host's lobby before it hosts is part of the session) */
+        s->log_path = strdup(lg);
+        s->lg_tick = calloc(RBM_LOG_HASHES, sizeof *s->lg_tick);
+        s->lg_hash = calloc(RBM_LOG_HASHES, sizeof *s->lg_hash);
+    }
     const char* rp = getenv("SGPU_ROLLBACK_REPLAY");
     if (rp && rp[0]) {
         const char* seat = getenv("SGPU_ROLLBACK_REPLAY_SEAT");
@@ -855,6 +1025,7 @@ static void rbm_destroy(sg_game* game, void* state)
     if (s->st_every) { printf("SGPU_ROLLBACK_SELFTEST {\"checks\":%llu,\"mismatches\":%llu}\n", (unsigned long long)s->st_checks, (unsigned long long)s->st_mismatch); fflush(stdout); }
     free(s->st_tick); free(s->st_hash);
     if (s->log_fp) { log_write(s, s->log_next); fclose(s->log_fp); }
+    free(s->log_path); free(s->lg_tick); free(s->lg_hash); free(s->lm_seat); free(s->rp_meta); free(s->rp_info);
     free(s->rp_data);
     const char* rep = getenv("SGPU_ROLLBACK_REPORT");
     if (rep && rep[0] == '1' && s->rb) {
@@ -902,6 +1073,7 @@ static void rbm_update(sg_game* game, void* state, double dt)
             if (lim + w > gt) lim = gt > w ? gt - w : 0;
         }
         log_write(s, lim);
+        if (!s->replay) log_meta(s);
     }
     if (s->replay) {
         /* the recorded session's view for the replayed seat: host or client, its slot, the players connected */
@@ -950,7 +1122,7 @@ static void rbm_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
 
 static void rbm_begin_frame_(sg_game* game, rbm* s, VkCommandBuffer cmd)
 {
-    int online = s->role != RB_ROLE_OFFLINE || s->st_every || s->replay;
+    int online = s->role != RB_ROLE_OFFLINE || s->st_every || s->replay || s->log_fp;
     uint32_t due = sg_game_ticks_due(game);
     rb_plan plan;
     rb_frame_plan(s->rb, sg_time_seconds() * 1000.0, due, &plan);
@@ -1015,9 +1187,11 @@ rewind_done:
         char j[1024];
         rb_debug_json(s->rb, j, sizeof j);
         char* pl = strstr(j, "\"dg_in\"");
-        sg_log(sg_game_context(game), SG_LOG_INFO, "rollback trace: %.0f ms frame %llu game tick %llu frontier %llu due %u adjust %d stall %d %.300s",
+        sg_netc_stats ns; memset(&ns, 0, sizeof ns); ns.size = sizeof ns;
+        if (s->net) sg_netc_stats_get(s->net, &ns);
+        sg_log(sg_game_context(game), SG_LOG_INFO, "rollback trace: %.0f ms frame %llu game tick %llu frontier %llu due %u adjust %d stall %d net pk in %llu out %llu B in %llu out %llu %.300s",
                sg_time_seconds() * 1000.0, (unsigned long long)s->frames, (unsigned long long)sg_game_tick_index(game), (unsigned long long)rb_frontier(s->rb), due,
-               plan.tick_adjust, plan.stall, pl ? pl : "");
+               plan.tick_adjust, plan.stall, (unsigned long long)ns.packets_in, (unsigned long long)ns.packets_out, (unsigned long long)ns.bytes_in, (unsigned long long)ns.bytes_out, pl ? pl : "");
     }
     int32_t n = plan.stall ? 0 : (int32_t)due + plan.tick_adjust;
     if (n < 0) n = 0;
@@ -1146,7 +1320,7 @@ static void rbm_post_tick(sg_game* game, void* state, VkCommandBuffer cmd, uint6
     rbm* s = state;
     if (!s || !s->rb || sg_game_is_editing(game)) return;
     rb_simulated(s->rb, tick, sg_game_resimulating(game));
-    if ((s->role == RB_ROLE_OFFLINE && !s->st_every && !s->replay) || !s->slots || !s->ring.buffer) return;
+    if ((s->role == RB_ROLE_OFFLINE && !s->st_every && !s->replay && !s->log_fp) || !s->slots || !s->ring.buffer) return;
     ring_copy(s, cmd, tick + 1, 1);
     record_hash(s, cmd, tick);
 }

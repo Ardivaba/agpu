@@ -17,6 +17,7 @@
 #include "net/net_ws.h"
 #include "net/net_wsc.h"
 #include "net/net_config.h"
+#include "net/rollback_module.h"
 #include "game/module.h"
 #include "core/core.h"
 
@@ -1050,6 +1051,7 @@ SG_API sg_result sg_net_get_info(sg_game* game, sg_net_info* out)
         sg_netc_stats_get(n, &st);
         i.player_count = st.player_count;
     }
+    rbm_replay_net_info(game, &i);   /* a rollback replay: the recorded seat's view */
     memcpy(out, &i, size);
     return SG_OK;
 }
@@ -1076,6 +1078,7 @@ SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_pla
         if (host ? (slot && sg_netc_peer_stats(n, slot, &st) == SG_OK) : (slot == 0 && sg_netc_peer_stats(n, 0, &st) == SG_OK)) p.rtt_ms = st.rtt_ms;
         snprintf(p.name, sizeof p.name, "%s", name);
     }
+    rbm_replay_player_info(game, slot, &p);   /* a rollback replay: the recorded session's roster */
     memcpy(out, &p, size);
     return SG_OK;
 }

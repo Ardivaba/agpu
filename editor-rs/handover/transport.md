@@ -103,6 +103,13 @@ third party", "standalone first" principles). Not committed (the lead commits).
   state-sync mode), not net.c: test "datagrams beside 800 KB snapshots" (60/s each way, worst second 59/60). Datagrams
   are no longer charged to the snapshot bucket.
 
+## Round 7: the "LEFT after a catch-up burst" blocker
+
+- Not the burst itself (tests/net "catch-up burst": 1500 inputs + 1500 datagrams after a stall, all delivered). Fixed the
+  real gap: peers without a keepalive (WebRTC = browsers; a page's own link, now labelled WEBRTC instead of UDP) get at
+  least 20 s before a timeout (peer_timeout in net.c); UDP / relay peers keep 5 s + the keepalive thread.
+- Built: native runtime + web/build/sgpu.js. Android / iOS players need their rebuild to pick it up.
+
 ## Left / next
 
 1. Phone browsers on real devices: verify the "server with a real cert" path and the self-signed accept-once path.
