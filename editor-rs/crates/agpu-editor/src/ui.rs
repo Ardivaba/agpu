@@ -55,6 +55,8 @@ pub struct WidgetStates {
     /// Hue, saturation, value of each colour being picked (the hue survives a grey or black colour).
     hsv: HashMap<(ViewKey, String), [f64; 3]>,
     tracks: HashMap<(ViewKey, String), Rc<Cell<Bounds<Pixels>>>>,
+    /// `live` nodes: what their file held when it was last read (its time), and the picture on the GPU.
+    lives: HashMap<(ViewKey, String), (std::time::SystemTime, std::sync::Arc<gpui::RenderImage>)>,
     /// Sections the user opened or closed (the tree's `open` is only the start).
     sections: HashMap<(ViewKey, String), bool>,
     /// Every number on screen that can be scrubbed, by view and "id" or "id#index" (as of the last frame).
@@ -886,6 +888,27 @@ impl Shell {
                     None => div().h(px(height)).child(gpui::img(path).h(px(height)).object_fit(gpui::ObjectFit::Contain)).into_any_element(),
                 }
             }
+            // a picture that changes while it is looked at (a camera, a preview): `{"t": "live", "id", "path", "height", "aspect"}`.
+            // The file is read again whenever it has changed: u32 width, u32 height, then BGRA. Whoever makes it writes beside
+            // it and renames. One texture is kept, the last one is given back.
+            "live" => {
+                let key = (view.clone(), id.clone());
+                let path = text("path");
+                let time = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+                if let Some(time) = time.filter(|t| self.widgets.lives.get(&key).map(|l| l.0) != Some(*t)) {
+                    if let Some(frame) = std::fs::read(&path).ok().and_then(live_frame) {
+                        if let Some((_, old)) = self.widgets.lives.insert(key.clone(), (time, frame)) {
+                            let _ = window.drop_image(old); // or every frame stays in the atlas
+                        }
+                    }
+                }
+                let height = number("height").unwrap_or(240.0) as f32;
+                let frame = div().flex_none().rounded_md().overflow_hidden().bg(rgb(RAISED)).w(px(height * number("aspect").unwrap_or(1.0) as f32)).h(px(height));
+                match self.widgets.lives.get(&key) {
+                    Some((_, picture)) => frame.child(gpui::img(picture.clone()).size_full().object_fit(gpui::ObjectFit::Fill)).into_any_element(),
+                    None => frame.into_any_element(),
+                }
+            }
             "row" => div().flex().flex_row().items_center().gap(px(number("gap").unwrap_or(8.0) as f32)).children(children(self, window, cx)).into_any_element(),
             "scroll" => div().id(element_id(view, &id, "scroll")).flex().flex_col().gap(gap).max_h(px(260.)).overflow_y_scroll().children(children(self, window, cx)).into_any_element(),
             "text" => {
@@ -1389,4 +1412,16 @@ impl Shell {
                 .into_any_element(),
         }
     }
+}
+
+/// The picture a `live` node's file holds.
+fn live_frame(bytes: Vec<u8>) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    let side = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let (w, h) = (side(0)?, side(4)?);
+    let size = (w as usize).checked_mul(h as usize)?.checked_mul(4)?;
+    if w == 0 || h == 0 || w > 4096 || h > 4096 || bytes.len() != 8 + size {
+        return None;
+    }
+    let buffer = image::RgbaImage::from_raw(w, h, bytes[8..].to_vec())?;
+    Some(std::sync::Arc::new(gpui::RenderImage::new(smallvec::smallvec![image::Frame::new(buffer)])))
 }
