@@ -55,6 +55,10 @@ mod assets;
 mod camera;
 mod device_preview;
 mod docks;
+#[cfg(target_os = "macos")]
+mod drop_test;
+#[cfg(windows)]
+#[path = "drop_test_win.rs"]
 mod drop_test;
 mod export_panel;
 mod ext;
@@ -71,25 +75,49 @@ mod math;
 mod mobile_run;
 mod multiplayer;
 mod qr;
+#[cfg(target_os = "macos")]
 mod native_input;
+#[cfg(windows)]
+#[path = "native_input_win.rs"]
+mod native_input;
+#[cfg(target_os = "macos")]
+mod recorder;
+#[cfg(windows)]
+#[path = "recorder_win.rs"]
 mod recorder;
 mod scene_view;
 mod schema;
 mod shell;
 mod state;
+#[cfg(windows)]
+mod surface_win;
+mod sys;
 mod text_input;
 mod ui;
 mod welcome;
 
 use gpui::{App, Bounds, WindowBounds, WindowOptions, point, prelude::*, px, size};
+#[cfg(target_os = "macos")]
 use objc2::msg_send;
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
 use std::path::PathBuf;
 use std::time::Duration;
 
 gpui::actions!(agpu, [Quit]);
 
+/// Windows: what the system asks of an app that is closed from outside (the taskbar, a logout) goes through the
+/// window's close button, which asks about unsaved edits already (welcome::Root::should_close).
+#[cfg(not(target_os = "macos"))]
+pub fn terminate() {
+    project::request(project::Request::Quit);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn guard_terminate() {}
+
 /// AppKit's `terminate:` (what the Dock's Quit and a logout send; the `terminate` script verb).
+#[cfg(target_os = "macos")]
 pub fn terminate() {
     // SAFETY: the shared application, on the main thread
     unsafe {
@@ -101,6 +129,7 @@ pub fn terminate() {
 /// `applicationShouldTerminate:` for GPUI's application delegate, which has none: every way of ending the
 /// application that does not go through the editor's own quit (the Dock's Quit, a logout, `terminate:`) is held back
 /// while the scene has unsaved edits, and the editor asks Save / Discard / Cancel instead (welcome::Root).
+#[cfg(target_os = "macos")]
 extern "C-unwind" fn should_terminate(_: &AnyObject, _: objc2::runtime::Sel, _: *mut AnyObject) -> usize {
     use std::sync::atomic::Ordering::Relaxed;
     if project::TERMINATE_OK.load(Relaxed) || !project::DIRTY.load(Relaxed) {
@@ -112,6 +141,7 @@ extern "C-unwind" fn should_terminate(_: &AnyObject, _: objc2::runtime::Sel, _: 
     0 // NSTerminateCancel
 }
 
+#[cfg(target_os = "macos")]
 fn guard_terminate() {
     let Some(class) = objc2::runtime::AnyClass::get(c"GPUIApplicationDelegate") else {
         eprintln!("agpu-editor: no GPUIApplicationDelegate class: quitting from the Dock will not ask about unsaved edits");
@@ -209,6 +239,7 @@ fn options() -> (Options, Option<PathBuf>) {
 }
 
 fn main() {
+    sys::prepare_env();
     let (options, start) = options();
     let background = options.background;
     project::BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
@@ -222,8 +253,7 @@ fn main() {
             // exit() runs no Drop: the processes the editor started (a web server, net clients, an export) go first
             let children = project::child_processes();
             for pid in &children {
-                // SAFETY: plain kill(2) on our own child processes
-                unsafe { libc::kill(*pid as i32, libc::SIGTERM) };
+                sys::terminate(*pid);
             }
             if !children.is_empty() {
                 eprintln!("agpu-editor: stopped child processes {children:?}");
@@ -272,7 +302,17 @@ fn main() {
             .update(cx, |_, window, _| {
                 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
                 let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+                #[cfg(windows)]
+                if let RawWindowHandle::Win32(handle) = handle.as_raw() {
+                    let hwnd = handle.hwnd.get();
+                    println!("AGPU_WINDOW {hwnd}");
+                    shell::WINDOW_NUMBER.store(hwnd as u32, std::sync::atomic::Ordering::Relaxed);
+                    native_input::watch_window(hwnd);
+                    return;
+                }
+                #[cfg(target_os = "macos")]
                 let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+                #[cfg(target_os = "macos")]
                 // SAFETY: the handle is the window's live NSView, and this is the main thread
                 unsafe {
                     let ns_view = handle.ns_view.as_ptr() as *mut AnyObject;

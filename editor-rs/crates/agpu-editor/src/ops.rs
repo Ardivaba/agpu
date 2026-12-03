@@ -507,7 +507,7 @@ impl Shell {
         card = card.child(div().mt_2().flex().items_center().child(div().flex_1().text_xs().text_color(rgb(crate::shell::DIM)).child("Enter: the lit button    Esc: cancel")).child(row));
         // the whole window is behind the question: nothing under it takes the pointer, the game's native views included
         Some(
-            deferred(div().id("prompt-backdrop").occlude().absolute().top_0().left_0().size_full().bg(gpui::rgba(0x00000088)).flex().flex_col().items_center().child(div().h(px(120.)).flex_none()).child(card))
+            deferred(div().id("prompt-backdrop").occlude().absolute().top_0().left_0().size_full().bg(gpui::rgba(0x00000088)).flex().flex_col().items_center().child(div().h(px(120.)).flex_none()).child(card).child(crate::scene_view::overlay_marker()))
                 .with_priority(10)
                 .into_any_element(),
         )
@@ -567,7 +567,9 @@ impl Shell {
             title.push_str(" [read-only]");
         }
         window.set_window_title(&title);
+        #[cfg(target_os = "macos")]
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        #[cfg(target_os = "macos")]
         if let Ok(RawWindowHandle::AppKit(handle)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
             // SAFETY: the window's live NSView, on the main thread
             unsafe {

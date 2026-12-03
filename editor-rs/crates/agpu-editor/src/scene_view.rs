@@ -16,28 +16,53 @@ use crate::math::*;
 use crate::native_input::{self, Kind, Mods, Panel, Synthetic, ViewEvent};
 use crate::shell::{ACCENT, DIM, LINE, PANEL, RAISED, Shell, TEXT};
 use crate::state::TransformEdit;
-use gpui::{AnyElement, Context, NativeView, SharedString, Window, div, prelude::*, px, rgb, rgba as gpui_rgba};
+use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, px, rgb, rgba as gpui_rgba};
+#[cfg(target_os = "macos")]
+use gpui::NativeView;
+#[cfg(target_os = "macos")]
 use objc2::rc::Retained;
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
+#[cfg(target_os = "macos")]
 use objc2::msg_send;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 use std::cell::Cell;
+#[cfg(target_os = "macos")]
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Instant;
+
+#[cfg(windows)]
+pub use crate::surface_win::{Surface, overlay_marker, overlay_marker_passive};
+
+/// Marks an overlay of GPUI's (a menu, the palette, a question) so the viewports leave it visible and let it have
+/// the keyboard. Windows only: on macOS GPUI composites native views beneath its later elements by itself.
+#[cfg(not(windows))]
+pub fn overlay_marker() -> AnyElement {
+    div().into_any_element()
+}
+
+/// The same for an overlay that only shows something (a caption).
+#[cfg(not(windows))]
+pub fn overlay_marker_passive() -> AnyElement {
+    div().into_any_element()
+}
 
 const EDITOR: &str = "editor";
 const SELECTED: u32 = 0xff9f0a;
 
 /// A native surface the runtime presents into: an NSView (events into the queue) hosting a CAMetalLayer.
+#[cfg(target_os = "macos")]
 pub struct Surface {
     pub ns_view: Retained<AnyObject>,
     pub layer: Retained<AnyObject>,
     pub element: NativeView,
 }
 
+#[cfg(target_os = "macos")]
 impl Surface {
     /// Main thread; the view is new and in no hierarchy until GPUI attaches it.
     pub fn new(panel: Panel, window: &mut Window, cx: &mut gpui::App) -> Surface {
@@ -86,6 +111,7 @@ impl Surface {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Drop for Surface {
     fn drop(&mut self) {
         native_input::release();

@@ -108,7 +108,7 @@ fn is_asset(kind: Kind) -> bool {
 
 /// The export set of a project, from its files as they are now.
 pub fn export_set(project: &Path) -> Result<ExportSet> {
-    let project = project.canonicalize().unwrap_or_else(|_| project.to_path_buf());
+    let project = project.canonicalize().map(crate::plain_path).unwrap_or_else(|_| project.to_path_buf());
     let index = index::build_once(&project, false);
     let lock = Lock::load(&project)?;
     let (include, exclude) = project_file::export_patterns(&project)?;

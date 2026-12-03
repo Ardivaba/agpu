@@ -423,7 +423,7 @@ fn identity(spec: &Spec, base: &Path) -> String {
         Spec::Named => "*".into(),
         Spec::Path(path) => {
             let dir = expand_path(path, base);
-            format!("path:{}", dir.canonicalize().unwrap_or(dir).display())
+            format!("path:{}", dir.canonicalize().map(crate::plain_path).unwrap_or(dir).display())
         }
         git => git.to_string(),
     }
@@ -436,7 +436,7 @@ pub fn resolve(project: &Path) -> Resolution {
 }
 
 pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
-    let project = project.canonicalize().unwrap_or_else(|_| project.to_path_buf());
+    let project = project.canonicalize().map(crate::plain_path).unwrap_or_else(|_| project.to_path_buf());
     let mut out = Resolution { project: project.clone(), ..Default::default() };
     let file = match ProjectFile::load(&project) {
         Ok(file) => file,
@@ -544,7 +544,7 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
                 };
                 place = found_in;
                 hides = copies[1..].iter().map(|(_, dir)| dir.clone()).collect();
-                let dir = dir.canonicalize().unwrap_or(dir);
+                let dir = dir.canonicalize().map(crate::plain_path).unwrap_or(dir);
                 match read_library(&dir, Some(&want.name)) {
                     Ok(lib_file) => (dir, lib_file, None, None),
                     Err(e) => {
@@ -556,7 +556,7 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
             Spec::Named => unreachable!(),
             Spec::Path(path) => {
                 let dir = expand_path(path, &want.base);
-                let dir = dir.canonicalize().unwrap_or(dir);
+                let dir = dir.canonicalize().map(crate::plain_path).unwrap_or(dir);
                 match read_library(&dir, Some(&want.name)) {
                     Ok(lib_file) => (dir, lib_file, None, None),
                     Err(e) => {

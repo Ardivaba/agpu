@@ -781,12 +781,8 @@ impl Shell {
             t.slowest_ms,
             a.thumbs.pending(),
             a.counters.actions,
-            {
-                // the process's peak resident memory (bytes on macOS)
-                let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-                unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
-                usage.ru_maxrss as f64 / (1 << 20) as f64
-            },
+            // the process's peak resident memory
+            crate::sys::peak_memory_mb(),
             a.prefs.folder,
             a.selected,
             a.status.as_ref().map(|s| s.0.clone()).unwrap_or_default(),

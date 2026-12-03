@@ -6,7 +6,12 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-env-changed=SGPU_LIB_DIR");
     let dir = std::env::var_os("SGPU_LIB_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../build").canonicalize().expect("build/ of the repository: run `node build.mjs` first")
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../build").canonicalize().expect("build/ of the repository: run `node build.mjs` first");
+        // Windows: canonicalize gives a verbatim path (\\?\C:\...), which the linker does not take
+        match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            Some(plain) => PathBuf::from(plain),
+            None => dir,
+        }
     });
     println!("cargo:rustc-link-search=native={}", dir.display());
     println!("cargo:rustc-link-lib=dylib=sgpu");

@@ -16,7 +16,8 @@ import venv
 
 
 def environment(path):
-    python = os.path.join(path, "bin", "python")
+    # a venv keeps its interpreter in bin/ on macOS and Linux, Scripts\ on Windows
+    python = os.path.join(path, "Scripts", "python.exe") if os.name == "nt" else os.path.join(path, "bin", "python")
     if not os.path.exists(python):
         print("creating %s" % path)
         venv.EnvBuilder(with_pip=True).create(path)

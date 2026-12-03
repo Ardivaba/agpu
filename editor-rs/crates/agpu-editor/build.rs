@@ -1,10 +1,15 @@
 // The binary finds build/libsgpu.dylib of this checkout through an rpath (a packaged editor ships the library beside
 // itself), and links src/recorder.m (the recorder: Metal + AVFoundation, ScreenCaptureKit as its fallback; Objective-C compiled here with clang).
-use std::path::PathBuf;
+// Windows: no rpath and no recorder; sgpu.dll is copied beside the exe instead.
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
     let dir = std::env::var("DEP_AGPU_LIBDIR").expect("the agpu crate passes libsgpu's folder on");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        windows(Path::new(&dir));
+        return;
+    }
     println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{dir}");
 
     println!("cargo:rerun-if-changed=src/recorder.m");
@@ -25,5 +30,17 @@ fn main() {
     println!("cargo:rustc-link-lib=static=agpu_recorder");
     for framework in ["ScreenCaptureKit", "AVFoundation", "CoreMedia", "CoreVideo", "CoreGraphics", "ImageIO", "Foundation", "Metal", "QuartzCore", "AppKit"] {
         println!("cargo:rustc-link-lib=framework={framework}");
+    }
+}
+
+/// Copies sgpu.dll into the profile folder (target/<profile>/, the parent of OUT_DIR's `build` ancestor) so the exe
+/// finds it.
+fn windows(dir: &Path) {
+    let dll = dir.join("sgpu.dll");
+    println!("cargo:rerun-if-changed={}", dll.display());
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let Some(profile) = out.ancestors().find(|a| a.file_name().is_some_and(|n| n == "build")).and_then(Path::parent) else { return };
+    if let Err(e) = std::fs::copy(&dll, profile.join("sgpu.dll")) {
+        println!("cargo:warning=copying {} to {}: {e}", dll.display(), profile.display());
     }
 }

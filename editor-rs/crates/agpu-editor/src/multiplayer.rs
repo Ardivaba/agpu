@@ -78,13 +78,8 @@ struct SgGameStats {
 
 mod api {
     use super::*;
-    unsafe extern "C" {
-        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    }
-    const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
     fn find(name: &std::ffi::CStr) -> *mut c_void {
-        // SAFETY: dlsym with a nul-terminated name
-        unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) }
+        crate::sys::engine_symbol(name)
     }
     macro_rules! entry {
         ($fn_name:ident, $symbol:literal, fn($($arg:ident: $ty:ty),*) $(-> $ret:ty)?) => {
@@ -507,7 +502,20 @@ fn dirs_home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
+/// This PC's address on the local network: the address the route to the internet leaves from (a UDP "connect" sends
+/// nothing; it only picks the interface).
+#[cfg(windows)]
+pub fn lan_ip() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified() => Some(ip.to_string()),
+        _ => None,
+    }
+}
+
 /// This Mac's address on the local network (the first IPv4 address of an up, non-loopback interface).
+#[cfg(unix)]
 pub fn lan_ip() -> Option<String> {
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills a list we free below

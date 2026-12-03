@@ -47,6 +47,17 @@ _wire_in = os.fdopen(os.dup(0), "rb")
 _wire_out = os.fdopen(os.dup(1), "wb")
 os.dup2(2, 1)                       # anything else that writes to stdout (print, C libraries) lands in the log
 sys.stdout = sys.stderr
+if os.name == "nt":
+    # Windows: while the reader blocks in ReadFile on the pipe, a DLL that starts its own C runtime (numpy, OpenCV,
+    # anything with a static CRT) calls GetFileType on the standard input handle, which waits for that read: the
+    # import hangs for good. The wire has its own duplicate; the process's standard input becomes NUL.
+    import ctypes
+    import msvcrt
+    _null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(_null, 0)
+    os.close(_null)
+    ctypes.windll.kernel32.SetStdHandle(-10, msvcrt.get_osfhandle(0))   # STD_INPUT_HANDLE
+    sys.stdin = open(os.devnull)
 _write_lock = threading.Lock()
 
 
@@ -211,12 +222,16 @@ def add_environments(dirs):
     candidates = [os.environ["AGPU_PYTHON_ENV"]] if os.environ.get("AGPU_PYTHON_ENV") else []
     candidates += [os.path.join(dir, ".venv") for dir in dirs]
     for venv in candidates:
-        for packages in glob.glob(os.path.join(venv, "lib", "python*", "site-packages")):
+        # Windows venvs have Lib\site-packages (no version folder: a venv there belongs to the Python that made it)
+        found = glob.glob(os.path.join(venv, "lib", "python*", "site-packages"))
+        if os.name == "nt":
+            found += [p for p in [os.path.join(venv, "Lib", "site-packages")] if os.path.isdir(p) and p not in found]
+        for packages in found:
             if packages in _site_dirs:
                 continue
             _site_dirs.add(packages)
             made_for = os.path.basename(os.path.dirname(packages))
-            if made_for != wanted:
+            if os.name != "nt" and made_for != wanted:
                 log("warning: %s was made for %s, the host runs %s: compiled packages may not load" % (venv, made_for, wanted))
             site.addsitedir(packages)
             log("packages from %s" % packages)

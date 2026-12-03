@@ -52,10 +52,7 @@ impl Drop for DeviceRun {
 /// itself, which takes seconds. A thread waits for it (killed after 60 s); the editor never blocks on it, and a
 /// runner outlives an editor that quits meanwhile, finishing its own clean-up.
 fn stop_patiently(child: &mut Child) {
-    unsafe extern "C" {
-        fn kill(pid: i32, signal: i32) -> i32;
-    }
-    unsafe { kill(child.id() as i32, 15) };
+    crate::sys::terminate(child.id());
     // the Child moves to the thread (a placeholder that has exited stays behind)
     let mut owned = std::mem::replace(child, Command::new("/usr/bin/true").spawn().expect("/usr/bin/true"));
     std::thread::spawn(move || {

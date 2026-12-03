@@ -9,7 +9,10 @@ use crate::protocol::{BusError, Message, RpcResult, decode, encode};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
@@ -21,9 +24,20 @@ static LIVE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 /// Kills every host process any hub of this process still has. For a signal handler's thread, before exiting.
 pub fn kill_all_hosts() {
     for pid in LIVE.lock().unwrap().drain(..) {
-        // SAFETY: plain signal to a process group this process created and has not reaped.
-        unsafe { libc::killpg(pid as i32, libc::SIGKILL) };
+        kill_group(pid);
     }
+}
+
+/// Kills a host and everything it started: its process group (Unix), its process tree (Windows).
+#[cfg(unix)]
+fn kill_group(pid: u32) {
+    // SAFETY: plain signal to a process group this process created and has not reaped.
+    unsafe { libc::killpg(pid as i32, libc::SIGKILL) };
+}
+#[cfg(windows)]
+fn kill_group(pid: u32) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = Command::new("taskkill").args(["/F", "/T", "/PID", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).status();
 }
 
 fn reaped(pid: u32) {
@@ -59,7 +73,11 @@ pub(crate) struct HostConn {
 impl HostConn {
     /// Starts the process (in its own process group, so its children can be stopped with it) and its threads.
     pub fn spawn(key: &str, mut command: Command, hub: Weak<Inner>, trace: bool) -> std::io::Result<Arc<HostConn>> {
-        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(unix)]
+        command.process_group(0);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window per host
         let mut child = command.spawn()?;
         LIVE.lock().unwrap().push(child.id());
         let (mut stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
@@ -208,8 +226,7 @@ impl HostConn {
         self.down.store(true, Ordering::SeqCst);
         let mut child = self.child.lock().unwrap();
         if child.1.is_none() {
-            // SAFETY: plain signal to the group this hub created (pgid = the child's pid, not yet reaped).
-            unsafe { libc::killpg(self.pid as i32, libc::SIGKILL) };
+            kill_group(self.pid);
             child.1 = child.0.wait().ok();
             reaped(self.pid);
         }
@@ -219,8 +236,7 @@ impl HostConn {
     pub fn crash(&self) {
         let child = self.child.lock().unwrap();
         if child.1.is_none() {
-            // SAFETY: as in `kill`.
-            unsafe { libc::killpg(self.pid as i32, libc::SIGKILL) };
+            kill_group(self.pid);
         }
     }
 

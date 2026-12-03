@@ -87,7 +87,7 @@ pub fn detect(path: &Path) -> Result<ProjectInfo, String> {
             _ => return Err(format!("{shown} is a file. A project is a folder with a project.json or a scene.json.")),
         }
     };
-    let root = folder.canonicalize().map_err(|e| format!("{shown} cannot be read: {e}"))?;
+    let root = folder.canonicalize().map(crate::sys::plain).map_err(|e| format!("{shown} cannot be read: {e}"))?;
     let project_file = root.join("project.json");
     if !project_file.is_file() {
         if root.join("scene.json").is_file() {
@@ -154,8 +154,8 @@ pub fn resolve_scene(info: &ProjectInfo, arg: &str) -> Result<(usize, Option<Pat
     }
     let file = if Path::new(arg).is_absolute() { PathBuf::from(arg) } else { info.root.join(arg) };
     if file.is_file() {
-        let file = file.canonicalize().unwrap_or(file);
-        if let Some(index) = info.scenes.iter().position(|(_, f)| f.canonicalize().ok().as_deref() == Some(file.as_path())) {
+        let file = file.canonicalize().map(crate::sys::plain).unwrap_or(file);
+        if let Some(index) = info.scenes.iter().position(|(_, f)| f.canonicalize().map(crate::sys::plain).ok().as_deref() == Some(file.as_path())) {
             return Ok((index, None));
         }
         return Ok((info.scene, Some(file)));
@@ -317,7 +317,7 @@ pub fn ago(opened: u64) -> String {
 /// The repository this editor was built from (examples, templates, hosts, SDKs live in it).
 pub fn repo() -> PathBuf {
     let built_from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    built_from.canonicalize().unwrap_or(built_from)
+    built_from.canonicalize().map(crate::sys::plain).unwrap_or(built_from)
 }
 
 fn examples_dir() -> PathBuf {
@@ -578,7 +578,7 @@ pub fn create(new: &NewProject) -> Result<PathBuf, String> {
             let mut user = read_user(&dir);
             user.new_location = Some(new.location.clone());
             write_user(&dir, &user);
-            Ok(folder.canonicalize().unwrap_or(folder))
+            Ok(folder.canonicalize().map(crate::sys::plain).unwrap_or(folder))
         }
         Err(why) => {
             if existed {
@@ -780,11 +780,7 @@ pub fn command(id: &str, info: &ProjectInfo) -> bool {
 
 /// The host processes (and anything else) this editor started that are still alive: its child process ids.
 pub fn child_processes() -> Vec<u32> {
-    let out = std::process::Command::new("pgrep").args(["-P", &std::process::id().to_string()]).output();
-    let mut pids: Vec<u32> = out.map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().parse().ok()).collect()).unwrap_or_default();
-    // pgrep itself was a child while it ran
-    pids.retain(|pid| unsafe { libc::kill(*pid as i32, 0) } == 0);
-    pids
+    crate::sys::child_processes()
 }
 
 pub fn background() -> bool {
@@ -823,7 +819,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("agpu-projects-unit-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.canonicalize().unwrap()
+        dir.canonicalize().map(crate::sys::plain).unwrap()
     }
 
     #[test]

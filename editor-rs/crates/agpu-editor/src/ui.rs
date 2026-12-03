@@ -275,7 +275,7 @@ impl Shell {
         Some(
             deferred(
                 div().absolute().left_0().right_0().bottom(px(44.)).flex().justify_center().child(
-                    div().px_4().py_2().rounded_lg().bg(rgba(0x0d1117e8)).border_1().border_color(rgb(ACCENT)).text_color(rgb(TEXT)).text_size(px(18.)).font_weight(gpui::FontWeight::BOLD).child(SharedString::from(text.clone())),
+                    div().relative().px_4().py_2().rounded_lg().bg(rgba(0x0d1117e8)).border_1().border_color(rgb(ACCENT)).text_color(rgb(TEXT)).text_size(px(18.)).font_weight(gpui::FontWeight::BOLD).child(SharedString::from(text.clone())).child(crate::scene_view::overlay_marker_passive()),
                 ),
             )
             .with_priority(5)
@@ -640,7 +640,7 @@ impl Shell {
                     cx.notify();
                 }
             }));
-        deferred(gpui::anchored().position(position).anchor(if flip { gpui::Anchor::BottomLeft } else { gpui::Anchor::TopLeft }).snap_to_window_with_margin(px(6.)).child(panel)).with_priority(4).into_any_element()
+        deferred(gpui::anchored().position(position).anchor(if flip { gpui::Anchor::BottomLeft } else { gpui::Anchor::TopLeft }).snap_to_window_with_margin(px(6.)).child(div().relative().child(panel).child(crate::scene_view::overlay_marker()))).with_priority(4).into_any_element()
     }
 
     /// The open list of a dropdown or a picker as a popup: the options the typed filter leaves, the row the arrows

@@ -8,9 +8,13 @@ use gpui::{
     AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, KeyUpEvent, NativeView, Pixels, RenderImage, SharedString, Window,
     deferred, div, prelude::*, px, rgb, size,
 };
+#[cfg(target_os = "macos")]
 use objc2::encode::{Encode, Encoding};
+#[cfg(target_os = "macos")]
 use objc2::rc::{Allocated, Retained};
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
+#[cfg(target_os = "macos")]
 use objc2::{class, msg_send};
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -22,6 +26,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+#[cfg(target_os = "macos")]
 #[link(name = "QuartzCore", kind = "framework")]
 unsafe extern "C" {}
 
@@ -43,12 +48,15 @@ struct CGRect {
     origin: CGPoint,
     size: CGSize,
 }
+#[cfg(target_os = "macos")]
 unsafe impl Encode for CGSize {
     const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
 }
+#[cfg(target_os = "macos")]
 unsafe impl Encode for CGPoint {
     const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
 }
+#[cfg(target_os = "macos")]
 unsafe impl Encode for CGRect {
     const ENCODING: Encoding = Encoding::Struct("CGRect", &[CGPoint::ENCODING, CGSize::ENCODING]);
 }
@@ -186,10 +194,7 @@ pub struct Shell {
 }
 
 fn cpu_seconds() -> f64 {
-    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
-    let t = |tv: libc::timeval| tv.tv_sec as f64 + tv.tv_usec as f64 / 1e6;
-    t(usage.ru_utime) + t(usage.ru_stime)
+    crate::sys::cpu_seconds()
 }
 
 fn percentile(values: &[f64], p: f64) -> f64 {
@@ -862,6 +867,7 @@ impl Shell {
             match verb {
                 // window:hide (ordered out: no window frames, as a fully covered window), window:minimize, window:show
                 // (tests of the forced frames: the script and a recording must go on)
+                #[cfg(target_os = "macos")]
                 "window" => {
                     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
                     if let Ok(RawWindowHandle::AppKit(handle)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
@@ -1012,6 +1018,7 @@ impl Shell {
                 "restart" => self.extensions.restart_host(rest),
                 "resize" => {
                     let (w, h) = crate::parse_size(rest);
+                    #[cfg(target_os = "macos")]
                     if self.options.background {
                         // a background window shows only as a sliver at the screen's right edge, and macOS stops
                         // drawing a window that is fully covered: keep its right edge where it is
@@ -1151,6 +1158,8 @@ impl Shell {
             div().absolute().top(px(70.)).left_0().w_full().flex().justify_center().child(
                 div()
                     .occlude()
+                    .relative()
+                    .child(crate::scene_view::overlay_marker())
                     .w(px(560.))
                     .flex()
                     .flex_col()
@@ -1174,6 +1183,19 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // one frame: the test script, what the extensions said, the game, then the window's elements
         let frame_start = Instant::now();
+        // Windows: a viewport's child window whose element was not painted in the last frame is hidden
+        // and GPUI's overlays of the last frame are cut out of them
+        #[cfg(windows)]
+        {
+            let overlays = crate::surface_win::take_overlays();
+            let keys_to_gpui = crate::surface_win::take_keys_wanted();
+            for surface in self.surface.iter().chain(self.scene.surface.iter()) {
+                surface.end_frame(&overlays);
+                if keys_to_gpui {
+                    crate::native_input::give_keys_back(&surface.ns_view);
+                }
+            }
+        }
         if self.flush_field_events() {
             // Escape in a text box: the keyboard goes back to the window
             window.focus(&self.focus, cx);
@@ -1229,6 +1251,7 @@ impl Render for Shell {
                     }) else {
                         break;
                     };
+                    #[cfg(target_os = "macos")]
                     if let Some(view) = draw {
                         // outside every GPUI update: AppKit's own path for a synchronous frame (GPUI's displayLayer:
                         // takes a drawable from the layer and presents it, display link or not), so the window's

@@ -34,7 +34,7 @@ pub struct Config {
 impl Config {
     pub fn new(project: impl Into<PathBuf>) -> Config {
         let project: PathBuf = project.into();
-        let project = project.canonicalize().unwrap_or(project);
+        let project = project.canonicalize().map(crate::plain_path).unwrap_or(project);
         Config { project, cache: default_cache(), job_timeout: Duration::from_secs(1800), offline: false }
     }
 
@@ -1233,7 +1233,7 @@ impl Registry {
     /// A path as the lock writes it: project-relative with `/`.
     pub fn rel(&self, path: &str) -> String {
         let p = Path::new(path);
-        let p = if p.is_absolute() { p.canonicalize().unwrap_or_else(|_| p.to_path_buf()) } else { p.to_path_buf() };
+        let p = if p.is_absolute() { p.canonicalize().map(crate::plain_path).unwrap_or_else(|_| p.to_path_buf()) } else { p.to_path_buf() };
         let rel = p.strip_prefix(&self.config.project).unwrap_or(&p);
         rel.components().filter_map(|c| if let Component::Normal(n) = c { Some(n.to_string_lossy().into_owned()) } else { None }).collect::<Vec<_>>().join("/")
     }

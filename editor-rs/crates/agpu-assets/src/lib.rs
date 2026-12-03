@@ -22,3 +22,12 @@ pub mod index;
 pub use contract::{Backend, Item, License, Listing, PluginDecl};
 pub use registry::{Config, Registry};
 pub use sources::{SourceEvent, Sources};
+
+/// A canonical path without Windows' verbatim prefix (`\\?\C:\...`), which the engine, scripts and runtimes given it
+/// do not all take.
+pub fn plain_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC\\") => std::path::PathBuf::from(rest),
+        _ => path,
+    }
+}

@@ -1246,7 +1246,7 @@ impl Shell {
                         cx.notify();
                     }),
                 )
-                .child(list);
+                .child(list.child(crate::scene_view::overlay_marker()));
             out.push(deferred(backdrop).with_priority(3).into_any_element());
         }
         if let Some(confirm) = &self.assets.confirm {
@@ -1283,7 +1283,7 @@ impl Shell {
                             cx.notify();
                         }))),
                 );
-            out.push(deferred(div().absolute().inset_0().occlude().bg(rgba(0x00000066)).flex().items_center().justify_center().child(dialog)).with_priority(4).into_any_element());
+            out.push(deferred(div().absolute().inset_0().occlude().bg(rgba(0x00000066)).flex().items_center().justify_center().child(dialog).child(crate::scene_view::overlay_marker())).with_priority(4).into_any_element());
         }
         if let Some(rel) = self.assets.zoom.clone() {
             let path = self.assets.abs(&rel);
@@ -1307,7 +1307,8 @@ impl Shell {
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.assets.zoom = None;
                     cx.notify();
-                }));
+                }))
+                .child(crate::scene_view::overlay_marker());
             out.push(deferred(layer).with_priority(4).into_any_element());
         }
         out

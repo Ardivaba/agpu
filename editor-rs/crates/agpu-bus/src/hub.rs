@@ -665,7 +665,7 @@ impl Inner {
             }
         }
         let env: Vec<(String, String)> = def.env.iter().map(|(k, v)| (k.clone(), self.hosts_cfg.expand(v, &self.project, Some(plugin)))).collect();
-        let out = Command::new(&words[0])
+        let out = crate::manifest::program(&words[0])
             .args(&words[1..])
             .envs(env)
             .current_dir(&plugin.dir)
@@ -708,7 +708,7 @@ impl Inner {
             let fail = |e: String| format!("setting up `{}` failed (`{}`): {e}", plugin.id, words.join(" "));
             std::fs::create_dir_all(stamp.parent().unwrap()).map_err(|e| fail(e.to_string()))?;
             let cwd = step.cwd.as_ref().map(expand).map(PathBuf::from).unwrap_or(plugin.dir.clone());
-            let out = Command::new(&words[0]).args(&words[1..]).current_dir(cwd).stdin(Stdio::null()).output().map_err(|e| fail(e.to_string()))?;
+            let out = crate::manifest::program(&words[0]).args(&words[1..]).current_dir(cwd).stdin(Stdio::null()).output().map_err(|e| fail(e.to_string()))?;
             if !out.status.success() {
                 let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
                 let lines: Vec<&str> = all.lines().collect();
@@ -744,7 +744,7 @@ impl Inner {
         let some = plugins.first().cloned();
         let expand = |w: &String| self.hosts_cfg.expand(w, &self.project, some.as_deref());
         let words: Vec<String> = def.command.iter().map(expand).collect();
-        let mut command = Command::new(&words[0]);
+        let mut command = crate::manifest::program(&words[0]);
         command.args(&words[1..]);
         command.env("AGPU_PROJECT", &self.project).env("AGPU_HOST", &eco).env("AGPU_BUS_PROTOCOL", PROTOCOL.to_string());
         for (name, value) in &def.env {
@@ -1116,7 +1116,7 @@ impl Hub {
     /// Fails only when hosts.json cannot be read.
     pub fn start(config: HubConfig) -> Result<Hub, String> {
         let hosts_cfg = HostsConfig::load(&config.hosts_json)?;
-        let project = config.project.canonicalize().unwrap_or_else(|_| config.project.clone());
+        let project = config.project.canonicalize().map(crate::manifest::plain).unwrap_or_else(|_| config.project.clone());
         let (found, mut problems) = match &config.plugins {
             Some(list) => (list.clone(), Vec::new()),
             None => discover(&project),

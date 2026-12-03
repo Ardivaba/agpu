@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 pub fn home() -> PathBuf {
     match std::env::var_os("AGPU_HOME").filter(|d| !d.is_empty()) {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".agpu"),
+        // (Windows has no HOME unless a shell set one: the profile folder)
+        None => PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default()).join(".agpu"),
     }
 }
 
@@ -27,7 +28,7 @@ pub fn shipped() -> PathBuf {
         Some(dir) => PathBuf::from(dir),
         None => {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libraries");
-            dir.canonicalize().unwrap_or(dir)
+            dir.canonicalize().map(crate::plain_path).unwrap_or(dir)
         }
     }
 }

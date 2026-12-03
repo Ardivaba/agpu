@@ -3,5 +3,8 @@
 fn main() {
     let dir = std::env::var("DEP_SGPU_LIBDIR").expect("agpu-sys sets its lib folder");
     println!("cargo:libdir={dir}");
-    println!("cargo:rustc-link-arg-examples=-Wl,-rpath,{dir}");
+    // Windows has no rpath: sgpu.dll is found beside the exe or on PATH
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        println!("cargo:rustc-link-arg-examples=-Wl,-rpath,{dir}");
+    }
 }

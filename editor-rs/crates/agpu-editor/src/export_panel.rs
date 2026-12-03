@@ -104,9 +104,7 @@ impl Drop for ExportState {
 
 /// SIGTERM (the server exits 0 on it), then a kill if it is still there.
 pub(crate) fn stop(child: &mut Child) {
-    unsafe {
-        libc_kill(child.id() as i32, 15);
-    }
+    crate::sys::terminate(child.id());
     for _ in 0..20 {
         if matches!(child.try_wait(), Ok(Some(_))) {
             return;
@@ -115,11 +113,6 @@ pub(crate) fn stop(child: &mut Child) {
     }
     let _ = child.kill();
     let _ = child.wait();
-}
-
-unsafe extern "C" {
-    #[link_name = "kill"]
-    fn libc_kill(pid: i32, signal: i32) -> i32;
 }
 
 /// Each line of the child's stdout (and stderr) into a channel.

@@ -83,7 +83,7 @@ impl Plugin {
         if eco.is_empty() {
             return Err(format!("{}: `host` is missing: which host runs it (a key of hosts.json, like \"python\")", path.display()));
         }
-        let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        let dir = dir.canonicalize().map(plain).unwrap_or_else(|_| dir.to_path_buf());
         Ok(Plugin { id: manifest.id.clone(), eco: eco.to_string(), dir, manifest, raw })
     }
 
@@ -249,7 +249,7 @@ impl HostsConfig {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let dir = path.parent().unwrap_or(Path::new("."));
         let mut config = Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        config.dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        config.dir = dir.canonicalize().map(plain).unwrap_or_else(|_| dir.to_path_buf());
         Ok(config)
     }
 
@@ -278,7 +278,7 @@ impl HostsConfig {
         if let Some(p) = plugin {
             s = s.replace("{plugin}", &p.dir.to_string_lossy()).replace("{id}", p.local_id()).replace("{cache}", &p.cache().to_string_lossy());
         }
-        if let (Some(rest), Some(home)) = (s.strip_prefix("~/"), std::env::var_os("HOME")) {
+        if let (Some(rest), Some(home)) = (s.strip_prefix("~/"), std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))) {
             s = Path::new(&home).join(rest).to_string_lossy().into_owned();
         }
         s
@@ -324,7 +324,17 @@ impl HostsConfig {
     }
 }
 
+/// A canonical path without Windows' verbatim prefix (`\\?\C:\...`), which scripts and runtimes given it as an
+/// argument do not all take.
+pub fn plain(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 /// The file a program name resolves to: a path as is, a bare name through PATH.
+#[cfg(not(windows))]
 pub fn which(program: &str) -> Option<PathBuf> {
     if program.contains('/') {
         return Path::new(program).is_file().then(|| PathBuf::from(program));
@@ -332,8 +342,102 @@ pub fn which(program: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join(program)).find(|p| p.is_file())
 }
 
+/// The file a program name resolves to, the way a Windows shell finds it: PATHEXT's extensions (`npm` is npm.cmd),
+/// and `python3` / `python` as a real interpreter (AGPU_PYTHON, else the `py` launcher's Python 3, else one on PATH
+/// that is not the Store's stub in WindowsApps).
+#[cfg(windows)]
+pub fn which(program: &str) -> Option<PathBuf> {
+    const EXTENSIONS: [&str; 4] = [".exe", ".cmd", ".bat", ".com"];
+    let with_extensions = |base: &Path| -> Option<PathBuf> {
+        if base.extension().is_some() && base.is_file() {
+            return Some(base.to_path_buf());
+        }
+        EXTENSIONS.iter().map(|e| PathBuf::from(format!("{}{e}", base.display()))).find(|p| p.is_file())
+    };
+    if program.contains('/') || program.contains('\\') {
+        return with_extensions(Path::new(program));
+    }
+    let python = matches!(program, "python3" | "python");
+    if python {
+        static PYTHON: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        let found = PYTHON.get_or_init(|| {
+            if let Some(p) = std::env::var_os("AGPU_PYTHON").map(PathBuf::from).filter(|p| p.is_file()) {
+                return Some(p);
+            }
+            let out = Command::new("py").args(["-3", "-c", "import sys; print(sys.executable)"]).stdin(Stdio::null()).output().ok()?;
+            let exe = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+            (out.status.success() && exe.is_file()).then_some(exe)
+        });
+        if found.is_some() {
+            return found.clone();
+        }
+    }
+    std::env::split_paths(search_path())
+        .filter(|dir| !(python && dir.to_string_lossy().contains("WindowsApps")))
+        .find_map(|dir| with_extensions(&dir.join(program)))
+}
+
+/// The PATH to search and to give hosts: the process's own, then the folders of the user's and the machine's PATH in
+/// the registry that it lacks. A runtime installed after the editor's parent (a shell, Explorer) started is on the
+/// registry's PATH only, and `npm` needs `node` on the PATH it runs with.
+#[cfg(windows)]
+fn search_path() -> &'static std::ffi::OsStr {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        use std::os::windows::process::CommandExt;
+        let own = std::env::var_os("PATH").unwrap_or_default();
+        let mut dirs: Vec<PathBuf> = std::env::split_paths(&own).collect();
+        let keys = [r"HKCU\Environment", r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"];
+        for key in keys {
+            let Ok(out) = Command::new("reg").args(["query", key, "/v", "Path"]).stdin(Stdio::null()).creation_flags(0x0800_0000).output() else { continue };
+            let text = String::from_utf8_lossy(&out.stdout);
+            // "    Path    REG_EXPAND_SZ    C:\a;%USERPROFILE%\b"
+            let Some(value) = text.lines().find_map(|l| l.split_once("REG_EXPAND_SZ").or_else(|| l.split_once("REG_SZ")).map(|(_, v)| v.trim().to_string())) else { continue };
+            for dir in value.split(';').filter(|d| !d.is_empty()) {
+                let dir = PathBuf::from(expand(dir));
+                if !dirs.iter().any(|d| d.as_os_str().eq_ignore_ascii_case(dir.as_os_str())) {
+                    dirs.push(dir);
+                }
+            }
+        }
+        std::env::join_paths(dirs).unwrap_or(own)
+    })
+}
+
+/// `%NAME%` replaced by the environment variable's value (left as is when there is none).
+#[cfg(windows)]
+fn expand(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('%') {
+        let Some(len) = rest[start + 1..].find('%') else { break };
+        let name = &rest[start + 1..start + 1 + len];
+        out.push_str(&rest[..start]);
+        match std::env::var(name) {
+            Ok(value) => out.push_str(&value),
+            Err(_) => out.push_str(&rest[start..start + len + 2]),
+        }
+        rest = &rest[start + len + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A command for a program name of hosts.json: resolved through [`which`] (on Windows that finds `.cmd` scripts and
+/// a real Python, which a bare `Command::new` would not, and runs with [`search_path`]).
+pub fn program(name: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let mut command = Command::new(which(name).unwrap_or_else(|| PathBuf::from(name)));
+        command.env("PATH", search_path());
+        command
+    }
+    #[cfg(not(windows))]
+    Command::new(name)
+}
+
 fn probe(command: &[String]) -> Option<String> {
-    let out = Command::new(&command[0]).args(&command[1..]).stdin(Stdio::null()).output().ok()?;
+    let out = program(&command[0]).args(&command[1..]).stdin(Stdio::null()).output().ok()?;
     let text = if out.stdout.is_empty() { out.stderr } else { out.stdout };
     String::from_utf8_lossy(&text).lines().next().map(|l| l.trim().to_string()).filter(|l| !l.is_empty())
 }

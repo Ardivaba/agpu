@@ -67,15 +67,8 @@ const TOUCH_CANCELLED: i32 = 3;
 
 mod api {
     use super::*;
-    unsafe extern "C" {
-        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    }
-    /// RTLD_DEFAULT on macOS: every image loaded into the process (libsgpu.dylib is linked).
-    const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
-
     fn find(name: &CStr) -> *mut c_void {
-        // SAFETY: dlsym with a nul-terminated name
-        unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) }
+        crate::sys::engine_symbol(name)
     }
 
     macro_rules! entry {
