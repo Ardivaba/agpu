@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The .NET extension host of the A&GPU editor: one process that loads every plugin under Editor/dotnet/. -->
+  <!-- The .NET extension host of the A&GPU editor: one process that loads every plugin under Editor/. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>

@@ -9,7 +9,7 @@ packages); numbers below. No Unreal asset is in this repository.
 
 | | |
 |---|---|
-| plugin | `Editor/dotnet/unreal` (`plugin.json`, `Unreal.cs` services, `Project.cs` source, `Convert.cs` importers, `Payloads.cs` package trailer + Oodle, `MeshDescription.cs` static mesh reader) |
+| plugin | `Editor/unreal` (`plugin.json`, `Unreal.cs` services, `Project.cs` source, `Convert.cs` importers, `Payloads.cs` package trailer + Oodle, `MeshDescription.cs` static mesh reader) |
 | source kind | `unreal`: locations folder, `.zip`, `.uproject`; options `engine` (default from the .uproject, else 5.3), `aes` and `oodle` (cooked containers, untested) |
 | importers | `skeletal-mesh`, `static-mesh`, `texture` (3), `material`, `animation`, `blueprint` (version 2 unless noted); option `oodle` on every importer |
 | uses | `import-common` (agpu-importers-common): one glTF writer, clip merging, retargeting, attachments for every route |
@@ -123,7 +123,7 @@ sh libraries/agpu-unreal/tests/conformance.sh [pack.zip]        # 41 passed, 4 s
 python3 libraries/agpu-unreal/tests/pipeline.py [pack.zip] [--shot out.png]   # 17 checks with the render, 10 s: mount, search, licences, thumbnail, imports (incl. the Blueprint and a material's maps), numbers
 ```
 
-Build: `cd Editor/dotnet/unreal && ~/.dotnet/dotnet build` (the editor's .NET host also builds it when stale).
+Build: `cd Editor/unreal && ~/.dotnet/dotnet build` (the editor's .NET host also builds it when stale).
 
 ## The probe tool
 

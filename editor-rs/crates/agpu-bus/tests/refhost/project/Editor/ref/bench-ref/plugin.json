@@ -1,5 +1,0 @@
-{ "id": "bench-ref", "name": "Bench (reference host)", "version": "0.1.0", "entry": "main.py",
-  "capabilities": ["scene.write", "scene.read"],
-  "views": [{ "id": "big", "title": "200 nodes" }],
-  "provides": [{ "service": "bench-ref", "methods": ["echo", "tree", "drive", "rename", "editor"] }],
-  "uses": ["bench-ref", "bench-refproc", "echo-ref", "echo-refproc"] }

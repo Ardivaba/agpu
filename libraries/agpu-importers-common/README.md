@@ -1,7 +1,7 @@
 # agpu-importers-common
 
 Importers from the formats assets usually arrive in to the files the A&GPU runtime loads. One Python plugin,
-`Editor/python/common-importers`, one bus service `import-common`, four importers
+`Editor/common-importers`, one bus service `import-common`, four importers
 (contract: `editor-rs/CONTRACT.md`, "Asset sources and importers (v0.1)").
 
 | importer | reads | writes | with |
@@ -116,13 +116,13 @@ against it: the same reader, commit and checksums as `examples/island-gs/tools/s
 Everything through the team's build lock (`lockf -k editor-rs/.build.lock <command>`), from this folder:
 
 ```sh
-python3 ../../editor-rs/hosts/python/deps.py sync Editor/python          # once: Editor/python/.venv from requirements.lock
-python3 Editor/python/common-importers/native/build.py                   # once: fetches ufbx (sha256-checked), cc -O2
-Editor/python/.venv/bin/python tests/test_importers.py                   # 32 tests, plain functions (1.8 s)
-Editor/python/.venv/bin/python tests/render_rig_proof.py --out rig.png   # a character at five times of a clip, in the engine
+# packages: the editor installs them; `agpu cache Editor/<part>` (editor-rs/target/debug/agpu) prints where
+python3 Editor/common-importers/native/build.py                   # once: fetches ufbx (sha256-checked), cc -O2
+$(agpu cache <part>)/python/bin/python tests/test_importers.py                   # 32 tests, plain functions (1.8 s)
+$(agpu cache <part>)/python/bin/python tests/render_rig_proof.py --out rig.png   # a character at five times of a clip, in the engine
 /Applications/Blender.app/Contents/MacOS/Blender -b --python tests/make_rig_fixture.py   # regenerates worm.fbx (needs Blender)
-Editor/python/.venv/bin/python tests/render_proof.py --out shot.png      # imports over the bus, renders in the engine
-Editor/python/.venv/bin/python tests/make_fixture.py                     # regenerates the fixture files
+$(agpu cache <part>)/python/bin/python tests/render_proof.py --out shot.png      # imports over the bus, renders in the engine
+$(agpu cache <part>)/python/bin/python tests/make_fixture.py                     # regenerates the fixture files
 ```
 
 Pinned packages (`requirements.lock`): trimesh 4.4.9, numpy 1.26.4, pillow 10.4.0, soundfile 0.12.1, cffi 2.0.0,

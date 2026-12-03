@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the common importers as plain functions (no bus):
-    Editor/python/.venv/bin/python tests/test_importers.py
-The FBX tests need the helper (`python3 Editor/python/common-importers/native/build.py`) and are skipped without it."""
+    $(agpu cache <part>)/python/bin/python tests/test_importers.py
+The FBX tests need the helper (`python3 Editor/common-importers/native/build.py`) and are skipped without it."""
 import json
 import os
 import shutil
@@ -11,7 +11,7 @@ import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "common-importers")
+PLUGIN = os.path.join(HERE, "..", "Editor", "common-importers")
 sys.path.insert(0, PLUGIN)
 import glb              # noqa: E402
 import jobs             # noqa: E402

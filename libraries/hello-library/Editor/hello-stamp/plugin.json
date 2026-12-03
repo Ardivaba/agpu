@@ -1,0 +1,7 @@
+{ "id": "hello-stamp", "host": "go", "name": "Hello Stamp (library, Go)", "version": "0.1.0",
+  "entry": "main.go",
+  "capabilities": [],
+  "views":    [{ "id": "main", "title": "Library Stamp", "dock": "right" }],
+  "commands": [{ "id": "hello-stamp.reset", "title": "Library Stamp: Reset the number" }],
+  "provides": [{ "service": "hello-stamp", "export": true, "methods": ["stamp"] }],
+  "uses":     [] }

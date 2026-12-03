@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the tiny fixture folder the tests and the conformance check browse (all of it made here, CC0):
-python3 tests/make_fixture.py   ->   Editor/python/folder-source/fixture/"""
+python3 tests/make_fixture.py   ->   Editor/folder-source/fixture/"""
 import json
 import math
 import os
@@ -9,7 +9,7 @@ import wave
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "Editor", "python", "folder-source", "fixture")
+OUT = os.path.join(HERE, "..", "Editor", "folder-source", "fixture")
 
 
 def png(path, width, height, pixel):

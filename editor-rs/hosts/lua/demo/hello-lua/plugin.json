@@ -1,4 +1,4 @@
-{ "id": "hello-lua", "name": "Hello (Lua)", "version": "0.1.0",
+{ "id": "hello-lua", "host": "lua", "name": "Hello (Lua)", "version": "0.1.0",
   "entry": "main.lua",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello Lua", "dock": "left" },

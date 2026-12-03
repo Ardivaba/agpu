@@ -19,6 +19,8 @@ pub fn is_slug(name: &str) -> bool {
 pub enum Spec {
     /// `path:<dir>`: used in place. Relative to the folder of the `agpu.json` that says it, absolute, or `~/`.
     Path(String),
+    /// Only a name (`*`, or an entry of a list): the nearest copy of it (crate::shelf).
+    Named,
     /// `git:<url>[#<tag | branch | commit>]`: fetched into the per-user cache and pinned in `agpu.lock`.
     Git { url: String, rev: Option<String> },
 }
@@ -26,6 +28,9 @@ pub enum Spec {
 impl Spec {
     pub fn parse(text: &str) -> Result<Spec, String> {
         let text = text.trim();
+        if text == "*" {
+            return Ok(Spec::Named);
+        }
         if let Some(path) = text.strip_prefix("path:") {
             if path.is_empty() {
                 return Err("`path:` needs a folder".into());
@@ -43,13 +48,14 @@ impl Spec {
             }
             return Ok(Spec::Git { url: url.to_string(), rev });
         }
-        Err(format!("`{text}` is not a library source: write `path:<folder>` or `git:<url>[#<tag, branch or commit>]`"))
+        Err(format!("`{text}` is not a library source: write `*` (a library of this machine, by name), `path:<folder>` or `git:<url>[#<tag, branch or commit>]`"))
     }
 }
 
 impl std::fmt::Display for Spec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Spec::Named => write!(f, "*"),
             Spec::Path(path) => write!(f, "path:{path}"),
             Spec::Git { url, rev: Some(rev) } => write!(f, "git:{url}#{rev}"),
             Spec::Git { url, rev: None } => write!(f, "git:{url}"),
@@ -128,7 +134,10 @@ impl ProjectFile {
         if doc.as_object().is_none() {
             return Err("the document must be an object".into());
         }
-        for (key, what) in [("libraries", "an object of name: source"), ("importers", "an object of format: service")] {
+        if doc.get("libraries").is_some_and(|v| v.as_object().is_none() && !v.as_array().is_some_and(|a| a.iter().all(|e| e.as_str().is_some()))) {
+            return Err("`libraries` must be a list of names, or an object of name: source".into());
+        }
+        for (key, what) in [("importers", "an object of format: service")] {
             if doc.get(key).is_some_and(|v| v.as_object().is_none()) {
                 return Err(format!("`{key}` must be {what}"));
             }
@@ -190,6 +199,9 @@ impl ProjectFile {
 
     /// `libraries` in the file's order: name and the source as written (not yet checked).
     pub fn libraries(&self) -> Vec<(String, String)> {
+        if let Some(names) = self.doc.get("libraries").and_then(Json::as_array) {
+            return names.iter().filter_map(|n| Some((n.as_str()?.to_string(), "*".to_string()))).collect();
+        }
         let members = self.doc.get("libraries").and_then(Json::as_object).unwrap_or(&[]);
         members.iter().map(|(name, spec)| (name.clone(), spec.as_str().unwrap_or("").to_string())).collect()
     }
@@ -200,10 +212,27 @@ impl ProjectFile {
 
     /// Adds or replaces one library.
     pub fn set_library(&mut self, name: &str, spec: &Spec) {
+        let listed: Option<Vec<String>> = self.doc.get("libraries").and_then(Json::as_array).map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect());
+        let listed = if listed.is_none() && self.libraries().is_empty() && *spec == Spec::Named { Some(Vec::new()) } else { listed };
+        if let Some(mut names) = listed {
+            if *spec == Spec::Named {
+                if !names.iter().any(|n| n == name) {
+                    names.push(name.to_string());
+                }
+                return self.doc.set("libraries", Json::Arr(names.iter().map(json::str).collect()));
+            }
+            self.doc.set("libraries", Json::Obj(names.into_iter().map(|n| (n, json::str("*"))).collect()));
+        }
         self.doc.entry("libraries", Json::Obj(Vec::new())).set(name, json::str(spec.to_string()));
     }
 
     pub fn remove_library(&mut self, name: &str) -> bool {
+        if let Some(names) = self.doc.get("libraries").and_then(Json::as_array) {
+            let left: Vec<Json> = names.iter().filter(|n| n.as_str() != Some(name)).cloned().collect();
+            let removed = left.len() != names.len();
+            self.doc.set("libraries", Json::Arr(left));
+            return removed;
+        }
         self.doc.entry("libraries", Json::Obj(Vec::new())).remove(name).is_some()
     }
 
@@ -334,7 +363,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = ProjectFile::load(&dir).unwrap();
         assert!(!file.exists && file.libraries().is_empty() && file.sources().is_empty());
-        assert!(ProjectFile::parse(&dir, "{ \"libraries\": [] }").unwrap_err().contains("libraries"));
+        assert!(ProjectFile::parse(&dir, "{ \"libraries\": [1] }").unwrap_err().contains("libraries"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

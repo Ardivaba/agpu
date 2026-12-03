@@ -1,0 +1,4 @@
+{ "id": "mesh-baker", "host": "rust", "name": "Mesh baker", "version": "0.1.0",
+  "entry": "src/main.rs",
+  "capabilities": ["files.read", "files.write"],
+  "provides": [{ "service": "mesh-baker", "methods": ["bake"] }] }

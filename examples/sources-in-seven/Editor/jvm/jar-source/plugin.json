@@ -1,7 +1,0 @@
-{ "id": "jar-source", "name": "Java archive source (JVM)", "version": "0.1.0",
-  "entry": "src/main/java/jarsource/JarSource.java",
-  "capabilities": [],
-  "provides":     [{ "service": "source-jar", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
-  "assetSources": [{ "kind": "jar", "title": "Java archive (resources)", "service": "source-jar",
-                     "locations": ["file:.jar"],
-                     "conformance": { "location": "fixture/tiny-assets-1.0.0.jar" } }] }

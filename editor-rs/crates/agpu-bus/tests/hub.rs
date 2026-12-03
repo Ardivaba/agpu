@@ -203,15 +203,15 @@ fn a_plugin_edits_components_and_entities() {
 #[test]
 fn capabilities_and_missing_runtime() {
     let f = fixture("caps", |project, _| {
-        edit(&project.join("Editor/ref/hello-ref/plugin.json"), r#"["scene.read", "scene.write"]"#, "[]");
-        edit(&project.join("Editor/ref/bench-ref/plugin.json"), r#"["scene.write", "scene.read"]"#, "[]");
-        let ghost = project.join("Editor/ghost/spooky");
+        edit(&project.join("Editor/hello-ref/plugin.json"), r#"["scene.read", "scene.write"]"#, "[]");
+        edit(&project.join("Editor/bench-ref/plugin.json"), r#"["scene.write", "scene.read"]"#, "[]");
+        let ghost = project.join("Editor/spooky");
         std::fs::create_dir_all(&ghost).unwrap();
-        std::fs::write(ghost.join("plugin.json"), r#"{"id": "spooky", "views": [{"id": "main"}]}"#).unwrap();
-        std::fs::create_dir_all(project.join("Editor/cobol/old")).unwrap();
-        std::fs::write(project.join("Editor/cobol/old/plugin.json"), r#"{"id": "old"}"#).unwrap();
-        std::fs::create_dir_all(project.join("Editor/ref/broken")).unwrap();
-        std::fs::write(project.join("Editor/ref/broken/plugin.json"), "{ not json").unwrap();
+        std::fs::write(ghost.join("plugin.json"), r#"{"id": "spooky", "host": "ghost", "views": [{"id": "main"}]}"#).unwrap();
+        std::fs::create_dir_all(project.join("Editor/old")).unwrap();
+        std::fs::write(project.join("Editor/old/plugin.json"), r#"{"id": "old", "host": "cobol"}"#).unwrap();
+        std::fs::create_dir_all(project.join("Editor/broken")).unwrap();
+        std::fs::write(project.join("Editor/broken/plugin.json"), "{ not json").unwrap();
     });
     let hub = &f.hub;
     // hello-ref subscribes in its constructor (allowed) but may not read the scene
@@ -287,7 +287,7 @@ fn a_hung_host_is_restarted_and_a_slow_call_times_out() {
 fn reload_keeps_state_and_a_broken_edit_keeps_the_old_code() {
     let f = fixture("reload", |_, config| config.watch_interval = Duration::from_millis(60));
     let hub = &f.hub;
-    for (plugin, host, file) in [("hello-ref", "ref", "Editor/ref/hello-ref/main.py"), ("hello-refproc", "refproc:hello-refproc", "Editor/refproc/hello-refproc/main.py")] {
+    for (plugin, host, file) in [("hello-ref", "ref", "Editor/hello-ref/main.py"), ("hello-refproc", "refproc:hello-refproc", "Editor/hello-refproc/main.py")] {
         let source = f.project.join(file);
         (0..3).for_each(|_| click(hub, plugin, "inc"));
         hub.event(plugin, "main", "say", "change", json!("kept")).unwrap();
@@ -348,10 +348,10 @@ fn reload_keeps_state_and_a_broken_edit_keeps_the_old_code() {
 fn a_plugin_broken_at_start_loads_after_the_fix() {
     let mut good = String::new();
     let f = fixture("broken-start", |project, _| {
-        let source = project.join("Editor/ref/hello-ref/main.py");
+        let source = project.join("Editor/hello-ref/main.py");
         good = std::fs::read_to_string(&source).unwrap();
         std::fs::write(&source, format!("{good}\n((( broken\n")).unwrap();
-        std::fs::write(project.join("Editor/refproc/hello-refproc/main.py"), format!("{good}\n((( broken\n")).unwrap();
+        std::fs::write(project.join("Editor/hello-refproc/main.py"), format!("{good}\n((( broken\n")).unwrap();
     });
     let hub = &f.hub;
     assert_eq!(status(hub, "ref"), HostStatus::Running, "the host runs; one of its plugins did not load");
@@ -360,7 +360,7 @@ fn a_plugin_broken_at_start_loads_after_the_fix() {
     assert_eq!(hub.render("hello-ref", "main").unwrap_err().code, "unavailable");
     assert_eq!(ui::count(&hub.render("bench-ref", "big").unwrap()), 200, "its neighbour in the same host works");
     assert!(matches!(status(hub, "refproc:hello-refproc"), HostStatus::Failed(m) if m.contains("build failed")));
-    for (plugin, file) in [("hello-ref", "Editor/ref/hello-ref/main.py"), ("hello-refproc", "Editor/refproc/hello-refproc/main.py")] {
+    for (plugin, file) in [("hello-ref", "Editor/hello-ref/main.py"), ("hello-refproc", "Editor/hello-refproc/main.py")] {
         std::fs::write(f.project.join(file), &good).unwrap();
         let report = hub.reload_plugin(plugin);
         assert!(report.ok, "{:?}", report.error);
@@ -372,7 +372,7 @@ fn a_plugin_broken_at_start_loads_after_the_fix() {
 fn conformance_passes_on_the_reference_host() {
     let f = fixture("conformance", |_, _| {});
     f.hub.shutdown();
-    for dir in ["Editor/ref/hello-ref", "Editor/refproc/hello-refproc"] {
+    for dir in ["Editor/hello-ref", "Editor/hello-refproc"] {
         let options = agpu_bus::conformance::Options {
             plugin_dir: f.project.join(dir),
             eco: None,
@@ -388,14 +388,14 @@ fn conformance_passes_on_the_reference_host() {
 }
 
 /// Plugins of a library (`agpu.json` -> `path:`): found under the library's `Editor/`, on the bus as
-/// `<library>/<plugin id>`, in the same shared host process as the project's plugins, hot-reloaded by the watcher.
+/// `<library>/<plugin id>`, in host processes of its own, hot-reloaded by the watcher.
 #[test]
 fn plugins_come_from_libraries_too() {
     let f = fixture("libraries", |project, config| {
         config.watch_interval = Duration::from_millis(60);
         // a library beside the project, holding copies of the two hello plugins (so the plugin.json ids clash on purpose)
         let library = project.parent().unwrap().join("tools-lib");
-        for part in ["ref/hello-ref", "refproc/hello-refproc"] {
+        for part in ["hello-ref", "hello-refproc"] {
             copy_dir(&project.join("Editor").join(part), &library.join("Editor").join(part));
         }
         std::fs::write(library.join("agpu.json"), r#"{ "name": "tools", "version": "0.3.0" }"#).unwrap();
@@ -405,11 +405,11 @@ fn plugins_come_from_libraries_too() {
     assert_eq!(hub.problems(), Vec::<String>::new());
     let plugin = |id: &str| hub.plugins().into_iter().find(|p| p.id == id).unwrap_or_else(|| panic!("no plugin {id}"));
     let library_dir = f.project.parent().unwrap().join("tools-lib").canonicalize().unwrap();
-    assert_eq!(plugin("tools/hello-ref").host, "ref", "a shared host loads plugins of several roots in one process");
-    assert_eq!(plugin("tools/hello-ref").dir, library_dir.join("Editor/ref/hello-ref"));
+    assert_eq!(plugin("tools/hello-ref").host, "ref:tools", "a tool has its own process");
+    assert_eq!(plugin("tools/hello-ref").dir, library_dir.join("Editor/hello-ref"));
     assert_eq!(plugin("tools/hello-refproc").host, "refproc:tools/hello-refproc");
     assert!(plugin("tools/hello-ref").loaded && plugin("tools/hello-refproc").loaded && plugin("hello-ref").loaded);
-    assert_eq!(pid(hub, "ref"), hub.hosts().into_iter().find(|h| h.plugins.contains(&"tools/hello-ref".to_string())).unwrap().pid);
+    assert_ne!(pid(hub, "ref"), hub.hosts().into_iter().find(|h| h.plugins.contains(&"tools/hello-ref".to_string())).unwrap().pid);
     assert!(hub.views().iter().any(|v| v.plugin == "tools/hello-ref" && v.view == "main"));
 
     // the library's plugin and the project's plugin of the same plugin.json id are two plugins with their own state
@@ -421,7 +421,7 @@ fn plugins_come_from_libraries_too() {
     assert_eq!(count(hub, "hello-refproc"), "count: 0");
 
     // an edit inside the path: library reloads its plugin and keeps the state
-    for (id, file) in [("tools/hello-ref", "Editor/ref/hello-ref/main.py"), ("tools/hello-refproc", "Editor/refproc/hello-refproc/main.py")] {
+    for (id, file) in [("tools/hello-ref", "Editor/hello-ref/main.py"), ("tools/hello-refproc", "Editor/hello-refproc/main.py")] {
         hub.open_view(id, "main");
         hub.watch(true);
         std::thread::sleep(Duration::from_millis(200));
@@ -443,6 +443,38 @@ fn plugins_come_from_libraries_too() {
         std::thread::sleep(Duration::from_millis(150));
     }
     assert_eq!(ui::find(&hub.render("hello-ref", "main").unwrap(), "inc").unwrap()["text"], "+1", "the project's own plugin is untouched");
-    assert_eq!(hub.shutdown().len(), 4); // ref (shared, three plugins of two roots) and three per-plugin processes
+    assert_eq!(hub.shutdown().len(), 5); // ref of the project and of the library, and three per-plugin processes
     assert!(f.project.join("agpu.lock").is_file());
+}
+
+/// Two libraries with a service of the same name: a part calls its own tool's, another's only by name and when it is
+/// exported, and nothing is ever picked silently.
+#[test]
+fn calls_stay_inside_a_tool_unless_they_name_another() {
+    let f = fixture("scoped", |project, _| {
+        for (library, export) in [("open", true), ("closed", false)] {
+            let dir = project.parent().unwrap().join(library);
+            copy_dir(&project.join("Editor/bench-ref"), &dir.join("Editor/bench-ref"));
+            if export {
+                edit(&dir.join("Editor/bench-ref/plugin.json"), r#""service": "bench-ref","#, r#""service": "bench-ref", "export": true,"#);
+            }
+            std::fs::write(dir.join("agpu.json"), format!(r#"{{ "name": "{library}" }}"#)).unwrap();
+        }
+        edit(&project.join("Editor/bench-ref/plugin.json"), r#""uses": ["#, r#""uses": ["open/bench-ref", "closed/bench-ref", "#);
+        std::fs::write(project.join("agpu.json"), r#"{ "libraries": { "open": "path:../open", "closed": "path:../closed" } }"#).unwrap();
+    });
+    let hub = &f.hub;
+    assert_eq!(hub.problems(), Vec::<String>::new());
+    let from = |caller: &str, service: &str| hub.call_service(caller, "editor", json!({ "method": "bus.call", "params": { "service": service, "method": "echo", "params": { "x": 1 } } }));
+    // its own tool's, whoever else has one of that name
+    assert!(from("bench-ref", "bench-ref").is_ok(), "{:?}", from("bench-ref", "bench-ref"));
+    for caller in ["open/bench-ref", "closed/bench-ref"] {
+        assert!(from(caller, "bench-ref").is_ok(), "{:?}", from(caller, "bench-ref"));
+        assert!(from(caller, "echo-ref").unwrap_err().message.contains("no part of this tool"));
+    }
+    // another tool's, by name: listed in `uses` and exported
+    assert_eq!(from("open/bench-ref", "closed/bench-ref").unwrap_err().code, "denied", "not in `uses`");
+    assert!(from("bench-ref", "open/bench-ref").is_ok(), "{:?}", from("bench-ref", "open/bench-ref"));
+    assert!(from("bench-ref", "closed/bench-ref").unwrap_err().message.contains("not exported"));
+    assert!(hub.call_service("closed/bench-ref", "echo", json!({})).is_ok(), "the editor itself may call anything by name");
 }

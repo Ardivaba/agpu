@@ -8,10 +8,10 @@ real: the plugins, their `plugin.json`, services, topics and panels follow `edit
 
 The task: one "Import" button that turns a `.glb` into a game-ready character.
 
-    Editor/python/import-character    the conductor: the panel, the order of the steps, the checks      PyPI
-    Editor/node/gltf-reader           reads the file: meshes, materials, skeleton                        npm
-    Editor/rust/mesh-baker            LODs and a collision hull, one mesh per core                       crates.io
-    Editor/dotnet/texture-packer      all textures into one compressed atlas, UVs rewritten              NuGet
+    Editor/import-character    the conductor: the panel, the order of the steps, the checks      PyPI
+    Editor/gltf-reader           reads the file: meshes, materials, skeleton                        npm
+    Editor/mesh-baker            LODs and a collision hull, one mesh per core                       crates.io
+    Editor/texture-packer      all textures into one compressed atlas, UVs rewritten              NuGet
 
     Python ── gltf-reader.read ─────▶ TypeScript      "what is in this file?"
            ── mesh-baker.bake ──────▶ Rust            "three LODs and a hull, please"
@@ -19,7 +19,7 @@ The task: one "Import" button that turns a `.glb` into a game-ready character.
            ── texture-packer.pack ──▶ C#              "one atlas for all of it"
            ── scene.set ────────────▶ the editor       "put it on the selected entity"
 
-Start with `Editor/python/import-character/main.py`: the whole pipeline reads top to bottom in one function.
+Start with `Editor/import-character/main.py`: the whole pipeline reads top to bottom in one function.
 
 Three things the sketch shows on purpose:
 

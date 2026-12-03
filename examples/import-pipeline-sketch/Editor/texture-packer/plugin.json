@@ -1,0 +1,5 @@
+{ "id": "texture-packer", "host": "dotnet", "name": "Texture packer", "version": "0.1.0",
+  "entry": "Packer.cs",
+  "capabilities": ["files.read", "files.write"],
+  "views":    [{ "id": "main", "title": "Atlas", "dock": "bottom" }],
+  "provides": [{ "service": "texture-packer", "methods": ["pack"] }] }

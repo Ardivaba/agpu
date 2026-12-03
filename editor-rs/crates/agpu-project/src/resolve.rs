@@ -32,6 +32,8 @@ pub struct Options {
     /// Where `git:` libraries live: `<cache>/<name>/<revision>/`. Default: [`default_cache_dir`].
     pub cache_dir: PathBuf,
     pub update: Update,
+    /// The machine's libraries.
+    pub shelf: crate::shelf::Shelf,
     /// Never run git: a library that is not in the cache is an error.
     pub offline: bool,
     /// Write `agpu.lock` and `.sgpu/libraries.json` (only when their text changes).
@@ -40,7 +42,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { cache_dir: default_cache_dir(), update: Update::None, offline: false, write: true }
+        Options { cache_dir: default_cache_dir(), update: Update::None, shelf: crate::shelf::Shelf::of_user(), offline: false, write: true }
     }
 }
 
@@ -78,6 +80,14 @@ pub struct Library {
     pub required_by: Vec<String>,
     /// Named in the project's own `agpu.json`.
     pub direct: bool,
+    /// Where a named one was found: `this project`, `your libraries`, `shipped`, a folder of settings.json.
+    pub place: String,
+    /// Other copies that this one hides.
+    pub hides: Vec<PathBuf>,
+    /// Only on because the user always wants it (`alwaysOn`): its editor half, none of its game code.
+    pub always_on: bool,
+    /// The project's `Editor/<name>/` replaces this library's editor half.
+    pub editor_override: Option<PathBuf>,
     /// The libraries this one uses.
     pub uses: Vec<String>,
 }
@@ -88,15 +98,15 @@ impl Library {
     }
 
     pub fn code_dir(&self) -> Option<PathBuf> {
-        Some(self.dir.join("Code")).filter(|d| d.is_dir())
+        Some(self.dir.join("Code")).filter(|d| d.is_dir() && !self.always_on)
     }
 
     pub fn editor_dir(&self) -> Option<PathBuf> {
-        Some(self.dir.join("Editor")).filter(|d| d.is_dir())
+        self.editor_override.clone().or_else(|| Some(self.dir.join("Editor")).filter(|d| d.is_dir()))
     }
 
     pub fn assets_dir(&self) -> Option<PathBuf> {
-        Some(self.dir.join("Assets")).filter(|d| d.is_dir())
+        Some(self.dir.join("Assets")).filter(|d| d.is_dir() && !self.always_on)
     }
 }
 
@@ -108,6 +118,10 @@ pub struct Resolution {
     /// Sorted by name.
     pub libraries: Vec<Library>,
     pub errors: Vec<String>,
+    /// Libraries asked for by name that aren't on this computer, as a text each. The rest of the project still opens.
+    pub missing: Vec<(String, String)>,
+    /// Whole tools in the project's `Editor/` that are no library and replace none: name and folder.
+    pub units: Vec<(String, PathBuf)>,
     /// Libraries that were fetched by this run.
     pub fetched: Vec<String>,
 }
@@ -131,7 +145,9 @@ impl Resolution {
 
     /// Every library `Editor/` folder that exists, with the library's name (the prefix of its plugins' ids).
     pub fn editor_roots(&self) -> Vec<(String, PathBuf)> {
-        self.libraries.iter().filter_map(|l| Some((l.name.clone(), l.editor_dir()?))).collect()
+        let mut out: Vec<(String, PathBuf)> = self.libraries.iter().filter_map(|l| Some((l.name.clone(), l.editor_dir()?))).collect();
+        out.extend(self.units.iter().cloned());
+        out
     }
 
     /// Every library `Code/` folder that exists.
@@ -404,6 +420,7 @@ struct Want {
 /// What makes two requirements "the same library": the folder for `path:`, the source text for `git:`.
 fn identity(spec: &Spec, base: &Path) -> String {
     match spec {
+        Spec::Named => "*".into(),
         Spec::Path(path) => {
             let dir = expand_path(path, base);
             format!("path:{}", dir.canonicalize().unwrap_or(dir).display())
@@ -431,17 +448,51 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
     };
     out.project_name = file.display_name();
     let lock = Lock::load(&project);
-    if !file.exists && lock.libraries.is_empty() {
-        return out; // a project without agpu.json: no libraries, nothing to write
+    out.errors.extend(options.shelf.problems.iter().cloned());
+    // the project's own copies win over everything: a library in Editor/<name>/ or Libraries/<name>/, or only the
+    // editor half of one (a folder of parts in Editor/<name>/)
+    let (mut own, mut halves) = (Vec::<(String, PathBuf)>::new(), Vec::<(String, PathBuf)>::new());
+    let mut in_editor = Vec::new();
+    for (name, dir, library) in crate::shelf::units(&project.join("Editor")) {
+        if !is_slug(&name) {
+            out.errors.push(format!("{}: a tool's folder name is lowercase letters, digits, `.`, `_`, `-`", dir.display()));
+        } else if library {
+            in_editor.push(name.clone());
+            own.push((name, dir));
+        } else {
+            halves.push((name, dir));
+        }
+    }
+    for dir in crate::shelf::folders(&project.join("Libraries")) {
+        if dir.join(FILE_NAME).is_file() {
+            own.push((crate::shelf::name_of(&dir), dir));
+        }
+    }
+    if !file.exists && lock.libraries.is_empty() && in_editor.is_empty() && halves.is_empty() && options.shelf.always_on.is_empty() {
+        return out; // nothing asked for, nothing to write
     }
     let mut queue: VecDeque<Want> = file
         .libraries()
         .into_iter()
         .map(|(name, spec_text)| Want { name, spec_text, requirer: out.project_name.clone(), base: project.clone(), direct: true })
         .collect();
+    for name in &in_editor {
+        // what is in ./Editor is on without being asked for
+        queue.push_back(Want { name: name.clone(), spec_text: "*".into(), requirer: out.project_name.clone(), base: project.clone(), direct: true });
+    }
+    let mut always: VecDeque<String> = options.shelf.always_on.clone().into();
     // identity and first requirer of everything seen, resolved or failed, so a failure is reported once
     let mut seen: Vec<(String, String, String, String)> = Vec::new();
-    while let Some(want) = queue.pop_front() {
+    loop {
+        // the always-on tools come last: one the project asks for is a full library
+        let (want, always_on) = match queue.pop_front() {
+            Some(want) => (want, false),
+            None => match always.pop_front() {
+                Some(name) if seen.iter().any(|(n, ..)| *n == name) => continue,
+                Some(name) => (Want { name, spec_text: "*".into(), requirer: "always on".into(), base: project.clone(), direct: false }, true),
+                None => break,
+            },
+        };
         let spec = match Spec::parse(&want.spec_text) {
             Ok(spec) if is_slug(&want.name) => spec,
             Ok(_) => {
@@ -453,9 +504,11 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
                 continue;
             }
         };
-        let id = identity(&spec, &want.base);
+        // the project's own copy wins, whatever the source says
+        let mine = own.iter().find(|(name, _)| *name == want.name).map(|(_, dir)| dir.clone());
+        let id = if mine.is_some() { "own".to_string() } else { identity(&spec, &want.base) };
         if let Some((_, first_id, first_text, first_requirer)) = seen.iter().find(|(name, ..)| *name == want.name) {
-            if *first_id != id {
+            if *first_id != id && *first_id != "*" && id != "*" {
                 out.errors.push(format!(
                     "library `{}` is required in two versions: `{first_text}` by `{first_requirer}` and `{}` by `{}`. A project uses one version of a library: make the two agree",
                     want.name, want.spec_text, want.requirer
@@ -470,7 +523,37 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
         }
         seen.push((want.name.clone(), id, want.spec_text.clone(), want.requirer.clone()));
         let fail = |e: String| format!("library `{}` (required by `{}`): {e}", want.name, want.requirer);
+        let (mut place, mut hides) = (String::new(), Vec::new());
+        let mut copies = if mine.is_some() || spec == Spec::Named { options.shelf.find(&want.name) } else { Vec::new() };
+        if let Some(dir) = &mine {
+            copies.insert(0, ("this project".into(), dir.clone()));
+        }
         let (dir, lib_file, rev, hash) = match &spec {
+            _ if mine.is_some() || spec == Spec::Named => {
+                let Some((found_in, dir)) = copies.first().cloned() else {
+                    if !halves.iter().any(|(name, _)| *name == want.name) {
+                        let looked: Vec<String> = options.shelf.roots.iter().map(|(_, root)| root.display().to_string()).collect();
+                        let text = fail(format!("it isn't on this computer (looked in {})", looked.join(", ")));
+                        if always_on {
+                            eprintln!("agpu: {text}");
+                        } else {
+                            out.missing.push((want.name.clone(), text));
+                        }
+                    }
+                    continue;
+                };
+                place = found_in;
+                hides = copies[1..].iter().map(|(_, dir)| dir.clone()).collect();
+                let dir = dir.canonicalize().unwrap_or(dir);
+                match read_library(&dir, Some(&want.name)) {
+                    Ok(lib_file) => (dir, lib_file, None, None),
+                    Err(e) => {
+                        out.errors.push(fail(e));
+                        continue;
+                    }
+                }
+            }
+            Spec::Named => unreachable!(),
             Spec::Path(path) => {
                 let dir = expand_path(path, &want.base);
                 let dir = dir.canonicalize().unwrap_or(dir);
@@ -539,9 +622,14 @@ pub fn resolve_with(project: &Path, options: &Options) -> Resolution {
             hash,
             required_by: vec![want.requirer.clone()],
             direct: want.direct,
+            place,
+            hides,
+            always_on,
+            editor_override: halves.iter().find(|(name, _)| *name == want.name).map(|(_, dir)| dir.clone()),
             uses: uses.into_iter().map(|(name, _)| name).collect(),
         });
     }
+    out.units = halves.into_iter().filter(|(name, _)| !out.libraries.iter().any(|l| l.name == *name)).collect();
     out.libraries.sort_by(|a, b| a.name.cmp(&b.name));
     if options.write && !read_only() {
         if let Err(e) = write_files(&out) {
@@ -592,6 +680,7 @@ fn write_files(resolution: &Resolution) -> Result<(), String> {
         match resolution.libraries.is_empty() {
             true if lock_path.is_file() => std::fs::remove_file(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?,
             true => {}
+            false if resolution.libraries.iter().all(|l| l.spec == Spec::Named) => {}      // nothing to pin
             false => write_if_changed(&lock_path, &Lock::of(resolution).text())?,
         }
     }

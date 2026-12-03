@@ -1,6 +1,0 @@
-// Where Go editor plugins in this folder find the SDK until it is published.
-go 1.22
-
-use ./hello-go
-
-replace agpu.dev/editor => ../../../../editor-rs/sdk/go

@@ -1,9 +1,3 @@
 generated/
 .sgpu/
-.venv/
-target/
-bin/
-obj/
-node_modules/
-lua_modules/
-__pycache__/
+Code/_libraries.gs

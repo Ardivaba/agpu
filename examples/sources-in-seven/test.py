@@ -12,7 +12,7 @@ Each plugin folder holds an `e2e.json` beside its plugin.json:
 
 or, for an importer, the source plugin whose fixture has a file for it:
 
-    {"source": "rust/tar-source", "mount": "toml-from-tar", "import": "config/settings.toml",
+    {"source": "tar-source", "mount": "toml-from-tar", "import": "config/settings.toml",
      "expect": ["config/settings.json"]}
 
 Per plugin: (`--setup`: its `setup` commands, in its folder;) `agpu-assets conformance <plugin>`; then on this very
@@ -51,9 +51,9 @@ def main():
         sys.exit("build it first: lockf -k .build.lock cargo build -j 4 -p agpu-assets (in editor-rs)")
 
     cases = {}
-    for path in sorted(glob.glob(os.path.join(HERE, "Editor", "*", "*", "e2e.json"))):
+    for path in sorted(glob.glob(os.path.join(HERE, "Editor", "*", "e2e.json"))):
         folder = os.path.dirname(path)
-        name = "/".join(folder.split(os.sep)[-2:])
+        name = os.path.basename(folder)
         with open(path, encoding="utf-8") as file:
             cases[name] = dict(json.load(file), folder=folder)
     chosen = [n for n in cases if not options.only or options.only in n]

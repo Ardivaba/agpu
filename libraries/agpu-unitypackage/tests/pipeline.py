@@ -50,7 +50,7 @@ def main():
         with open(os.path.join(project, "agpu.json"), "w") as f:
             json.dump({"name": "pipeline", "libraries": {"agpu-importers-common": "path:" + os.path.join(LIBRARIES, "agpu-importers-common"),
                                                          "agpu-unitypackage": "path:" + os.path.join(LIBRARIES, "agpu-unitypackage")}}, f)
-        code, out = run("source", "add", project, "unitypackage", os.path.join(HERE, "..", "Editor", "python", "unitypackage", "fixture", "demo.unitypackage"), "demo")
+        code, out = run("source", "add", project, "unitypackage", os.path.join(HERE, "..", "Editor", "unitypackage", "fixture", "demo.unitypackage"), "demo")
         check("mount: 13 items", code == 0 and "13 items" in out)
         code, out = run("asset", "import", project, "demo", guid("Prefabs/CratePair.prefab"), guid("Prefabs/Worm.prefab"))
         check("import of two prefabs and their 8 dependencies", code == 0 and "10 imported" in out and "0 failed" in out)

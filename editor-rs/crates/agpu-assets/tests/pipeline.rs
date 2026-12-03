@@ -354,7 +354,7 @@ fn export_set_ships_only_what_scenes_use() {
                            { "id": 2, "name": "Floor", "mesh": "floor" } ] }"#,
     );
     s.write("project/Code/Spinner.gs", "public class Spinner : GpuComponent { }\n");
-    s.write("project/Editor/python/tool/plugin.json", r#"{ "id": "tool" }"#);
+    s.write("project/Editor/tool/plugin.json", r#"{ "id": "tool" }"#);
     s.write("project/notes.md", "not part of the game\n");
     s.write("project/Data/levels.csv", "1,2,3\n");
 

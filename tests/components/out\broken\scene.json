@@ -1,0 +1,1 @@
+{"schema":1,"meshes":[{"name":"c","primitive":"box"}],"entities":[{"id":1,"mesh":"c","components":[{"type":"Broken"}]}]}

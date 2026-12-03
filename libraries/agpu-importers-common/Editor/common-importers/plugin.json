@@ -1,0 +1,21 @@
+{ "id": "common-importers", "host": "python", "name": "Common importers", "version": "0.1.0",
+  "entry": "main.py",
+  "capabilities": [],
+  "provides": [{ "service": "import-common", "export": true, "methods": ["probe", "import", "assemble", "rig", "poll", "cancel"] }],
+  "importers": [
+    { "id": "model", "title": "Model to GLB (glTF, OBJ, FBX, PLY, STL, OFF)", "service": "import-common", "version": "1",
+      "formats": ["gltf", "glb", "obj", "fbx", "ply", "stl", "off"], "produces": "model",
+      "conformance": { "files": { "gltf": "fixture/triangle.gltf", "glb": "fixture/pyramid.glb", "obj": "fixture/quad.obj",
+                                  "fbx": "fixture/cube.fbx", "ply": "fixture/tetra.ply", "stl": "fixture/tetra.stl", "off": "fixture/tetra.off" } } },
+    { "id": "texture", "title": "Texture to PNG / JPEG", "service": "import-common", "version": "1",
+      "formats": ["png", "jpg", "jpeg", "tga", "bmp", "gif", "psd", "tif", "tiff", "webp", "dds"], "produces": "texture",
+      "conformance": { "files": { "png": "fixture/checker.png", "jpg": "fixture/photo.jpg", "tga": "fixture/stripes.tga",
+                                  "bmp": "fixture/dots.bmp", "webp": "fixture/rings.webp", "tif": "fixture/ramp.tif", "gif": "fixture/blink.gif" } } },
+    { "id": "sound", "title": "Sound to WAV / MP3 / FLAC", "service": "import-common", "version": "1",
+      "formats": ["wav", "mp3", "flac", "ogg", "oga", "opus", "aiff", "aif", "caf", "au", "w64"], "produces": "sound",
+      "conformance": { "files": { "wav": "fixture/beep.wav", "ogg": "fixture/chirp.ogg", "flac": "fixture/sweep.flac",
+                                  "aiff": "fixture/tone.aiff", "mp3": "fixture/tick.mp3" } } },
+    { "id": "material", "title": "Wavefront .mtl to scene materials", "service": "import-common", "version": "1",
+      "formats": ["mtl"], "produces": "material",
+      "conformance": { "files": { "mtl": "fixture/quad.mtl" } } }
+  ] }

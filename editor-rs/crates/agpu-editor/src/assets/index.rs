@@ -858,7 +858,7 @@ fn run(root: PathBuf, mut show_hidden: bool, asked: Receiver<Ask>, send: Sender<
 fn build_index(root: &Path, stats: &BTreeMap<String, Stat>, cache: &mut HashMap<String, (f64, u64, Parsed)>) -> Index {
     let mut index = Index::default();
     cache.retain(|rel, _| stats.contains_key(rel));
-    // plugin folders: Editor/<eco>/<plugin>/plugin.json (or any folder with one)
+    // plugin folders: Editor/<part>/plugin.json (or any folder with one)
     let mut parsed_of: HashMap<&str, Parsed> = HashMap::new();
     for (rel, stat) in stats {
         if stat.dir {
@@ -893,8 +893,8 @@ fn build_index(root: &Path, stats: &BTreeMap<String, Stat>, cache: &mut HashMap<
             let head = &text[..cut];
             if name == "plugin.json" {
                 serde_json::from_str::<Value>(&text).ok().map(|v| {
-                    let eco = parent_of(parent_of(rel));
-                    Parsed { info: parse_plugin(&v, name_of(eco)), ..Default::default() }
+                    let eco = str_of(&v, "host").unwrap_or("").to_string();
+                    Parsed { info: parse_plugin(&v, &eco), ..Default::default() }
                 })
             } else if name.ends_with(".material.json") {
                 serde_json::from_str::<Value>(&text).ok().filter(Value::is_object).map(|v| {

@@ -3,7 +3,7 @@
 A `.unitypackage` as an asset source: mount the file, browse it with Unity's own folder tree and preview pictures,
 import single items. Dependencies are exact, because Unity assets name each other by GUID: importing a prefab brings
 its model, its materials and their textures, and nothing else leaves the package. Plus two importers for Unity's own
-formats: materials and prefabs. One Python plugin, `Editor/python/unitypackage`
+formats: materials and prefabs. One Python plugin, `Editor/unitypackage`
 (contract: `editor-rs/CONTRACT.md`, "Asset sources and importers (v0.1)"). Uses `agpu-importers-common` for all model
 work, over the bus.
 
@@ -103,11 +103,11 @@ headers (`--- !u!21 &2100000`) are cut off, which `unity_yaml.py` does. The mode
 Through the team's build lock (`lockf -k editor-rs/.build.lock <command>`), from this folder:
 
 ```sh
-python3 ../../editor-rs/hosts/python/deps.py sync Editor/python       # once: Editor/python/.venv from requirements.lock
-Editor/python/.venv/bin/python tests/test_unitypackage.py             # 16 tests, plain functions
+# packages: the editor installs them; `agpu cache Editor/<part>` (editor-rs/target/debug/agpu) prints where
+$(agpu cache <part>)/python/bin/python tests/test_unitypackage.py             # 16 tests, plain functions
 python3 tests/pipeline.py [--shot out.png]                            # registry + bus + both libraries, 11 checks
 python3 tests/make_fixture.py                                         # rebuilds fixture/demo.unitypackage
-../../editor-rs/target/debug/agpu-assets conformance Editor/python/unitypackage
+../../editor-rs/target/debug/agpu-assets conformance Editor/unitypackage
 ```
 
 `fixture/demo.unitypackage` (20 KB, built by `tests/make_fixture.py` from content made in this repository: three

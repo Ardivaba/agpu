@@ -1,0 +1,9 @@
+{ "id": "ref-assets", "host": "ref", "name": "Reference asset source and importer", "version": "0.1.0",
+  "entry": "main.py",
+  "provides": [{ "service": "source-text", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] },
+               { "service": "import-upper", "methods": ["probe", "import"] }],
+  "assetSources": [{ "kind": "textfolder", "title": "Folder of text files", "service": "source-text", "locations": ["folder"],
+                     "conformance": { "location": "fixture/pack" } }],
+  "importers": [{ "id": "upper", "title": "Upper-case text", "service": "import-upper", "version": "1",
+                  "formats": ["txt"], "produces": "text",
+                  "conformance": { "files": { "txt": "fixture/pack/hello.txt" } } }] }

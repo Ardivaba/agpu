@@ -1,0 +1,8 @@
+{
+  "source": "tar-source",
+  "mount": "toml-from-tar",
+  "import": "config/settings.toml",
+  "expect": [
+    "config/settings.json"
+  ]
+}

@@ -1,7 +1,0 @@
-{ "id": "nupkg-source", "name": "NuGet package source (.NET)", "version": "0.1.0",
-  "entry": "NupkgSource.cs",
-  "capabilities": [],
-  "provides":     [{ "service": "source-nupkg", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
-  "assetSources": [{ "kind": "nupkg", "title": "NuGet package", "service": "source-nupkg",
-                     "locations": ["file:.nupkg"],
-                     "conformance": { "location": "fixture/Tiny.Pack.1.0.0.nupkg" } }] }

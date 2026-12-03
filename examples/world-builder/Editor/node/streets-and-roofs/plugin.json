@@ -1,3 +1,0 @@
-{ "id": "streets-and-roofs", "name": "Streets, roofs and trees", "version": "0.1.0", "entry": "main.ts",
-  "capabilities": [], "views": [], "commands": [],
-  "provides": [{ "service": "town-plan", "methods": ["streets", "roofs", "tree"] }], "uses": [] }

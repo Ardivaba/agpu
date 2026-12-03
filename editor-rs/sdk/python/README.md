@@ -7,17 +7,17 @@ plugin needs nothing installed to `import agpu`. To get completion and type chec
 
 ## A complete plugin
 
-`<project>/Editor/python/notes/plugin.json`:
+`<project>/Editor/notes/plugin.json`:
 
 ```json
-{ "id": "notes", "name": "Notes", "version": "0.1.0", "entry": "main.py",
+{ "id": "notes", "host": "python", "name": "Notes", "version": "0.1.0", "entry": "main.py",
   "capabilities": ["scene.read"],
   "views":    [{ "id": "main", "title": "Notes", "dock": "left" }],
   "commands": [{ "id": "notes.clear", "title": "Notes: Clear" }],
   "provides": [{ "service": "notes", "methods": ["add"] }] }
 ```
 
-`<project>/Editor/python/notes/main.py`:
+`<project>/Editor/notes/main.py`:
 
 ```python
 import agpu
@@ -289,7 +289,7 @@ it for other plugins: `plugin.service("import-common", {"assemble": fn})`. The d
                   "conformance": { "files": { "txt": "fixture/hello.txt" } } }] }
 ```
 
-A working one with a PyPI package: `examples/sources-in-seven/Editor/python/toml-importer`.
+A working one with a PyPI package: `examples/sources-in-seven/Editor/toml-importer`.
 
 ## Tests
 
@@ -298,8 +298,8 @@ through the helper (jobs, cancel, errors), and every `python` block of this file
 
 ## Packages from PyPI
 
-One virtual environment per project, `<project>/Editor/python/.venv`. A plugin states what it needs in its
-`pyproject.toml` and pins it in `requirements.lock`:
+A part states what it needs in its `pyproject.toml` and pins it in `requirements.lock`. The editor installs it into one
+environment per `Editor/` folder (a library, or the project's own), in `~/.agpu/cache`:
 
 ```toml
 [project]
@@ -310,13 +310,10 @@ dependencies = ["humanize==4.9.0"]
 ```
 
 ```
-python3 editor-rs/hosts/python/deps.py lock <project>/Editor/python/notes     # resolve, write requirements.lock
-python3 editor-rs/hosts/python/deps.py sync <project>/Editor/python           # install every plugin's lock
+python3 editor-rs/hosts/python/deps.py lock <project>/Editor/notes     # resolve, write requirements.lock
 ```
 
-The host adds the environment's site-packages to its path when it starts (it looks for `.venv` in the plugin's
-folder and in the folder that holds the plugins), so the plugin just imports what it pinned. After changing
-dependencies: `lock`, `sync`, restart the host.
+After changing dependencies: `lock`, restart the host. `agpu cache <project>/Editor/notes` prints where they are.
 
 ## Hot reload
 

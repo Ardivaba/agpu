@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the test package of this library, `Editor/python/unitypackage/fixture/demo.unitypackage`, from content made
+"""Builds the test package of this library, `Editor/unitypackage/fixture/demo.unitypackage`, from content made
 here (CC0) plus two FBX files of agpu-importers-common's own fixture (also ours): python3 tests/make_fixture.py
 
 A .unitypackage is a gzip tar of folders named by GUID, each with `pathname`, `asset`, `asset.meta` and sometimes
@@ -17,8 +17,8 @@ import wave
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "Editor", "python", "unitypackage", "fixture")
-COMMON = os.path.join(HERE, "..", "..", "agpu-importers-common", "Editor", "python", "common-importers", "fixture")
+OUT = os.path.join(HERE, "..", "Editor", "unitypackage", "fixture")
+COMMON = os.path.join(HERE, "..", "..", "agpu-importers-common", "Editor", "common-importers", "fixture")
 
 
 def guid(path):

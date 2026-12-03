@@ -6,17 +6,17 @@ plugin needs nothing installed to `require("agpu")`. As a rock: `luarocks make a
 
 ## A complete plugin
 
-`<project>/Editor/lua/notes/plugin.json`:
+`<project>/Editor/notes/plugin.json`:
 
 ```json
-{ "id": "notes", "name": "Notes", "version": "0.1.0", "entry": "main.lua",
+{ "id": "notes", "host": "lua", "name": "Notes", "version": "0.1.0", "entry": "main.lua",
   "capabilities": ["scene.read"],
   "views":    [{ "id": "main", "title": "Notes", "dock": "left" }],
   "commands": [{ "id": "notes.clear", "title": "Notes: Clear" }],
   "provides": [{ "service": "notes", "methods": ["add"] }] }
 ```
 
-`<project>/Editor/lua/notes/main.lua`:
+`<project>/Editor/notes/main.lua`:
 
 ```lua
 local agpu = require("agpu")
@@ -239,7 +239,7 @@ loads (`agpu.assets.declarations(plugin)` returns them all):
                      "conformance": { "location": "fixture" } }] }
 ```
 
-Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/lua/swatches`
+Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/swatches`
 (the colours of a GIMP palette as texture items, written as PNGs in plain Lua).
 
 ## Write an importer
@@ -298,8 +298,8 @@ after a block is run against it, so they cannot rot. The host's own test: `pytho
 
 ## Rocks
 
-A local tree per project, `<project>/Editor/lua/lua_modules`. A plugin states what it needs in a rockspec and pins
-it in `luarocks.lock`, both in its folder:
+A part states what it needs in a rockspec and pins it in `luarocks.lock`, both in its folder. The editor installs them
+into one tree per `Editor/` folder, in `~/.agpu/cache`:
 
 ```lua
 rockspec_format = "3.0"
@@ -311,15 +311,12 @@ build = { type = "none" }
 ```
 
 ```
-cd <project>/Editor/lua/notes
-luarocks --tree ../lua_modules make --pin notes-0.1-1.rockspec     # resolve, install, write luarocks.lock
-luarocks --tree ../lua_modules make notes-0.1-1.rockspec           # later / elsewhere: install what the lock says
+cd <project>/Editor/notes
+luarocks --tree /tmp/notes-rocks make --pin notes-0.1-1.rockspec     # resolve, write luarocks.lock
 ```
 
 With Lua 5.5 and LuaRocks 3.13, delete the `lua = "5.5-1"` line that `--pin` writes into `luarocks.lock`: with it
-the second command refuses to run ("lua 5.5-1 (not installed)"). The host adds `<plugin>/lua_modules` and
-`<folder holding the plugins>/lua_modules` to `package.path` and `package.cpath`, so `require("inspect")` finds
-the rock; rocks with C modules work the same way.
+the install refuses to run ("lua 5.5-1 (not installed)"). Rocks with C modules work the same way.
 
 ## Hot reload
 

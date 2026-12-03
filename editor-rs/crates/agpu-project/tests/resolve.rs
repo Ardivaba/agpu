@@ -31,7 +31,7 @@ impl Sandbox {
     }
 
     fn options(&self) -> Options {
-        Options { cache_dir: self.root.join("cache"), ..Options::default() }
+        Options { cache_dir: self.root.join("cache"), shelf: agpu_project::Shelf::of(&self.root.join("home"), &self.root.join("shipped")), ..Options::default() }
     }
 
     /// A library folder with a component, as `<root>/<rel>`.
@@ -92,7 +92,7 @@ fn path_libraries_resolve_in_place_and_transitively() {
     let s = Sandbox::new("path");
     let a = s.library("libs/alpha", "alpha", "\"beta\": \"path:../beta\"");
     let b = s.library("libs/beta", "beta", "");
-    s.write("libs/beta/Editor/python/tool/plugin.json", r#"{ "id": "tool", "views": [{ "id": "main" }], "assetSources": [{ "kind": "folder" }], "importers": [{ "formats": ["fbx", "obj"] }] }"#);
+    s.write("libs/beta/Editor/tool/plugin.json", r#"{ "id": "tool", "host": "python", "views": [{ "id": "main" }], "assetSources": [{ "kind": "folder" }], "importers": [{ "formats": ["fbx", "obj"] }] }"#);
     s.write("libs/beta/Assets/logo.png", "png");
     let project = s.dir("game");
     s.write("game/agpu.json", r#"{ "name": "game", "libraries": { "alpha": "path:../libs/alpha" } }"#);
@@ -388,4 +388,91 @@ fn library_code_changes_reach_the_project_through_the_stamp() {
     std::fs::write(&stamp, "// mine\n").unwrap();
     assert!(resolve_with(&project, &options).ok());
     assert!(stamp.exists());
+}
+
+/// A library with one editor part and one component.
+fn tool(s: &Sandbox, rel: &str, name: &str, version: &str) -> PathBuf {
+    s.write(&format!("{rel}/agpu.json"), &format!(r#"{{ "name": "{name}", "version": "{version}" }}"#));
+    s.write(&format!("{rel}/Code/{name}.gs"), "public sealed class Thing : GpuComponent { }\n");
+    s.write(&format!("{rel}/Editor/panel/plugin.json"), r#"{ "id": "panel", "host": "python" }"#);
+    s.root.join(rel)
+}
+
+#[test]
+fn the_nearest_copy_of_a_name_wins() {
+    let s = Sandbox::new("nearest");
+    let game = s.dir("game");
+    s.write("game/agpu.json", r#"{ "name": "game", "libraries": ["world"] }"#);
+    let found = || {
+        let r = resolve_with(&game, &s.options());
+        assert!(r.ok(), "{:?}", r.errors);
+        let l = r.library("world").unwrap().clone();
+        (l.dir, l.place, l.hides.len())
+    };
+    let missing = resolve_with(&game, &s.options());
+    assert!(missing.ok() && missing.missing[0].0 == "world" && missing.missing[0].1.contains("isn't on this computer"), "{:?}", missing.missing);
+    let shipped = tool(&s, "shipped/world", "world", "1");
+    assert_eq!(found(), (shipped, "shipped".into(), 0));
+    let mine = tool(&s, "home/libraries/world", "world", "2");
+    assert_eq!(found(), (mine, "your libraries".into(), 1));
+    let team = tool(&s, "team/world", "world", "3");
+    s.write("home/settings.json", &format!(r#"{{ "libraryFolders": ["{}"] }}"#, s.root.join("team").display()));
+    assert_eq!(found().0, team);
+    let local = tool(&s, "game/Libraries/world", "world", "4");
+    assert_eq!(found(), (local, "this project".into(), 3));
+    let editor = tool(&s, "game/Editor/world", "world", "5");
+    assert_eq!(found().0, editor);
+    // a copy in ./Editor is on without being listed, and is not a part of the project's own editor code
+    s.write("game/agpu.json", r#"{ "name": "game" }"#);
+    assert_eq!(found().0, editor);
+    assert!(agpu_project::parts(&game.join("Editor")).is_empty());
+    std::fs::remove_file(game.join("agpu.json")).unwrap();
+    assert_eq!(found().0, editor);
+    assert!(!game.join("agpu.lock").exists());
+}
+
+#[test]
+fn only_the_editor_half_can_be_replaced() {
+    let s = Sandbox::new("half");
+    let (game, library) = (s.dir("game"), tool(&s, "shipped/world", "world", "1"));
+    s.write("game/agpu.json", r#"{ "libraries": ["world"] }"#);
+    s.write("game/Editor/world/panel/plugin.json", r#"{ "id": "panel", "host": "node" }"#);
+    s.write("game/Editor/my-part/plugin.json", r#"{ "id": "my-part", "host": "lua" }"#);
+    s.write("game/Editor/alone/a/plugin.json", r#"{ "id": "a", "host": "lua" }"#);
+    let r = resolve_with(&game, &s.options());
+    assert!(r.ok(), "{:?}", r.errors);
+    let l = r.library("world").unwrap();
+    assert_eq!((l.editor_dir().unwrap(), l.code_dir().unwrap()), (game.join("Editor/world"), library.join("Code")));
+    assert_eq!(r.editor_roots(), [("world".to_string(), game.join("Editor/world")), ("alone".to_string(), game.join("Editor/alone"))]);
+    let own: Vec<(String, String)> = agpu_project::parts(&game.join("Editor")).into_iter().map(|p| (p.dir.file_name().unwrap().to_string_lossy().into_owned(), p.host)).collect();
+    assert_eq!(own, [("my-part".to_string(), "lua".to_string())]);
+}
+
+#[test]
+fn always_on_tools_bring_no_game_code() {
+    let s = Sandbox::new("always");
+    let game = s.dir("game");
+    tool(&s, "home/libraries/lab", "lab", "1");
+    s.write("home/settings.json", r#"{ "alwaysOn": ["lab", "gone"] }"#);
+    let r = resolve_with(&game, &s.options());
+    assert!(r.ok(), "{:?}", r.errors);
+    let l = r.library("lab").unwrap();
+    assert!(l.always_on && l.editor_dir().is_some() && l.code_dir().is_none());
+    s.write("game/agpu.json", r#"{ "libraries": ["lab"] }"#);
+    let r = resolve_with(&game, &s.options());
+    let l = r.library("lab").unwrap();
+    assert!(!l.always_on && l.code_dir().is_some());
+}
+
+#[test]
+fn libraries_are_added_and_removed_by_name() {
+    let s = Sandbox::new("byname");
+    let game = s.dir("game");
+    tool(&s, "shipped/lab", "lab", "1");
+    ops::add(&game, "lab", &s.options()).unwrap();
+    assert_eq!(ProjectFile::load(&game).unwrap().get("libraries"), Some(serde_json::json!(["lab"])));
+    assert!(ops::add(&game, "nope", &s.options()).is_err());
+    assert_eq!(ProjectFile::load(&game).unwrap().libraries().len(), 1);
+    ops::remove(&game, "lab", &s.options()).unwrap();
+    assert!(ProjectFile::load(&game).unwrap().libraries().is_empty());
 }

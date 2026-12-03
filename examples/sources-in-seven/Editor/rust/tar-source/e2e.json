@@ -1,6 +1,0 @@
-{ "kind": "tar",
-  "location": "fixture/pack.tar",
-  "mount": "tar-pack",
-  "import": "textures/wood.png",
-  "expect": ["textures/wood.png"],
-  "setup": ["cargo fetch --locked"] }

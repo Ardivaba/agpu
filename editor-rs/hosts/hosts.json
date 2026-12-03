@@ -1,16 +1,18 @@
 {
-  "$comment": "How the editor starts the extension host of each ecosystem (owner: bus; each SDK owner adds its entry). Keys: command, mode (shared | per-plugin), build (per-plugin: run in the plugin folder before start and reload), toolchain [{name, probe, hint}], env, cwd, watch_ignore. Placeholders: {hosts} {project} {plugin} {id}, leading ~/. See crates/agpu-bus/README.md.",
+  "$comment": "How the editor starts the extension host of each ecosystem (owner: bus; each SDK owner adds its entry). Keys: command, mode (shared | per-plugin), build (per-plugin: run in the plugin folder before start and reload), toolchain [{name, probe, hint}], env, cwd, watch_ignore, setup [{when, needs, run, cwd}: installed before a part first runs], files {path: text}. Placeholders: {hosts} {project} {plugin} {id} {cache} (~/.agpu/cache/parts/<one folder per Editor/>), leading ~/. See crates/agpu-bus/README.md.",
 
   "rust": {
     "mode": "per-plugin",
-    "build": ["cargo", "build", "-j", "4", "--target-dir", "{plugin}/../target"],
-    "command": ["{plugin}/../target/debug/{id}"],
+    "build": ["cargo", "build", "-j", "4", "--target-dir", "{cache}/rust", "--config", "patch.crates-io.agpu-editor-sdk.path='{hosts}/../sdk/rust'"],
+    "command": ["{cache}/rust/debug/{id}"],
     "toolchain": [{ "name": "cargo", "probe": ["cargo", "--version"], "hint": "install Rust: https://rustup.rs or `brew install rust`" }]
   },
   "go": {
     "mode": "per-plugin",
-    "build": ["go", "build", "-ldflags=-w", "-o", "{plugin}/.bin/{id}", "."],
-    "command": ["{plugin}/.bin/{id}"],
+    "files": { "{cache}/go/{id}.work": "go 1.22\n\nuse {plugin}\n\nreplace agpu.dev/editor => {hosts}/../sdk/go\n" },
+    "env": { "GOWORK": "{cache}/go/{id}.work" },
+    "build": ["go", "build", "-ldflags=-w", "-o", "{cache}/go/{id}", "."],
+    "command": ["{cache}/go/{id}"],
     "toolchain": [{ "name": "go", "probe": ["go", "version"], "hint": "`brew install go`" }]
   },
 
@@ -23,18 +25,24 @@
 
   "node": {
     "$comment": "owner: script. One process, one thread per plugin; TypeScript runs without a build step. Packages: `npm ci` in each plugin folder (package-lock.json). hosts/node/README.md.",
+    "setup": [{ "when": "package-lock.json", "needs": "{plugin}/node_modules", "run": ["npm", "ci", "--omit=dev", "--ignore-scripts"] }],
     "command": ["node", "{hosts}/node/host.mjs"],
     "mode": "shared",
     "toolchain": [{ "name": "node", "probe": ["node", "--version"], "hint": "install Node 22.18 or newer (24 recommended): `brew install node`, or https://nodejs.org" }]
   },
   "python": {
-    "$comment": "owner: script. Python 3.9+, standard library only. Packages: `python3 {hosts}/python/deps.py sync <project>/Editor/python` makes Editor/python/.venv from each plugin's requirements.lock. hosts/python/README.md.",
+    "$comment": "owner: script. Python 3.9+, standard library only. Packages: each part's requirements.lock, installed into {cache}/python. hosts/python/README.md.",
+    "setup": [{ "when": "requirements.lock", "needs": "{cache}/python", "run": ["python3", "{hosts}/python/deps.py", "install", "{cache}/python", "{plugin}"] }],
+    "env": { "AGPU_PYTHON_ENV": "{cache}/python" },
     "command": ["python3", "{hosts}/python/host.py"],
     "mode": "shared",
     "toolchain": [{ "name": "python3", "probe": ["python3", "--version"], "hint": "install Python 3.9 or newer: `brew install python`" }]
   },
   "lua": {
-    "$comment": "owner: script. Lua 5.4+. Rocks: `luarocks --tree ../lua_modules make` in each plugin folder (rockspec + luarocks.lock) fills Editor/lua/lua_modules. hosts/lua/README.md.",
+    "$comment": "owner: script. Lua 5.4+. Rocks: each part's rockspec + luarocks.lock, installed into {cache}/lua. hosts/lua/README.md.",
+    "setup": [{ "needs": "{hosts}/lua/lua_modules", "cwd": "{hosts}/lua", "run": ["luarocks", "--tree", "lua_modules", "make", "agpu-host-native-0.1-1.rockspec"] },
+              { "when": "luarocks.lock", "needs": "{cache}/lua", "run": ["luarocks", "--tree", "{cache}/lua", "make"] }],
+    "env": { "AGPU_LUA_ROCKS": "{cache}/lua" },
     "command": ["lua", "{hosts}/lua/host.lua"],
     "mode": "shared",
     "toolchain": [{ "name": "lua", "probe": ["lua", "-v"], "hint": "install Lua 5.4 or newer and LuaRocks: `brew install lua luarocks`" }]

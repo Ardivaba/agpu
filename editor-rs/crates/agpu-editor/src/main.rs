@@ -11,7 +11,7 @@
 //!               layout, recovery or thumbnail file, no asset file operation. tools/shoot.py passes it for projects
 //!               under examples/.
 //!
-//! The project's `Editor/<ecosystem>/<plugin>` plugins run in their hosts through the bus (crates/agpu-bus).
+//! The project's `Editor/<part>` plugins run in their hosts through the bus (crates/agpu-bus).
 //! --gallery shows an in-process view with every widget instead (for work on the renderer).
 //!
 //! The window: a top bar (project, Play / Pause / Stop, frame numbers), docks on the left, right and bottom with
@@ -42,7 +42,8 @@
 //!               commands (command:asset.rename a.png b.png, command:assets.search type:model, ...)
 //!
 //! Without a project argument the editor starts on its project page (recent projects, examples, new project).
-//! Recent projects are kept in ~/Library/Application Support/agpu (AGPU_DATA_DIR overrides it: tests set it).
+//! Recent projects, settings and libraries are kept in ~/.agpu (AGPU_HOME moves it; AGPU_DATA_DIR only the recent
+//! projects and settings: tests set it).
 //!
 //! Prints "AGPU_PROJECT {json}" for every project opened, "AGPU_PROJECTS {json}" on quit (page, project, errors),
 //! "AGPU_WINDOW <CGWindowID>" once the window exists (for `screencapture -l`) and "AGPU_RESULT {json}" on quit.
@@ -211,6 +212,7 @@ fn main() {
     let (options, start) = options();
     let background = options.background;
     project::BACKGROUND.store(background, std::sync::atomic::Ordering::Relaxed);
+    project::prepare_home();
     // a test's script may never get a frame (macOS does not draw a window that is fully covered): the clock ends it too
     if let Some((last, _)) = options.script.iter().rev().find(|(_, a)| a == "quit") {
         let limit = Duration::from_secs_f64(*last + 8.0);

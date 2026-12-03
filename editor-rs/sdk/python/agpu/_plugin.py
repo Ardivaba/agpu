@@ -203,13 +203,16 @@ class _Scene:
     def replace_generated(self, by: str, entities: Optional[List[Dict[str, Any]]] = None, meshes: Optional[List[Dict[str, Any]]] = None,
                           materials: Optional[List[Dict[str, Any]]] = None, environment: Optional[Dict[str, Any]] = None,
                           camera: Optional[Dict[str, Any]] = None, positions: Optional[Dict[Any, List[float]]] = None,
-                          label: Optional[str] = None, assign: Optional[Dict[Any, Dict[str, str]]] = None) -> List[Any]:
+                          label: Optional[str] = None, assign: Optional[Dict[Any, Dict[str, str]]] = None,
+                          ensure: Optional[List[Dict[str, Any]]] = None) -> List[Any]:
         """Swap everything the tool `by` made before for what it made now, as one step of undo; nothing else is removed.
         `entities`, `meshes` and `materials` as a scene file writes them, `positions` moves other entities
         (`{player_id: [x, y, z]}`),
-        `assign` gives them a mesh or material (`{id: {"material": "oak"}}`). A list left out stays as it is. Returns the new entities' ids."""
+        `assign` gives them a mesh or material (`{id: {"material": "oak"}}`). `ensure` lists things the
+        scene must have by name (a player): made when missing, otherwise only moved. A list left out stays as it is. Returns the new entities' ids."""
         params = {"by": by, "entities": entities, "meshes": meshes, "materials": materials, "environment": environment,
                   "camera": camera, "label": label,
+                  "ensure": ensure,
                   "assign": {str(k): v for k, v in assign.items()} if assign else None,
                   "positions": {str(k): v for k, v in positions.items()} if positions else None}
         return self._editor.request("scene.replaceGenerated", {k: v for k, v in params.items() if v is not None})["ids"]

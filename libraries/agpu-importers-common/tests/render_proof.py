@@ -3,7 +3,7 @@
 (over the bus protocol, libraries/tools/drive.py), places them in a scratch project's scene, runs the project
 headless with the engine's player and checks the screenshot.
 
-    lockf -k editor-rs/.build.lock libraries/agpu-importers-common/Editor/python/.venv/bin/python \
+    lockf -k editor-rs/.build.lock $(agpu cache <part>)/python/bin/python \
         libraries/agpu-importers-common/tests/render_proof.py [--out shot.png] [--fbx <a real .fbx> --textures <dir>]
 
 Needs build/sgpu-player (node build.mjs). The scratch project lives under $TMPDIR and is removed afterwards
@@ -21,7 +21,7 @@ from PIL import Image, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "common-importers")
+PLUGIN = os.path.join(HERE, "..", "Editor", "common-importers")
 FIXTURE = os.path.join(PLUGIN, "fixture")
 PLAYER = os.path.join(REPO, "build", "sgpu-player")
 sys.path.insert(0, os.path.join(REPO, "libraries", "tools"))

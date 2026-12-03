@@ -10,7 +10,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn plugin_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/refplugin/Editor/ref/ref-assets")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/refplugin/Editor/ref-assets")
 }
 
 fn python() -> bool {

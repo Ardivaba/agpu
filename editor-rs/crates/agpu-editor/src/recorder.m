@@ -93,6 +93,12 @@ void* agpu_capture_layer_new(void)
     return (__bridge_retained void*)layer;
 }
 
+// The Game view's layer, and whether the running recording is of the game alone (main thread).
+static __weak AgpuCaptureLayer* g_game_layer;
+static BOOL g_game_only, g_game_next;
+void agpu_rec_set_game_layer(void* layer) { g_game_layer = (__bridge AgpuCaptureLayer*)layer; }
+void agpu_rec_next_is_game(int on) { g_game_next = on != 0; }
+
 // ------------------------------------------------------------------------------------------------- the composite
 
 static NSString* const kShaders = @"#include <metal_stdlib>\n"
@@ -208,6 +214,27 @@ static void encode_composite(id<MTLCommandBuffer> cmd, id<MTLTexture> ui, CAMeta
     [enc endEncoding];
 }
 
+/* The game's own picture, nothing of the editor: all of it into `target`, its shape kept (bars after a resize). */
+static void encode_game(id<MTLCommandBuffer> cmd, id<CAMetalDrawable> held, id<MTLTexture> target, NSMutableArray* keep)
+{
+    MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    double k = fmin((double)target.width / held.texture.width, (double)target.height / held.texture.height);
+    float x = (float)(k * held.texture.width / target.width), y = (float)(k * held.texture.height / target.height);
+    Uniforms u = { { -x, y, x, -y }, is_srgb(held.texture.pixelFormat) ? 1u : 0u, 1u };
+    [enc setRenderPipelineState:g_opaque_pipe];
+    [enc setVertexBytes:&u length:sizeof u atIndex:0];
+    [enc setFragmentBytes:&u length:sizeof u atIndex:0];
+    [enc setFragmentTexture:held.texture atIndex:0];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [enc endEncoding];
+    [keep addObject:held];
+}
+
 static id<MTLTexture> texture_of(CVPixelBufferRef pb, NSMutableArray* keep)
 {
     CVMetalTextureRef t = NULL;
@@ -321,8 +348,11 @@ static _Atomic(void*) g_audio_target;   // the audio thread's view of it (g_buil
     CMTime now = host_now();
     // at most `fps` frames a second (GPUI draws at the display's rate)
     if (self.opened && CMTimeGetSeconds(CMTimeSubtract(now, self.lastFrame)) < 1.0 / self.fps - 0.002) return;
+    id<CAMetalDrawable> game = g_game_only ? [g_game_layer heldDrawable] : nil;
+    if (g_game_only && !game) return;   // the Game view has shown nothing yet
     if (!self.opened) {
-        if (![self openWithWidth:ui.width & ~(NSUInteger)1 height:ui.height & ~(NSUInteger)1]) { [self finish]; return; }
+        NSUInteger w = game ? game.texture.width : ui.width, h = game ? game.texture.height : ui.height;
+        if (![self openWithWidth:w & ~(NSUInteger)1 height:h & ~(NSUInteger)1]) { [self finish]; return; }
         self.opened = YES;
     }
     if (!self.adaptor.pixelBufferPool) return;
@@ -332,7 +362,8 @@ static _Atomic(void*) g_audio_target;   // the audio thread's view of it (g_buil
     NSMutableArray* keep = [NSMutableArray array];
     id<MTLTexture> target = texture_of(pb, keep);
     if (!target) { CVPixelBufferRelease(pb); return; }
-    encode_composite(cmd, ui, layer, target, keep);
+    if (game) encode_game(cmd, game, target, keep);
+    else encode_composite(cmd, ui, layer, target, keep);
     [cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
         (void)keep;
         BOOL ok = done.status == MTLCommandBufferStatusCompleted;
@@ -729,8 +760,10 @@ int agpu_rec_shot_state(void) { return atomic_load(&g_shot); }
    when the start is under way (state goes to RECORDING, or back to IDLE with agpu_rec_error set). */
 int agpu_rec_start(uint32_t window_id, const char* path, int fps, int use_sck)
 {
+    if (g_game_next) use_sck = 0;   /* the game alone is always taken from its own layer */
     int idle = REC_IDLE;
     if (!atomic_compare_exchange_strong(&g_state, &idle, REC_STARTING)) return -1;
+    g_game_only = g_game_next;
     g_error[0] = 0;
     g_info[0] = 0;
     atomic_store(&g_frames, 0);
@@ -745,7 +778,7 @@ int agpu_rec_start(uint32_t window_id, const char* path, int fps, int use_sck)
     r.pending = [NSMutableArray array];
     // the file is made now, at the size of GPUI's drawable (its view fills the content view), so the first frame
     // does not wait for it; without the window, at the first frame
-    NSWindow* window = window_id ? [NSApp windowWithWindowNumber:window_id] : nil;
+    NSWindow* window = window_id && !g_game_only ? [NSApp windowWithWindowNumber:window_id] : nil;
     if (window) {
         CGFloat scale = window.backingScaleFactor > 0 ? window.backingScaleFactor : 2.0;
         NSSize size = window.contentView.bounds.size;

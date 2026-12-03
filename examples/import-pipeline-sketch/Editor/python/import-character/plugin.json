@@ -1,6 +1,0 @@
-{ "id": "import-character", "name": "Import character", "version": "0.1.0",
-  "entry": "main.py",
-  "capabilities": ["scene.read", "scene.write"],
-  "views":    [{ "id": "main", "title": "Import", "dock": "right" }],
-  "commands": [{ "id": "import-character.again", "title": "Import character: Import the last file again" }],
-  "uses":     ["gltf-reader", "mesh-baker", "texture-packer"] }

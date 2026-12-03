@@ -20,4 +20,4 @@ C=Content/Synty/PolygonApocalypse
 unzip -p "$PACK" "$C/Textures/T_PolygonApocalypse_01_A.uasset" > "$FIXTURE/T_PolygonApocalypse_01_A.texture" &&
 unzip -p "$PACK" "$C/Materials/Alt/MI_PolygonApocalypse_01_A.uasset" > "$FIXTURE/MI_PolygonApocalypse_01_A.material" ||
   { echo "the pack does not hold the expected packages: source checks only"; rm -f "$FIXTURE"/*; }
-"$ASSETS" conformance "$REPO/libraries/agpu-unreal/Editor/dotnet/unreal" --location "$PACK" --fixture "$FIXTURE"
+"$ASSETS" conformance "$REPO/libraries/agpu-unreal/Editor/unreal" --location "$PACK" --fixture "$FIXTURE"

@@ -6,12 +6,12 @@ Protocol and rules: `../../CONTRACT.md`.
 
 ## A complete plugin
 
-A plugin is a folder in `<project>/Editor/dotnet/` with three files.
+A plugin is a folder in `<project>/Editor/` with three files.
 
 `plugin.json` (`entry` is the main source file):
 
 ```json
-{ "id": "counter", "name": "Counter", "version": "0.1.0",
+{ "id": "counter", "host": "dotnet", "name": "Counter", "version": "0.1.0",
   "entry": "Counter.cs",
   "capabilities": ["scene.read"],
   "views":    [{ "id": "main", "title": "Counter", "dock": "left" }],
@@ -239,7 +239,7 @@ loads (`Assets.Declarations( plugin )` returns them all):
 
 Check it: `agpu-assets conformance <plugin folder>` (the `conformance` member names a small fixture shipped with the
 plugin; override `Conformance` to have it in the declarations too). A working one with a NuGet package:
-`examples/sources-in-seven/Editor/dotnet/nupkg-source` (NuGet packages, read with `NuGet.Packaging`).
+`examples/sources-in-seven/Editor/nupkg-source` (NuGet packages, read with `NuGet.Packaging`).
 
 ## Write an importer
 

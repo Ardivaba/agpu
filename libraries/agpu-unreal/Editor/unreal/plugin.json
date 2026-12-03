@@ -1,0 +1,19 @@
+{ "id": "unreal", "host": "dotnet", "name": "Unreal Engine assets", "version": "0.4.1",
+  "entry": "Unreal.cs",
+  "capabilities": [],
+  "uses": ["agpu-importers-common/import-common"],
+  "assetSources": [{ "kind": "unreal", "title": "Unreal project or content folder (uncooked .uasset)", "service": "source-unreal",
+                     "locations": ["folder", "file:.zip", "file:.uproject"],
+                     "options": [{ "name": "engine", "type": "string", "default": "", "title": "Engine version (5.3; empty = from the .uproject, else 5.3)" },
+                                 { "name": "aes", "type": "string", "default": "", "title": "AES key of encrypted cooked containers (hex; cooked packs are untested)" },
+                                 { "name": "oodle", "type": "string", "default": "", "title": "Oodle library of your own Unreal install, for Oodle-compressed cooked containers (optional)" }] }],
+  "importers": [
+    { "id": "skeletal-mesh", "title": "Unreal skeletal mesh to skinned GLB", "service": "import-unreal", "version": "2", "formats": ["unreal.skeletalmesh"], "produces": "model" },
+    { "id": "static-mesh", "title": "Unreal static mesh to GLB", "service": "import-unreal", "version": "2", "formats": ["unreal.staticmesh"], "produces": "model" },
+    { "id": "texture", "title": "Unreal texture source art to PNG", "service": "import-unreal", "version": "3", "formats": ["unreal.texture"], "produces": "texture" },
+    { "id": "material", "title": "Unreal material instance to scene material", "service": "import-unreal", "version": "2", "formats": ["unreal.material"], "produces": "material" },
+    { "id": "blueprint", "title": "Unreal character Blueprint (mesh + socket attachments) to skinned GLB", "service": "import-unreal", "version": "2", "formats": ["unreal.blueprint"], "produces": "model" },
+    { "id": "animation", "title": "Unreal animation sequence to clips", "service": "import-unreal", "version": "2", "formats": ["unreal.animation"], "produces": "other" }
+  ],
+  "provides": [{ "service": "source-unreal", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] },
+               { "service": "import-unreal", "methods": ["probe", "import", "poll", "cancel"] }] }

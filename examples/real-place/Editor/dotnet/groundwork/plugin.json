@@ -1,2 +1,0 @@
-{ "id": "groundwork", "name": "Groundwork", "version": "0.1.0", "entry": "Groundwork.cs", "capabilities": [], "views": [], "commands": [],
-  "provides": [{ "service": "groundwork", "methods": ["clean"] }], "uses": [] }

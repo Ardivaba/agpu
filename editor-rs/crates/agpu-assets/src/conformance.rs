@@ -174,6 +174,7 @@ pub fn run(options: &Options) -> Result<Report, String> {
     let dir = options.plugin_dir.canonicalize().map_err(|e| format!("{}: {e}", options.plugin_dir.display()))?;
     let eco = match &options.eco {
         Some(eco) => eco.clone(),
+        None if agpu_bus::Plugin::load(&dir, "?").is_ok_and(|p| p.manifest.host.is_some()) => agpu_bus::Plugin::load(&dir, "?")?.manifest.host.unwrap(),
         None => dir.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).ok_or("cannot tell the ecosystem from the path: pass --eco")?,
     };
     let plugin = agpu_bus::Plugin::load(&dir, &eco)?;

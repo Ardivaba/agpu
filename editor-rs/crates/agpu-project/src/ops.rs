@@ -33,14 +33,6 @@ pub struct Contributions {
     pub assets: usize,
 }
 
-fn dirs(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir() && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).collect())
-        .unwrap_or_default();
-    out.sort();
-    out
-}
-
 /// The names of the component classes a GPU# source declares: `class Name : <base ending in Component>`.
 pub fn component_names(source: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -73,8 +65,8 @@ pub fn contributions(library: &Library) -> Contributions {
         out.components.sort();
     }
     if let Some(editor) = library.editor_dir() {
-        for eco_dir in dirs(&editor) {
-            for dir in dirs(&eco_dir) {
+        {
+            for crate::shelf::Part { dir, host } in crate::shelf::parts(&editor) {
                 let Ok(text) = std::fs::read_to_string(dir.join("plugin.json")) else { continue };
                 let Ok(doc) = Json::parse(&text) else { continue };
                 let Some(id) = doc.get("id").and_then(Json::as_str) else { continue };
@@ -86,7 +78,7 @@ pub fn contributions(library: &Library) -> Contributions {
                 let formats = importers.iter().flat_map(|i| i.get("formats").and_then(Json::as_array).unwrap_or(&[]).iter().filter_map(|f| f.as_str().map(str::to_string)));
                 out.plugins.push(PluginSummary {
                     id: format!("{}/{id}", library.name),
-                    eco: eco_dir.file_name().unwrap().to_string_lossy().into_owned(),
+                    eco: host,
                     name: doc.get("name").and_then(Json::as_str).unwrap_or(id).to_string(),
                     views: list("views", "id"),
                     commands: list("commands", "id"),
@@ -121,7 +113,7 @@ pub struct Listing {
 
 pub fn listing_of(resolution: &Resolution) -> Listing {
     let rows = resolution.libraries.iter().map(|l| Row { library: l.clone(), contributions: contributions(l) }).collect();
-    Listing { project_name: resolution.project_name.clone(), rows, errors: resolution.errors.clone() }
+    Listing { project_name: resolution.project_name.clone(), rows, errors: resolution.errors.iter().cloned().chain(resolution.missing.iter().map(|(_, text)| text.clone())).collect() }
 }
 
 /// Resolves and lists. Fetches nothing when `options.offline`.
@@ -133,10 +125,12 @@ pub fn list(project: &Path, options: &Options) -> Listing {
 /// folder, absolute or `~/`) or `git:<url>[#<rev>]`; the library's name is read from its own `agpu.json`.
 /// On a failed resolve the project's file is put back as it was.
 pub fn add(project: &Path, spec: &str, options: &Options) -> Result<(String, Resolution), String> {
-    let parsed = Spec::parse(spec)?;
+    // a bare name is a library of this machine
+    let parsed = if crate::file::is_slug(spec.trim()) { Spec::Named } else { Spec::parse(spec)? };
     let mut file = ProjectFile::load(project)?;
     let before = file.exists.then(|| std::fs::read_to_string(file.path()).unwrap_or_default());
     let name = match &parsed {
+        Spec::Named => spec.trim().to_string(),
         Spec::Path(path) => read_library(&expand_path(path, project), None)?.name().unwrap().to_string(),
         Spec::Git { url, rev } if !options.offline => fetch(url, rev.as_deref(), None, &options.cache_dir, None)?.file.name().unwrap().to_string(),
         Spec::Git { .. } => return Err("adding a `git:` library needs git: this run is offline".into()),
@@ -150,12 +144,13 @@ pub fn add(project: &Path, spec: &str, options: &Options) -> Result<(String, Res
     file.set_library(&name, &parsed);
     file.save()?;
     let resolution = resolve_with(project, options);
-    if !resolution.ok() {
+    let gone = resolution.missing.iter().find(|(n, _)| *n == name).map(|(_, text)| text.clone());
+    if !resolution.ok() || gone.is_some() {
         match before {
             Some(text) => drop(std::fs::write(file.path(), text)),
             None => drop(std::fs::remove_file(file.path())),
         }
-        let errors = resolution.errors.join("\n");
+        let errors = resolution.errors.iter().cloned().chain(gone).collect::<Vec<_>>().join("\n");
         resolve_with(project, &Options { offline: true, ..options.clone() });
         return Err(format!("`{name}` was not added:\n{errors}"));
     }
@@ -209,6 +204,10 @@ pub fn format_listing(listing: &Listing) -> String {
         let rev = l.rev.as_deref().map(|r| format!(" @ {}", short(r))).unwrap_or_default();
         out.push_str(&format!("{}{version}  {}{rev}\n", l.name, l.spec));
         out.push_str(&format!("  folder: {}\n", l.dir.display()));
+        if !l.place.is_empty() {
+            let hides: Vec<String> = l.hides.iter().map(|d| d.display().to_string()).collect();
+            out.push_str(&format!("  from: {}{}\n", l.place, if hides.is_empty() { String::new() } else { format!(" (hides {})", hides.join(", ")) }));
+        }
         out.push_str(&format!("  required by: {}\n", l.required_by.join(", ")));
         if !c.components.is_empty() {
             out.push_str(&format!("  components: {}\n", c.components.join(", ")));
@@ -283,6 +282,27 @@ pub fn run_command(project: &Path, command: &str, args: &[&str], options: &Optio
             let what = if changes.is_empty() { "every library is at its newest revision".to_string() } else { changes.join("\n") };
             Ok(format!("{what}{}", tail(&resolution)))
         }
+        ("library.new", [name]) => {
+            let dir = crate::shelf::create_library(name)?;
+            add(project, name, options)?;
+            Ok(format!("made the library `{name}` ({})", dir.display()))
+        }
+        ("library.move", [name]) => {
+            let dir = crate::shelf::move_to_library(project, name)?;
+            if ProjectFile::load(project)?.library(name).is_none() {
+                add(project, name, options)?;
+            }
+            Ok(format!("`{name}` is a library now ({})", dir.display()))
+        }
+        ("library.always", [name, on @ ("on" | "off")]) => {
+            if *on == "on" && options.shelf.find(name).is_empty() {
+                return Err(format!("there is no library `{name}` on this computer"));
+            }
+            crate::shelf::set_always_on(name, *on == "on")?;
+            // the options were read before the change
+            let resolution = resolve_with(project, &Options { shelf: crate::shelf::Shelf::of_user(), ..options.clone() });
+            Ok(format!("`{name}` is {}{}", if *on == "on" { "always on" } else { "no longer always on" }, tail(&resolution)))
+        }
         ("library.list", []) => Ok(format_listing(&list(project, options)).trim_end().to_string()),
         ("library.resolve", []) => {
             let resolution = resolve_with(project, options);
@@ -292,9 +312,11 @@ pub fn run_command(project: &Path, command: &str, args: &[&str], options: &Optio
                 false => Err(resolution.errors.join("\n")),
             }
         }
-        ("library.add", _) => Err("usage: library.add <path:folder | git:url[#rev]>".into()),
+        ("library.add", _) => Err("usage: library.add <name | path:folder>".into()),
         ("library.remove", _) => Err("usage: library.remove <name>".into()),
         ("library.update", _) => Err("usage: library.update [name]".into()),
+        ("library.new" | "library.move", _) => Err(format!("usage: {command} <name>")),
+        ("library.always", _) => Err("usage: library.always <name> on|off".into()),
         ("library.list" | "library.resolve", _) => Err(format!("usage: {command}")),
         _ => Err(format!("no library command `{command}`")),
     }
@@ -302,9 +324,12 @@ pub fn run_command(project: &Path, command: &str, args: &[&str], options: &Optio
 
 /// The commands [`run_command`] knows, with titles for a palette.
 pub const COMMANDS: &[(&str, &str)] = &[
-    ("library.add", "Libraries: Add a library (path:<folder> or git:<url>#<rev>)"),
+    ("library.add", "Libraries: Add a library (a name, or path:<folder>)"),
     ("library.remove", "Libraries: Remove a library"),
     ("library.update", "Libraries: Update git libraries to their newest revision"),
+    ("library.new", "Libraries: New library (a name)"),
+    ("library.move", "Libraries: Make a tool of Editor/ a library (its name)"),
+    ("library.always", "Libraries: Always on (a name, on or off)"),
     ("library.list", "Libraries: List"),
     ("library.resolve", "Libraries: Resolve again"),
 ];

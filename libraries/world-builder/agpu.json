@@ -1,0 +1,9 @@
+{
+  "name": "world-builder",
+  "version": "0.2.0",
+  "description": "Land, a town and its surfaces from one panel: Landlab, gen-city, NetTopologySuite, LPeg, straight-skeleton, ez-tree, texture-synthesis.",
+  "license": "MIT",
+  "libraries": [
+    "walker"
+  ]
+}

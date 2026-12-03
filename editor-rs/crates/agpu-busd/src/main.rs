@@ -176,7 +176,7 @@ fn run(args: &Args) -> Result<bool, String> {
     }
     let views = hub.views();
     if views.is_empty() {
-        println!("no views: {project}/Editor/<ecosystem>/<plugin>/plugin.json declares none");
+        println!("no views: {project}/Editor/<part>/plugin.json declares none");
     }
     for view in &views {
         println!("\n== {} / {}  \"{}\"  ({}, dock {})", view.plugin, view.view, view.title, view.host, view.dock.as_deref().unwrap_or("-"));

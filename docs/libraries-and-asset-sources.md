@@ -17,11 +17,15 @@ changes, and say so in CONTRACT.md's Status.
 
 ## 1. Libraries
 
+> Since 30 Nov 2026 a project names its libraries (`"libraries": ["world-builder"]`) and they are found on the machine:
+> `Editor/<name>/`, `Libraries/<name>/`, the user's folders, `~/.agpu/libraries`, the engine's `libraries/`. How it works
+> now: `editor-rs/crates/agpu-project/README.md`. `path:` still works; `git:` is there but not developed further for now.
+
 ```
 my-library/
   agpu.json        { "name", "version", "description", "license", "libraries": { dependencies } }
   Code/            GPU# game code, compiled into every project that uses the library
-  Editor/<eco>/<plugin>/plugin.json ...    editor plugins, exactly as in a project
+  Editor/<part>/plugin.json ...    editor plugins, exactly as in a project
   Assets/          optional
 ```
 
@@ -83,7 +87,7 @@ One file name for both a project and a library, at the folder's root, UTF-8 JSON
   its source, resolved revision and content hash; commit it), `assets.lock` (**sources**), and the generated
   `.sgpu/libraries.json` (absolute folders of every resolved library for tools that are not Rust: the GPU# compiler
   and scripts; never committed, rewritten on every resolve).
-- A library's plugins are found at `<library>/Editor/<eco>/<plugin>/plugin.json`; on the bus their id is
+- A library's plugins are found at `<library>/Editor/<part>/plugin.json`; on the bus their id is
   `<library name>/<plugin.json id>` (the host gets that id in `host.init` and uses it in every message). `assetSources`
   and `importers` in a library's `plugin.json` are read exactly as in a project plugin.
 
@@ -166,7 +170,7 @@ browser (owner: **assets**) shows mounted sources beside the project's folders t
 scene imports and places it.
 
 Plugin authors check their work with `agpu-assets conformance <plugin dir>`; the smallest complete example of both
-roles is `editor-rs/crates/agpu-assets/tests/refplugin/Editor/ref/ref-assets/main.py`.
+roles is `editor-rs/crates/agpu-assets/tests/refplugin/Editor/ref-assets/main.py`.
 
 ## 3. Official libraries (in `libraries/` of this repository)
 

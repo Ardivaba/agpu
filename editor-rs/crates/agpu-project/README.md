@@ -22,7 +22,12 @@ own cache folder and local bare git repositories.
 ## The command line (for agents and scripts)
 
 ```
-agpu library add <path:folder | git:url[#tag|branch|commit]>   add to agpu.json, resolve, write agpu.lock
+agpu library add <name | path:folder>   add to agpu.json and resolve
+agpu library new <name>             make ~/.agpu/libraries/<name> and add it
+agpu library move <name>            make the project's Editor/<name>/ a library of this machine
+agpu library always <name> on|off   load its editor half in every project
+agpu shelf                          every library of this machine, and where it comes from
+agpu cache <part folder>            where that part's packages and build output are
 agpu library remove <name>
 agpu library update [name]          look up git revisions again, pin the newest
 agpu library list                   every resolved library: source, revision, folder, components, plugins, sources, importers
@@ -47,6 +52,21 @@ Exit codes: 0 done, 1 failed (the reason on stderr, or in `errors` with `--json`
 | `Code/_libraries.gs` | generated: comments only, one line per library with the hash of its GPU# code (see "Game code") | no |
 
 A project without `agpu.json` resolves to no libraries and nothing is written into it.
+
+## Where a library is found
+
+`"libraries": ["name", ...]`, or `{"name": "*"}`: by name, the nearest copy wins (src/shelf.rs):
+
+1. `<project>/Editor/<name>/` with an agpu.json. What is in `Editor/` is on without being listed.
+2. `<project>/Libraries/<name>/`
+3. `<folder>/<name>/` for each of `libraryFolders` in `~/.agpu/settings.json`
+4. `~/.agpu/libraries/<name>/`
+5. the engine's `libraries/<name>/` (`AGPU_SHIPPED_LIBRARIES`)
+
+`Editor/<name>/` holding only parts (no agpu.json) replaces just the library's editor half; its `Code/` and `Assets/`
+still come from the library. `Library.place` says where it came from, `hides` which copies it hides. One that is nowhere
+is in `Resolution.missing`, and the rest of the project works. `alwaysOn` of settings.json adds a library's editor half
+to every project, never its game code: a game must not depend on one person's settings.
 
 ## Resolution
 
@@ -87,20 +107,15 @@ agpu_project::list(dir, &options) -> Listing { rows: [Row { library, contributio
 agpu_project::CodeWatch::start(dir, &options, interval)           // follows path: libraries' Code/; poll() -> [WatchEvent]
 ```
 
-## Editor plugins
+## Editor parts
 
-`agpu_bus::discover(project)` (so `Hub::start`, `agpu-bus run / play / call`, the editor) scans `<project>/Editor`
-and then `<library>/Editor` of every resolved library. A library plugin's id on the bus is
-`<library>/<plugin.json id>`; its host gets that id in `host.init` and uses it in every message. Hosts in `shared`
-mode get the plugins of every root in one `host.init`; per-plugin hosts are keyed `<eco>:<library>/<id>`, and `{id}`
-in hosts.json stays the bare plugin.json id (it names files). The hub's watcher and reload work on a library
-plugin's folder as on a project's. Service, topic and command names are global: a library should prefix them.
-Packages are per root, where each ecosystem already looks: `<library>/Editor/python/.venv`,
-`<library>/Editor/lua/lua_modules`, `<plugin>/node_modules`, `<library>/Editor/rust/.cargo/config.toml` and
-`target/`, `<library>/Editor/go/go.work`.
+`agpu_bus::discover(project)` (so `Hub::start`, `agpu-bus run / play / call`, the editor) reads the parts of
+`<project>/Editor`, then those of every tool: the resolved libraries and the whole tools in `Editor/<tool>/`. A part is
+a folder with a `plugin.json` that says its `host`. A tool's part is `<tool>/<plugin.json id>` on the bus; `{id}` in
+hosts.json stays the bare id. Each tool has its own host processes; services are its own unless exported.
 
-No host needed a change. Not done: a library added or removed while the hub runs needs the project reopened (as a
-new plugin folder does today).
+Packages and build output of a tool are in `shelf::part_cache` (`~/.agpu/cache/parts/<owner>-<hash>`, one per `Editor/`
+folder; `agpu cache <part>` prints it). hosts.json says what is installed (`setup`) and when.
 
 ## Game code
 

@@ -50,6 +50,9 @@ impl Surface {
             // a layer-hosting view: the layer is set before wantsLayer, and AppKit sizes it with the view
             let _: () = msg_send![&*ns_view, setLayer: &*layer];
             let _: () = msg_send![&*ns_view, setWantsLayer: true];
+            if matches!(panel, Panel::Game) {
+                crate::recorder::set_game_layer(Retained::as_ptr(&layer) as *mut c_void);
+            }
             (ns_view, layer)
         };
         let element = unsafe { NativeView::new(NonNull::from(&*ns_view).cast(), window, cx) }.expect("GPUI composites native views on macOS");

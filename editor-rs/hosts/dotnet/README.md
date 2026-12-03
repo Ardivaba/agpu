@@ -1,6 +1,6 @@
 # The .NET extension host (NuGet ecosystem)
 
-One process that loads every plugin under `<project>/Editor/dotnet/` and speaks bus protocol v0 (`../../CONTRACT.md`)
+One process that loads a tool's .NET parts and speaks bus protocol v0 (`../../CONTRACT.md`)
 on its stdio. The SDK plugins reference is `../../sdk/dotnet` (how to write a plugin and add a NuGet package is
 written there). Owner: **managed** (SDK 0.2: **sdk2**). State on 28 Nov 2026: SDK 0.2.0, `agpu-bus conformance` 15/15, own driver 66/66 with `--no-dependency` (protocol v0.1 included: the hello plugin's `components` view, a library plugin id with a `/`, the nupkg asset source of `examples/sources-in-seven` called as the registry calls it).
 

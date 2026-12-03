@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the folder source as plain functions (no bus): python3 tests/test_folder_source.py
-Run with the library's environment to cover thumbnails: Editor/python/.venv/bin/python tests/test_folder_source.py"""
+Run with the library's environment to cover thumbnails: $(agpu cache <part>)/python/bin/python tests/test_folder_source.py"""
 import os
 import shutil
 import sys
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "folder-source")
+PLUGIN = os.path.join(HERE, "..", "Editor", "folder-source")
 sys.path.insert(0, PLUGIN)
 import folder_source                                            # noqa: E402
 from folder_source import FolderSources, SourceError            # noqa: E402
@@ -142,7 +142,7 @@ class FolderSourceTest(unittest.TestCase):
         self.assertEqual(flat["counts"]["items"], 1)
         self.assertEqual(self.sources.list(handle=flat["handle"], path="")["folders"], [])
 
-    @unittest.skipIf(folder_source.Image is None, "Pillow is not installed (run with Editor/python/.venv/bin/python)")
+    @unittest.skipIf(folder_source.Image is None, "Pillow is not installed (run with $(agpu cache <part>)/python/bin/python)")
     def test_thumbnail(self):
         thumbs = os.path.join(self.tmp, "thumbs")
         result = self.sources.thumbnail(handle=self.handle, id="textures/gradient.png", size=32, into=thumbs)

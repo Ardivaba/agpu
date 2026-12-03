@@ -1,4 +1,4 @@
-{ "id": "hello-dotnet", "name": "Hello (.NET)", "version": "0.1.0",
+{ "id": "hello-dotnet", "host": "dotnet", "name": "Hello (.NET)", "version": "0.1.0",
   "entry": "Hello.cs",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello .NET", "dock": "left" },

@@ -1,0 +1,17 @@
+{
+  "name": "npm-pack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An A&GPU asset source for npm package tarballs, written with the Node SDK's source helper",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "fixture": "node fixture/make.mjs"
+  },
+  "dependencies": {
+    "tar": "7.5.24"
+  },
+  "devDependencies": {
+    "@agpu/editor": "file:../../../../editor-rs/sdk/node"
+  }
+}

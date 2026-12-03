@@ -1,0 +1,8 @@
+{ "id": "hello-jvm", "host": "jvm", "name": "Hello (JVM)", "version": "0.1.0",
+  "entry": "src/main/java/hello/Hello.java",
+  "capabilities": ["scene.read", "scene.write"],
+  "views":    [{ "id": "main", "title": "Hello JVM", "dock": "left" },
+               { "id": "components", "title": "Components (JVM)", "dock": "right" }],
+  "commands": [{ "id": "hello-jvm.reset", "title": "Hello JVM: Reset counter" }],
+  "provides": [{ "service": "echo-jvm", "methods": ["shout"] }],
+  "uses":     ["echo-rust"] }

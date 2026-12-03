@@ -1,6 +1,6 @@
 # The JVM extension host (Maven ecosystem: Java, Kotlin)
 
-One process that loads every plugin under `<project>/Editor/jvm/` and speaks bus protocol v0 (`../../CONTRACT.md`)
+One process that loads a tool's JVM parts and speaks bus protocol v0 (`../../CONTRACT.md`)
 on its stdio. The SDK plugins reference is `../../sdk/jvm` (how to write a plugin in Java or Kotlin and add a Maven
 dependency is written there). Owner: **managed**. State on 28 Nov 2026: `agpu-bus conformance` 15/15, own driver
 49/49, Kotlin plugin test 9/9.

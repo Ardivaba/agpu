@@ -234,12 +234,12 @@ def part_b():
     os.makedirs(f"{P}/Editor", exist_ok=True)
     for f in ["agpu.json", "scene.json"]:
         shutil.copy(f"{src}/{f}", P)
-    subprocess.run(["rsync", "-a", f"{src}/Editor/node/", f"{P}/Editor/node/"], check=True)
-    sdk_link = f"{P}/Editor/node/npm-pack/node_modules/@agpu/editor"   # a relative link: point it at the repository's SDK
+    subprocess.run(["rsync", "-a", f"{src}/Editor/npm-pack/", f"{P}/Editor/npm-pack/"], check=True)
+    sdk_link = f"{P}/Editor/npm-pack/node_modules/@agpu/editor"   # a relative link: point it at the repository's SDK
     if os.path.islink(sdk_link):
         os.remove(sdk_link)
         os.symlink(f"{EDITOR_RS}/sdk/node", sdk_link)
-    fixture = f"{P}/Editor/node/npm-pack/fixture/tiny-pack-1.0.0.tgz"
+    fixture = f"{P}/Editor/npm-pack/fixture/tiny-pack-1.0.0.tgz"
     T = Timeline(1.0)
     T.wait(8.0)  # the Node plugin host starts
     T.step(0.5, "palette", "The palette runs the asset registry's commands")

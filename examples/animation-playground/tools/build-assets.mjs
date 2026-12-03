@@ -51,8 +51,12 @@ const downloads = path.resolve(option("--source-dir", process.env.SYNTY_SOURCE_D
 const BLENDER = option("--blender", process.env.BLENDER || (process.platform === "darwin" ? "/Applications/Blender.app/Contents/MacOS/Blender" : "blender"));
 const MAX_NEW = +option("--max-new", "1e9"), FEMININE = flag("--feminine"), CHECK = flag("--check"), NO_MIXES = flag("--no-mixes");
 // the FBX importer of libraries/agpu-importers-common (ufbx): assembles the package's modular part FBXs into one skinned glb
-const IMPORTERS = path.resolve(root, "../../libraries/agpu-importers-common/Editor/python");
-const IMPORTER_PYTHON = path.join(IMPORTERS, ".venv/bin/python");
+const IMPORTERS = path.resolve(root, "../../libraries/agpu-importers-common/Editor");
+// where the editor put the importer's packages
+const IMPORTER_CACHE = (() => {
+	try { return execFileSync(path.resolve(root, "../../editor-rs/target/debug/agpu"), ["cache", path.join(IMPORTERS, "common-importers")]).toString().trim(); } catch { return ""; }
+})();
+const IMPORTER_PYTHON = path.join(IMPORTER_CACHE, "python/bin/python");
 const OUT = path.join(root, "models"), CACHE = path.join(OUT, ".cache/clips");
 const RATE = 30, SWATCH = 512;
 const PACKS = [
@@ -492,7 +496,7 @@ for (const b of bodies) {
 }
 if (!NO_MIXES) {
 	if (!fs.existsSync(IMPORTER_PYTHON)) {
-		console.error(`animation-playground: the mixed soldiers need the FBX importer of libraries/agpu-importers-common, which is not set up here (${IMPORTER_PYTHON} is missing).\n  In libraries/agpu-importers-common: python3 ../../editor-rs/hosts/python/deps.py sync Editor/python && python3 Editor/python/common-importers/native/build.py\n  or pass --no-mixes (the scene then needs: node tools/make-scene.mjs --bodies 6).`);
+		console.error(`animation-playground: the mixed soldiers need the FBX importer of libraries/agpu-importers-common, which is not set up here (${IMPORTER_PYTHON} is missing).\n  In libraries/agpu-importers-common: python3 ../../editor-rs/hosts/python/deps.py sync Editor/python && python3 Editor/common-importers/native/build.py\n  or pass --no-mixes (the scene then needs: node tools/make-scene.mjs --bodies 6).`);
 		process.exit(2);
 	}
 	const ready = bodies.filter(b => /Soldier/.test(b.name));

@@ -525,6 +525,9 @@ static void VKAPI_CALL w_GetPhysicalDeviceFormatProperties(VkPhysicalDevice p, V
     if (!vw_format_is_int(f, &sgn) && (g_vw.f32_filterable || !f32)) ff |= VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     if (!format_is_block(f)) ff |= VK_FORMAT_FEATURE_BLIT_DST_BIT | (vw_format_is_depth(f) ? VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
                                                                                              : VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
+    /* pipeline.c blends only on formats that say so */
+    if ((ff & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) && !vw_format_is_int(f, &sgn) && (!f32 || (g_vw.device && wgpuDeviceHasFeature(g_vw.device, WGPUFeatureName_Float32Blendable))))
+        ff |= VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT;
     out->optimalTilingFeatures = ff;
 }
 

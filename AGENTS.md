@@ -41,6 +41,9 @@ audio and rendering are one language on the GPU, and lighting that aims to outcl
 | `tools/` | `fetch-toolchain.mjs`, `web/` (build, export, deploy), `video/`, `virtual-geometry/`, `synty-assets/`. |
 | `editor/` | The standalone editors (Windows). |
 | `examples/` | The projects. |
+| `libraries/` | Editor tools and game code that projects share, by name (`agpu.json`). |
+| `editor-rs/` | The editor (Rust, GPUI), its message bus, the seven plugin SDKs. `editor-rs/CONTRACT.md` is the contract. |
+| `ai/` | Skills and hooks for AI agents; start at `ai/README.md`. **Making an editor tool: read `ai/skills/editor-tool/SKILL.md`. Making a game: read `ai/skills/make-game/SKILL.md`.** |
 | `tests/` | Headless tests: `node tests/<name>/run.mjs`. |
 | `docs/`, `ARCHITECTURE.md`, `README.md` | The documentation. `docs/gsharp.md` is the language reference. |
 | `build/`, `.toolchain/` | Build output and the toolchain. Never commit anything from them. |

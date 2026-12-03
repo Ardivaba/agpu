@@ -14,8 +14,8 @@ Standard library only, Python 3.9 or newer. How it works:
 - A plugin is the file named by `entry` in its plugin.json. It is run as a fresh module on load and on
   `plugin.reload`; modules imported from the plugin's own folder are dropped and imported again with it. If the new
   code raises while loading, the old plugin object stays in place and keeps answering.
-- Packages come from a virtual environment: `<plugin>/.venv`, `<folder holding the plugins>/.venv` (that is
-  `<project>/Editor/python/.venv`), whichever exist. Their site-packages are added to this interpreter's path.
+- Packages come from the virtual environment the editor made for this Editor/ folder (AGPU_PYTHON_ENV, in
+  `~/.agpu/cache`), and from `<part>/.venv` when there is one. Their site-packages are added to this interpreter's path.
   `deps.py` beside this file creates and syncs that environment from the plugins' pinned requirements.
 """
 import sys
@@ -208,12 +208,8 @@ _site_dirs = set()
 def add_environments(dirs):
     """Put the site-packages of the virtual environments that belong to these plugins on the path."""
     wanted = "python%d.%d" % sys.version_info[:2]
-    candidates = []
-    for dir in dirs:
-        candidates += [os.path.join(dir, ".venv"), os.path.join(os.path.dirname(dir), ".venv")]
-    project = os.environ.get("AGPU_PROJECT")
-    if project:
-        candidates.append(os.path.join(project, "Editor", "python", ".venv"))
+    candidates = [os.environ["AGPU_PYTHON_ENV"]] if os.environ.get("AGPU_PYTHON_ENV") else []
+    candidates += [os.path.join(dir, ".venv") for dir in dirs]
     for venv in candidates:
         for packages in glob.glob(os.path.join(venv, "lib", "python*", "site-packages")):
             if packages in _site_dirs:

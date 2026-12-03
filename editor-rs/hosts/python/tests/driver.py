@@ -30,16 +30,16 @@ ECOSYSTEMS = {
                "command": ["python3", os.path.join(HOSTS, "python", "host.py")],
                "extras": [("demo/.venv", ".venv")],
                # (plugin folder, service, kind, location inside it): a source written with the SDK's helper
-               "source": (os.path.join(HOSTS, "..", "sdk", "python", "tests", "project", "Editor", "python", "pack-source"),
+               "source": (os.path.join(HOSTS, "..", "sdk", "python", "tests", "project", "Editor", "pack-source"),
                           "source-sdk-pack", "sdk-pack", "fixture/pack")},
     "node": {"lang": "node", "next": "python", "entry": "main.ts", "title": "Hello Node",
              "command": ["node", os.path.join(HOSTS, "node", "host.mjs")], "extras": [],
-             "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "node", "npm-pack"),
+             "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "npm-pack"),
                         "source-npm-pack", "npm-pack", "fixture/tiny-pack-1.0.0.tgz")},
     "lua": {"lang": "lua", "next": "dotnet", "entry": "main.lua", "title": "Hello Lua",
             "command": ["lua", os.path.join(HOSTS, "lua", "host.lua")],
             "extras": [("demo/lua_modules", "lua_modules")],
-            "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "lua", "swatches"),
+            "source": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "swatches"),
                        "source-swatches", "swatches", "fixture/frontier.gpl")},
 }
 
@@ -234,6 +234,9 @@ def main():
             return None
 
     env = dict(os.environ, AGPU_PROJECT=project, AGPU_HOST=eco, AGPU_BUS_PROTOCOL="0")
+    # the editor sets these to the tool's environment in ~/.agpu/cache; here the demo's own
+    env.setdefault("AGPU_PYTHON_ENV", os.path.join(HOSTS, "python", "demo", ".venv"))
+    env.setdefault("AGPU_LUA_ROCKS", os.path.join(HOSTS, "lua", "demo", "lua_modules"))
     log_path = os.path.join(project, "host.log")
     started = time.perf_counter()
     host = Host(config["command"], env, log_path, config, args.verbose)

@@ -1,0 +1,22 @@
+[log] sgpu: adapter {"vendor":"apple","architecture":"metal-3","device":"","description":"","fallback":false,"maxBufferMB":4096}
+[log] sgpu: features timestamp-query float32-filterable float32-blendable subgroups shader-f16 texture-formats-tier1 texture-formats-tier2 indirect-first-instance depth32float-stencil8 texture-compression-bc rg11b10ufloat-renderable bgra8unorm-storage; missing: none; limits: 10 storage buffers, 8 storage textures, 48 textures a stage, 1024 invocations a workgroup
+[warn] sgpu: saves were not restored: undefined
+[log] sgpu: device: WebGPU apple metal-3 (Vulkan 1.3.0)
+[log] sgpu: components: 5 type(s) from /game/Code
+[log] sgpu: loaded "game" (0 passes) in 2 ms
+[log] sgpu: started in 0.21 s; shaders: 18 cached, 45 translated live (127 ms)
+[log] sgpu: components: CPU components ready (6 ms)
+[warn] vkweb: timestamps of empty passes are not written here: timing with one-workgroup passes
+[log] sgpu: frame 1 fell 6 ticks behind: ran one, dropped the rest (sgpu.tickBacklog 4)
+[log] sgpu: components: reloaded 5 type(s)
+[log] sgpu: components: CPU components ready (2 ms)
+[log] sgpu: components: reloaded 5 type(s)
+[error] sgpu: components: reload failed, previous version keeps running:
+Code/Spinner.gs:12:29: error: ; expected (CS1002)
+
+[log] sgpu: components: reloaded 5 type(s)
+[log] sgpu: components: CPU components ready (2 ms)
+[log] sgpu: components: reloaded 5 type(s)
+[log] sgpu: components: CPU components ready (1 ms)
+[log] sgpu: components: reloaded 5 type(s)
+[log] sgpu: components: reloaded 6 type(s)

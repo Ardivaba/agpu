@@ -4,23 +4,23 @@
   "bodies": 734,
   "standing": {
    "samples": 9,
-   "fps": 56.55,
-   "frameMs": 17.68,
-   "gpuMs": 8.29,
-   "gpuTickMs": 7.63,
+   "fps": 57.01,
+   "frameMs": 17.54,
+   "gpuMs": 5.85,
+   "gpuTickMs": 5.04,
    "cpuMs": 0,
    "awake": 0,
    "pairs": 0
   },
   "collapsing": {
    "samples": 8,
-   "fps": 54.87,
-   "frameMs": 18.23,
-   "gpuMs": 11.34,
-   "gpuTickMs": 10.03,
+   "fps": 55.88,
+   "frameMs": 17.9,
+   "gpuMs": 4.88,
+   "gpuTickMs": 4.6,
    "cpuMs": 0,
-   "awake": 671.38,
-   "pairs": 1357.63
+   "awake": 670.75,
+   "pairs": 1335.88
   }
  },
  "cpu": {
@@ -28,23 +28,23 @@
   "bodies": 734,
   "standing": {
    "samples": 3,
-   "fps": 56.98,
-   "frameMs": 17.55,
-   "gpuMs": 6.85,
-   "gpuTickMs": 4.7,
+   "fps": 57.01,
+   "frameMs": 17.54,
+   "gpuMs": 7.99,
+   "gpuTickMs": 6.04,
    "cpuMs": 0.15,
    "awake": 0,
    "pairs": 0
   },
   "collapsing": {
    "samples": 9,
-   "fps": 49.32,
-   "frameMs": 23.75,
-   "gpuMs": 7.81,
-   "gpuTickMs": 5.58,
-   "cpuMs": 6.69,
-   "awake": 668.78,
-   "pairs": 1386.78
+   "fps": 50.07,
+   "frameMs": 24.11,
+   "gpuMs": 7.86,
+   "gpuTickMs": 5.1,
+   "cpuMs": 6.18,
+   "awake": 668.44,
+   "pairs": 1379.67
   }
  },
  "mixed": {
@@ -52,23 +52,23 @@
   "bodies": 734,
   "standing": {
    "samples": 3,
-   "fps": 43.66,
-   "frameMs": 22.92,
-   "gpuMs": 7.07,
-   "gpuTickMs": 2.95,
+   "fps": 39.78,
+   "frameMs": 25.14,
+   "gpuMs": 9.07,
+   "gpuTickMs": 3.98,
    "cpuMs": 0.24,
    "awake": 0,
    "pairs": 0
   },
   "collapsing": {
-   "samples": 11,
-   "fps": 35.7,
-   "frameMs": 32.96,
-   "gpuMs": 10.33,
-   "gpuTickMs": 5.61,
-   "cpuMs": 8.72,
-   "awake": 662.45,
-   "pairs": 1390.27
+   "samples": 9,
+   "fps": 34.66,
+   "frameMs": 31.14,
+   "gpuMs": 10.3,
+   "gpuTickMs": 4.95,
+   "cpuMs": 6.03,
+   "awake": 677,
+   "pairs": 1393.22
   }
  },
  "adapter": "{\"vendor\":\"apple\",\"architecture\":\"metal-3\",\"device\":\"\",\"description\":\"\",\"fallback\":false,\"maxBufferMB\":4096}",
@@ -76,57 +76,57 @@
   {
    "key": "0|0|gpu|standing",
    "seconds": 15,
-   "frameMs": 17.63,
-   "gpuMs": 7.48,
-   "gpuTickMs": 6.6,
+   "frameMs": 17.54,
+   "gpuMs": 5.88,
+   "gpuTickMs": 4.55,
    "cpuMs": 0
   },
   {
    "key": "0|0|gpu|collapsing",
    "seconds": 8,
-   "frameMs": 18.23,
-   "gpuMs": 11.34,
-   "gpuTickMs": 10.03,
+   "frameMs": 17.9,
+   "gpuMs": 4.88,
+   "gpuTickMs": 4.6,
    "cpuMs": 0
   },
   {
    "key": "0|0|cpu|standing",
    "seconds": 4,
-   "frameMs": 17.55,
-   "gpuMs": 6.84,
-   "gpuTickMs": 4.94,
+   "frameMs": 17.54,
+   "gpuMs": 7.81,
+   "gpuTickMs": 5.96,
    "cpuMs": 0.15
   },
   {
    "key": "0|0|cpu|collapsing",
    "seconds": 9,
-   "frameMs": 23.75,
-   "gpuMs": 7.81,
-   "gpuTickMs": 5.58,
-   "cpuMs": 6.69
+   "frameMs": 24.11,
+   "gpuMs": 7.86,
+   "gpuTickMs": 5.1,
+   "cpuMs": 6.18
   },
   {
    "key": "0|0|mixed|standing",
-   "seconds": 4,
-   "frameMs": 22.75,
-   "gpuMs": 7.06,
-   "gpuTickMs": 2.57,
-   "cpuMs": 0.24
+   "seconds": 5,
+   "frameMs": 24.67,
+   "gpuMs": 8.51,
+   "gpuTickMs": 3.8,
+   "cpuMs": 0.26
   },
   {
    "key": "0|0|mixed|collapsing",
-   "seconds": 11,
-   "frameMs": 32.96,
-   "gpuMs": 10.33,
-   "gpuTickMs": 5.61,
-   "cpuMs": 8.72
+   "seconds": 9,
+   "frameMs": 31.14,
+   "gpuMs": 10.3,
+   "gpuTickMs": 4.95,
+   "cpuMs": 6.03
   },
   {
    "key": "2|0|gpu|standing",
    "seconds": 1,
-   "frameMs": 16.69,
-   "gpuMs": 4.6,
-   "gpuTickMs": 1.47,
+   "frameMs": 16.94,
+   "gpuMs": 4.97,
+   "gpuTickMs": 3.78,
    "cpuMs": 0
   }
  ]

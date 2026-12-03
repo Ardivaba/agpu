@@ -1,8 +1,0 @@
-{ "id": "folder-source", "name": "Folder source", "version": "0.1.0",
-  "entry": "main.py",
-  "capabilities": [],
-  "assetSources": [{ "kind": "folder", "title": "Folder on disk", "service": "source-folder",
-                     "locations": ["folder"],
-                     "options": [{ "name": "recursive", "type": "bool", "default": true, "title": "Include subfolders" }],
-                     "conformance": { "location": "fixture" } }],
-  "provides": [{ "service": "source-folder", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close"] }] }

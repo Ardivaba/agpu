@@ -3,7 +3,7 @@
 Websites with free-licence assets as asset sources: **Poly Haven** and **ambientCG**. First **Poly Haven**
 (polyhaven.com): about 520 models, 870 PBR texture sets and 1000 HDRIs, all CC0, behind a documented public API
 (`api.polyhaven.com`, https://github.com/Poly-Haven/Public-API). One TypeScript plugin,
-`Editor/node/web-sources` (contract: `editor-rs/CONTRACT.md`, "Asset sources and importers (v0.1)").
+`Editor/web-sources` (contract: `editor-rs/CONTRACT.md`, "Asset sources and importers (v0.1)").
 
 ```json
 agpu.json of a project:
@@ -93,10 +93,10 @@ built in, runs TypeScript as it is (no build step in the Node host), and npm has
 Through the team's build lock (`lockf -k editor-rs/.build.lock <command>`), from this folder:
 
 ```sh
-(cd Editor/node/web-sources && npm ci)                 # once: p-queue from package-lock.json
+(cd Editor/web-sources && npm ci)                 # once: p-queue from package-lock.json
 node --test tests/polyhaven.test.mjs tests/ambientcg.test.mjs   # 13 + 7 tests, OFFLINE (recorded fixtures; ambientCG: API pages and zips made in the test)
 node tests/record.mjs                                  # re-records tests/fixtures from the live site (network)
-../../editor-rs/target/debug/agpu-assets conformance Editor/node/web-sources   # live: polyhaven.com/models and ambientcg.com/hdris (each kind's conformance location)
+../../editor-rs/target/debug/agpu-assets conformance Editor/web-sources   # live: polyhaven.com/models and ambientcg.com/hdris (each kind's conformance location)
 ```
 
 `tests/fixtures/` (640 KB): answers recorded from the real API and CDN by `tests/record.mjs` through the plugin's own

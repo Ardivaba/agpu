@@ -1,2 +1,0 @@
-{ "id": "guesses", "name": "Guesses", "version": "0.1.0", "entry": "main.lua", "capabilities": [], "views": [], "commands": [],
-  "provides": [{ "service": "guesses", "methods": ["fill"] }], "uses": [] }

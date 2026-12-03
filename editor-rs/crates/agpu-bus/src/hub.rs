@@ -408,7 +408,9 @@ impl Inner {
                     (Ok(s), Ok(m)) => (s, m),
                     (Err(e), _) | (_, Err(e)) => return reply(Err(e)),
                 };
-                if !plugin.manifest.uses.iter().any(|u| u == service) {
+                // the parts of one tool call each other freely; anything else is listed
+                let own = !service.contains('/') && self.provider_in(plugin.library(), service).is_some();
+                if !own && !plugin.manifest.uses.iter().any(|u| u == service) {
                     return reply(Err(BusError::denied(format!("`{service}` is not in `uses` of plugin.json of `{caller}`"))));
                 }
                 let inner = params.get("params").cloned().unwrap_or_else(empty);
@@ -518,6 +520,50 @@ impl Inner {
         plugins.values().find(|e| e.plugin.manifest.commands.iter().any(|c| c.id == command)).map(|e| e.plugin.id.clone())
     }
 
+    /// The part of one tool (`None` = the project's own) that provides a service.
+    fn provider_in(&self, tool: Option<&str>, service: &str) -> Option<String> {
+        let plugins = self.plugins.read().unwrap();
+        plugins.values().find(|e| e.plugin.library() == tool && e.plugin.manifest.provides.iter().any(|p| p.service == service)).map(|e| e.plugin.id.clone())
+    }
+
+    /// Who answers a call, and whether it has the method. `surfaces` is a part of the caller's own tool; `lab/surfaces`
+    /// is the tool `lab`'s, when it exports it. A bare name from the editor itself is the project's own, else the only one.
+    fn find_provider(&self, caller: Option<&str>, service: &str, method: &str) -> Result<(String, bool), BusError> {
+        let plugins = self.plugins.read().unwrap();
+        let (tool, name) = match service.rsplit_once('/') {
+            Some((tool, name)) => (Some(tool), name),
+            None => (None, service),
+        };
+        let all: Vec<_> = plugins.values().filter_map(|e| Some((e, e.plugin.manifest.provides.iter().find(|p| p.service == name)?))).collect();
+        let has = |p: &crate::manifest::ProvideDecl| p.methods.is_empty() || p.methods.iter().any(|m| m == method);
+        let mine = caller.map(|id| id.rsplit_once('/').map(|(tool, _)| tool));
+        let places = |list: &[&(&PluginEntry, &crate::manifest::ProvideDecl)]| list.iter().map(|(e, _)| format!("`{}{name}`", e.plugin.library().map_or(String::new(), |t| format!("{t}/")))).collect::<Vec<_>>().join(", ");
+        if tool.is_some() {
+            let Some((e, p)) = all.iter().find(|(e, _)| e.plugin.library() == tool) else {
+                return Err(BusError::not_found(format!("`{}` has no service `{name}`", tool.unwrap())));
+            };
+            if !p.export && mine.is_some_and(|m| m != tool) {
+                return Err(BusError::denied(format!("`{service}` is not exported: only the parts of `{}` can call it", tool.unwrap())));
+            }
+            return Ok((e.plugin.id.clone(), has(p)));
+        }
+        match mine {
+            Some(mine) => match all.iter().find(|(e, _)| e.plugin.library() == mine) {
+                Some((e, p)) => Ok((e.plugin.id.clone(), has(p))),
+                None => {
+                    let others: Vec<_> = all.iter().filter(|(_, p)| p.export).collect();
+                    let hint = if others.is_empty() { String::new() } else { format!(" (another tool exports {}: list it in `uses` and call it by that name)", places(&others)) };
+                    Err(BusError::not_found(format!("no part of this tool provides the service `{name}`{hint}")))
+                }
+            },
+            None => match all.iter().filter(|(e, _)| e.plugin.library().is_none()).chain(all.iter().filter(|(e, _)| e.plugin.library().is_some() && !all.iter().any(|(e, _)| e.plugin.library().is_none()))).collect::<Vec<_>>().as_slice() {
+                [] => Err(BusError::not_found(format!("no plugin provides the service `{name}`"))),
+                [(e, p)] => Ok((e.plugin.id.clone(), has(p))),
+                several => Err(BusError::bad_params(format!("several tools provide `{name}`: say which, {}", places(several)))),
+            },
+        }
+    }
+
     /// Routes a service call to whoever provides the service. `caller`: the plugin that asked and its connection
     /// (`None` = the editor itself). Nothing waits: the callback runs when the provider answers.
     fn route_call(&self, caller: Option<(&Arc<HostConn>, &str)>, service: &str, method: &str, params: Value, callback: Callback) {
@@ -532,15 +578,14 @@ impl Inner {
                 None => run(),
             };
         }
-        let provider = {
-            let plugins = self.plugins.read().unwrap();
-            plugins.values().find_map(|e| {
-                let provided = e.plugin.manifest.provides.iter().find(|p| p.service == service)?;
-                Some((e.plugin.id.clone(), provided.methods.is_empty() || provided.methods.iter().any(|m| m == method)))
-            })
+        let provider = match self.find_provider(caller.map(|(_, id)| id), service, method) {
+            Ok(provider) => Some(provider),
+            Err(e) => return callback(Err(e)),
         };
+        // what the provider is asked for is its own name of the service
+        let service = service.rsplit_once('/').map_or(service, |(_, name)| name);
         match provider {
-            None => callback(Err(BusError::not_found(format!("no plugin provides the service `{service}`")))),
+            None => {}
             Some((provider, false)) => callback(Err(BusError::not_found(format!("`{service}` of `{provider}` has no method `{method}`")))),
             Some((provider, true)) => {
                 let message = json!({ "plugin": provider, "service": service, "method": method, "params": params });
@@ -611,8 +656,18 @@ impl Inner {
         let _one_at_a_time = self.build_lock.lock().unwrap();
         let words: Vec<String> = build.iter().map(|w| self.hosts_cfg.expand(w, &self.project, Some(plugin))).collect();
         let shown = words.join(" ");
+        for (path, text) in &def.files {
+            let path = PathBuf::from(self.hosts_cfg.expand(path, &self.project, Some(plugin)));
+            let text = self.hosts_cfg.expand(text, &self.project, Some(plugin));
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                let write = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&path, &text));
+                write.map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+        let env: Vec<(String, String)> = def.env.iter().map(|(k, v)| (k.clone(), self.hosts_cfg.expand(v, &self.project, Some(plugin)))).collect();
         let out = Command::new(&words[0])
             .args(&words[1..])
+            .envs(env)
             .current_dir(&plugin.dir)
             .stdin(Stdio::null())
             .output()
@@ -624,6 +679,44 @@ impl Inner {
         let lines: Vec<&str> = text.lines().collect();
         let tail = lines[lines.len().saturating_sub(40)..].join("\n");
         Err(format!("build failed (`{shown}` in {}):\n{tail}", plugin.dir.display()))
+    }
+
+    /// Installs what a part's lock files name, unless that is done already. Waits; one at a time.
+    fn run_setup(&self, def: &HostDef, plugin: &Plugin) -> Result<(), String> {
+        for (n, step) in def.setup.iter().enumerate() {
+            let expand = |w: &String| self.hosts_cfg.expand(w, &self.project, Some(plugin));
+            let lock = match &step.when {
+                Some(file) => match std::fs::read_to_string(plugin.dir.join(file)) {
+                    Ok(text) => text,
+                    Err(_) => continue,
+                },
+                None => String::new(),
+            };
+            let words: Vec<String> = step.run.iter().map(expand).collect();
+            let stamp = plugin.cache().join(format!("setup/{}-{n}", plugin.local_id()));
+            let text = format!("{}\n{lock}", words.join(" "));
+            let there = || step.needs.as_ref().is_none_or(|p| Path::new(&expand(p)).exists());
+            let done = || there() && (step.when.is_none() || std::fs::read_to_string(&stamp).ok().as_deref() == Some(text.as_str()));
+            if done() {
+                continue;
+            }
+            let _one_at_a_time = self.build_lock.lock().unwrap();
+            if done() {
+                continue;
+            }
+            self.log(&plugin.id, "info", &format!("setting up {}: {}", plugin.id, words.join(" ")));
+            let fail = |e: String| format!("setting up `{}` failed (`{}`): {e}", plugin.id, words.join(" "));
+            std::fs::create_dir_all(stamp.parent().unwrap()).map_err(|e| fail(e.to_string()))?;
+            let cwd = step.cwd.as_ref().map(expand).map(PathBuf::from).unwrap_or(plugin.dir.clone());
+            let out = Command::new(&words[0]).args(&words[1..]).current_dir(cwd).stdin(Stdio::null()).output().map_err(|e| fail(e.to_string()))?;
+            if !out.status.success() {
+                let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                let lines: Vec<&str> = all.lines().collect();
+                return Err(fail(lines[lines.len().saturating_sub(25)..].join("\n")));
+            }
+            std::fs::write(&stamp, &text).map_err(|e| fail(e.to_string()))?;
+        }
+        Ok(())
     }
 
     /// Starts the process of a host and initialises it. Does not touch the slot: the caller decides what the new
@@ -641,10 +734,15 @@ impl Inner {
         let def = &self.hosts_cfg.hosts[&eco];
         let plugins: Vec<Arc<Plugin>> = ids.iter().filter_map(|id| self.plugin(id).ok().map(|(p, _)| p)).collect();
         let single = (mode == HostMode::PerPlugin).then(|| plugins[0].clone());
+        for plugin in &plugins {
+            self.run_setup(def, plugin)?;
+        }
         if let (true, Some(plugin)) = (build, &single) {
             self.run_build(def, plugin)?;
         }
-        let expand = |w: &String| self.hosts_cfg.expand(w, &self.project, single.as_deref());
+        // the parts of one process share an Editor/ folder, so any of them names the cache
+        let some = plugins.first().cloned();
+        let expand = |w: &String| self.hosts_cfg.expand(w, &self.project, some.as_deref());
         let words: Vec<String> = def.command.iter().map(expand).collect();
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]);
@@ -1028,7 +1126,8 @@ impl Hub {
         for plugin in found {
             let mode = hosts_cfg.hosts.get(&plugin.eco).map(|d| d.mode).unwrap_or_default();
             let key = match mode {
-                HostMode::Shared => plugin.eco.clone(),
+                // every tool has its own process: its packages and its crashes are its own
+                HostMode::Shared => plugin.library().map_or(plugin.eco.clone(), |tool| format!("{}:{tool}", plugin.eco)),
                 HostMode::PerPlugin => format!("{}:{}", plugin.eco, plugin.id),
             };
             let slot = slots.entry(key.clone()).or_insert_with(|| Slot {

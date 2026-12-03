@@ -1,2 +1,0 @@
-{ "id": "architect", "name": "Architect", "version": "0.1.0", "entry": "main.lua", "capabilities": [], "views": [], "commands": [],
-  "provides": [{ "service": "architect", "methods": ["design"] }], "uses": [] }

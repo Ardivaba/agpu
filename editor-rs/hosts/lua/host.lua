@@ -16,8 +16,8 @@
 -- * A plugin is the file named by `entry` in its plugin.json, run in a fresh environment on load and on
 --   `plugin.reload`; `require` of the plugin's own modules is fresh with it. If the new chunk fails to compile or
 --   raises, the old plugin object stays and keeps answering.
--- * Rocks come from a local tree: `<plugin>/lua_modules` and `<folder holding the plugins>/lua_modules` (that is
---   `<project>/Editor/lua/lua_modules`), made with `luarocks --tree lua_modules ...`.
+-- * Rocks come from the tree the editor made for this Editor/ folder (AGPU_LUA_ROCKS, in `~/.agpu/cache`), and from
+--   `<part>/lua_modules` when there is one.
 
 local version = tonumber(_VERSION:match("(%d+%.%d+)")) or 0
 if version < 5.4 then
@@ -225,9 +225,7 @@ end
 
 --- Load the record's code and put it in service. Returns nil or the error text; on an error the record is as before.
 local function install(record)
-  local parent = record.dir:match("^(.*)/[^/]+/?$")
   add_tree(record.dir .. "/lua_modules", trees)
-  if parent then add_tree(parent .. "/lua_modules", trees) end
   local plugin, problem, trace = load_plugin(record)
   if not plugin then
     log("plugin " .. record.id .. " failed to load:\n" .. (trace or problem))
@@ -256,7 +254,8 @@ local function host_init(params)
   end
   local project = type(params.project) == "string" and params.project ~= "" and params.project or os.getenv("AGPU_PROJECT")
   PROJECT = project
-  if project then add_tree(project .. "/Editor/lua/lua_modules", trees) end
+  local rocks = os.getenv("AGPU_LUA_ROCKS")
+  if rocks and rocks ~= "" then add_tree(rocks, trees) end
   local report = json.array()
   for _, listed in ipairs(params.plugins or {}) do
     local record = { id = listed.id, dir = (listed.dir:gsub("/+$", "")), manifest = listed.manifest or {}, subscribed = {}, queue = {} }

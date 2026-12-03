@@ -1,0 +1,9 @@
+{
+  "kind": "nupkg",
+  "location": "fixture/Tiny.Pack.1.0.0.nupkg",
+  "mount": "tiny-nupkg",
+  "import": "content/textures/checker.png",
+  "expect": [
+    "content/textures/checker.png"
+  ]
+}

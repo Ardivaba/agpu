@@ -1,0 +1,6 @@
+{
+  "name": "real-place-example",
+  "libraries": [
+    "real-place"
+  ]
+}

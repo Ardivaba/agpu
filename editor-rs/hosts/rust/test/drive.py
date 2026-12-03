@@ -29,7 +29,7 @@ ECOS = {
         "ignore": ["target"],
         "glue": (".cargo/config.toml", '[patch.crates-io]\nagpu-editor-sdk = {{ path = "{sdk}/rust" }}\n'),
         # (plugin folder, service, kind, location inside it): the example source, built in place
-        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "rust", "tar-source"),
+        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "tar-source"),
                           "source-tar", "tar", "fixture/pack.tar"),
         # v1 -> v2: a new title, and an `inc` that prints to stdout and can panic.
         "edits": [
@@ -52,7 +52,7 @@ ECOS = {
         "package_line": "humanize: ",
         "ignore": [".bin"],
         "glue": ("go.work", 'go 1.22\n\nuse ./hello-go\n\nreplace agpu.dev/editor => {sdk}/go\n'),
-        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "go", "zip-source"),
+        "source_plugin": (os.path.join(ROOT, "..", "examples", "sources-in-seven", "Editor", "zip-source"),
                           "source-zip", "zip", "fixture/pack.zip"),
         "edits": [
             ('ui.Text("Hello from Go").Title()', 'ui.Text("Hello again from Go").Title()'),

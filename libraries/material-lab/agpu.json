@@ -1,0 +1,7 @@
+{
+  "name": "material-lab",
+  "version": "0.2.0",
+  "description": "Drop a picture on something and it becomes a seamless material with bumps and shine.",
+  "license": "MIT",
+  "libraries": []
+}

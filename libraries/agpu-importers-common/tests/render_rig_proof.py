@@ -3,7 +3,7 @@
 with the clip of worm_nod.fbx merged in), places it several times in a scratch scene, each copy frozen at another
 time of a clip, runs the engine's player headless and checks that the copies differ from each other.
 
-    lockf -k editor-rs/.build.lock Editor/python/.venv/bin/python tests/render_rig_proof.py [--out shot.png]
+    lockf -k editor-rs/.build.lock $(agpu cache <part>)/python/bin/python tests/render_rig_proof.py [--out shot.png]
         [--fbx <character.fbx>] [--clips a.fbx,b.fbx] [--clip <name>] [--meshes <pattern,...>] [--textures <dir>]
         [--spacing 1.2] [--height 1.8] [--material-texture <file>]
 
@@ -21,7 +21,7 @@ from PIL import Image, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "common-importers")
+PLUGIN = os.path.join(HERE, "..", "Editor", "common-importers")
 FIXTURE = os.path.join(PLUGIN, "fixture")
 PLAYER = os.path.join(REPO, "build", "sgpu-player")
 sys.path.insert(0, PLUGIN)

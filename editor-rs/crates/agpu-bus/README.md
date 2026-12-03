@@ -35,7 +35,7 @@ A project to try without any SDK: `crates/agpu-bus/tests/refhost/project` (the d
 | file | what |
 |---|---|
 | `src/protocol.rs` | the envelope, error codes, `encode` / `decode` (the only place that knows the framing) |
-| `src/manifest.rs` | `plugin.json`, discovery under `<project>/Editor/<eco>/<plugin>/`, `hosts.json`, toolchain detection |
+| `src/manifest.rs` | `plugin.json`, discovery under `<project>/Editor/<part>/`, `hosts.json`, toolchain detection |
 | `src/host.rs` | one host process: pipes, its four threads, waiting requests, kill and reap |
 | `src/hub.rs` | `Hub`: registry, routing, capabilities, publish/subscribe, views, restart, reload, watcher |
 | `src/services.rs` | `EditorServices` (what the app implements) and `JsonScene` (the default over `scene.json`) |

@@ -1,6 +1,0 @@
-{ "id": "real-place", "name": "Real Place", "version": "0.1.0", "entry": "main.py",
-  "capabilities": ["scene.read", "scene.write"],
-  "views":    [{ "id": "main", "title": "Real Place", "dock": "right" }],
-  "commands": [{ "id": "place.build", "title": "Place: Build" }, { "id": "place.find", "title": "Place: Find" }],
-  "provides": [],
-  "uses":     ["mapwork", "groundwork", "guesses", "surfaces"] }

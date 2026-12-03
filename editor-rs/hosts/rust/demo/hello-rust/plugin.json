@@ -1,4 +1,4 @@
-{ "id": "hello-rust", "name": "Hello (Rust)", "version": "0.1.0",
+{ "id": "hello-rust", "host": "rust", "name": "Hello (Rust)", "version": "0.1.0",
   "entry": "src/main.rs",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello Rust", "dock": "left" },

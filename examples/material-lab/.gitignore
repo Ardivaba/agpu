@@ -1,5 +1,3 @@
 Materials/
 .sgpu/
-.venv/
-target/
-__pycache__/
+Code/_libraries.gs

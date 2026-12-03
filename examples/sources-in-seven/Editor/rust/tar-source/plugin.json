@@ -1,8 +1,0 @@
-{ "id": "tar-source", "name": "Tar archive source (Rust)", "version": "0.1.0",
-  "entry": "src/main.rs",
-  "capabilities": [],
-  "provides":     [{ "service": "source-tar", "methods": ["open", "list", "describe", "thumbnail", "fetch", "close", "poll", "cancel"] }],
-  "assetSources": [{ "kind": "tar", "title": "Tar archive", "service": "source-tar",
-                     "locations": ["file:.tar"],
-                     "options": [{ "name": "license", "type": "string", "default": "", "title": "Licence of the files (SPDX id)" }],
-                     "conformance": { "location": "fixture/pack.tar" } }] }

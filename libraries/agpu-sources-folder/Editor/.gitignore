@@ -1,0 +1,7 @@
+# what installing and building leaves beside the source
+node_modules/
+bin/
+obj/
+build/
+.gradle/
+__pycache__/

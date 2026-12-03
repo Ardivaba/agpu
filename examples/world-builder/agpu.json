@@ -1,0 +1,6 @@
+{
+  "name": "world-builder-example",
+  "libraries": [
+    "world-builder"
+  ]
+}

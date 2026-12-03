@@ -8,10 +8,10 @@ your editor and `tsc` the types.
 
 ## A complete plugin
 
-`<project>/Editor/node/notes/plugin.json`:
+`<project>/Editor/notes/plugin.json`:
 
 ```json
-{ "id": "notes", "name": "Notes", "version": "0.1.0", "entry": "main.ts",
+{ "id": "notes", "host": "node", "name": "Notes", "version": "0.1.0", "entry": "main.ts",
   "capabilities": ["scene.read"],
   "views":    [{ "id": "main", "title": "Notes", "dock": "left" }],
   "commands": [{ "id": "notes.clear", "title": "Notes: Clear" }],
@@ -242,7 +242,7 @@ loads (`assets.declarations(plugin)` returns them all):
 
 Check it: `agpu-assets conformance <plugin folder>` (the `conformance` member names a small fixture shipped with
 the plugin; put `conformance: { location: "fixture" }` in the source to have it in the declarations too). A
-working one with a package from npm: `examples/sources-in-seven/Editor/node/npm-pack` (npm tarballs, with `tar`).
+working one with a package from npm: `examples/sources-in-seven/Editor/npm-pack` (npm tarballs, with `tar`).
 
 ## Write an importer
 

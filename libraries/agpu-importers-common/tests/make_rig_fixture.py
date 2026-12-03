@@ -17,7 +17,7 @@ import bmesh
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "Editor", "python", "common-importers", "fixture")
+OUT = os.path.join(HERE, "..", "Editor", "common-importers", "fixture")
 
 
 def build(with_mesh):

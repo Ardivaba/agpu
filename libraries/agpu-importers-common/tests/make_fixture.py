@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the fixture files of the common importers (all generated here, CC0), one small file per format:
-    Editor/python/.venv/bin/python tests/make_fixture.py   ->   Editor/python/common-importers/fixture/
+    $(agpu cache <part>)/python/bin/python tests/make_fixture.py   ->   Editor/common-importers/fixture/
 Needs the plugin's packages (Pillow, soundfile, numpy, trimesh)."""
 import json
 import math
@@ -14,7 +14,7 @@ import trimesh
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "common-importers")
+PLUGIN = os.path.join(HERE, "..", "Editor", "common-importers")
 OUT = os.path.join(PLUGIN, "fixture")
 sys.path.insert(0, PLUGIN)
 import glb                                                    # noqa: E402

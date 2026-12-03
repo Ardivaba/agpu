@@ -199,8 +199,8 @@
    "material": "white",
    "position": [
     0,
-    0.7,
-    3.0
+    3.456258,
+    3
    ],
    "components": [
     {

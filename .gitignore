@@ -14,6 +14,8 @@
 *.o
 *.obj
 !/examples/**/*.obj
+!/libraries/**/fixture/**/*.obj
+!/editor-rs/sdk/python/tests/**/*.obj
 
 # .NET (tools/gsharp)
 /tools/gsharp/**/bin/

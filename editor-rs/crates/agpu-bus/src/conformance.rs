@@ -92,6 +92,7 @@ pub fn run(options: &Options) -> Result<Report, String> {
     let dir = options.plugin_dir.canonicalize().map_err(|e| format!("{}: {e}", options.plugin_dir.display()))?;
     let eco = match &options.eco {
         Some(eco) => eco.clone(),
+        None if Plugin::load(&dir, "?").is_ok_and(|p| p.manifest.host.is_some()) => Plugin::load(&dir, "?")?.manifest.host.unwrap(),
         None => dir
             .ancestors()
             .skip(1)
@@ -347,8 +348,8 @@ pub fn run(options: &Options) -> Result<Report, String> {
     Ok(report)
 }
 
-/// The plugin folder's project when it sits in `<project>/Editor/<eco>/<plugin>`.
+/// The plugin folder's project when it sits in `<project>/Editor/<part>`.
 pub fn project_of(plugin_dir: &Path) -> Option<&Path> {
-    let editor = plugin_dir.parent()?.parent()?;
+    let editor = plugin_dir.parent()?;
     (editor.file_name()? == "Editor").then(|| editor.parent()).flatten()
 }

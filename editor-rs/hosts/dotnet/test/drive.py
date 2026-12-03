@@ -38,7 +38,7 @@ ECOS = {
         "dep_use": ("Separator(),", 'Separator(), Text( "second package: " + Newtonsoft.Json.JsonConvert.SerializeObject( new[] { State.Count } ) ),'),
         "lock_file": "packages.lock.json", "dep_lock": "Newtonsoft.Json",
         # (plugin folder, service, kind, location inside it): the example source written with the SDK's helper
-        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "dotnet", "nupkg-source"),
+        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "nupkg-source"),
                           "source-nupkg", "nupkg", "fixture/Tiny.Pack.1.0.0.nupkg"),
     },
     "jvm": {
@@ -59,7 +59,7 @@ ECOS = {
         "dep_add": '\n    implementation("com.google.code.gson:gson:2.11.0")',
         "dep_use": ("separator(),", 'separator(), text("second package: " + new com.google.gson.Gson().toJson(java.util.List.of(state.counter.count()))),'),
         "lock_file": "gradle.lockfile", "dep_lock": "com.google.code.gson:gson:2.11.0",
-        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "jvm", "jar-source"),
+        "source_plugin": (os.path.join(HOSTS, "..", "..", "examples", "sources-in-seven", "Editor", "jar-source"),
                           "source-jar", "jar", "fixture/tiny-assets-1.0.0.jar"),
     },
 }

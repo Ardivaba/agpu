@@ -1,0 +1,9 @@
+{
+  "name": "real-place",
+  "version": "0.2.0",
+  "description": "Name a street, a village or an island and walk through it: OpenStreetMap and elevation data made into a level.",
+  "license": "MIT",
+  "libraries": [
+    "walker"
+  ]
+}

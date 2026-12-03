@@ -46,8 +46,7 @@ the two about a plugin that computes for a long time. `AGPU_LUA_NO_NATIVE=1` for
 - A plugin that raises answers `plugin-error` with the message (traceback in the log). A result that cannot be
   encoded (a function in a tree) is a `plugin-error` too.
 - `plugin.reload` loads the new chunk; a compile error or an error while it runs leaves the old plugin in place.
-- Rock trees on `package.path` / `package.cpath`: `<plugin>/lua_modules`, `<folder holding the plugins>/lua_modules`,
-  `$AGPU_PROJECT/Editor/lua/lua_modules`, and the host's own `lua_modules` (the native module).
+- Rock trees on `package.path` / `package.cpath`: `<part>/lua_modules`, `$AGPU_LUA_ROCKS` (the tool's tree in `~/.agpu/cache`), and the host's own `lua_modules` (the native module).
 - Exits 0 on `host.shutdown` and when stdin closes; exits 1 with a clear message on Lua older than 5.4.
 
 ## Test

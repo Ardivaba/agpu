@@ -175,6 +175,8 @@ pub struct Shell {
     reloads: u32,
     /// The recording in progress: when it started and its file.
     recording: Option<(Instant, PathBuf)>,
+    /// It is of the game alone.
+    recording_game: bool,
     /// The file being finished, and the screenshot being written.
     finishing: Option<PathBuf>,
     shot: Option<PathBuf>,
@@ -325,6 +327,7 @@ impl Shell {
             ui_events: 0,
             reloads: 0,
             recording: None,
+            recording_game: false,
             finishing: None,
             shot: None,
             recorded: 0,
@@ -387,6 +390,7 @@ impl Shell {
             CommandInfo { id: "editor.play".into(), title: "Editor: Play / Pause".into() },
             CommandInfo { id: "editor.stop".into(), title: "Editor: Stop (start the scene over, paused)".into() },
             CommandInfo { id: "editor.record".into(), title: "Editor: Record the window to a video (start / stop)".into() },
+            CommandInfo { id: "editor.record-game".into(), title: "Editor: Record only the game to a video (start / stop)".into() },
             CommandInfo { id: "editor.screenshot".into(), title: "Editor: Screenshot of the window".into() },
             CommandInfo { id: "editor.record-source".into(), title: "Editor: Record through ScreenCaptureKit instead of the built-in recorder (on / off; needs Screen Recording permission)".into() },
             CommandInfo { id: "editor.screen-permission-settings".into(), title: "Editor: Open System Settings at Screen Recording (permission for record / screenshot)".into() },
@@ -425,7 +429,8 @@ impl Shell {
                 }
                 self.set_playing(false);
             }
-            "editor.record" => self.toggle_recording(),
+            "editor.record" => self.toggle_recording(false),
+            "editor.record-game" => self.toggle_recording(true),
             "editor.screen-permission-settings" => self.open_screen_permission_settings(),
             "editor.record-source" => {
                 let on = !crate::recorder::use_screencapturekit();
@@ -462,7 +467,8 @@ impl Shell {
     }
 
     /// The record button: starts a recording of the whole window, or stops the running one and saves it.
-    fn toggle_recording(&mut self) {
+    /// `game`: the game view alone, without the editor round it.
+    fn toggle_recording(&mut self, game: bool) {
         use crate::recorder::{self, State};
         match recorder::state() {
             State::Recording => {
@@ -479,14 +485,20 @@ impl Shell {
                 }
             }
             State::Idle => {
-                if !recorder::ready() {
+                if !game && !recorder::ready() {
                     // the ScreenCaptureKit fallback only; never silent: macOS is asked once on a person's click, and a question says what to switch on
                     self.screen_permission_missing("Recording a video");
                     return;
                 }
-                let path = recorder::output_path("mp4");
-                if recorder::start(WINDOW_NUMBER.load(std::sync::atomic::Ordering::Relaxed), &path, 60) {
-                    self.log(EDITOR, "info", format!("recording the window to {}", path.display()));
+                let path = recorder::named_path(if game { "game" } else { "editor" }, "mp4");
+                let window = WINDOW_NUMBER.load(std::sync::atomic::Ordering::Relaxed);
+                let started = if game { recorder::start_game(window, &path, 60) } else { recorder::start(window, &path, 60) };
+                if started {
+                    self.recording_game = game;
+                    if game {
+                        self.run_command("view.show.editor/viewport");
+                    }
+                    self.log(EDITOR, "info", format!("recording the {} to {}", if game { "game" } else { "window" }, path.display()));
                     self.recording = Some((Instant::now(), path));
                     self.recording_from = self.numbers.intervals_ms.len();
                 }
@@ -1269,20 +1281,23 @@ impl Render for Shell {
                 cx.notify();
             })))
             .child(scene_tools)
-            .child({
-                // record: a red dot; while recording, a stop square and the elapsed time
-                let elapsed = self.recording.as_ref().map(|(since, _)| since.elapsed().as_secs());
+            // record: the whole editor, or the game alone; while one runs, its button is a stop square with the time
+            .children([(false, "record", "Editor", "editor.record"), (true, "record-game", "Game", "editor.record-game")].into_iter().filter_map(|(game, id, label, command)| {
+                let running = self.recording.as_ref().map(|(since, _)| since.elapsed().as_secs());
+                if running.is_some() && self.recording_game != game {
+                    return None;
+                }
                 let busy = self.finishing.is_some();
-                let mut record = div().id("record").h(px(28.)).px_2().flex().items_center().gap_2().rounded_md().bg(rgb(RAISED)).cursor_pointer().text_sm();
-                record = match elapsed {
-                    Some(seconds) => record.child(div().size(px(12.)).rounded_sm().bg(rgb(BAD))).child(SharedString::from(format!("{:02}:{:02}", seconds / 60, seconds % 60))),
-                    None => record.child(div().size(px(14.)).rounded_full().bg(rgb(if busy { DIM } else { 0xe5484d }))),
+                let mut record = div().id(id).h(px(28.)).px_2().flex().items_center().gap_2().rounded_md().bg(rgb(RAISED)).cursor_pointer().text_sm();
+                record = match running {
+                    Some(seconds) => record.child(div().size(px(12.)).rounded_sm().bg(rgb(BAD))).child(SharedString::from(format!("{label} {:02}:{:02}", seconds / 60, seconds % 60))),
+                    None => record.child(div().size(px(12.)).rounded_full().bg(rgb(if busy { DIM } else { 0xe5484d }))).child(SharedString::from(label)),
                 };
-                record.on_click(cx.listener(|this, _, _, cx| {
-                    this.run_command("editor.record");
+                Some(record.on_click(cx.listener(move |this, _, _, cx| {
+                    this.run_command(command);
                     cx.notify();
-                }))
-            })
+                })))
+            }))
             .child(
                 // screenshot: a camera drawn from boxes (body, viewfinder bump, lens)
                 div()

@@ -1,13 +1,13 @@
 // Tests of the Poly Haven source, offline: node --test tests/     (from libraries/agpu-web-sources; after `npm ci`
-// in Editor/node/web-sources). The network is tests/fixture-fetch.mjs: recorded answers, an error for anything else.
+// in Editor/web-sources). The network is tests/fixture-fetch.mjs: recorded answers, an error for anything else.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { Http, USER_AGENT } from "../Editor/node/web-sources/http.ts";
-import { LICENSE, PolyHaven, SourceError } from "../Editor/node/web-sources/polyhaven.ts";
+import { Http, USER_AGENT } from "../Editor/web-sources/http.ts";
+import { LICENSE, PolyHaven, SourceError } from "../Editor/web-sources/polyhaven.ts";
 import { fixtureFetch } from "./fixture-fetch.mjs";
 
 function setup(options = {}, fetchImpl) {

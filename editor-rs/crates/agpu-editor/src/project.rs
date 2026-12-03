@@ -205,8 +205,26 @@ pub fn data_dir() -> PathBuf {
         // a test run (--background) never writes the developer's own list, whoever started it
         return std::env::temp_dir().join("agpu-editor-test-data");
     }
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    if cfg!(target_os = "macos") { home.join("Library/Application Support/agpu") } else { home.join(".local/share/agpu") }
+    agpu_project::shelf::home()
+}
+
+/// A person starts the editor: `~/.agpu/libraries` is made, and what earlier versions kept elsewhere is copied over once.
+pub fn prepare_home() {
+    if background() {
+        return;
+    }
+    match agpu_project::shelf::create_home() {
+        Ok(home) => {
+            let old = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+            let old = if cfg!(target_os = "macos") { old.join("Library/Application Support/agpu") } else { old.join(".local/share/agpu") };
+            for file in ["recent-projects.json", "settings.json"] {
+                if !home.join(file).exists() && old.join(file).is_file() {
+                    let _ = std::fs::copy(old.join(file), home.join(file));
+                }
+            }
+        }
+        Err(e) => eprintln!("agpu-editor: {} could not be made: {e}", agpu_project::shelf::home().display()),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -500,25 +518,6 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u32> {
     Ok(files)
 }
 
-/// The two files the compiled ecosystems need to find the SDK until it is published; the paths are absolute, so they
-/// are right wherever the project is.
-fn write_plugin_glue(project: &Path) -> std::io::Result<()> {
-    let sdk = repo().join("editor-rs/sdk");
-    let rust = project.join("Editor/rust");
-    if rust.is_dir() {
-        std::fs::create_dir_all(rust.join(".cargo"))?;
-        std::fs::write(rust.join(".cargo/config.toml"), format!("# Where Rust editor plugins in this folder find the SDK until it is published on crates.io.\n[patch.crates-io]\nagpu-editor-sdk = {{ path = {:?} }}\n", sdk.join("rust").display().to_string()))?;
-    }
-    let go = project.join("Editor/go");
-    if go.is_dir() {
-        let mut plugins: Vec<String> = std::fs::read_dir(&go)?.flatten().filter(|e| e.path().join("go.mod").is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        plugins.sort();
-        let uses: String = plugins.iter().map(|p| format!("use ./{p}\n")).collect();
-        std::fs::write(go.join("go.work"), format!("// Where Go editor plugins in this folder find the SDK until it is published.\ngo 1.22\n\n{uses}\nreplace agpu.dev/editor => {}\n", sdk.join("go").display()))?;
-    }
-    Ok(())
-}
-
 /// Makes the project's folder from its template. Returns the folder; on an error nothing half-made is left behind.
 pub fn create(new: &NewProject) -> Result<PathBuf, String> {
     if let Some(problem) = problem(new) {
@@ -552,29 +551,19 @@ pub fn create(new: &NewProject) -> Result<PathBuf, String> {
         }
         // what the project uses (docs/libraries-and-asset-sources.md): nothing yet
         if !folder.join("agpu.json").exists() {
-            std::fs::write(folder.join("agpu.json"), serde_json::to_string_pretty(&json!({ "name": slug(name), "libraries": {} })).unwrap_or_default() + "\n").map_err(|e| io("agpu.json", e))?;
+            std::fs::write(folder.join("agpu.json"), serde_json::to_string_pretty(&json!({ "name": slug(name), "libraries": [] })).unwrap_or_default() + "\n").map_err(|e| io("agpu.json", e))?;
         }
         for eco in &new.plugins {
             let Some((_, demo)) = plugin_templates().iter().find(|(e, _)| e == eco) else { continue };
-            let to = folder.join("Editor").join(eco).join(demo);
+            let to = folder.join("Editor").join(demo);
             if !to.exists() {
                 copy_tree(&hosts_dir().join(eco).join("demo").join(demo), &to).map_err(|e| io(&format!("copying the {eco} hello plugin"), e))?;
             }
         }
         let templates = templates_dir();
         if folder.join("Editor").is_dir() {
-            write_plugin_glue(&folder).map_err(|e| io("writing the plugins' SDK paths", e))?;
             if let Ok(text) = std::fs::read_to_string(templates.join("plugins/Editor.gitignore")) {
                 std::fs::write(folder.join("Editor/.gitignore"), text).map_err(|e| io("Editor/.gitignore", e))?;
-            }
-            if let Ok(text) = std::fs::read_to_string(templates.join("plugins/setup.sh")) {
-                let path = folder.join("setup.sh");
-                std::fs::write(&path, text.replace("{{hosts}}", &hosts_dir().display().to_string())).map_err(|e| io("setup.sh", e))?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
-                }
             }
         }
         if !folder.join(".gitignore").exists() {
@@ -896,13 +885,9 @@ mod tests {
         assert_eq!(info.name, "My Game");
         assert!(folder.join("Code/Spinner.gs").is_file() && folder.join(".gitignore").is_file());
         assert!(std::fs::read_to_string(folder.join("agpu.json")).unwrap().contains("\"my-game\""));
-        assert!(folder.join("Editor/rust/hello-rust/plugin.json").is_file());
-        assert!(!folder.join("Editor/rust/hello-rust/target").exists());
-        let cargo = std::fs::read_to_string(folder.join("Editor/rust/.cargo/config.toml")).unwrap();
-        let sdk = cargo.split('"').nth(1).unwrap();
-        assert!(Path::new(sdk).join("Cargo.toml").is_file(), "{cargo}");
-        let work = std::fs::read_to_string(folder.join("Editor/go/go.work")).unwrap();
-        assert!(work.contains("use ./hello-go") && Path::new(work.rsplit("=> ").next().unwrap().trim()).join("go.mod").is_file(), "{work}");
+        assert!(folder.join("Editor/hello-rust/plugin.json").is_file());
+        assert!(!folder.join("Editor/hello-rust/target").exists());
+        assert!(std::fs::read_to_string(folder.join("Editor/hello-rust/plugin.json")).unwrap().contains("\"host\": \"rust\""));
         // a second time: the folder is there and not empty
         assert!(create(&new).unwrap_err().contains("not empty"));
         assert_eq!(new_location(), dir);

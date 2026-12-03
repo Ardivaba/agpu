@@ -16,6 +16,8 @@ unsafe extern "C" {
     fn agpu_rec_audio_frames() -> u64;
     fn agpu_rec_start(window_id: u32, path: *const c_char, fps: i32, use_sck: i32) -> i32;
     fn agpu_rec_stop();
+    fn agpu_rec_set_game_layer(layer: *mut std::ffi::c_void);
+    fn agpu_rec_next_is_game(on: i32);
     fn agpu_rec_screenshot(window_id: u32, path: *const c_char, use_sck: i32) -> i32;
     fn agpu_rec_frame_hook(command_buffer: *mut std::ffi::c_void, texture: *mut std::ffi::c_void, layer: *mut std::ffi::c_void);
     fn agpu_capture_layer_new() -> *mut std::ffi::c_void;
@@ -139,6 +141,23 @@ pub fn start(window_id: u32, path: &Path, fps: i32) -> bool {
     unsafe { agpu_rec_start(window_id, path.as_ptr(), fps, use_screencapturekit() as i32) == 0 }
 }
 
+/// The Game view's layer: what [`start_game`] records. Main thread.
+pub fn set_game_layer(layer: *mut std::ffi::c_void) {
+    unsafe { agpu_rec_set_game_layer(layer) }
+}
+
+/// The game's picture alone, without the editor round it (built in: no permission, whatever the setting says).
+pub fn start_game(window_id: u32, path: &Path, fps: i32) -> bool {
+    let path = CString::new(path.to_string_lossy().as_bytes()).unwrap_or_default();
+    // SAFETY: main thread; the flag is read by the start that follows
+    unsafe {
+        agpu_rec_next_is_game(1);
+        let started = agpu_rec_start(window_id, path.as_ptr(), fps, 0) == 0;
+        agpu_rec_next_is_game(0);
+        started
+    }
+}
+
 pub fn stop() {
     unsafe { agpu_rec_stop() }
 }
@@ -204,6 +223,11 @@ pub fn wait_thumbnail(limit: std::time::Duration) -> bool {
 
 /// `~/Desktop/AGPU_editor_<date>_<time>.<extension>` (AGPU_RECORD_DIR overrides the folder).
 pub fn output_path(extension: &str) -> PathBuf {
+    named_path("editor", extension)
+}
+
+/// `~/Desktop/AGPU_<what>_<date>_<time>.<extension>`
+pub fn named_path(what: &str, extension: &str) -> PathBuf {
     let mut now: libc::time_t = 0;
     let mut parts: libc::tm = unsafe { std::mem::zeroed() };
     let mut stamp = [0u8; 32];
@@ -214,7 +238,7 @@ pub fn output_path(extension: &str) -> PathBuf {
         libc::strftime(stamp.as_mut_ptr().cast(), stamp.len(), c"%Y-%m-%d_%H-%M-%S".as_ptr(), &parts)
     };
     let folder = std::env::var_os("AGPU_RECORD_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Desktop"));
-    folder.join(format!("AGPU_editor_{}.{extension}", String::from_utf8_lossy(&stamp[..n])))
+    folder.join(format!("AGPU_{what}_{}.{extension}", String::from_utf8_lossy(&stamp[..n])))
 }
 
 /// The system's dialog is put up once per run at most.

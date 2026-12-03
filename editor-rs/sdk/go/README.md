@@ -270,7 +270,7 @@ the built binary started with `--declarations` prints them all:
                      "conformance": { "location": "fixture" } }] }
 ```
 
-Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/go/zip-source`
+Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/zip-source`
 (zip archives, with `archive/zip` and a module from the Go proxy).
 
 ## Write an importer
@@ -360,35 +360,21 @@ answers `not-found` before your code runs.
 - **Shutdown**: `host.shutdown` is answered and the process exits 0 at once (1 ms measured); a closed stdin exits 0.
 - Framing is two functions in `conn.go` (`writeMessage`, `readMessage`).
 
-## A plugin's files
+## A part's files
 
 ```
-Editor/go/
-  go.work                 where the SDK is, until it is published (below)
-  <plugin>/plugin.json    "entry": "main.go"
-  <plugin>/go.mod         require agpu.dev/editor v0.2.0 and the plugin's own modules
-  <plugin>/go.sum         pins them
-  <plugin>/main.go
-  <plugin>/.bin/<id>      the built binary (ignored by the watcher and by git)
+Editor/<part>/plugin.json    "host": "go", "entry": "main.go"
+Editor/<part>/go.mod         require agpu.dev/editor v0.2.0 and the part's own modules
+Editor/<part>/go.sum         pins them
+Editor/<part>/main.go
 ```
 
-`Editor/go/go.work` (paths absolute, or relative to this file; one `use` line per plugin):
+The editor builds it into `~/.agpu/cache` with a `go.work` of its own there (hosts.json: `files`, `GOWORK`) that says
+where the SDK is. For your own go tool and gopls, put one above the part: `go 1.22`, `use ./<part>`,
+`replace agpu.dev/editor => /abs/path/to/editor-rs/sdk/go`. It has to be a `replace`, not a second `use`: with `use`,
+go 1.22 still tries to download `agpu.dev/editor` to read its go.mod. Adding a module: `go get <module>@<version>` in the
+part's folder; if go writes the checksums to `go.work.sum`, move those lines into go.sum.
 
-```
-go 1.22
-
-use ./hello-go
-
-replace agpu.dev/editor => /abs/path/to/editor-rs/sdk/go
-```
-
-For `examples/editor-demo/Editor/go/` that path is `../../../../editor-rs/sdk/go`. It has to be a `replace`, not a
-second `use`: with `use`, go 1.22 still tries to download `agpu.dev/editor@v0.1.0` to read its go.mod. The plugin's
-go.mod then has no machine paths. `hosts/go/demo/go.work` is this file for the demo. Adding a module to a plugin:
-`go get <module>@<version>` in the plugin folder; if go writes the checksums to `go.work.sum` instead of the
-plugin's go.sum, move those lines into go.sum (that is how hello-go's go.sum was made).
-
-hosts.json: build `go build -ldflags=-w -o {plugin}/.bin/{id} .` in the plugin folder, run `{plugin}/.bin/{id}`.
 go replaces the binary file, so the old process keeps running through a rebuild.
 
 ## Build, test

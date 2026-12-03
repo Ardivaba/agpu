@@ -72,7 +72,7 @@ pub trait Extensions {
 
 /// The extensions of a project: its `Editor/` plugins through the bus. `None` when the project has no plugins.
 pub fn connect(project: &std::path::Path, state: std::sync::Arc<crate::state::EditorState>) -> Option<Box<dyn Extensions>> {
-    let has_plugins = std::fs::read_dir(project.join("Editor")).into_iter().flatten().flatten().any(|eco| std::fs::read_dir(eco.path()).into_iter().flatten().flatten().any(|p| p.path().join("plugin.json").exists()));
+    let has_plugins = !agpu_project::parts(&project.join("Editor")).is_empty();
     // a library the project uses may bring plugins too (the bus scans each resolved library's Editor/)
     let has_plugins = has_plugins || !agpu_project::resolve_with(project, &agpu_project::Options { offline: true, write: false, ..Default::default() }).editor_roots().is_empty();
     if !has_plugins {

@@ -1,8 +1,18 @@
 # libraries/
 
-The official A&GPU libraries: asset sources and importers that live outside the editor's core, each a folder a
-project names in its `agpu.json` (`"libraries": { "<name>": "path:../../libraries/<name>" }`). Design:
+The libraries that ship with A&GPU. A project names what it uses in its `agpu.json` (`"libraries": ["<name>", ...]`);
+your own go in `~/.agpu/libraries`, and win over a shipped one of the same name. Design:
 `docs/libraries-and-asset-sources.md`; contract: `editor-rs/CONTRACT.md`, "Asset sources and importers (v0.1)".
+
+| tool | what |
+|---|---|
+| `world-builder` | land, a town and its surfaces from one panel (five languages) |
+| `real-place` | name a street, a village or an island and walk through it |
+| `material-lab` | drop a picture on something: it becomes a material |
+| `walker` | a player that walks (game code, used by the two above) |
+| `hello-library` | the smallest example of everything a library can hold |
+
+Asset sources and importers:
 
 | library | what | language, packages | state |
 |---|---|---|---|

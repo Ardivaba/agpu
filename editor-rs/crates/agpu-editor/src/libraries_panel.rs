@@ -135,7 +135,7 @@ impl Shell {
         for row in &self.libraries.listing.rows {
             let name = &row.library.name;
             all.push(CommandInfo { id: format!("library.remove {name}"), title: format!("Libraries: Remove {name}") });
-            if !row.library.is_path() {
+            if row.library.rev.is_some() {
                 all.push(CommandInfo { id: format!("library.update {name}"), title: format!("Libraries: Update {name} to its newest revision") });
             }
         }
@@ -158,7 +158,7 @@ impl Shell {
             }
             return true;
         }
-        let writes = matches!(name, "library.add" | "library.remove" | "library.update");
+        let writes = matches!(name, "library.add" | "library.remove" | "library.update" | "library.new" | "library.move" | "library.always");
         if writes && self.state.read_only() {
             self.library_done(name, Err(format!("{name}: not done, the editor is read-only (--read-only): nothing on disk changes")));
             return true;
@@ -283,10 +283,10 @@ impl Shell {
             1 => "1 library".to_string(),
             n => format!("{n} libraries"),
         };
-        let mut children = vec![json!({ "t": "field", "id": "spec", "label": "Add", "value": libraries.draft, "placeholder": "path:../my-library  or  git:https://host/repo.git#v1.0" }), json!({ "t": "row", "gap": 6, "children": [
-            { "t": "button", "id": "add", "text": "Add library" },
-            { "t": "button", "id": "update", "text": "Update all", "style": "ghost" },
-            { "t": "button", "id": "resolve", "text": "Resolve", "style": "ghost" },
+        let mut children = vec![json!({ "t": "field", "id": "spec", "label": "Add", "value": libraries.draft, "placeholder": "a library's name, or path:../my-library" }), json!({ "t": "row", "gap": 6, "children": [
+            { "t": "button", "id": "add", "text": "Add" },
+            { "t": "button", "id": "new", "text": "New library", "style": "ghost" },
+            { "t": "button", "id": "open-home", "text": "Open folder", "style": "ghost" },
             { "t": "spacer" },
             { "t": "text", "text": count, "style": "dim" }
         ] })];
@@ -314,6 +314,19 @@ impl Shell {
                 rows.push(value("Revision", rev.clone()));
             }
             rows.push(value("Folder", l.dir.display().to_string()));
+            for hidden in &l.hides {
+                rows.push(json!({ "t": "value", "label": "Hides", "text": hidden.display().to_string(), "style": "dim" }));
+            }
+            // what its hosts are doing: packages being installed, a build, an error
+            for host in self.hosts.iter().filter(|h| h.name.split_once(':').is_some_and(|(_, of)| of == l.name || of.starts_with(&format!("{}/", l.name)))) {
+                let text = match &host.status {
+                    crate::ext::HostStatus::Running => continue,
+                    crate::ext::HostStatus::Starting => "setting up".to_string(),
+                    crate::ext::HostStatus::Restarting => "starting again".to_string(),
+                    crate::ext::HostStatus::Disabled(why) => why.clone(),
+                };
+                rows.push(json!({ "t": "value", "label": host.name, "text": text, "style": "warn" }));
+            }
             if !l.description.is_empty() {
                 rows.push(value("About", l.description.clone()));
             }
@@ -336,11 +349,18 @@ impl Shell {
             if c.assets > 0 {
                 rows.push(value("Assets", format!("{} file(s) in Assets/", c.assets)));
             }
-            let mut header = vec![json!({ "t": "badge", "text": if l.is_path() { "path" } else { "git" }, "color": if l.is_path() { "blue" } else { "purple" } })];
-            if !l.direct {
+            let place = if !l.place.is_empty() { l.place.as_str() } else if l.is_path() { "path" } else { "git" };
+            let mut header = vec![json!({ "t": "badge", "text": place, "color": if place == "this project" { "green" } else { "blue" } })];
+            if l.always_on {
+                header.push(json!({ "t": "badge", "text": "always on", "color": "purple" }));
+            }
+            if l.editor_override.is_some() {
+                header.push(json!({ "t": "badge", "text": "editor from this project", "color": "green" }));
+            }
+            if !l.direct && !l.always_on {
                 header.push(json!({ "t": "badge", "text": "through another library", "color": "gray" }));
             }
-            if !l.is_path() {
+            if l.rev.is_some() {
                 header.push(json!({ "t": "button", "id": format!("update.{}", l.name), "text": "Update", "style": "ghost" }));
             }
             if l.direct {
@@ -349,8 +369,28 @@ impl Shell {
             let title = if l.version.is_empty() { l.name.clone() } else { format!("{}  {}", l.name, l.version) };
             children.push(json!({ "t": "section", "id": format!("library.{}", l.name), "title": title, "header": header, "children": rows }));
         }
-        if libraries.listing.rows.is_empty() && libraries.listing.errors.is_empty() {
-            children.push(json!({ "t": "text", "style": "dim", "text": "A library is a folder with an agpu.json, game code in Code/, editor plugins in Editor/ and assets in Assets/. Add one by its folder (path:) or its git repository (git:)." }));
+        // a whole tool of the project's own Editor/ can become a library
+        for (name, _, _) in agpu_project::units(&self.project.root.join("Editor")) {
+            children.push(json!({ "t": "row", "gap": 6, "children": [
+                { "t": "text", "text": name }, { "t": "badge", "text": "in Editor/", "color": "green" }, { "t": "spacer" },
+                { "t": "button", "id": format!("move.{name}"), "text": "Make it a library", "style": "ghost" }
+            ] }));
+        }
+        let shelf = agpu_project::Shelf::of_user();
+        let mut available = Vec::new();
+        for name in shelf.names() {
+            let on = libraries.listing.rows.iter().any(|r| r.library.name == name && r.library.direct);
+            let always = shelf.always_on.contains(&name);
+            let Some((place, _)) = shelf.find(&name).into_iter().next() else { continue };
+            available.push(json!({ "t": "row", "gap": 6, "children": [
+                { "t": "toggle", "id": format!("on.{name}"), "text": name, "value": on },
+                { "t": "spacer" },
+                { "t": "text", "text": place, "style": "dim" },
+                { "t": "button", "id": format!("always.{name}"), "text": if always { "Always on" } else { "Make always on" }, "style": "ghost" }
+            ] }));
+        }
+        if !available.is_empty() {
+            children.push(json!({ "t": "section", "id": "shelf", "title": "On this computer", "children": available }));
         }
         json!({ "t": "scroll", "children": [{ "t": "column", "gap": 6, "children": children }] })
     }
@@ -368,10 +408,31 @@ impl Shell {
             }
             ("spec", _) => self.libraries.draft = value.as_str().unwrap_or("").to_string(),
             ("cancel", _) => self.run_command("library.cancel"),
+            ("new", _) => {
+                let name = self.libraries.draft.trim().to_string();
+                if name.is_empty() {
+                    self.libraries.message = Some(("info".into(), "Type the new library's name above, then press New library.".into()));
+                } else {
+                    self.run_command(&format!("library.new {name}"));
+                    self.libraries.draft.clear();
+                }
+            }
+            ("open-home", _) => {
+                if let Ok(home) = agpu_project::shelf::create_home() {
+                    let _ = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(home.join("libraries")).spawn();
+                }
+            }
             ("update", _) => self.run_command("library.update"),
             ("resolve", _) => self.run_command("library.resolve"),
             (other, _) => {
-                if let Some(name) = other.strip_prefix("remove.") {
+                if let Some(name) = other.strip_prefix("on.") {
+                    self.run_command(&format!("library.{} {name}", if value.as_bool() == Some(true) { "add" } else { "remove" }));
+                } else if let Some(name) = other.strip_prefix("always.") {
+                    let on = agpu_project::Shelf::of_user().always_on.iter().any(|n| n == name);
+                    self.run_command(&format!("library.always {name} {}", if on { "off" } else { "on" }));
+                } else if let Some(name) = other.strip_prefix("move.") {
+                    self.run_command(&format!("library.move {name}"));
+                } else if let Some(name) = other.strip_prefix("remove.") {
                     self.run_command(&format!("library.remove {name}"));
                 } else if let Some(name) = other.strip_prefix("update.") {
                     self.run_command(&format!("library.update {name}"));

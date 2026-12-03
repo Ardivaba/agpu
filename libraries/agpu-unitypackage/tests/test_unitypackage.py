@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the Unity package source and of the Unity readers, as plain functions (no bus):
-    Editor/python/.venv/bin/python tests/test_unitypackage.py
+    $(agpu cache <part>)/python/bin/python tests/test_unitypackage.py
 `RealPackages` reads .unitypackage files found in ~/Downloads in place (nothing is copied or kept) and is skipped
 when there are none: set AGPU_TEST_UNITYPACKAGES=0 to skip it anyway."""
 import glob
@@ -15,7 +15,7 @@ import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.join(HERE, "..", "Editor", "python", "unitypackage")
+PLUGIN = os.path.join(HERE, "..", "Editor", "unitypackage")
 sys.path.insert(0, PLUGIN)
 import unity_anim              # noqa: E402
 import unity_material          # noqa: E402
@@ -286,8 +286,12 @@ class Clips(unittest.TestCase):
         self.assertIn("Humanoid", str(caught.exception))
 
     def test_the_common_importers_make_a_clips_file_that_binds_to_the_worm(self):
-        common = os.path.join(HERE, "..", "..", "agpu-importers-common", "Editor", "python")
-        python = os.path.join(common, ".venv", "bin", "python")
+        common = os.path.join(HERE, "..", "..", "agpu-importers-common", "Editor")
+        agpu = os.path.join(HERE, "..", "..", "..", "editor-rs", "target", "debug", "agpu")
+        if not os.path.exists(agpu):
+            self.skipTest("agpu is not built (cargo build -p agpu-project)")
+        cache = subprocess.run([agpu, "cache", os.path.join(common, "common-importers")], capture_output=True, text=True).stdout.strip()
+        python = os.path.join(cache, "python", "bin", "python")
         if not os.path.exists(python):
             self.skipTest("agpu-importers-common's environment is not set up")
         unity_anim.write_dump(unity_anim.read(text("Sway.anim")), self.work, "Sway")

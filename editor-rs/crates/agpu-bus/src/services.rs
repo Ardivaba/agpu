@@ -175,7 +175,9 @@ fn components_mut(entity: &mut Value) -> &mut Vec<Value> {
 /// `{by, entities?: [...], meshes?: [...], materials?: [...], environment?, camera?, positions?: {"<entity id>": [x, y, z]}}`.
 /// A list that is left out stays as it is. Entities and table entries are marked `"generatedBy": by`; nothing without that mark is removed, a table name somebody
 /// else already uses is refused, and entities get ids of their own. `environment` and `camera` replace the scene's,
-/// `assign` `{"<entity id>": {mesh?, material?}}` gives entities of others a mesh or a material, `positions` moves them (a player's start). Returns the new document and the new entities' ids.
+/// `ensure` lists entities the scene must have, by name (a player): made once, nobody's, afterwards only moved.
+/// `assign` `{"<entity id>": {mesh?, material?, component?}}` gives entities of others a mesh or a material, and a
+/// component to those that have none; `positions` moves them (a player's start). Returns the new document and the new entities' ids.
 pub fn replace_generated(document: &Value, params: &Value) -> Result<(Value, Vec<u64>), BusError> {
     let by = params.get("by").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| BusError::bad_params("`by` (the tool's name) is required"))?;
     let list = |key: &str| -> Result<Vec<Value>, BusError> {
@@ -219,6 +221,30 @@ pub fn replace_generated(document: &Value, params: &Value) -> Result<(Value, Vec
                     None | Some(Value::Null) => {}
                     Some(_) => return Err(BusError::bad_params(format!("`{key}` is a name"))),
                 }
+            }
+            if let Some(component) = change.get("component").and_then(Value::as_str) {
+                // only for a thing that has none: what it has draws it already
+                if components(entity).is_empty() {
+                    components_mut(entity).push(json!({ "type": component }));
+                }
+            }
+        }
+    }
+    let mut next = keep.iter().filter_map(|e| e.get("id").and_then(Value::as_u64)).max().unwrap_or(0) + 1;
+    for wanted in list("ensure")? {
+        // a thing the scene must have, and that is nobody's: by name, made once, afterwards only moved
+        let name = wanted.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).ok_or_else(|| BusError::bad_params("every entry of `ensure` needs a `name`"))?;
+        match keep.iter_mut().find(|e| e.get("name").and_then(Value::as_str) == Some(name)) {
+            Some(there) => {
+                if let Some(position) = wanted.get("position") {
+                    there["position"] = position.clone();
+                }
+            }
+            None => {
+                let mut entity = wanted.clone();
+                entity["id"] = json!(next);
+                next += 1;
+                keep.push(entity);
             }
         }
     }

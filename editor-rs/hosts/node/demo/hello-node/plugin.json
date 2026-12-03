@@ -1,4 +1,4 @@
-{ "id": "hello-node", "name": "Hello (Node)", "version": "0.1.0",
+{ "id": "hello-node", "host": "node", "name": "Hello (Node)", "version": "0.1.0",
   "entry": "main.ts",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello Node", "dock": "left" },

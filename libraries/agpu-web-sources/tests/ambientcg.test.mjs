@@ -1,5 +1,5 @@
 // Tests of the ambientCG source, offline: node --test tests/     (from libraries/agpu-web-sources; after `npm ci`
-// in Editor/node/web-sources). The network is a fake `fetch` below: API pages shaped like the real API v2 answer
+// in Editor/web-sources). The network is a fake `fetch` below: API pages shaped like the real API v2 answer
 // (checked against ambientcg.com on 28 Nov) and zips made here, so no file of the site is in the repository.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,10 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { test } from "node:test";
-import { Http, USER_AGENT } from "../Editor/node/web-sources/http.ts";
-import { AmbientCG, LICENSE } from "../Editor/node/web-sources/ambientcg.ts";
-import { SourceError } from "../Editor/node/web-sources/polyhaven.ts";
-import { entries } from "../Editor/node/web-sources/zip.ts";
+import { Http, USER_AGENT } from "../Editor/web-sources/http.ts";
+import { AmbientCG, LICENSE } from "../Editor/web-sources/ambientcg.ts";
+import { SourceError } from "../Editor/web-sources/polyhaven.ts";
+import { entries } from "../Editor/web-sources/zip.ts";
 
 /** A .zip of {name: bytes}, deflated (the reader's other half, for the tests). */
 function makeZip(files) {

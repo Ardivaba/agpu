@@ -1,4 +1,4 @@
-{ "id": "hello-python", "name": "Hello (Python)", "version": "0.1.0",
+{ "id": "hello-python", "host": "python", "name": "Hello (Python)", "version": "0.1.0",
   "entry": "main.py",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello Python", "dock": "left" },

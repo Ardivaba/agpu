@@ -7,7 +7,14 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: agpu <command> [--project <folder>] [--json] [--offline] [--cache <folder>]
 
-  library add <path:folder | git:url[#tag|branch|commit]>   add a library to agpu.json, resolve, write agpu.lock
+  library add <name | path:folder>                          add a library to agpu.json and resolve. A name is looked up in
+                                                            the project (Editor/, Libraries/), the folders of
+                                                            ~/.agpu/settings.json, ~/.agpu/libraries, the shipped ones
+  library new <name>                                        make ~/.agpu/libraries/<name> and add it
+  library move <name>                                       make the tool Editor/<name>/ a library of this machine
+  library always <name> on|off                              load its editor half in every project
+  shelf                                                     every library of this machine, and where it comes from
+  cache <part folder>                                       where that part's packages and build output are
   library remove <name>                                     remove it, resolve
   library update [name]                                     look up git revisions again and pin the newest
   library list                                              every resolved library and what it brings
@@ -53,6 +60,23 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["cache", part] => {
+            let part = PathBuf::from(part);
+            println!("{}", agpu_project::shelf::part_cache(&part.canonicalize().unwrap_or(part)).display());
+            return ExitCode::SUCCESS;
+        }
+        ["shelf"] => {
+            for name in options.shelf.names() {
+                let copies = options.shelf.find(&name);
+                let hides = if copies.len() > 1 { format!("   (hides {})", copies[1..].iter().map(|(_, d)| d.display().to_string()).collect::<Vec<_>>().join(", ")) } else { String::new() };
+                let always = if options.shelf.always_on.contains(&name) { "   always on" } else { "" };
+                println!("{name}   {}   {}{always}{hides}", copies[0].0, copies[0].1.display());
+            }
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
     let (command, rest): (String, &[&str]) = match words.as_slice() {
         ["library", verb, rest @ ..] => (format!("library.{verb}"), rest),
         ["resolve", rest @ ..] => ("library.resolve".to_string(), rest),

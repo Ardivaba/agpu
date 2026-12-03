@@ -7,12 +7,12 @@ Protocol and rules: `../../CONTRACT.md`.
 
 ## A complete plugin (Java)
 
-A plugin is a Gradle project in `<project>/Editor/jvm/`.
+A plugin is a Gradle project in `<project>/Editor/`.
 
 `plugin.json` (`entry` is the main source file):
 
 ```json
-{ "id": "counter", "name": "Counter", "version": "0.1.0",
+{ "id": "counter", "host": "jvm", "name": "Counter", "version": "0.1.0",
   "entry": "src/main/java/counter/Counter.java",
   "capabilities": ["scene.read"],
   "views":    [{ "id": "main", "title": "Counter", "dock": "left" }],
@@ -292,7 +292,7 @@ loads (`Assets.declarations(plugin)` returns them all):
                      "conformance": { "location": "fixture" } }] }
 ```
 
-Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/jvm/jar-source`
+Check it: `agpu-assets conformance <plugin folder>`. A working one: `examples/sources-in-seven/Editor/jar-source`
 (the resources of a Java archive, read with `java.util.jar` and its manifest).
 
 ## Write an importer

@@ -212,7 +212,7 @@ the built binary started with `--declarations` prints them all:
 
 Check it: `agpu-assets conformance <plugin folder>` (the `conformance` member names a small fixture shipped with the
 plugin; implement `conformance()` to have it in the declarations too). A working one with a crate from crates.io:
-`examples/sources-in-seven/Editor/rust/tar-source` (tar archives, read with `tar`).
+`examples/sources-in-seven/Editor/tar-source` (tar archives, read with `tar`).
 
 ## Write an importer
 
@@ -294,31 +294,24 @@ as the reason; a missing raw file answers `not-found` before your code runs.
 - **Shutdown**: `host.shutdown` is answered and the process exits 0 at once (1-2 ms measured); a closed stdin exits 0.
 - Framing is two functions in `src/conn.rs` (`write_message`, `read_message`).
 
-## A plugin's files
+## A part's files
 
 ```
-Editor/rust/
-  .cargo/config.toml        where the SDK is, until it is on crates.io (below)
-  target/                   shared by all Rust plugins of the project (the SDK and serde compile once)
-  <plugin>/plugin.json      "entry": "src/main.rs"
-  <plugin>/Cargo.toml       package name = the plugin's id (it names the binary); agpu-editor-sdk = "0.2"; [workspace]
-  <plugin>/Cargo.lock       pins the crates
-  <plugin>/src/main.rs
+Editor/<part>/plugin.json      "host": "rust", "entry": "src/main.rs"
+Editor/<part>/Cargo.toml       package name = the part's id (it names the binary); agpu-editor-sdk = "0.2"; [workspace]
+Editor/<part>/Cargo.lock       pins the crates
+Editor/<part>/src/main.rs
 ```
 
-`Editor/rust/.cargo/config.toml` (the path is absolute, or relative to the folder that holds `.cargo`):
+The editor builds it into `~/.agpu/cache` and tells cargo where the SDK is (hosts.json: `--target-dir {cache}/rust
+--config patch.crates-io...`). For your own cargo and rust-analyzer, put the same in a `.cargo/config.toml` above it:
 
 ```toml
 [patch.crates-io]
 agpu-editor-sdk = { path = "/abs/path/to/editor-rs/sdk/rust" }
 ```
 
-For `examples/editor-demo/Editor/rust/` that path is `../../../../editor-rs/sdk/rust`. The plugin's `Cargo.toml`
-then reads as it will once the SDK is published, with no machine paths. `hosts/rust/demo/.cargo/config.toml` is this
-file for the demo.
-
-hosts.json: build `cargo build -j 4 --target-dir {plugin}/../target` in the plugin folder, run
-`{plugin}/../target/debug/{id}`. cargo replaces the binary file, so the old process keeps running through a rebuild.
+cargo replaces the binary file, so the old process keeps running through a rebuild.
 
 ## Build, test
 

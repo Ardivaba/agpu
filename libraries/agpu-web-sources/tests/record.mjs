@@ -6,8 +6,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Http } from "../Editor/node/web-sources/http.ts";
-import { PolyHaven } from "../Editor/node/web-sources/polyhaven.ts";
+import { Http } from "../Editor/web-sources/http.ts";
+import { PolyHaven } from "../Editor/web-sources/polyhaven.ts";
 import { FIXTURES, recordingFetch } from "./fixture-fetch.mjs";
 
 const KEEP = { models: ["CheeseBox_01"], textures: [], hdris: [] };

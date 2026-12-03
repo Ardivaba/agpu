@@ -1,4 +1,4 @@
-{ "id": "hello-go", "name": "Hello (Go)", "version": "0.1.0",
+{ "id": "hello-go", "host": "go", "name": "Hello (Go)", "version": "0.1.0",
   "entry": "main.go",
   "capabilities": ["scene.read", "scene.write"],
   "views":    [{ "id": "main", "title": "Hello Go", "dock": "left" },

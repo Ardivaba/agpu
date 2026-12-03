@@ -1,0 +1,6 @@
+{
+  "name": "material-lab-example",
+  "libraries": [
+    "material-lab"
+  ]
+}

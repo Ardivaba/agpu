@@ -5,7 +5,7 @@ One process for every Python plugin of a project. Python 3.9+, standard library 
 | file | what |
 |---|---|
 | `host.py` | the host: `python3 host.py`, bus protocol v0 on stdin/stdout, logs on stderr |
-| `deps.py` | `sync <Editor/python>` makes `.venv` there from every plugin's `requirements.lock`; `lock <plugin>` writes one from `pyproject.toml` |
+| `deps.py` | `install <environment> <part>` installs a part's `requirements.lock` (the editor runs it); `lock <part>` writes one from `pyproject.toml` |
 | `demo/hello-python/` | the contract's demo plugin; uses `humanize` 4.9.0 from PyPI |
 | `tests/driver.py` | a stand-in editor that checks a host end to end (also drives the Node and Lua hosts) |
 | `tests/probe-python/` | a plugin for the driver: throws, computes for 1.5 s, calls its neighbour's service |
@@ -24,14 +24,12 @@ The SDK is `../../sdk/python` (`import agpu`); the host puts it on the path (`AG
 - A plugin that raises answers `plugin-error` with the text (traceback in the log). The host goes on.
 - `plugin.reload` compiles the entry file first (a syntax error touches nothing), drops the plugin's own modules
   from `sys.modules`, runs the entry as a fresh module and swaps the plugin object only on success.
-- Packages: site-packages of `<plugin>/.venv`, `<folder holding the plugins>/.venv` and
-  `$AGPU_PROJECT/Editor/python/.venv` are added with `site.addsitedir` at init and at reload.
+- Packages: site-packages of `$AGPU_PYTHON_ENV` (the tool's environment in `~/.agpu/cache`) and `<part>/.venv` are added with `site.addsitedir` at init and at reload.
 - Exits 0 on `host.shutdown` and when stdin closes.
 
 ## Run and test
 
 ```
-python3 hosts/python/deps.py sync hosts/python/demo                 # once: demo/.venv with humanize (under the build lock)
 python3 hosts/python/tests/driver.py --eco python                   # 47 checks, timings; --verbose prints every message
 target/debug/agpu-bus conformance hosts/python/demo/hello-python    # 15 checks from the bus
 ```
