@@ -197,6 +197,16 @@ static bool find_gsc(char* out, size_t cap, const char* tools)
         sg_path_dir(dll, dir, sizeof dir);
         const char* rel[] = { "gsharp/" GSC_EXE, "../gsharp/" GSC_EXE, "../build/gsharp/" GSC_EXE };
         for (int i = 0; i < 3; i++) { sg_path_join(out, cap, dir, rel[i]); if (sg_file_exists(out)) return true; }
+        /* a copy of the library further below the repository (editor-rs/target/debug/sgpu.dll): the nearest
+           ancestor with build/gsharp/gsc(.exe) */
+        char up[1024];
+        for (int depth = 0; depth < 6; depth++) {
+            sg_path_dir(dir, up, sizeof up);
+            if (!up[0] || strcmp(up, dir) == 0) break;
+            snprintf(dir, sizeof dir, "%s", up);
+            sg_path_join(out, cap, dir, "build/gsharp/" GSC_EXE);
+            if (sg_file_exists(out)) return true;
+        }
     }
     return false;
 }

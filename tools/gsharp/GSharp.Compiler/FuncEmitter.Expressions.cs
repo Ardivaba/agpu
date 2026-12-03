@@ -45,7 +45,7 @@ sealed partial class FuncEmitter
 			case IDefaultValueOperation d: return DefaultOf( d.Type, d );
 			case IArrayElementReferenceOperation ae:
 				if ( ae.Indices.Length != 1 ) { Error( ae, "only one-dimensional arrays are supported" ); return "0"; }
-				return RemoteElement( ae ) ?? $"{P( Expr( ae.ArrayReference ) )}[{CheckedIndex( ae )}]";
+				return RemoteElement( ae ) ?? StringTableElement( ae ) ?? $"{P( Expr( ae.ArrayReference ) )}[{CheckedIndex( ae )}]";
 			case IArrayCreationOperation ac: return ArrayCreation( ac );
 			case IDeclarationExpressionOperation de: return DeclarationExpression( de );
 			case IIsTypeOperation it: return (it.IsNegated ? "!" : "") + P( TypeTest( Expr( it.ValueOperand ), it.TypeOperand, it ) );
@@ -271,6 +271,31 @@ sealed partial class FuncEmitter
 			}
 		}
 		return null;
+	}
+
+	/// <summary>
+	/// An element of a static readonly string[] table at a run-time index: a call of the table's generated switch
+	/// (Unit.StringTableAt) instead of indexing its const array. Text is a struct of 33 words, so a table is a large const
+	/// array of structs, and indexing one at run time hangs NVIDIA GPUs under Windows (device lost: Last Lumen's 138 sound
+	/// names, ~18 KB). A constant index, and every other use of the table, still use the const array.
+	/// </summary>
+	string StringTableElement( IArrayElementReferenceOperation ae )
+	{
+		if ( ae.Indices[0].ConstantValue.HasValue ) return null;
+		var arr = ae.ArrayReference;
+		while ( arr is IConversionOperation c && c.Conversion.IsIdentity ) arr = c.Operand;
+		ISymbol table = arr switch
+		{
+			IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } f } when f.InSource() && f.GlslTemplate() is null && !f.ContainingType.Has( "GlslBuiltins" ) => f,
+			IPropertyReferenceOperation { Property: { IsStatic: true } p } when p.InSource() && Unit.IsAutoProperty( p ) && p.GlslTemplate() is null && !p.ContainingType.Has( "GlslBuiltins" ) => p,
+			_ => null,
+		};
+		if ( table is null || MemberType( table ) is not IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_String } ) return null;
+		var name = U.StringTableAt( table, ae.Syntax.GetLocation() );
+		if ( name is null ) return null;
+		U.IncludeFrom( table );
+		F?.Calls.Add( Unit.HelperKey( name ) );
+		return $"{name}(int({Expr( ae.Indices[0] )}))";
 	}
 
 	/// <summary>

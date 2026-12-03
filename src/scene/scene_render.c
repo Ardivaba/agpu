@@ -1119,9 +1119,9 @@ static void history_begin(sg_scene* s, scene_rt* rt, VkCommandBuffer cmd)
         sg_cmd_image_barrier(cmd, &rt->prev_hdr, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         sg_cmd_image_barrier(cmd, &rt->prev_depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkClearColorValue black = { .float32 = { 0, 0, 0, 1 } };
-        VkClearDepthStencilValue far = { 0.0f, 0 };
+        VkClearDepthStencilValue far_depth = { 0.0f, 0 };   /* not `far`: windows.h defines it away */
         vkCmdClearColorImage(cmd, rt->prev_hdr.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &cr);
-        vkCmdClearDepthStencilImage(cmd, rt->prev_depth.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far, 1, &dr);
+        vkCmdClearDepthStencilImage(cmd, rt->prev_depth.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &far_depth, 1, &dr);
         sg_cmd_image_barrier(cmd, &rt->prev_hdr, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         sg_cmd_image_barrier(cmd, &rt->prev_depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         rt->prev_images_ok = true;

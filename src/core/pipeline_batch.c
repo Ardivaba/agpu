@@ -8,6 +8,7 @@
  * android measured 2.4 min on the emulator). sg_pipe_batch_free waits for the workers. */
 #include "core.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 

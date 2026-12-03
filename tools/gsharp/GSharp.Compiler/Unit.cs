@@ -34,6 +34,7 @@ sealed class Unit
 	readonly HashSet<ITypeSymbol> _structSeen = new( SymbolEqualityComparer.Default );
 	readonly List<GLine> _globals = new();
 	readonly Dictionary<ISymbol, string> _globalSymbols = new( SymbolEqualityComparer.Default );
+	readonly Dictionary<ISymbol, string> _stringTables = new( SymbolEqualityComparer.Default );   // StringTableAt
 	readonly List<(string Root, Func F)> _traced = new();
 	bool _failed;
 	/// <summary>Loop.Rolled / [Rolled] / Loop.Unrolled: the GLSL needs GL_EXT_control_flow_attributes (and sgRolledZero when opaque).</summary>
@@ -1457,6 +1458,34 @@ sealed class Unit
 		var decl = arr < 0 ? $"const {tn} {n} = {value};" : $"const {tn[..arr]} {n}{tn[arr..]} = {value};";
 		_globals.Add( Item( n ) );
 		_globals.Add( new GLine( span.Path, span.StartLinePosition.Line + 1, 0, decl ) );
+		return n;
+	}
+
+	/// <summary>
+	/// A static readonly string[] table as a function of the index, `SgText Name_at(int i)`: a switch with a return per
+	/// element; an index outside the table reads the last element (as component array fields clamp). Null when the
+	/// initializer isn't an array initializer (the caller then indexes the const array). FuncEmitter.StringTableElement
+	/// says why.
+	/// </summary>
+	public string StringTableAt( ISymbol s, Location use )
+	{
+		if ( _stringTables.TryGetValue( s, out var n ) ) return n;
+		var node = s.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+		var init = node switch { VariableDeclaratorSyntax v => v.Initializer?.Value, PropertyDeclarationSyntax p => p.Initializer?.Value, _ => null };
+		if ( init is null ) return null;
+		var value = InitializerValue( init );
+		while ( value is IConversionOperation c ) value = c.Operand;
+		if ( value is not IArrayCreationOperation { Initializer: { ElementValues: { Length: > 0 } elems } } ) return null;
+		n = UniqueName( $"{s.ContainingType.Name}_{s.Name}_at" );
+		_stringTables[s] = n;
+		var e = new FuncEmitter( this, null );
+		var type = e.TypeName( ((IArrayTypeSymbol)(s is IFieldSymbol f ? f.Type : ((IPropertySymbol)s).Type)).ElementType, use );
+		var lines = new List<string> { $"{type} {n}(int i)", "{", "    switch (i)", "    {" };
+		for ( int k = 0; k < elems.Length - 1; k++ ) lines.Add( $"        case {k}: return {e.Expr( elems[k] )};" );
+		lines.Add( "    }" );
+		lines.Add( $"    return {e.Expr( elems[^1] )};" );
+		lines.Add( "}" );
+		Helper( n, lines );
 		return n;
 	}
 
