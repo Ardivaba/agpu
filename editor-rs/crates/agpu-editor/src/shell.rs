@@ -135,6 +135,11 @@ pub struct Shell {
     pub(crate) drop_test: Option<(gpui::Point<Pixels>, std::path::PathBuf)>,
     /// Held while playing: App Nap would throttle the ticker's timer in a background app.
     no_nap: Option<gpui::ActivityGuard>,
+    /// The Game view alone in the window (`editor.fill-window`, the Game view's Full screen button), and with
+    /// `whole_screen` the window full screen too (`editor.fullscreen`, F11). Esc leaves either. `full_screen_sync`: the window is to follow at the next frame.
+    pub(crate) full_screen: bool,
+    pub(crate) whole_screen: bool,
+    full_screen_sync: bool,
     /// Unseen steps since `unseen_since` (one stderr line every 5 s while the window gets no frames).
     unseen: (u32, Option<Instant>),
     /// When the last render() returned its elements.
@@ -301,6 +306,9 @@ impl Shell {
             ticker: None,
             drop_test: None,
             no_nap: None,
+            full_screen: false,
+            whole_screen: false,
+            full_screen_sync: false,
             unseen: (0, None),
             render_end: None,
             forced: (0,),
@@ -395,6 +403,8 @@ impl Shell {
             CommandInfo { id: "editor.play".into(), title: "Editor: Play / Pause".into() },
             CommandInfo { id: "editor.stop".into(), title: "Editor: Stop (start the scene over, paused)".into() },
             CommandInfo { id: "editor.record".into(), title: "Editor: Record the window to a video (start / stop)".into() },
+            CommandInfo { id: "editor.fill-window".into(), title: "Editor: The game fills the window (on / off; Esc leaves)".into() },
+            CommandInfo { id: "editor.fullscreen".into(), title: "Editor: The game fills the whole screen (F11; Esc or F11 leaves)".into() },
             CommandInfo { id: "editor.record-game".into(), title: "Editor: Record only the game to a video (start / stop)".into() },
             CommandInfo { id: "editor.screenshot".into(), title: "Editor: Screenshot of the window".into() },
             CommandInfo { id: "editor.record-source".into(), title: "Editor: Record through ScreenCaptureKit instead of the built-in recorder (on / off; needs Screen Recording permission)".into() },
@@ -434,6 +444,8 @@ impl Shell {
                 }
                 self.set_playing(false);
             }
+            "editor.fullscreen" => self.set_full_screen(!self.whole_screen, true),
+            "editor.fill-window" => self.set_full_screen(!self.full_screen || self.whole_screen, false),
             "editor.record" => self.toggle_recording(false),
             "editor.record-game" => self.toggle_recording(true),
             "editor.screen-permission-settings" => self.open_screen_permission_settings(),
@@ -468,6 +480,17 @@ impl Shell {
                 Some(host) => self.extensions.restart_host(host),
                 None => self.extensions.run_command(id),
             },
+        }
+    }
+
+    /// The game alone in the window (`whole`: and the window full screen), or back to the panels. The window follows
+    /// at the next frame (render).
+    pub(crate) fn set_full_screen(&mut self, on: bool, whole: bool) {
+        self.full_screen = on;
+        let whole = on && whole;
+        if self.whole_screen != whole {
+            self.whole_screen = whole;
+            self.full_screen_sync = true;
         }
     }
 
@@ -1395,6 +1418,16 @@ impl Render for Shell {
         let layout_start = Instant::now();
         let layout = self.render_layout(window, cx);
         self.perf.lap("build:panels", layout_start);
+        // full screen: the window follows the flag, and the game's surface is all there is in it
+        // (a test run, --script or --background, never takes the developer's screen: the layout changes, the window
+        // does not)
+        if std::mem::take(&mut self.full_screen_sync) && window.is_fullscreen() != self.whole_screen && !crate::project::scripted() {
+            window.toggle_fullscreen();
+        }
+        let full = self.full_screen.then(|| {
+            self.scene.game_shown = true;
+            div().flex_1().min_h_0().child(self.render_viewport())
+        });
         self.palette_sync(window, cx);
         let palette = self.palette.is_some().then(|| self.render_palette(cx));
         let pointer_layer = self.render_pointer_layer(cx);
@@ -1432,6 +1465,13 @@ impl Render for Shell {
                 let typing = crate::text_input::typing();
                 if this.prompt_key(&stroke.key, stroke.modifiers.shift) {
                     // a question is open: it has the keyboard (ops.rs)
+                } else if stroke.key == "f11" {
+                    // (on Windows the key itself is read each frame, scene_view.rs: whatever has the keyboard)
+                    if !cfg!(windows) {
+                        this.set_full_screen(!this.whole_screen, true);
+                    }
+                } else if this.full_screen && stroke.key == "escape" && this.palette.is_none() && !typing {
+                    this.set_full_screen(false, false);
                 } else if !stroke.modifiers.platform && this.palette_key(&stroke.key) {
                     // Up / Down in the palette move its lit row (its query box lets them through: ui.rs)
                 } else if typing && !stroke.modifiers.platform {
@@ -1484,9 +1524,10 @@ impl Render for Shell {
                     this.route_key(key, false);
                 }
             }))
-            .child(top)
-            .child(layout)
-            .child(status)
+            .map(|root| match full {
+                Some(game) => root.child(game),
+                None => root.child(top).child(layout).child(status),
+            })
             .children(palette)
             .children(pointer_layer)
             .children(scrub_layer)

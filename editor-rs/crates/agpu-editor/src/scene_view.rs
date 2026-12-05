@@ -651,6 +651,11 @@ impl Shell {
             }
             return;
         }
+        // full screen: Esc with the pointer free leaves it (the first Esc gave the pointer back)
+        if self.full_screen && matches!(event.kind, Kind::Key { code: 27, down: true, .. }) {
+            self.set_full_screen(false, false);
+            return;
+        }
         let s = &mut self.scene;
         if !matches!(event.kind, Kind::Key { .. }) {
             let (dx, dy) = (event.x - s.game_mouse[0], event.y - s.game_mouse[1]);
@@ -949,8 +954,16 @@ impl Shell {
             self.scene.buttons[1] = false;
         }
         self.game_lock_frame();
+        // F11: the game fills the whole screen, or leaves it, whatever has the keyboard
+        if native_input::f11_pressed() {
+            self.set_full_screen(!self.whole_screen, true);
+        }
         for event in native_input::drain() {
             self.scene.counters.events += 1;
+            // (F11 is the editor's, above: not the game's key)
+            if let Kind::Key { code: 122, .. } = event.kind {
+                continue;
+            }
             match event.panel {
                 Panel::Game => self.game_input(event, scale),
                 Panel::Scene => self.scene_input(event, scale),
@@ -1820,6 +1833,7 @@ impl Shell {
             .child(self.scene_tools("game-head", false, cx))
             .child(self.chip("game-head-device", "Device", self.device.on, "device.preview", cx))
             .child(self.chip("game-head-net", "Multiplayer", self.net.on, "net.toggle", cx))
+            .child(self.chip("game-head-full", "Full screen", self.full_screen, "editor.fill-window", cx))
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(DIM)).child(state))
             .into_any_element()
     }

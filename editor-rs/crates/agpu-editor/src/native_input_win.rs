@@ -21,7 +21,7 @@ use windows_sys::Win32::Graphics::Gdi::{ScreenToClient, ValidateRect};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RBUTTON,
+    GetAsyncKeyState, GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_ESCAPE, VK_F11, VK_LWIN, VK_MENU, VK_RBUTTON,
     VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -111,6 +111,19 @@ pub fn drain() -> Vec<ViewEvent> {
     QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
+/// F11 went down since the last call while a window of this editor is in front, whatever has the keyboard (a
+/// viewport, a GPUI element or nothing): read from the key itself, so no focus path can lose it.
+pub fn f11_pressed() -> bool {
+    thread_local! { static HELD: Cell<bool> = const { Cell::new(false) }; }
+    // SAFETY: plain queries
+    let held = unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+        pid == std::process::id() && GetAsyncKeyState(VK_F11 as i32) < 0
+    };
+    HELD.with(|h| h.replace(held) != held && held)
+}
+
 fn panel_of(hwnd: HWND) -> Option<Panel> {
     let address = hwnd as isize;
     VIEWS.with(|v| v.borrow().iter().find(|(a, _)| *a == address).map(|(_, p)| *p))
@@ -135,7 +148,8 @@ fn mods_now() -> Mods {
 /// same numbers (letters, digits, arrows, space, enter, escape, tab, backspace, delete, shift, ctrl, alt).
 fn js_code(vk: u32) -> Option<u32> {
     match vk {
-        0x41..=0x5A | 0x30..=0x39 | 37..=40 | 32 | 13 | 27 | 9 | 8 | 46 | 16 | 17 | 18 => Some(vk),
+        // (F11, 122, is the editor's: the whole screen, scene_view.rs)
+        0x41..=0x5A | 0x30..=0x39 | 37..=40 | 32 | 13 | 27 | 9 | 8 | 46 | 16 | 17 | 18 | 122 => Some(vk),
         0xA0 | 0xA1 => Some(16), // left / right shift
         0xA2 | 0xA3 => Some(17),
         0xA4 | 0xA5 => Some(18),

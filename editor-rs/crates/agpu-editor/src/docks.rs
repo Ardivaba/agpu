@@ -559,7 +559,7 @@ impl Shell {
         div().id(SharedString::from(format!("body-{}-{}", key.plugin, key.view))).size_full().overflow_y_scroll().p_3().text_sm().child(content).into_any_element()
     }
 
-    fn render_viewport(&mut self) -> AnyElement {
+    pub(crate) fn render_viewport(&mut self) -> AnyElement {
         match &self.surface {
             Some(surface) => div().size_full().child(surface.element.clone()).into_any_element(),
             None => {

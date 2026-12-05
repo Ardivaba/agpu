@@ -110,6 +110,11 @@ pub fn drain() -> Vec<ViewEvent> {
     QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
+/// F11 went down since the last call (Windows reads the key itself; here the window's own key handling has it).
+pub fn f11_pressed() -> bool {
+    false
+}
+
 fn panel_of(view: &AnyObject) -> Option<Panel> {
     let address = view as *const AnyObject as usize;
     VIEWS.with(|v| v.borrow().iter().find(|(a, _, _)| *a == address).map(|(_, p, _)| *p))
