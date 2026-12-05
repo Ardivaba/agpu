@@ -282,8 +282,9 @@ unsafe extern "system" fn view_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                 }
                 let mods = mods_now();
                 let modifier = matches!(js_code(vk), Some(16 | 17 | 18));
-                // Ctrl combinations are the editor's shortcuts (the palette), Alt+F4 the window's: they go on to GPUI
-                match js_code(vk).filter(|_| modifier || !mods.ctrl) {
+                // Ctrl combinations are the editor's shortcuts (the palette), Alt+F4 the window's: they go on to GPUI.
+                // Not while the game holds the pointer: Ctrl is a game key then (crouch), and Ctrl+W walks
+                match js_code(vk).filter(|_| modifier || !mods.ctrl || locked()) {
                     Some(js) => {
                         let repeat = down && lparam & (1 << 30) != 0;
                         push(hwnd, Kind::Key { code: js, down, repeat }, None, [0.0; 2]);
@@ -470,13 +471,16 @@ fn hardware_right_down() -> bool {
     unsafe { GetAsyncKeyState(VK_RBUTTON as i32) < 0 }
 }
 
-fn hardware_shortcut_held() -> bool {
+/// Ctrl or Windows held: a shortcut is coming, the pointer goes back. The game's lock keeps it through Ctrl, which is a
+/// game key (crouch, down); only Windows gives it back.
+fn hardware_shortcut_held(lock: bool) -> bool {
     let fake = FAKE.load(Ordering::Relaxed);
     if fake & FAKE_ON != 0 {
         return fake & 2 != 0;
     }
+    let keys: &[u16] = if lock { &[VK_LWIN, VK_RWIN] } else { &[VK_CONTROL, VK_LWIN, VK_RWIN] };
     // SAFETY: as above
-    unsafe { [VK_CONTROL, VK_LWIN, VK_RWIN].iter().any(|k| GetAsyncKeyState(*k as i32) < 0) }
+    unsafe { keys.iter().any(|k| GetAsyncKeyState(*k as i32) < 0) }
 }
 
 /// Holds the pointer for a right-drag look (see above). Only while the editor's window is in front and the pointer
@@ -562,8 +566,8 @@ fn take(view: &ViewHandle, lock: bool) -> bool {
             let away = !fake && root != 0 && unsafe { GetForegroundWindow() } as isize != root;
             let reason = if !lock && !hardware_right_down() {
                 "right button up (watchdog)"
-            } else if hardware_shortcut_held() {
-                "Ctrl / Windows held (watchdog)"
+            } else if hardware_shortcut_held(lock) {
+                if lock { "Windows held (watchdog)" } else { "Ctrl / Windows held (watchdog)" }
             } else if away {
                 "another window came to the front (watchdog)"
             } else if !lock && started.elapsed() > limit {

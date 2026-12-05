@@ -230,8 +230,9 @@ extern "C" fn key(this: &AnyObject, selector: Sel, event: *mut AnyObject) {
         }
         return;
     }
-    // Command and Control combinations are the editor's shortcuts (the palette): they go on to GPUI
-    match js_code(code).filter(|_| !mods.cmd && !mods.ctrl) {
+    // Command and Control combinations are the editor's shortcuts (the palette): they go on to GPUI. Control not while
+    // the game holds the pointer: it is a game key then (crouch), and Ctrl+W walks
+    match js_code(code).filter(|_| !mods.cmd && (!mods.ctrl || locked())) {
         Some(js) => {
             let repeat: bool = unsafe { msg_send![event, isARepeat] };
             push(this, event, Kind::Key { code: js, down, repeat }, false);
@@ -371,13 +372,16 @@ fn hardware_right_down() -> bool {
     unsafe { CGEventSourceButtonState(COMBINED_SESSION, 1) }
 }
 
-fn hardware_shortcut_held() -> bool {
+/// Cmd or Ctrl held: a shortcut is coming, the pointer goes back. The game's lock keeps it through Ctrl, which is a
+/// game key (crouch, down); only Cmd gives it back.
+fn hardware_shortcut_held(lock: bool) -> bool {
     let fake = FAKE.load(Ordering::Relaxed);
     if fake & FAKE_ON != 0 {
         return fake & 2 != 0;
     }
+    let flags = if lock { FLAG_COMMAND } else { FLAG_COMMAND | FLAG_CONTROL };
     // SAFETY: as above
-    unsafe { CGEventSourceFlagsState(COMBINED_SESSION) & (FLAG_COMMAND | FLAG_CONTROL) != 0 }
+    unsafe { CGEventSourceFlagsState(COMBINED_SESSION) & flags != 0 }
 }
 
 /// Holds the pointer for a right-drag look: the cursor is hidden and stays where the drag began, and the view's moves
@@ -467,8 +471,8 @@ fn take(view: &AnyObject, lock: bool) -> bool {
             }
             let reason = if !lock && !hardware_right_down() {
                 "right button up (watchdog)"
-            } else if hardware_shortcut_held() {
-                "Cmd / Ctrl held (watchdog)"
+            } else if hardware_shortcut_held(lock) {
+                if lock { "Cmd held (watchdog)" } else { "Cmd / Ctrl held (watchdog)" }
             } else if !lock && started.elapsed() > limit {
                 "time limit (watchdog)"
             } else {
