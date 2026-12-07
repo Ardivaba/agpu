@@ -271,6 +271,12 @@ unsafe extern "C" {
     pub fn sg_game_component_values_request(game: *mut sg_game, entity_id: u32) -> sg_result;
     /// 1 until it landed (or nothing was asked for this entity), then SG_OK once with JSON (free with sg_free).
     pub fn sg_game_component_values_poll(game: *mut sg_game, entity_id: u32, out_json: *mut *mut std::ffi::c_char) -> sg_result;
+    /// How loud each voice slot reaches the listener now (out[k] for slot k, 0 silent); returns the number of voice slots.
+    pub fn sg_game_voice_levels(game: *mut sg_game, out: *mut f32, count: u32) -> u32;
+    /// The same for every sound of the game's list (out[k] = sound id k); returns the list's size.
+    pub fn sg_game_sound_levels(game: *mut sg_game, out: *mut f32, count: u32) -> u32;
+    /// A sound of the game's list tuned while it runs: its volume and pitch as made, times these.
+    pub fn sg_game_sound_tune(game: *mut sg_game, sound: u32, volume: f32, pitch: f32);
     pub fn sg_game_pick_rect(game: *mut sg_game, view: *mut sg_view, x0: u32, y0: u32, x1: u32, y1: u32, ids: *mut u32, max_ids: u32, count: *mut u32) -> sg_result;
 
     pub fn sg_game_set_lines(game: *mut sg_game, lines: *const sg_line, count: u32) -> sg_result;

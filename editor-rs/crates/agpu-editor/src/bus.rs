@@ -145,6 +145,25 @@ impl EditorServices for Services {
     }
 }
 
+/// The sounds of the game's list tuned through the `audio` service (`tune`: `{id, volume, pitch}`), by id, for the
+/// shell to hand the running game (it applies them when they change and every 2 s, so a reset game has them too).
+pub static SOUND_TUNES: std::sync::Mutex<std::collections::BTreeMap<u32, (f32, f32)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+pub static SOUND_TUNES_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn audio_service(_caller: Option<&str>, method: &str, params: &Value) -> Result<Value, BusError> {
+    match method {
+        "tune" => {
+            let id = params.get("id").and_then(Value::as_u64).ok_or_else(|| error("bad-params", "`id` (a sound id) is required"))? as u32;
+            let volume = params.get("volume").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+            let pitch = params.get("pitch").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+            SOUND_TUNES.lock().unwrap().insert(id, (volume.max(0.0), if pitch > 0.0 { pitch } else { 1.0 }));
+            SOUND_TUNES_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(serde_json::json!({}))
+        }
+        _ => Err(error("unknown-method", format!("`audio` has no method `{method}`"))),
+    }
+}
+
 pub struct BusExtensions {
     /// Shared with whoever asks through [`Extensions::hub`] (the asset sources): the hosts are shut down when the
     /// last owner lets go, which is when the shell is dropped.
@@ -156,6 +175,7 @@ pub fn connect(project: &Path, state: Arc<EditorState>) -> Option<Box<dyn Extens
     match Hub::start(config) {
         Ok(hub) => {
             hub.watch(true); // hot reload on save
+            hub.register_service("audio", Arc::new(audio_service));
             Some(Box::new(BusExtensions { hub: Arc::new(hub) }))
         }
         Err(why) => {

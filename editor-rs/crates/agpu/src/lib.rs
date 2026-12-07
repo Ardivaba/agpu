@@ -316,6 +316,29 @@ impl Game {
         Some(json)
     }
 
+    /// How loud each voice slot (Sound.Loop / PlayVoice) reaches the listener now: index k = slot k, 0 = not heard.
+    /// Empty when the game has no audio.
+    pub fn voice_levels(&self) -> Vec<f32> {
+        let mut out = vec![0.0f32; 256];
+        let n = unsafe { sys::sg_game_voice_levels(self.raw, out.as_mut_ptr(), out.len() as u32) } as usize;
+        out.truncate(n.min(256));
+        out
+    }
+
+    /// How loud each sound of the game's list reaches the listener now (index = sound id), the loudest of everything
+    /// that plays it: one-shots and loops, flat or placed. Empty without audio.
+    pub fn sound_levels(&self) -> Vec<f32> {
+        let mut out = vec![0.0f32; 1024];
+        let n = unsafe { sys::sg_game_sound_levels(self.raw, out.as_mut_ptr(), out.len() as u32) } as usize;
+        out.truncate(n.min(1024));
+        out
+    }
+
+    /// Tunes a sound of the game's list (by id) while the game runs: its volume and pitch as made, times these.
+    pub fn tune_sound(&mut self, sound: u32, volume: f32, pitch: f32) {
+        unsafe { sys::sg_game_sound_tune(self.raw, sound, volume, pitch) }
+    }
+
     pub fn set_paused(&mut self, paused: bool) {
         unsafe { sys::sg_game_set_paused(self.raw, paused as i32) }
     }

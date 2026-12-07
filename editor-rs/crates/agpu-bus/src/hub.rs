@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, RwLock, Weak, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Topics the editor itself publishes; plugin topics contain a `/`.
-pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed", "assets.changed", "scene.saved", "scene.drop"];
+pub const EDITOR_TOPICS: &[&str] = &["scene.changed", "selection.changed", "assets.changed", "scene.saved", "scene.drop", "audio.heard"];
 
 /// How to start a [`Hub`]. `HubConfig::new` fills everything but the project and the services.
 pub struct HubConfig {

@@ -194,10 +194,12 @@ def list(id: str, items: Iterable[Any], selected: Any = None, on_select: Optiona
 
 
 def item(text: Any, detail: Optional[str] = None, badge: Optional[str] = None, color: Optional[str] = None,
-         badges: Optional[Iterable[Any]] = None) -> dict:
-    """A `list` item with more than its text. `badges`: `ui.badge(...)` nodes or `{"text", "color"}`."""
+         badges: Optional[Iterable[Any]] = None, icon: Optional[str] = None, icon_color: Optional[str] = None) -> dict:
+    """A `list` item with more than its text. `badges`: `ui.badge(...)` nodes or `{"text", "color"}`. `icon`: a glyph
+    before the text (`"sound"`; `""` keeps the place empty), `icon_color` as a badge colour (default green)."""
     made = {"text": str(text), "detail": detail, "badge": badge, "color": color,
-            "badges": [{k: v for k, v in b.items() if k in ("text", "color")} for b in badges] if badges else None}
+            "badges": [{k: v for k, v in b.items() if k in ("text", "color")} for b in badges] if badges else None,
+            "icon": icon, "iconColor": icon_color}
     return {k: v for k, v in made.items() if v is not None}
 
 

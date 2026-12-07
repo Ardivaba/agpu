@@ -155,6 +155,47 @@ fn badge(text: &str, color: &str) -> gpui::Div {
     div().flex_none().px(px(6.)).h(px(16.)).flex().items_center().rounded_sm().bg(rgb(bg)).text_color(rgb(fg)).text_xs().font_weight(gpui::FontWeight::BOLD).child(SharedString::from(text.to_string()))
 }
 
+/// A list item's `icon` (with `iconColor?`, a badge colour name or `#rrggbb`): a small glyph drawn before its text.
+/// Known: `"sound"` (a speaker with its waves). An unknown name or none is an empty slot of the same width, so the
+/// texts of a list with icons stay in line.
+fn item_icon(node: &Value) -> gpui::Div {
+    const SIZE: f32 = 14.0;
+    let slot = div().flex_none().w(px(SIZE)).h(px(SIZE));
+    let name = node.get("icon").and_then(Value::as_str).unwrap_or("");
+    if name != "sound" {
+        return slot;
+    }
+    let color = match node.get("iconColor").and_then(Value::as_str) {
+        Some("green") | None => 0x3fb950,
+        Some(other) => named_color(other).1,
+    };
+    slot.child(
+        canvas(
+            |_, _, _| {},
+            move |bounds: Bounds<Pixels>, _, window, _| {
+                let o = bounds.origin;
+                let at = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+                // the speaker: its box and its cone
+                let mut body = gpui::PathBuilder::fill();
+                body.add_polygon(&[at(1.5, 5.0), at(4.5, 5.0), at(8.0, 1.8), at(8.0, 12.2), at(4.5, 9.0), at(1.5, 9.0)], true);
+                if let Ok(path) = body.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                // two waves
+                let mut waves = gpui::PathBuilder::stroke(px(1.3));
+                waves.move_to(at(9.8, 4.6));
+                waves.curve_to(at(9.8, 9.4), at(11.6, 7.0));
+                waves.move_to(at(11.0, 2.6));
+                waves.curve_to(at(11.0, 11.4), at(14.4, 7.0));
+                if let Ok(path) = waves.build() {
+                    window.paint_path(path, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
 /// The badges of a list item or an option: `badge` + `color`, or `badges: [{text, color}]`.
 fn badges_of(node: &Value) -> Vec<gpui::Div> {
     let mut out = Vec::new();
@@ -1097,6 +1138,8 @@ impl Shell {
                 };
                 let multi = node.get("multi").and_then(Value::as_bool).unwrap_or(false);
                 let items: &[Value] = node.get("items").and_then(Value::as_array).map_or(&[], Vec::as_slice);
+                // (an item with an icon gives every row an icon's place, so the texts stay in line)
+                let icons = items.iter().any(|item| item.get("icon").is_some());
                 // A long list is virtualised: rows of one height, and only those that can be on screen are elements
                 // (the others are a spacer above and one below). Which rows those are comes from where the list was
                 // in the window when it was last painted, so it works inside any scrolling parent; a few extra rows
@@ -1137,14 +1180,15 @@ impl Shell {
                             .cursor_pointer()
                             .when(is_selected, |d| d.bg(rgb(ACCENT)))
                             .when(!is_selected, |d| d.hover(|d| d.bg(rgb(RAISED))))
+                            .when(icons, |d| d.child(item_icon(item)))
                             .child(div().flex_none().max_w(gpui::relative(0.75)).overflow_hidden().whitespace_nowrap().child(SharedString::from(option_text(item))))
                             .child(div().flex_1().min_w(px(0.)).overflow_hidden().whitespace_nowrap().text_xs().text_color(rgb(if is_selected { TEXT } else { DIM })).child(SharedString::from(detail)))
                             .children(badges_of(item))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                                    // with `multi`, Cmd-click adds or removes a row and Shift-click takes the range
-                                    let value = if multi && event.modifiers.platform {
+                                    // with `multi`, Cmd-click (Ctrl-click off macOS) adds or removes a row and Shift-click takes the range
+                                    let value = if multi && event.modifiers.secondary(cx) {
                                         json!({ "index": index, "mode": "toggle" })
                                     } else if multi && event.modifiers.shift {
                                         json!({ "index": index, "mode": "range" })

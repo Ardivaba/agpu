@@ -194,7 +194,7 @@ threw: message carries the text), `timeout`, `unavailable` (service's host not r
 | `selection.get` / `selection.set` [scene.read] | `{plugin}` / `{plugin, entities: [id]}` | `{entities: [id]}` / `{}` |
 | `bus.call` | `{plugin, service, method, params}` | the provider's result (the editor routes to `plugin.call`; `unavailable` / `not-found` if nobody provides it; allowed only for services in the caller's `uses`) |
 | `bus.publish` | `{plugin, topic, data}` (notification) | delivered as `plugin.notify` to subscribers |
-| `bus.subscribe` | `{plugin, topic}` | `{}` (editor topics: `scene.changed`, `selection.changed`, `scene.drop` `{paths, entity?, name?, position?}` (files dropped on the Scene view; a browser picture is a folder under `agpu-drops`: vendor/gpui-pre-macos/PATCHED.md); plugin topics: anything containing a `/`) |
+| `bus.subscribe` | `{plugin, topic}` | `{}` (editor topics: `scene.changed`, `selection.changed`, `audio.heard` `{slots: [k], levels: [per voice slot], clips: [sound id]}` (the running game's voice slots, and the sounds of its list played by anything, that reach the listener above about -50 dB, 5 times a second when the set changes and every 2 s besides; `sg_game_voice_levels`, `sg_game_sound_levels`), `scene.drop` `{paths, entity?, name?, position?}` (files dropped on the Scene view; a browser picture is a folder under `agpu-drops`: vendor/gpui-pre-macos/PATCHED.md); plugin topics: anything containing a `/`) |
 | `commands.run` | `{plugin, command}` | `{}` |
 
 **Protocol v0.1 additions** (by **inspector**, 28 Nov; implemented in `crates/agpu-bus`: `EditorServices` (defaults answer
@@ -276,8 +276,9 @@ Extended v0 nodes (new props are optional):
   pixel, default a 300th of the range or 0.01). `slider: true` with `min` and `max`: a box to type in plus a track
   instead of the - / + buttons. `integer?: bool`, `mixed?: bool`.
 - `toggle`: `mixed?: bool`. `field`: `placeholder?`. `button`: `style?: "ghost"|"danger"`.
-- `list`: an item may be `{text, detail?, badge?, color?, badges?: [{text, color}]}`; `selected` may be an array of
-  indices; `multi: true` makes Cmd-click and Shift-click send `select` with `{index, mode: "toggle"|"range"}` (a plain
+- `list`: an item may be `{text, detail?, badge?, color?, badges?: [{text, color}], icon?, iconColor?}` (`icon`: a glyph
+  before the text, `"sound"` a speaker; once any item has one every row keeps its place); `selected` may be an array of
+  indices; `multi: true` makes Cmd-click (Ctrl-click on Windows and Linux) and Shift-click send `select` with `{index, mode: "toggle"|"range"}` (a plain
   click still sends the index).
 - Test scripts: `ui:<plugin>/<view>/<id>:toggle` opens / closes a section, `ui:...:open` a picker, dropdown or colour,
   `scrub:<plugin>/<view>/<id>[#<index>]:<pixels>` drags a number's label (`#index` = which number of a vector / colour),

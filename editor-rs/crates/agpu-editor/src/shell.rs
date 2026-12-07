@@ -161,6 +161,11 @@ pub struct Shell {
     /// `scene.changed` to the plugins: owed, and when it last went (at most 10 a second: a gizmo drag changes the
     /// scene every frame, and each one makes a plugin that lists entities ask for all of them again).
     scene_changed: (bool, Option<Instant>),
+    /// `audio.heard` to the plugins: the voice slots last announced as heard, and when (checked 5 times a second,
+    /// announced when the set changes and every 2 s besides, for a plugin that subscribed since).
+    heard: ((Vec<u32>, Vec<u32>), Option<Instant>, Option<Instant>),
+    /// The `audio` service's sound tunes last handed the game (bus.rs SOUND_TUNES_REVISION).
+    tunes_given: u64,
     pub docks: crate::docks::Docks,
     console: Vec<LogLine>,
     pub(crate) hosts: Vec<HostRow>,
@@ -323,6 +328,8 @@ impl Shell {
             plugin_commands: Vec::new(),
             trees: HashMap::new(),
             scene_changed: (false, None),
+            heard: ((Vec::new(), Vec::new()), None, None),
+            tunes_given: 0,
             docks,
             console: Vec::new(),
             hosts: Vec::new(),
@@ -648,6 +655,36 @@ impl Shell {
         }
     }
 
+    /// Which sounds the listener hears now, to the plugins (`audio.heard`): `{slots: [k], levels: [per slot], clips: [id]}`,
+    /// a voice slot or a sound of the list heard when it reaches the ear above about -50 dB.
+    fn publish_heard(&mut self) {
+        const HEARD: f32 = 0.003;
+        let tick = std::time::Duration::from_millis(200);
+        if self.heard.1.is_some_and(|at| at.elapsed() < tick) {
+            return;
+        }
+        self.heard.1 = Some(Instant::now());
+        let levels = self.game.voice_levels();
+        let slots: Vec<u32> = levels.iter().enumerate().filter(|(_, l)| **l >= HEARD).map(|(k, _)| k as u32).collect();
+        let clips: Vec<u32> = self.game.sound_levels().iter().enumerate().filter(|(_, l)| **l >= HEARD).map(|(k, _)| k as u32).collect();
+        let stale = self.heard.2.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(2));
+        // the sounds tuned in the Sounds panel: when they change, and with every 2 s announcement (a reset game has them too)
+        let revision = crate::bus::SOUND_TUNES_REVISION.load(std::sync::atomic::Ordering::Relaxed);
+        if revision != self.tunes_given || stale {
+            self.tunes_given = revision;
+            let tunes: Vec<(u32, (f32, f32))> = crate::bus::SOUND_TUNES.lock().unwrap().iter().map(|(k, v)| (*k, *v)).collect();
+            for (id, (volume, pitch)) in tunes {
+                self.game.tune_sound(id, volume, pitch);
+            }
+        }
+        if (slots != self.heard.0.0 || clips != self.heard.0.1) || stale {
+            let rounded: Vec<f32> = levels.iter().map(|l| (l * 1000.0).round() / 1000.0).collect();
+            self.extensions.publish("audio.heard", json!({ "slots": slots, "levels": rounded, "clips": clips }));
+            self.heard.0 = (slots, clips);
+            self.heard.2 = Some(Instant::now());
+        }
+    }
+
     /// An event from a widget of a view: the editor's own views handle it here, a plugin's goes over the bus.
     pub fn ui_event(&mut self, key: &ViewKey, id: &str, kind: &str, value: Value) {
         self.ui_events += 1;
@@ -841,6 +878,7 @@ impl Shell {
             return;
         }
         self.perf.lap("game update+render", start);
+        self.publish_heard();
         // the viewports' input, and the Scene view's own render of the scene
         let scene_start = Instant::now();
         self.scene_frame(window, dt);
