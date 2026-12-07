@@ -75,6 +75,7 @@ typedef struct sound_def {
     char      files[SG_AUDIO_MAX_FILES][SG_AUDIO_PATH];
     int       file_count;
     float     volume, pitch;
+    float     own_volume, own_pitch;   /* as the file (or .sound) has them: sg_audio_tune multiplies these */
     int       random;          /* SelectionMode Random (else sequential) */
     int       next;            /* sequential selection cursor */
     int       attenuation;     /* DistanceAttenuation */
@@ -1638,7 +1639,11 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
     if (a->def_count) {
         a->defs = (sound_def*)calloc(a->def_count, sizeof(sound_def));
         if (!a->defs) { sg_audio_destroy(a); return SG_ERROR; }
-        for (uint32_t i = 0; i < a->def_count; i++) load_def(a, &a->defs[i], desc->sounds ? desc->sounds[i] : NULL);
+        for (uint32_t i = 0; i < a->def_count; i++) {
+            load_def(a, &a->defs[i], desc->sounds ? desc->sounds[i] : NULL);
+            a->defs[i].own_volume = a->defs[i].volume;
+            a->defs[i].own_pitch = a->defs[i].pitch;
+        }
     }
     a->slot_count = desc->slots;
     if (a->slot_count) {
@@ -2088,6 +2093,69 @@ int sg_audio_voice_shot(sg_audio* a, uint32_t slot, float* volume)
     if (!s || s->free_at > 0) return 0;
     if (volume) *volume = ma_sound_get_volume(&s->sound);
     return 1;
+}
+
+uint32_t sg_audio_voice_count(sg_audio* a)
+{
+    return a ? a->voice_count : 0;
+}
+
+float sg_audio_voice_heard(sg_audio* a, uint32_t slot)
+{
+    if (!a || slot >= a->voice_count || a->paused || a->suspended) return 0.0f;
+    slot_voice* v = &a->voices[slot];
+    const float shape = shape_gain_of(a, v);
+    float heard = 0.0f;
+    /* the loop: its volume as followed (with the distance gain on the legacy path; the renderer's gain beside it) */
+    if (v->loop_active) heard = v->loop_volume * shape * (v->loop_sp >= 0 ? v->loop_sp_gain : 1.0f);
+    /* its one-shot, while it plays */
+    shot_voice* s = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)slot);
+    if (s && s->free_at <= 0) {
+        const float l = (s->sp >= 0 ? s->level * s->sp_gain : s->base) * shape;
+        if (l > heard) heard = l;
+    }
+    return heard * a->master;
+}
+
+static float loop_heard(sg_audio* a, slot_voice* v)
+{
+    return v->loop_active ? v->loop_volume * shape_gain_of(a, v) * (v->loop_sp >= 0 ? v->loop_sp_gain : 1.0f) : 0.0f;
+}
+
+void sg_audio_tune(sg_audio* a, uint32_t sound, float volume, float pitch)
+{
+    if (!a || sound >= a->def_count) return;
+    sound_def* d = &a->defs[sound];
+    d->volume = d->own_volume * (volume >= 0 ? volume : 1.0f);
+    d->pitch = d->own_pitch * (pitch > 0 ? pitch : 1.0f);
+    /* what loops it now: from its next record on (one-shots: from their next play) */
+    for (uint32_t k = 0; k < a->voice_count + a->slot_count; k++) {
+        slot_voice* v = k < a->voice_count ? &a->voices[k] : &a->slots[k - a->voice_count];
+        if (v->loop_active && v->loop_sound == (int)sound) v->loop_base_volume = d->volume;
+    }
+}
+
+uint32_t sg_audio_sounds_heard(sg_audio* a, float* out, uint32_t count)
+{
+    if (!a) return 0;
+    for (uint32_t i = 0; out && i < count; i++) out[i] = 0.0f;
+    if (!out || a->paused || a->suspended) return a->def_count;
+    /* every one-shot still sounding: as placed, and shaped with its slot when a voice slot owns it */
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
+        shot_voice* s = &a->shots[i];
+        if (!s->used || s->free_at > 0 || s->def < 0 || (uint32_t)s->def >= count || ma_sound_at_end(&s->sound)) continue;
+        slot_voice* owner = voice_of(a, s->slot);
+        const float l = (s->sp >= 0 ? s->level * s->sp_gain : s->base) * (owner ? shape_gain_of(a, owner) : 1.0f) * a->master;
+        if (l > out[s->def]) out[s->def] = l;
+    }
+    /* every loop: the voice slots' and the legacy rows' */
+    for (uint32_t k = 0; k < a->voice_count + a->slot_count; k++) {
+        slot_voice* v = k < a->voice_count ? &a->voices[k] : &a->slots[k - a->voice_count];
+        if (!v->loop_active || v->loop_sound < 0 || (uint32_t)v->loop_sound >= count) continue;
+        const float l = loop_heard(a, v) * a->master;
+        if (l > out[v->loop_sound]) out[v->loop_sound] = l;
+    }
+    return a->def_count;
 }
 
 float sg_audio_limiter_min_gain(sg_audio* a)

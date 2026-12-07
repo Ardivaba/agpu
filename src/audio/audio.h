@@ -190,6 +190,17 @@ float    sg_audio_falloff(sg_audio* audio, uint32_t sound, float distance);
 int      sg_audio_voice_looping(sg_audio* audio, uint32_t slot, float* volume);
 /* Voice slot k: 1 while its one-shot plays (not stopped), and that one-shot's current volume (as placed and shaped). */
 int      sg_audio_voice_shot(sg_audio* audio, uint32_t slot, float* volume);
+/* Voice slot k: how loud it reaches the listener now (loop or one-shot, whichever is louder): volume x distance gain x
+   its shaping (occlusion) x the master volume, 0 when it is silent or the player is paused. Walls the acoustic
+   renderer traces are not in it. */
+float    sg_audio_voice_heard(sg_audio* audio, uint32_t slot);
+uint32_t sg_audio_voice_count(sg_audio* audio);
+/* How loud each sound of the list (internal index) reaches the listener now: the loudest of everything that plays it
+   (one-shots, loops, flat or placed), as sg_audio_voice_heard measures. Fills out[0 .. count); returns the list's size. */
+uint32_t sg_audio_sounds_heard(sg_audio* audio, float* out, uint32_t count);
+/* A sound of the list (internal index) tuned: its volume and pitch as its file has them, times these (1, 1: as made).
+   Heard from what plays it next (a loop: from its next record). */
+void     sg_audio_tune(sg_audio* audio, uint32_t sound, float volume, float pitch);
 /* The limiter's lowest gain so far (1 = never limited; 0 when the limiter is off) */
 float    sg_audio_limiter_min_gain(sg_audio* audio);
 /* Files kept decoded in memory (each is decoded once, at create with preload or on its first play). */

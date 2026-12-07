@@ -1283,6 +1283,19 @@ SG_API sg_result sg_audio_acoustics_debug(sg_game* game, uint32_t index, sg_acou
    is spelled out so this declaration matches src/audio/audio.h's sg_audio_tap_fn.) */
 SG_API void sg_audio_set_tap(void (*fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate), void* user);
 
+/* ---------------------------------------------------------------- audio: what the listener hears (append-only) */
+/* How loud each GPU-driven voice slot (Sound.Loop / PlayVoice, slot k = out[k]) reaches the listener now: the volume
+   it plays at x its distance gain x its shaping (occlusion) x the master volume; 0 for a silent or stopped slot, and
+   for all of them while the game's audio is paused or there is none. Walls the acoustic renderer traces are not in
+   it. Fills out[0 .. count); returns the number of voice slots the game has ("sgpu.events.voices"), 0 without audio. */
+SG_API uint32_t sg_game_voice_levels(sg_game* game, float* out, uint32_t count);
+/* The same for every sound of the game's list (out[k] = sound id k, as GPU# Sound.Play / Loop / PlayVoice take it):
+   the loudest of everything playing it now, one-shots and loops, flat or placed. Returns the list's size. */
+SG_API uint32_t sg_game_sound_levels(sg_game* game, float* out, uint32_t count);
+/* A sound of the game's list (id k) tuned while it runs: its volume and pitch as made, times these (1, 1: as made);
+   heard from what plays it next. "sgpu.audio.mix" in project.json does the same when the game starts. */
+SG_API void sg_game_sound_tune(sg_game* game, uint32_t sound, float volume, float pitch);
+
 /* ================================================================ mobile: files, lifecycle, display (append-only)
  * Platform-neutral support a phone host (android/, ios/) needs; desktop hosts may use it as well (docs/mobile.md). */
 

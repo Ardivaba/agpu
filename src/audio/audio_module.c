@@ -18,6 +18,9 @@
  *                                                           simulated reflections and late reverb; "hrtf": false (stereo),
  *                                                           "doppler": false, "irSeconds"; SGPU_AUDIO_ACOUSTICS=0/1 and
  *                                                           SGPU_AUDIO_HRTF=0/1 override
+ *   "sgpu": { "audio": { "mix": { "door_slide_open": { "volume": 0.8, "pitch": 1.1 } } } }
+ *                                                           a sound of the list, by its file name without the extension:
+ *                                                           its volume and pitch times these (the editor's Sounds panel)
  *   "sgpu": { "audio": { "speakers": "5.1" } }             6-channel output (FL FR FC LFE SL SR); SGPU_AUDIO_SPEAKERS
  * Without a device (headless context) the module still runs, silently. SGPU_AUDIO_CAPTURE=<file.wav> (sgpu-player
  * --audio-capture) renders the mix into a WAV paced by the game clock instead of playing it.
@@ -112,6 +115,26 @@ static sg_result audio_open(sg_game* game, audio_state* st)
     const cJSON* spk = obj(obj(obj(project, "sgpu"), "audio"), "speakers");
     d.speakers = cJSON_IsString(spk) && !strcmp(spk->valuestring, "5.1") ? 6 : 0;
     sg_result r = sg_audio_create(&d, &st->audio);
+    /* "sgpu.audio.mix": a sound's volume and pitch, by its file name without the extension */
+    const cJSON* mix = obj(obj(obj(project, "sgpu"), "audio"), "mix");
+    if (r == SG_OK && cJSON_IsObject(mix)) {
+        for (int k = 0; k < n; k++) {
+            const char* file = sounds[k];
+            if (!file) continue;
+            const char* base = file;
+            for (const char* c = file; *c; c++) if (*c == '/' || *c == '\\') base = c + 1;
+            char name[256];
+            size_t len = strcspn(base, ".");
+            if (len >= sizeof name) continue;
+            memcpy(name, base, len);
+            name[len] = 0;
+            const cJSON* tune = obj(mix, name);
+            if (!cJSON_IsObject(tune)) continue;
+            const cJSON* vol = obj(tune, "volume");
+            const cJSON* pit = obj(tune, "pitch");
+            sg_audio_tune(st->audio, (uint32_t)k, cJSON_IsNumber(vol) ? (float)vol->valuedouble : 1.0f, cJSON_IsNumber(pit) ? (float)pit->valuedouble : 1.0f);
+        }
+    }
     free(sounds);
     if (r != SG_OK) st->failed = 1;
     return r;
@@ -152,6 +175,35 @@ sg_audio* sg_audio_module_get(sg_game* game, int open)
     if (!st) return NULL;
     if (!st->audio && open && !st->failed) audio_open(game, st);
     return st->audio;
+}
+
+/* sgpu.h: how loud each voice slot reaches the listener now (editor tools: which sounds one can hear) */
+SG_API uint32_t sg_game_voice_levels(sg_game* game, float* out, uint32_t count)
+{
+    sg_audio* a = game ? sg_audio_module_get(game, 0) : NULL;
+    uint32_t n = sg_audio_voice_count(a);
+    for (uint32_t k = 0; out && k < count; k++) out[k] = k < n ? sg_audio_voice_heard(a, k) : 0.0f;
+    return n;
+}
+
+/* sgpu.h: how loud each sound of the project's list reaches the listener now (by the game's own sound ids) */
+SG_API uint32_t sg_game_sound_levels(sg_game* game, float* out, uint32_t count)
+{
+    audio_state* st = game ? (audio_state*)sg_game_module_state(game, "audio") : NULL;
+    sg_audio* a = st ? st->audio : NULL;
+    const uint32_t shift = st && st->sgpu_list ? 1u : 0u;     /* sgpu.events.sounds: id k is internal k + 1 */
+    float buf[1024];
+    uint32_t n = sg_audio_sounds_heard(a, buf, 1024);
+    uint32_t listed = n > shift ? n - shift : 0;
+    for (uint32_t k = 0; out && k < count; k++) out[k] = k < listed && k + shift < 1024 ? buf[k + shift] : 0.0f;
+    return listed;
+}
+
+/* sgpu.h: a sound of the list (by the game's id) tuned while the game runs */
+SG_API void sg_game_sound_tune(sg_game* game, uint32_t sound, float volume, float pitch)
+{
+    audio_state* st = game ? (audio_state*)sg_game_module_state(game, "audio") : NULL;
+    if (st && st->audio) sg_audio_tune(st->audio, sound + (st->sgpu_list ? 1u : 0u), volume, pitch);
 }
 
 static void audio_destroy(sg_game* game, void* state)
