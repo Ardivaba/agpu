@@ -22,6 +22,10 @@
 // (default: this machine, plus the iOS targets with --ios). Needs cmake + git. Without it the runtime still builds:
 // native peers play over UDP, only browser joiners need it.
 //
+// With --cef, also the Chromium Embedded Framework (Windows): web pages drawn into game textures ("web:" textures,
+// src/web). The minimal distribution → .toolchain/cef (headers, libcef.dll and its resources); build.mjs then builds
+// src/web with it and copies the runtime next to sgpu.dll. Without it "web:" textures are a black stand-in.
+//
 // With --web, also what the web (WebGPU) build needs (web/README.md):
 // python    embeddable CPython, only to bootstrap emsdk (emsdk then installs its own); elsewhere the system python3
 // emsdk     emscripten SDK (emcc + the emdawnwebgpu port for webgpu.h); `emsdk install/activate` run after unpacking
@@ -40,6 +44,8 @@ const dl = join(root, 'dl');
 const force = process.argv.includes('--force');
 const web = process.argv.includes('--web');
 const ios = process.argv.includes('--ios');
+const cef = process.argv.includes('--cef');
+const CEF = '156.0.34+g69a489b+chromium-156.0.8078.129';
 const EMSCRIPTEN = '6.0.13';
 const WIN = process.platform === 'win32';
 
@@ -108,6 +114,12 @@ const tools = [
       'MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64', 'MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator'],
   },
   {
+    name: 'cef', win: true, cef: true, check: 'cef/include/capi/cef_app_capi.h', file: `cef_binary_${CEF}_windows64_minimal.tar.xz`,
+    url: `https://cef-builds.spotifycdn.com/cef_binary_${encodeURIComponent(CEF)}_windows64_minimal.tar.xz`,
+    sha256: 'fe7827c942d14b1871d21b25cc787650bfa8eb4c3f4b4f9e50a5c8b66642936e',
+    unpack: 'tar', strip: `cef_binary_${CEF}_windows64_minimal`, dest: 'cef',
+  },
+  {
     name: 'spirv-headers', web: true, check: 'spirv-headers/include/spirv/unified1/spirv.core.grammar.json',
     file: 'spirv-headers-vulkan-sdk-1.4.363.0.tar.gz',
     url: 'https://github.com/KhronosGroup/SPIRV-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz',
@@ -158,6 +170,7 @@ let failed = false;
 for (const t of tools) {
   if (t.web && !web) continue;
   if (t.ios && !ios) continue;
+  if (t.cef && !cef) continue;
   if (t.win && !WIN) continue;
   if (!force && existsSync(join(root, t.check))) { console.log(`${t.name}: present`); continue; }
   const archive = join(dl, t.file || t.url.split('/').pop());

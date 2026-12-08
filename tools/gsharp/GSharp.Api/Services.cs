@@ -18,6 +18,35 @@ namespace Sandbox
 		[Glsl( "iFrame" )] public static int Frame => 0;
 	}
 
+	/// <summary>
+	/// Live web pages on textures (docs/gsharp.md "Web pages"): a Texture property whose value is
+	/// "web:&lt;width&gt;x&lt;height&gt;:&lt;url&gt;" shows the page (Windows, with CEF), and these drive it. Each takes that
+	/// property; the page hears of it two or three frames later.
+	/// </summary>
+	public static class Web
+	{
+		/// <summary>The page is being drawn: call it every frame you show it (it is made on the first call and stops painting 3 s after the last).</summary>
+		[Glsl( "sgWebShow({0:texslot})" )] public static void Show( Texture page ) { }
+		/// <summary>The pointer on the page: uv (0, 0) top left .. (1, 1); buttons held: 1 left, 2 right, 4 middle.</summary>
+		[Glsl( "sgWebPointer({0:texslot}, {1}, uint({2}))" )] public static void Pointer( Texture page, Vector2 uv, int buttons ) { }
+		/// <summary>The pointer went off the page.</summary>
+		[Glsl( "sgWebLeave({0:texslot})" )] public static void Leave( Texture page ) { }
+		/// <summary>The wheel turned over the page at uv (notches, positive scrolls up).</summary>
+		[Glsl( "sgWebWheel({0:texslot}, {1}, {2})" )] public static void Wheel( Texture page, Vector2 uv, float notches ) { }
+		/// <summary>The keyboard: while on, the keys go to the page and the game sees none.</summary>
+		[Glsl( "sgWebFocus({0:texslot}, {1})" )] public static void Focus( Texture page, bool on ) { }
+		[Glsl( "sgWebNav({0:texslot}, 0u)" )] public static void Home( Texture page ) { }
+		[Glsl( "sgWebNav({0:texslot}, 1u)" )] public static void Back( Texture page ) { }
+		[Glsl( "sgWebNav({0:texslot}, 2u)" )] public static void Forward( Texture page ) { }
+		[Glsl( "sgWebNav({0:texslot}, 3u)" )] public static void Reload( Texture page ) { }
+		[Glsl( "sgWebNav({0:texslot}, 4u)" )] public static void Stop( Texture page ) { }
+		/// <summary>An address typed in the game, sent a character at a time: 0 begins it, then its characters (a few a frame
+		/// keeps the event ring calm), then Go.</summary>
+		[Glsl( "sgWebChar({0:texslot}, uint({1}))" )] public static void Char( Texture page, int c ) { }
+		/// <summary>Go to what Char sent: a bare name gets https://, words (a space, or no dot) are searched for.</summary>
+		[Glsl( "sgWebNav({0:texslot}, 5u)" )] public static void Go( Texture page ) { }
+	}
+
 	/// <summary>This machine's input (the local player): action names from ProjectSettings/Input.config.</summary>
 	public static class Input
 	{

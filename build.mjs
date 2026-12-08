@@ -103,6 +103,28 @@ const dcFlags = (src, dc) => {
   return [];
 };
 
+// Web pages in textures (src/web): the Chromium Embedded Framework of `node tools/fetch-toolchain.mjs --cef` (Windows).
+// With it src/web is built against its C API, sgpu-web-helper.exe (Chromium's other processes) is linked, and the CEF
+// runtime is copied into build/cef/ (the runtime loads libcef.dll from <sgpu.dll's folder>/cef at run time, so sgpu.dll
+// never depends on it). Without it "web:" textures are a black stand-in.
+const CEF_DIR = path.join(TOOLCHAIN, "cef");
+const CEF_API = "15600";
+const HAVE_CEF = !MAC && fs.existsSync(path.join(CEF_DIR, "include", "capi", "cef_app_capi.h"));
+const cefFlags = src => HAVE_CEF && src.replace(/\\/g, "/").includes("/src/web/") ? ["-DSGPU_HAVE_CEF", `-DCEF_API_VERSION=${CEF_API}`, "-I" + CEF_DIR] : [];
+// CEF's own vulkan-1.dll and SwiftShader stay out of build/cef: nothing of the game should ever load them
+const CEF_SKIP = /^(vulkan-1\.dll|vk_swiftshader.*|libcef\.lib|bootstrapc?\.exe)$/i;
+function copyTree(from, to, skip) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    if (skip && skip.test(e.name)) continue;
+    const s = path.join(from, e.name), d = path.join(to, e.name);
+    if (e.isDirectory()) { copyTree(s, d); continue; }
+    const a = fs.statSync(s);
+    if (fs.existsSync(d)) { const b = fs.statSync(d); if (b.size === a.size && b.mtimeMs >= a.mtimeMs) continue; }
+    fs.copyFileSync(s, d);
+  }
+}
+
 function log(...a) { console.log(...a); }
 
 function run(cmd, argv, { quiet = false } = {}) {
@@ -338,7 +360,7 @@ async function buildAndroid(t0) {
   for (const abi of abis) if (!ANDROID_ABIS[abi]) { console.error(`--abi: ${abi} (arm64-v8a, x86_64 or all)`); process.exit(2); }
   const glue = path.join(ndk, "sources", "android", "native_app_glue");
   const srcDir = path.join(ROOT, "src");
-  const dllSources = walk(srcDir, p => p.endsWith(".c") && !path.relative(srcDir, p).replace(/\\/g, "/").startsWith("player/"));
+  const dllSources = walk(srcDir, p => p.endsWith(".c") && !/^(player|web\/helper)\//.test(path.relative(srcDir, p).replace(/\\/g, "/")));
   dllSources.push(path.join(ROOT, "third_party", "volk", "volk.c"), path.join(ROOT, "third_party", "cjson", "cJSON.c"),
     path.join(ROOT, "third_party", "stb", "stb_impl.c"), path.join(ROOT, "mac", "compat", "win32_posix.c"));
   const playerSources = [...walk(path.join(ROOT, "android", "player"), p => p.endsWith(".c")), path.join(glue, "android_native_app_glue.c")];
@@ -432,7 +454,7 @@ async function buildIos(t0, name) {
     return { src, obj: path.join(obj, rel.replace(/\.[cm]$/, ".o")), flags: f };
   };
   const srcDir = path.join(ROOT, "src");
-  const dllSources = walk(srcDir, p => (p.endsWith(".c") || p.endsWith(".m")) && !path.relative(srcDir, p).replace(/\\/g, "/").startsWith("player/"));
+  const dllSources = walk(srcDir, p => (p.endsWith(".c") || p.endsWith(".m")) && !/^(player|web\/helper)\//.test(path.relative(srcDir, p).replace(/\\/g, "/")));
   dllSources.push(path.join(ROOT, "third_party", "volk", "volk.c"), path.join(ROOT, "third_party", "cjson", "cJSON.c"),
     path.join(ROOT, "third_party", "stb", "stb_impl.c"), path.join(ROOT, "mac", "compat", "win32_posix.c"));
   // -fno-common: volk's `PFN_vkX vkX;` would otherwise be common symbols, which ld -r keeps global and which a real
@@ -486,16 +508,17 @@ async function main() {
 
   const srcDir = path.join(ROOT, "src");
   // (.m: the macOS halves of modules, e.g. the recorder's AVFoundation encoder)
-  const dllSources = walk(srcDir, p => (p.endsWith(".c") || (MAC && p.endsWith(".m"))) && !path.relative(srcDir, p).replace(/\\/g, "/").startsWith("player/"));
+  const dllSources = walk(srcDir, p => (p.endsWith(".c") || (MAC && p.endsWith(".m"))) && !/^(player|web\/helper)\//.test(path.relative(srcDir, p).replace(/\\/g, "/")));
   dllSources.push(path.join(ROOT, "third_party", "volk", "volk.c"), path.join(ROOT, "third_party", "cjson", "cJSON.c"),
     path.join(ROOT, "third_party", "stb", "stb_impl.c"));
   if (MAC) dllSources.push(path.join(ROOT, "mac", "compat", "win32_posix.c"));
   const dc = datachannel(MAC ? "macos" : "windows");
-  const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD", ...dcFlags(s, dc)]));
+  const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD", ...dcFlags(s, dc), ...cefFlags(s)]));
+  const helperUnits = HAVE_CEF ? [unitFor(path.join(srcDir, "web", "helper", "main.c"), [`-DCEF_API_VERSION=${CEF_API}`, "-I" + CEF_DIR])] : [];
   const exeUnits = MAC ? walk(path.join(ROOT, "mac", "player"), p => p.endsWith(".m")).sort().map(s => unitFor(s, []))
     : walk(path.join(srcDir, "player"), p => p.endsWith(".c")).map(s => unitFor(s, []));
 
-  const { failed, built } = await compileAll([...dllUnits, ...exeUnits]);
+  const { failed, built } = await compileAll([...dllUnits, ...exeUnits, ...helperUnits]);
   if (failed.length) { console.error(`\nbuild failed: ${failed.join(", ")}`); process.exit(1); }
 
   if (MAC) {
@@ -531,6 +554,17 @@ async function main() {
       "-Wl,--subsystem,windows", ...EXE_LIBS]);
     if (r.code !== 0) { console.error("link sgpu-player.exe failed"); process.exit(1); }
   }
+  // the web module's CEF runtime and its helper exe, in build/cef
+  if (HAVE_CEF) {
+    const cefOut = path.join(BUILD, "cef");
+    copyTree(path.join(CEF_DIR, "Release"), cefOut, CEF_SKIP);
+    copyTree(path.join(CEF_DIR, "Resources"), cefOut);
+    const helper = path.join(cefOut, "sgpu-web-helper.exe");
+    if (built || mtime(helper) < Math.max(...helperUnits.map(u => mtime(u.obj)))) {
+      const r = await run(ZIG, ["cc", ...TARGET, ...(release ? ["-s"] : ["-g"]), "-o", helper, ...helperUnits.map(u => u.obj), "-Wl,--subsystem,windows", "-luser32"]);
+      if (r.code !== 0) { console.error("link sgpu-web-helper.exe failed"); process.exit(1); }
+    }
+  }
   // the precompiled physics kernels next to the dll (src/physics load_kernels looks in <dll dir>/sgpu-shaders/physics):
   // without them a player compiles all 69 with dxc at its first frame (a minute on a fresh cache)
   {
@@ -554,6 +588,7 @@ async function main() {
       try { fs.copyFileSync(src, path.join(COPY_TO, f)); }
       catch (e) { console.warn(`couldn't copy ${f} to ${COPY_TO} (${e.code}); is it running?`); }
     }
+    if (HAVE_CEF) try { copyTree(path.join(BUILD, "cef"), path.join(COPY_TO, "cef")); } catch (e) { console.warn(`couldn't copy cef to ${COPY_TO} (${e.code})`); }
   }
   log(`built ${built} unit(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s → ${path.relative(ROOT, BUILD)}${COPY_TO ? " and " + COPY_TO : ""}`);
 }

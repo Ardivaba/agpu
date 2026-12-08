@@ -1304,6 +1304,8 @@ vec4  sgUiScreen() { return _sgUi.safe; }                     /* the safe area o
 vec4  sgUiFullScreen() { return vec4(0.0, 0.0, _sgUi.size); }   /* the whole screen, under the notch too (backgrounds) */
 vec2  sgUiMouse() { return _sgUi.mouse; }
 bool  sgUiMouseOver(vec4 r) { return _sgUi.on && _sgUi.mouseOk && sgRectContains(r, _sgUi.mouse); }
+float sgUiWheel() { return sgUiOn_() ? sgUiF_(SG_UI_WHEEL) : 0.0; }                          /* notches this frame */
+bool  sgUiPointerLocked() { return sgUiOn_() && (sg_ui[SG_UI_MFLAGS] & 1u) != 0u; }          /* the game holds the pointer */
 bool  sgUiBack() { return _sgUi.back; }
 bool  sgUiTyping() { return _sgUi.textFocus != 0u; }
 bool  sgUiKeyboardNav() { return _sgUi.nav; }

@@ -718,6 +718,10 @@ protected override void OnUpdate()
   world panels draw in every view. Like all gameplay, it runs while playing (OnUpdate doesn't run in edit mode).
   GLSL components use the same functions: `#include "sgpu_ui.glsl"` (`sgUiBegin`, `sgUiButton`, `SgText`...).
 
+## Web pages
+
+A `Texture` property with the value `"web:<width>x<height>:<url>"` is a live web page (Windows, with CEF: `node tools/fetch-toolchain.mjs --cef`). Show it like any texture (`Ui.Image( rect, Page )` on a world panel, a mesh or traced draw) and drive it with `Web.Show( Page )` (every frame it is drawn), `Web.Pointer( Page, uv, buttons )`, `Web.Leave`, `Web.Wheel( Page, uv, Ui.Wheel )`, `Web.Focus( Page, on )` (the keys go to the page and the game sees none) and `Web.Back/Forward/Reload/Home/Stop`. `Ui.PointerLocked` says whether the game holds the pointer (Esc gives it back). Runtime: [src/web/README.md](../src/web/README.md).
+
 ## Other components
 
 A component reference (`Runner target`, `[Property] WormholeMouth Exit`, the variable of

@@ -203,6 +203,25 @@ void  sgShowKeyboard(bool on)   { if (on != ((sgTouchFlags() & 8) != 0)) sgEmit(
 int   sgTouchHidden()           { return (sgTouchFlags() >> 5) & 15; }
 void  sgSetTouchControls(int which, bool on) { int h = sgTouchHidden(); if (on ? (h & which) != 0 : (h & which) != which) sgEmit(SG_EVENT_TOUCH_CONTROLS, uint(which), on ? 1u : 0u, 0u, vec4(0.0)); }
 
+// ------------------------------------------------------------------ web pages ("web:<w>x<h>:<url>" textures, src/web)
+// slot: the page texture's slot (T_Get_<Field>(i), GPU# {texslot}). Events reach the page two or three frames later.
+#define SG_EVENT_WEB 40u   // a = slot, b = 0 show, 1 pointer, 2 wheel, 3 focus, 4 navigate; c = argument; data.xy = uv
+// The page is drawn: made on the first call, kept painting while called (an event every 30 frames), hidden 3 s after.
+void sgWebShow(uint slot)                         { if ((iFrame % 30) == 0) sgEmit(SG_EVENT_WEB, slot, 0u, 0u, vec4(0.0)); }
+// The pointer on the page: uv (0, 0) top left .. (1, 1); buttons bit 0 left, 1 right, 2 middle (held). Presses and
+// releases are found by the change. sgWebLeave when it goes off the page.
+void sgWebPointer(uint slot, vec2 uv, uint buttons) { sgEmit(SG_EVENT_WEB, slot, 1u, (buttons & 7u) | 256u, vec4(uv, 0.0, 0.0)); }
+void sgWebLeave(uint slot)                        { sgEmit(SG_EVENT_WEB, slot, 1u, 0u, vec4(0.0)); }
+// The wheel over the page at uv: notches, positive away from the user (scrolls up).
+void sgWebWheel(uint slot, vec2 uv, float notches) { sgEmit(SG_EVENT_WEB, slot, 2u, 0u, vec4(uv, notches, 0.0)); }
+// The keyboard: on, the host's keys go to the page and the game sees none (until off, or the window loses the focus).
+void sgWebFocus(uint slot, bool on)               { sgEmit(SG_EVENT_WEB, slot, 3u, on ? 1u : 0u, vec4(0.0)); }
+// 0 the page's own address again, 1 back, 2 forward, 3 reload, 4 stop, 5 go to what was typed (sgWebChar: a bare name
+// gets https://, words are searched for).
+void sgWebNav(uint slot, uint what)               { sgEmit(SG_EVENT_WEB, slot, 4u, what, vec4(0.0)); }
+// An address typed in the game, a character at a time: 0 begins it, then its characters, then sgWebNav(slot, 5u).
+void sgWebChar(uint slot, uint c)                 { sgEmit(SG_EVENT_WEB, slot, 5u, c, vec4(0.0)); }
+
 // ------------------------------------------------------------------ misc
 // Which kind of pass is running: true in "tick" rate passes.
 bool sgIsTick() { return (sg_internal.y & 1u) == 1u; }

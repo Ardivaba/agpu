@@ -16,6 +16,7 @@
 #include "particles/particles.h"
 #include "sg_engine_shaders.h"
 #include "game/sched.h"
+#include "web/web.h"
 #include "core/spv_access.h"
 
 #include <math.h>
@@ -2190,6 +2191,29 @@ static bool resolve_texture(comp_state* st, const char* path, char* out, size_t 
     return true;
 }
 
+/* A texture value that names no file but reads as a web address: "google.com", "news.ycombinator.com/item?id=1" (a host
+   with a dot and a last label of letters that isn't a picture's or data file's extension, then anything) */
+static bool looks_like_address(const char* s)
+{
+    static const char* files[] = { "png", "jpg", "jpeg", "tga", "bmp", "gif", "hdr", "exr", "bin", "dds", "ktx", "ktx2", "webp", "psd", "tif", "tiff", "glb", "gltf", "json" };
+    size_t host = strcspn(s, "/?#");
+    if (host == 0 || s[0] == '.' || strchr(s, ' ') || strchr(s, '\\')) return false;
+    const char* dot = NULL;
+    for (size_t i = 0; i < host; i++) {
+        char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == ':')) return false;
+        if (c == '.') dot = s + i;
+    }
+    if (!dot) return false;
+    size_t tl = (size_t)(s + host - dot - 1);
+    const char* colon = memchr(dot, ':', tl);   /* (a port after the host) */
+    if (colon) tl = (size_t)(colon - dot - 1);
+    if (tl < 2 || tl > 24) return false;
+    for (size_t i = 1; i <= tl; i++) if (!((dot[i] >= 'a' && dot[i] <= 'z') || (dot[i] >= 'A' && dot[i] <= 'Z'))) return false;
+    for (size_t i = 0; i < sizeof files / sizeof *files; i++) if (strlen(files[i]) == tl && _strnicmp(dot + 1, files[i], tl) == 0) return false;
+    return true;
+}
+
 /* The slot of a texture field's value (a path; "" = none). Loads the file the first time. 0 on any failure. */
 static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* path, const char* where, sg_str* diag)
 {
@@ -2305,8 +2329,49 @@ static uint32_t texture_slot(comp_state* st, const comp_field* f, const char* pa
         sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = view %ld (%ux%u RGBA16F)", slot, k, img->width, img->height);
         return slot;
     }
+    /* a plain address ("https://...", "www.example.com"; "example.com" when no file has that name, below) is a
+       1280x800 web page */
+    char web_spec[1100];
+    bool plain_web = _strnicmp(path, "http://", 7) == 0 || _strnicmp(path, "https://", 8) == 0 || _strnicmp(path, "www.", 4) == 0;
+    if (plain_web) { snprintf(web_spec, sizeof web_spec, "web:1280x800:%s%s", _strnicmp(path, "www.", 4) == 0 ? "https://" : "", path); path = web_spec; }
+web_page:
+    if (_strnicmp(path, "web:", 4) == 0) {
+        /* "web:<w>x<h>:<url>": a live web page (src/web: CEF renders it, the web module uploads its frames). One slot per
+           spec; the slot number travels with the page's SG_EVENT_WEB events */
+        char wkey[1100];
+        snprintf(wkey, sizeof wkey, "web|%d|%d|%s", (int)flt, (int)repeat, path);
+        for (uint32_t i = 1; i < st->tex_count; i++) if (strcmp(st->tex[i].key, wkey) == 0) return i;
+        if (st->tex_count >= comp_tex_slots(st)) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s: more than %d distinct textures (black stand-in)\n", where, f->name, comp_tex_slots(st) - 1);
+            return 0;
+        }
+        char why[256] = { 0 };
+        sg_image* img = sg_web_texture(st->game, path, st->tex_count, why, sizeof why);
+        if (!img) {
+            if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': %s (black stand-in)\n", where, f->name, path, why);
+            return 0;
+        }
+        uint32_t slot = st->tex_count++;
+        comp_tex_slot* t = &st->tex[slot];
+        snprintf(t->key, sizeof t->key, "%s", wkey);
+        t->image = img;
+        t->sampler = sg_sampler_get(st->ctx, &(sg_sampler_desc){ flt == ST_FILTER_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                                                                 repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, false });
+        VkDescriptorImageInfo ii = { t->sampler, img->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = st->tex_set, .dstBinding = 0, .dstArrayElement = slot,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
+        vkUpdateDescriptorSets(st->ctx->device, 1, &w, 0, NULL);
+        sg_log(st->ctx, SG_LOG_INFO, "components: texture slot %u = web page %s", slot, path);
+        return slot;
+    }
     char full[ST_PATH];
     if (!resolve_texture(st, path, full, sizeof full)) {
+        if (!plain_web && looks_like_address(path)) {
+            snprintf(web_spec, sizeof web_spec, "web:1280x800:https://%s", path);
+            path = web_spec;
+            plain_web = true;
+            goto web_page;
+        }
         if (diag) sg_str_appendf(diag, "%s: warning: %s '%s': file \"%s\" not found (black stand-in)\n", where, f->name, path, full);
         return 0;
     }

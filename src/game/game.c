@@ -1,6 +1,7 @@
 /* game.c — sg_game lifecycle (load, reload, reset), clock, input, events and the module accessors. */
 #include "game/game_internal.h"
 #include "game/touch.h"
+#include "web/web.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -521,7 +522,8 @@ static void key_event(sg_game* g, uint32_t code, bool down)
     g->held[code] = down ? 1 : 0;
 }
 
-SG_API void sg_input_key(sg_game* g, uint32_t key_code, int32_t down) { if (g) key_event(g, key_code, down != 0); }
+/* (a web page that has the keyboard takes the keys: src/web) */
+SG_API void sg_input_key(sg_game* g, uint32_t key_code, int32_t down) { if (g && !sg_web_key(g, key_code, down)) key_event(g, key_code, down != 0); }
 
 SG_API void sg_input_mouse_move(sg_game* g, float x, float y)
 {
@@ -568,6 +570,7 @@ SG_API void sg_input_focus_lost(sg_game* g)
     for (int i = 0; i < 256; i++) g->held[i] = 0;
     g->mouse_down = false;
     sg_touch_cancel_all(g);
+    sg_web_focus_lost(g);
 }
 
 /* ------------------------------------------------------------------ events */

@@ -390,8 +390,103 @@ static ma_node* stereo_out(sg_audio* a)
 }
 
 /* every sound is stereo (channelsOut 2) and attached to stereo_out: the same in a stereo engine as before */
+/* ------------------------------------------------------------------ live sounds (audio.h sg_audio_live_push)
+   A sound listed as "live:<name>" has no file: its samples are pushed while it plays, by another part of the runtime
+   (the web module: a page's audio). A voice of it reads a ring of the latest half second, process wide, by name; it is
+   otherwise any sound (a voice slot's loop, a one-shot: placed, hidden, answered by the room). One writer, one reader
+   at a time; behind by more than a few blocks the reader skips ahead, so it stays near the present. */
+#define SG_LIVE_MAX    8
+#define SG_LIVE_FRAMES 24000u
+typedef struct live_source {
+    ma_data_source_base base;
+    char                name[64];
+    float               ring[SG_LIVE_FRAMES * 2];
+    volatile uint32_t   write, read, rate;
+    int                 ready;
+} live_source;
+static live_source g_live[SG_LIVE_MAX];
+static volatile int g_live_lock;
+
+static ma_result live_read(ma_data_source* ds, void* out, ma_uint64 frames, ma_uint64* read)
+{
+    live_source* s = (live_source*)ds;
+    float* dst = (float*)out;
+    uint32_t w = __atomic_load_n(&s->write, __ATOMIC_ACQUIRE), r = s->read;
+    uint32_t rate = s->rate ? s->rate : 48000u, most = rate / 6u;   /* (more than a sixth of a second behind: skip to 1/12) */
+    if (w - r > most) r = w - rate / 12u;
+    uint32_t avail = w - r;
+    uint32_t n = (uint32_t)(frames < avail ? frames : avail);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t at = (r + i) % SG_LIVE_FRAMES;
+        dst[i * 2] = s->ring[at * 2];
+        dst[i * 2 + 1] = s->ring[at * 2 + 1];
+    }
+    for (uint32_t i = n; i < frames; i++) { dst[i * 2] = 0; dst[i * 2 + 1] = 0; }   /* nothing yet: silence, the voice lives */
+    __atomic_store_n(&s->read, r + n, __ATOMIC_RELEASE);
+    *read = frames;
+    return MA_SUCCESS;
+}
+static ma_result live_seek(ma_data_source* ds, ma_uint64 frame) { (void)ds; (void)frame; return MA_SUCCESS; }
+static ma_result live_format(ma_data_source* ds, ma_format* format, ma_uint32* channels, ma_uint32* rate, ma_channel* map, size_t cap)
+{
+    live_source* s = (live_source*)ds;
+    *format = ma_format_f32;
+    *channels = 2;
+    *rate = s->rate ? s->rate : 48000u;
+    if (map && cap >= 2) { map[0] = MA_CHANNEL_FRONT_LEFT; map[1] = MA_CHANNEL_FRONT_RIGHT; }
+    return MA_SUCCESS;
+}
+static ma_result live_cursor(ma_data_source* ds, ma_uint64* cursor) { (void)ds; *cursor = 0; return MA_NOT_IMPLEMENTED; }
+static ma_result live_length(ma_data_source* ds, ma_uint64* length) { (void)ds; *length = 0; return MA_NOT_IMPLEMENTED; }
+static ma_data_source_vtable g_live_vtable = { live_read, live_seek, live_format, live_cursor, live_length, NULL, 0 };
+
+/* the ring of a name (made on first use), or NULL when all are taken */
+static live_source* live_get(const char* name)
+{
+    while (__atomic_exchange_n(&g_live_lock, 1, __ATOMIC_ACQUIRE)) { }
+    live_source* found = NULL;
+    for (int i = 0; i < SG_LIVE_MAX && !found; i++) if (g_live[i].ready && strcmp(g_live[i].name, name) == 0) found = &g_live[i];
+    for (int i = 0; i < SG_LIVE_MAX && !found; i++) {
+        if (g_live[i].ready) continue;
+        live_source* s = &g_live[i];
+        ma_data_source_config cfg = ma_data_source_config_init();
+        cfg.vtable = &g_live_vtable;
+        if (ma_data_source_init(&cfg, &s->base) != MA_SUCCESS) break;
+        snprintf(s->name, sizeof s->name, "%s", name);
+        s->write = s->read = 0;
+        s->ready = 1;
+        found = s;
+    }
+    __atomic_store_n(&g_live_lock, 0, __ATOMIC_RELEASE);
+    return found;
+}
+
+void sg_audio_live_push(const char* name, const float* stereo, uint32_t frames, uint32_t sample_rate)
+{
+    live_source* s = name ? live_get(name) : NULL;
+    if (!s || !stereo) return;
+    if (sample_rate) s->rate = sample_rate;
+    uint32_t w = s->write, r = __atomic_load_n(&s->read, __ATOMIC_ACQUIRE);
+    for (uint32_t i = 0; i < frames; i++) {
+        if (w - r >= SG_LIVE_FRAMES) break;   /* full (nobody listens): the rest waits for no one */
+        uint32_t at = w % SG_LIVE_FRAMES;
+        s->ring[at * 2] = stereo[i * 2];
+        s->ring[at * 2 + 1] = stereo[i * 2 + 1];
+        w++;
+    }
+    __atomic_store_n(&s->write, w, __ATOMIC_RELEASE);
+}
+
 static ma_result sound_init(sg_audio* a, const char* file, ma_data_source* ds, ma_uint32 flags, ma_sound* snd)
 {
+    if (file && strncmp(file, "live:", 5) == 0) {
+        live_source* s = live_get(file + 5);
+        if (!s) return MA_OUT_OF_MEMORY;
+        s->read = __atomic_load_n(&s->write, __ATOMIC_ACQUIRE);   /* (begins at the present) */
+        file = NULL;
+        ds = (ma_data_source*)s;
+        flags &= ~(ma_uint32)(MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_STREAM);
+    }
     ma_sound_config c = ma_sound_config_init_2(&a->engine);
     c.pFilePath = file;
     c.pDataSource = ds;
@@ -490,6 +585,15 @@ static void load_def(sg_audio* a, sound_def* d, const char* rel)
     d->pitch = 1.0f;
     d->random = 1;
     if (!rel || !rel[0]) return;
+    if (strncmp(rel, "live:", 5) == 0) {
+        /* pushed while it plays (sg_audio_live_push): always there, never decoded or streamed from a file */
+        snprintf(d->files[0], SG_AUDIO_PATH, "%s", rel);
+        d->file_count = 1;
+        d->sized[0] = 1;
+        d->cached[0] = 1;
+        d->valid = 1;
+        return;
+    }
 
     const char* ext = strrchr(rel, '.');
     if (ext && strcmp(ext, ".sound") == 0) {

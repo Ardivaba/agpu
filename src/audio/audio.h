@@ -167,6 +167,10 @@ uint32_t sg_audio_stream_queued(sg_audio* audio);           /* frames queued and
 #define SG_AUDIO_STREAM_SOUND_PASS 0u
 #define SG_AUDIO_STREAM_COMPONENTS 1u
 void     sg_audio_stream_push_ex(sg_audio* audio, uint32_t stream, const float* stereo, uint32_t frames, uint32_t sample_rate);
+/* A live sound: a sound listed as "live:<name>" in sgpu.events.sounds has no file; whoever makes it pushes its samples
+   here (interleaved stereo float, any thread, one writer per name) and voices of it play the latest half second, placed
+   like any sound. Process wide, by name (the web module pushes a page's audio as "web"). */
+void     sg_audio_live_push(const char* name, const float* stereo, uint32_t frames, uint32_t sample_rate);
 uint32_t sg_audio_stream_queued_ex(sg_audio* audio, uint32_t stream);
 uint32_t sg_audio_sample_rate(sg_audio* audio);             /* the mix rate (48000) */
 /* 1 when something consumes the mix (an output device or a capture): producers may skip rendering otherwise */

@@ -153,6 +153,10 @@ namespace Sandbox.Gpu
 		[Glsl( "sgUiFullScreen()" )] public static Rect FullScreen => default;
 		[Glsl( "sgUiMouse()" )] public static Vector2 MousePosition => default;
 		[Glsl( "sgUiMouseOver({0})" )] public static bool IsMouseOver( Rect rect ) => false;
+		/// <summary>Notches the mouse wheel turned this frame (positive away from the user).</summary>
+		[Glsl( "sgUiWheel()" )] public static float Wheel => 0;
+		/// <summary>The game holds the pointer (it is locked: the panel pointer is the screen centre). Escape gives it back.</summary>
+		[Glsl( "sgUiPointerLocked()" )] public static bool PointerLocked => false;
 		/// <summary>The mouse was over UI last frame (don't shoot through a menu).</summary>
 		[Glsl( "sgUiHovered()" )] public static bool IsHovered => false;
 		/// <summary>Escape or Backspace this frame (not while typing): go back a page.</summary>
