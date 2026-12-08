@@ -150,6 +150,9 @@ fn js_code(vk: u32) -> Option<u32> {
     match vk {
         // (F11, 122, is the editor's: the whole screen, scene_view.rs)
         0x41..=0x5A | 0x30..=0x39 | 37..=40 | 32 | 13 | 27 | 9 | 8 | 46 | 16 | 17 | 18 | 122 => Some(vk),
+        // punctuation (; = , - . / ` [ \ ] '), the number pad, PgUp/PgDn/End/Home, Insert, Caps Lock and the F keys:
+        // JavaScript's key codes are the virtual keys here too (typing an address needs the dot and the slash)
+        0xBA..=0xC0 | 0xDB..=0xDE | 0x60..=0x6F | 33..=36 | 45 | 20 | 112..=121 | 123 => Some(vk),
         0xA0 | 0xA1 => Some(16), // left / right shift
         0xA2 | 0xA3 => Some(17),
         0xA4 | 0xA5 => Some(18),
