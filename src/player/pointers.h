@@ -1,0 +1,10 @@
+/* pointers.h — the other players' mouse pointers over a page all look at together (pointers.c). */
+#ifndef SGPU_PLAYER_POINTERS_H
+#define SGPU_PLAYER_POINTERS_H
+#include <windows.h>
+#include "sgpu.h"
+#define PT_MESSAGE 0xC8
+void pt_event(const sg_event* e);                                       /* 1115, 1116 */
+void pt_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len);
+void pt_frame(sg_game* game, HWND hwnd);
+#endif

@@ -55,6 +55,7 @@
 #include "sgpu.h"
 #include "feedback.h"
 #include "saves.h"
+#include "pointers.h"
 #include "share.h"
 #include "signals.h"
 #include <dbghelp.h>
@@ -272,7 +273,8 @@ static void messages(sg_game* game)
         uint8_t* m = malloc(len);
         if (!m) return;
         sg_net_app_recv(game, &from, m, len);
-        if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
+        if (m[0] == PT_MESSAGE) pt_message(game, from, m, len);
+        else if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
         free(m);
     }
 }
@@ -1608,6 +1610,7 @@ load:
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
+                    else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
@@ -1616,6 +1619,7 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            pt_frame(a->game, a->hwnd);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
