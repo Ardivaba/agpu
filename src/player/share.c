@@ -43,7 +43,7 @@
 #define SGPU_ENGINE_STAMP 0
 #endif
 
-#define MAGIC      0x31464753u          /* "SGF1" */
+#define MAGIC      0x31464741u          /* "AGF1": not "SG", so the runtime knows it is not its own */
 #define PIECE      1024u
 #define HELLO_SIZE 600u                 /* never smaller than the answer to it */
 #define RUNS       32u                  /* in one GET */
@@ -803,7 +803,9 @@ static DWORD WINAPI window_thread(void* unused)
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRect(&r, style, FALSE);
     int w = r.right - r.left, h = r.bottom - r.top;
-    HWND hw = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, W.title, style | WS_VISIBLE, (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h, NULL, NULL, wc.hInstance, NULL);
+    wchar_t name[80] = L"";
+    MultiByteToWideChar(CP_UTF8, 0, H.game_name, -1, name, 80);
+    HWND hw = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, name, style | WS_VISIBLE, (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2, w, h, NULL, NULL, wc.hInstance, NULL);
     W.hwnd = hw;
     if (!hw) return 0;
     SetForegroundWindow(hw);

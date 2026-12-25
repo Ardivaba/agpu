@@ -426,6 +426,32 @@ then `SG_NET_EV_FAILED` arrives. A peer that stops polling for a while (a long l
 own silence, and a client the host already dropped is told at once and rejoins.
 <!-- /transport -->
 
+### Files for the others
+
+Only equal versions play together: project.json, the starting scene and all of `Code/` are compared when somebody joins
+(reason 7 when they differ). With `sgpu.sync` a guest with another version gets the host's (`src/player/share.c`, Windows
+player):
+
+```json
+"sgpu": { "sync": { "folders": ["Code", "art", "models", "sounds"], "files": ["project.json", "scene.json"] } }
+```
+
+* `--join <address>`: before the project is loaded, the guest asks the host for its list of files, fetches what differs,
+  exchanges it as a whole and starts with it. Joining from inside the game: whoever is turned away for another version
+  starts anew by itself with `--join`.
+* It includes what the host's run used of `.sgpu/cache` (SPIR-V, generated GLSL, the CPU components' library), so the
+  guest needs no compilers. The engine itself (`sgpu.dll`) never goes over: both need the same build
+  (`SGPU_ENGINE_STAMP`, a hash of its sources).
+* Over the host's game port (UDP), pieces of 1 KB that the guest asks for; nothing else has to be let through a firewall.
+  Only Tailscale (100.64.0.0/10), private networks and this PC; never over Steam or a data channel.
+* The guest is asked once per host (its key is remembered in `trusted.txt` with the saves). Paths, kinds of files, sizes,
+  checksums and the host's signature are checked; the version before stays in `.sgpu/before` and comes back when the new
+  one doesn't load. A copy with compilers (`--tools`) or a `.git` is never changed.
+* Tests: `node tests/player/share.mjs`. `SGPU_SHARE=0` turns it off, `SGPU_SHARE=1` lets headless runs take part.
+
+A player's saves: `"save": { "entity": 2, "type": "Profile", "folder": "My Game" }` keeps them in `%LOCALAPPDATA%\My Game`,
+the same for every copy of the game on the PC (`src/player/saves.c`); without `folder` they lie in the project's `.sgpu`.
+
 ## API reference
 
 **GPU# (`Network`, `Sandbox.Gpu`)**
