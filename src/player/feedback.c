@@ -858,8 +858,9 @@ void fb_init(sg_game* game, HWND hwnd, const char* project_dir)
         if (sg_game_project_value(game, "sgpu.feedback.dir", v, sizeof v) && v[0]) { wide(v, raw, 1024); ExpandEnvironmentStringsW(raw, fb.dir, 1024); }
         else {
             char title[200];
-            snprintf(title, sizeof title, "%s feedback", sg_game_name(game));
-            for (char* c = title; *c; c++) if (strchr("<>:\"/\\|?*,", *c)) *c = '-';
+            /* (what stands behind a comma names a version, "Game, test 3": they all write into one folder) */
+            snprintf(title, sizeof title, "%.*s feedback", (int)strcspn(sg_game_name(game), ","), sg_game_name(game));
+            for (char* c = title; *c; c++) if (strchr("<>:\"/\\|?*", *c)) *c = '-';
             wide(title, name, 300);
             _snwprintf(fb.dir, 1024, L"%ls\\%ls", desk, name); fb.dir[1023] = 0;
         }
