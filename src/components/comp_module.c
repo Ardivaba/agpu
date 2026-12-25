@@ -6365,7 +6365,7 @@ SG_API void sg_code_hold(sg_game* game, int32_t hold)
 SG_API void sg_code_swap(sg_game* game)
 {
     comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
-    if (st && st->reload) st->swap = true;
+    if (st && st->reload && st->reload->done && !st->reload->lazy) st->swap = true;      /* (only one that is ready) */
 }
 SG_API void sg_code_take(sg_game* game)
 {

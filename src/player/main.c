@@ -370,6 +370,7 @@ typedef struct options {
     uint32_t width, height, frames;
     double   dt;
     file_edit edits[MAX_EDITS];
+    struct { uint32_t frame; char what; } code_at[8]; uint32_t code_count;      /* --code-at */
     uint32_t edit_count;
     char     record_dir[1024];  /* --record-dir: where recordings go (default: the Desktop) */
     int64_t  record_start, record_stop;   /* headless frames, -1 = none */
@@ -390,6 +391,7 @@ static void usage(void)
             "                   [--event-log FILE]   (headless: every GPU event as a text line: frame type a b c x y z w)\n"
             "                   [--gpu-times FILE]   (headless: per frame, the GPU ms of the newest finished frame and the frame's wall ms)\n"
             "                   [--set-component ENTITY:TYPE:FIELD=JSON]   (headless: initialize a property/state before ticking; repeatable)\n"
+            "                   [--code-at FRAME:hold|free|take|swap]   (headless: sg_code_hold / take / swap at FRAME; repeatable)\n"
             "                   [--edit-at FRAME:TARGET=SOURCE]   (headless: overwrite TARGET with SOURCE's contents at FRAME; repeatable)\n"
             "                   [--record-dir DIR]   (where P recordings go; default: the Desktop)\n"
             "                   [--record-start FRAME --record-stop FRAME] [--record-realtime]   (headless video recording)\n"
@@ -503,6 +505,12 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--record-start")) { NEED(); o->record_start = atoi(next); }
         else if (!strcmp(a, "--record-stop")) { NEED(); o->record_stop = atoi(next); }
         else if (!strcmp(a, "--record-realtime")) o->record_realtime = true;
+        else if (!strcmp(a, "--code-at")) {
+            NEED();
+            const char* c = strchr(next, ':');
+            if (!c || !strchr("hfts", c[1]) || o->code_count == 8) { outf(1, "bad --code-at %s (FRAME:hold|free|take|swap)\n", next); return false; }
+            o->code_at[o->code_count].frame = (uint32_t)atoi(next); o->code_at[o->code_count++].what = c[1];
+        }
         else if (!strcmp(a, "--edit-at")) {
             NEED();
             file_edit* e = o->edit_count < MAX_EDITS ? &o->edits[o->edit_count] : NULL;
@@ -1323,6 +1331,12 @@ load:
                     view_h = o->resizes[i].height;
                 }
             if (r != SG_OK) break;
+            for (uint32_t i = 0; i < o->code_count; i++) {
+                if (o->code_at[i].frame != f) continue;
+                char w = o->code_at[i].what, error[600];
+                if (w == 'h' || w == 'f') sg_code_hold(a->game, w == 'h'); else if (w == 't') sg_code_take(a->game); else sg_code_swap(a->game);
+                outf(0, "sgpu: [f%u] code %c, state %d %s\n", f, w, sg_code_state(a->game, error, sizeof error), error);
+            }
             for (uint32_t i = 0; i < o->edit_count; i++)
                 if (o->edits[i].frame == f) {
                     if (apply_edit(&o->edits[i])) outf(0, "sgpu: [f%u] edit %s <- %s\n", f, o->edits[i].target, o->edits[i].source);
