@@ -64,6 +64,32 @@ sizes. Archive members were checked while reading the package during `build`;
 verification checks that their archive exists and their stored member references
 are complete. Rebuild to reread changed archive contents.
 
+## Converting packs into models the engine loads
+
+`import.py` does a whole folder of packs at once: it unpacks the source ZIPs, converts every model, and writes the
+catalog with sizes and pictures into that folder (licensed content: keep it outside the repository).
+
+```powershell
+python -m venv .toolchain/importers
+.toolchain/importers/Scripts/python -m pip install trimesh==4.4.9 numpy pillow pyyaml
+python libraries/agpu-importers-common/Editor/common-importers/native/build.py    # the FBX reader, once
+.toolchain/importers/Scripts/python tools/synty-assets/import.py --root ../Synty
+```
+
+It writes `models/<pack>/*.glb` (metres, +Y up, one shared `textures/` a pack), `models.json` (the converted models, one a
+line: category, file, size, triangles, where its picture is), `previews/*.png` (labelled sheets rendered by the engine) and
+`catalog.json` (everything, for the commands above: `--root ../Synty --catalog ../Synty/catalog.json`). Models already there
+are kept: `--force` converts them again, `--only TEXT` tries a few without touching the catalog.
+
+- POLYGON source packs: textures come from the pack's `MaterialList`. Props of older packs are in metres in files that say
+  centimetres; a pack like that is noticed by its middle size and corrected. Effect materials (water, glass, flames,
+  ghosts) are approximations of Synty's shaders.
+- SIDEKICK Unity packages: each ready character is put together from its `.sk` recipe. Parts that belong to a pack which
+  isn't there are replaced by the plain human ones or left out (its `notes` say so); body shape sliders are not applied, and
+  bones for swinging cloth are folded into the body's. No clips come with these packs. Other Unity packages are catalogued only.
+- The engine's automatic level of detail mixes the colours of swatch textures: detailed models crumple once they are under
+  30% of the screen's height. Set `"sgpu": { "lod": { "enabled": false } }`, or lower its `screen` heights, in games that use these.
+
 ## The second source root
 
 Packs also live in `D:/Survival` (the Apocalypse, Wasteland, Woodland, City, Construction, Nightclubs and Snow Kit

@@ -2,7 +2,7 @@
 """Builds native/.build/fbx_extract, the FBX reader of the model importer: `python3 native/build.py`.
 
 Downloads ufbx (one .c and one .h, MIT) at the commit the repository's own Synty converters pin, checks each file's
-SHA-256, and compiles it with fbx_extract.c using the system C compiler (`cc`, or $CC). This is the plugin's
+SHA-256, and compiles it with fbx_extract.c using the system C compiler ($CC, else on Windows the repository's zig, else `cc`). This is the plugin's
 "package install" for FBX: run it once, like `deps.py sync`. Nothing here runs at import time, and the importer
 answers with a message naming this script when the helper is missing. Standard library only.
 """
@@ -47,8 +47,11 @@ def main():
     if os.path.exists(HELPER) and os.path.exists(stamp) and open(stamp).read() == key:
         print("up to date: %s" % HELPER)
         return 0
-    compiler = os.environ.get("CC", "cc")
-    command = [compiler, "-O2", "-std=c99", "-I", BUILD, source, os.path.join(BUILD, "ufbx.c"), "-lm", "-o", HELPER]
+    compiler = [os.environ.get("CC", "cc")]
+    zig = os.path.join(HERE, "..", "..", "..", "..", "..", ".toolchain", "zig", "zig.exe")
+    if os.name == "nt" and "CC" not in os.environ and os.path.exists(zig):
+        compiler = [os.path.normpath(zig), "cc", "-target", "x86_64-windows-gnu"]      # what builds the engine here
+    command = compiler + ["-O2", "-std=c99", "-I", BUILD, source, os.path.join(BUILD, "ufbx.c"), "-lm", "-o", HELPER]
     print(" ".join(command))
     subprocess.check_call(command)
     with open(stamp, "w") as f:
