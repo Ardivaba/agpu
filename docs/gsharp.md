@@ -709,7 +709,7 @@ protected override void OnUpdate()
   `+=`, `==`, `$"..."` with formats (`{x:F1}`, `{n:D3}`, `{n:N0}`, `{f:P0}`, `{x,5}`, `{f:0.00}`), `x.ToString( "F2" )`,
   `Length`, `Substring`, `ToUpper`, `PadLeft`, `static readonly string[]` tables, and `Format.Time( s )` (m:ss),
   `TimeMs`, `Number` (1,234), `Fixed`, `Percent`, `Int( n, digits )`, `Reveal( text, chars )` (typewriter),
-  `Words( text, n )` (word-timed subtitles), `WordCount`. They aren't component fields.
+  `Words( text, n )` (word-timed subtitles), `WordCount`, `CharAt( text, i )` (a letter as a number). They aren't component fields.
 * **Rules.** UI calls in draw methods are compile errors (draw code only reads). Instances of one type run in parallel:
   their UIs don't have a defined order between them (layer with separate types or one instance). Cost: nothing while no
   component uses `Ui`; otherwise about 0.04 ms a frame for the module's passes at 1080p plus the UI code itself

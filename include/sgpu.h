@@ -381,6 +381,14 @@ typedef struct sg_net_player_info {
 } sg_net_player_info;
 SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out);
 
+/* Messages of the host application (a player, an editor), beside the game's own: reliable, in order, up to 1 MB each; the
+   game never sees them. host: slot = one client, or -1 = every client. client: the slot is ignored, the host gets it.
+   Offline: SG_ERROR. */
+SG_API sg_result sg_net_app_send(sg_game* game, int32_t slot, const void* bytes, uint32_t len);
+/* The next message that arrived: its length, 0 = none. It is copied to buf and taken off the queue when cap is large
+   enough; otherwise it stays (buf = NULL, cap = 0 asks for the length). from: the slot that sent it (client: 0). */
+SG_API uint32_t  sg_net_app_recv(sg_game* game, uint32_t* from, void* buf, uint32_t cap);
+
 typedef struct sg_net_lan_game {
     char     name[32];
     char     address[64];           /* "192.168.1.5:27015": pass to sg_net_join */

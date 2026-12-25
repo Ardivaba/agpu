@@ -53,6 +53,7 @@
 #include <string.h>
 
 #include "sgpu.h"
+#include "feedback.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -1020,7 +1021,9 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         a->debug_keys_down = 0;
         set_lock(a, false);
         return 0;
+    case WM_CHAR: if (fb_key(msg, wp, lp)) return 0; break;
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        if (fb_key(msg, wp, lp)) return 0;       /* the feedback window is up: letters are its */
         if (wp == VK_ESCAPE && a->locked && !a->soft) { set_lock(a, false); return 0; }
         if (!a->ui_typing && ((a->rec_key && wp == a->rec_key) || (a->save_key && wp == a->save_key)) &&
             !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) {
@@ -1044,6 +1047,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (a->game && !(lp & (1 << 30))) sg_input_key(a->game, js_key(wp, lp), 1);
         return 0;
     case WM_KEYUP: case WM_SYSKEYUP:
+        if (fb_key(msg, wp, lp)) return 0;
         if (a->rec_key_down && wp == a->rec_key_down) { a->rec_key_down = 0; return 0; }
         if ((wp == VK_F7 || wp == VK_F8) && (a->debug_keys_down & (1u << (wp - VK_F7)))) {
             a->debug_keys_down &= ~(1u << (wp - VK_F7));
@@ -1072,6 +1076,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int b = msg == WM_LBUTTONUP ? 0 : msg == WM_RBUTTONUP ? 1 : 2;
         ReleaseCapture();
         if (a->game) sg_input_mouse_button(a->game, b, 0);
+        fb_refocus();
         return 0;
     }
     case WM_INPUT: {
@@ -1329,6 +1334,7 @@ static int run(options* o)
             glog = _wfopen(w, L"w");
             if (!glog) outf(1, "sgpu: can't write --gpu-times %s\n", o->gpu_times);
         }
+        fb_init(a->game, NULL, o->project);
         double game_clock = 0;     /* seconds of game time fed to sg_game_update */
         double prev_start = 0;     /* wall time the previous frame started */
         bool behind_warned = false;
@@ -1427,11 +1433,14 @@ static int run(options* o)
                     event_counts[t == 0 ? 0 : t == 1 ? 1 : t == 2 ? 2 : t >= 1024 ? 3 : 4]++;
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
+                    if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
                 }
                 events_total += n;
             }
+            fb_frame();
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
+        fb_stop();
         recorder_stop(a, true);
         if (o->screenshot[0] && sg_view_screenshot(a->view, o->screenshot) != SG_OK) {
             outf(1, "sgpu: screenshot failed: %s\n", sg_last_error());
@@ -1468,6 +1477,7 @@ static int run(options* o)
             outf(1, "sgpu: %s\n", sg_last_error());
             return 1;
         }
+        fb_init(a->game, a->hwnd, o->project);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1569,11 +1579,14 @@ static int run(options* o)
                     if (evs[i].type >= 1100u && evs[i].type < 1108u) save_event(o->project, &evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
+                    else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;
             }
+            fb_frame();
             if (o->frames) { if (--o->frames == 0) break; }
         }
+        fb_stop();
         recorder_stop(a, true);   /* window closed, quit or the render failed: finalize what is there */
         if (o->screenshot[0]) sg_view_screenshot(a->view, o->screenshot);
         set_lock(a, false);

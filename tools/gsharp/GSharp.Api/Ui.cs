@@ -262,6 +262,8 @@ namespace Sandbox.Gpu
 	/// <summary>Numbers and times as text (GPU# strings are values of up to 128 characters).</summary>
 	public static class Format
 	{
+		/// <summary>The letter at a place of a text (its byte: ASCII and Latin-1 as they are), 0 past its end: to send a text out with sgEmit.</summary>
+		[Glsl( "int(sgTextAt({0}, uint({1})))" )] public static int CharAt( string text, int index ) => 0;
 		/// <summary>Seconds as m:ss (h:mm:ss from an hour).</summary>
 		[Glsl( "sgTextTime({0})" )] public static string Time( float seconds ) => null;
 		/// <summary>Seconds as m:ss.cc.</summary>

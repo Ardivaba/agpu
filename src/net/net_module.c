@@ -66,7 +66,14 @@ typedef struct net_ring {
     uint32_t  len;
 } net_ring;
 
+/* a message of the host application, waiting for sg_net_app_recv */
+typedef struct app_msg { struct app_msg* next; uint32_t from, len; uint8_t bytes[]; } app_msg;
+#define APP_MAGIC 0x50414753u   /* "SGAP" */
+#define APP_WAITING 256         /* messages kept for an application that doesn't ask; then the oldest go */
+
 typedef struct net_state {
+    app_msg   *app_first, *app_last;
+    uint32_t  app_count;
     sg_game*  game;
     sg_netc*  net;
     int       role;                 /* 0 offline, SG_NETC_ROLE_* */
@@ -645,10 +652,30 @@ static void on_snapshot(void* user, uint64_t tick, const void* bytes, uint32_t l
     s->has_pending = 1;          /* newest wins: uploaded at the start of the next frame */
 }
 
+static void app_drop(net_state* s)
+{
+    app_msg* m = s->app_first;
+    if (!m) return;
+    s->app_first = m->next;
+    if (!s->app_first) s->app_last = NULL;
+    s->app_count--;
+    free(m);
+}
+
 static void on_message(void* user, uint32_t slot, const void* bytes, uint32_t len)
 {
     net_state* s = (net_state*)user;
     if (rbm_message(s->game, slot, bytes, len)) return;
+    if (len > 4 && get32((const uint8_t*)bytes) == APP_MAGIC) {
+        app_msg* m = (app_msg*)malloc(sizeof *m + len - 4);
+        if (!m) return;
+        m->next = NULL; m->from = slot; m->len = len - 4;
+        memcpy(m->bytes, (const uint8_t*)bytes + 4, len - 4);
+        if (s->app_last) s->app_last->next = m; else s->app_first = m;
+        s->app_last = m;
+        if (++s->app_count > APP_WAITING) app_drop(s);
+        return;
+    }
     if (len >= 4 && get32((const uint8_t*)bytes) == RPC_MAGIC) {
         const uint8_t* recs = (const uint8_t*)bytes + 4;
         uint32_t n = (len - 4) / SG_NET_RECORD_BYTES;
@@ -725,7 +752,34 @@ static void net_destroy(sg_game* game, void* state)
     free(s->pending);
     for (int c = 0; c < SG_NETC_MAX_PLAYERS; c++) free(s->client_blob[c]);
     free(s->scratch);
+    while (s->app_first) app_drop(s);
     free(s);
+}
+
+SG_API sg_result sg_net_app_send(sg_game* game, int32_t slot, const void* bytes, uint32_t len)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!bytes || !len) return sg_fail(SG_ERROR_INVALID_ARG, "sg_net_app_send: nothing to send");
+    if (!s || !s->net) return sg_fail(SG_ERROR, "sg_net_app_send: not in a session");
+    uint8_t* m = (uint8_t*)malloc(4 + (size_t)len);
+    if (!m) return sg_fail(SG_ERROR, "sg_net_app_send: out of memory");
+    put32(m, APP_MAGIC);
+    memcpy(m + 4, bytes, len);
+    sg_result r = sg_netc_send_message(s->net, s->role == SG_NETC_ROLE_HOST ? slot : 0, m, 4 + len);
+    free(m);
+    return r;
+}
+
+SG_API uint32_t sg_net_app_recv(sg_game* game, uint32_t* from, void* buf, uint32_t cap)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s || !s->app_first) return 0;
+    uint32_t len = s->app_first->len;
+    if (from) *from = s->app_first->from;
+    if (!buf || cap < len) return len;
+    memcpy(buf, s->app_first->bytes, len);
+    app_drop(s);
+    return len;
 }
 
 static sg_result client_connect(net_state* s);

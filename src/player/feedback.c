@@ -1,0 +1,890 @@
+/*
+ * feedback.c: the player's feedback window.
+ *
+ * A game opens it itself (Cinderdeep: F6). It stops its own clock on every machine, draws the window and tells this file,
+ * by GPU events (sgEmit), where the text fields are:
+ *   1140 open       a = number of this pause (the same on every machine), b = our slot, c = 1: a picture is wanted.
+ *                   The view still shows the game without the window: the picture is taken here, then the game is told
+ *                   with a press of key 240 that it may draw the window
+ *   1141 report     a = line << 16 | offset, then 20 characters: b, c hold 4 each, x y z w 3 each. Lines are "key: value";
+ *                   "p2.key: value" is about player 2 only. Lines with the same key are joined
+ *   1142 report is complete, a = lines
+ *   1143 field      a = slot, b = 1 ours | 2 can't be written in, xyzw = its rectangle in parts of the view (from the top left);
+ *                   an empty one hides it
+ *   1144 picture    a = 1 wanted, 0 not
+ *   1145 closed
+ * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field.
+ *
+ * The fields are windows of their own over the game's (Windows' edit control: any keyboard layout, caret, selection,
+ * clipboard). Every machine sends its text and picture to the host (sg_net_app_send), which sends all texts to all and
+ * keeps <Desktop>\<Game> feedback\feedback.json: one entry a player and pause, written again a second after the last key.
+ * It is replaced as a whole (a temporary file, flushed, then renamed over it), so no crash leaves half of one, and what
+ * other sessions or an editor wrote stays: it is read before every write, and only entries with this session's ids change.
+ *
+ * project.json "sgpu.feedback": dir, font (a file of the project), face, color, back ("#rrggbb").
+ * SGPU_FEEDBACK_DIR: that folder instead of the Desktop (tests). SGPU_FEEDBACK_SCRIPT: "FRAME:text|FRAME:text", what a
+ * headless player types, counted from the frame the window opened; \n is a line break.
+ */
+#include "feedback.h"
+
+#include <shlobj.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-function"       /* (only its JPEG writer is used) */
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb_image_write.h"
+#pragma clang diagnostic pop
+
+#define SLOTS     4
+#define LETTERS   1000                 /* of one entry */
+#define BYTES     (LETTERS * 4 + 1)
+#define PAUSES    64                   /* of one session: later ones replace the last */
+#define LINES     128
+#define LINE      160
+#define PICTURE   1600                 /* pixels wide at most */
+
+typedef struct blob { uint8_t* data; size_t len, cap; } blob;
+
+typedef struct entry {
+    char  text[BYTES];
+    char  name[64];
+    char  file[200];                   /* the picture's, "" = none yet */
+    blob  picture;
+    bool  want;                        /* a picture */
+} entry;
+
+typedef struct pause {
+    uint32_t number;
+    char     time[32], stamp[32];      /* 2026-12-25 23:40:12, and as a part of file names */
+    uint32_t players;
+    char     lines[LINES][LINE];
+    uint32_t line_count;
+    entry    who[SLOTS];
+    bool     dirty;
+    double   write_at;
+} pause;
+
+static struct {
+    sg_game* game;
+    HWND     hwnd;
+    bool     on, open, begun;          /* (begun: `number` is a pause of this session) */
+    uint32_t slot, number;
+    wchar_t  dir[1024], project[1024];
+    char     session[40];
+    char     version[160];
+    /* our own text, and what the host last got of it */
+    char     mine[BYTES];
+    bool     want, changed, picture_sent;
+    double   send_at, again_at;
+    blob     shot;
+    char     texts[SLOTS][BYTES];      /* everybody's, as shown here */
+    char     lines[LINES][LINE];
+    pause*   pauses[PAUSES];
+    uint32_t pause_count;
+    /* windows */
+    HWND     box[SLOTS], edit[SLOTS];
+    WNDPROC  edit_proc;
+    float    rect[SLOTS][4];
+    uint32_t flags[SLOTS];
+    HFONT    font;
+    int      font_px;
+    HBRUSH   back;
+    COLORREF ink, paper;
+    wchar_t  face[64];
+    bool     filling;
+    uint32_t key_up[2];                /* frames until keys 240, 241 are let go */
+    /* headless */
+    const char* script;
+    uint32_t script_frame;
+} fb;
+
+static double now_s(void)
+{
+    static LARGE_INTEGER f;
+    LARGE_INTEGER t;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / (double)f.QuadPart;
+}
+
+static void say(const char* fmt, ...)
+{
+    char b[1400];
+    DWORD n;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (h && h != INVALID_HANDLE_VALUE) WriteFile(h, b, (DWORD)strlen(b), &n, NULL);
+    OutputDebugStringA(b);
+}
+
+static void wide(const char* s, wchar_t* out, int cap) { if (!MultiByteToWideChar(CP_UTF8, 0, s, -1, out, cap)) out[0] = 0; }
+
+/* ------------------------------------------------------------------ text buffers */
+
+static bool blob_add(blob* b, const void* data, size_t n)
+{
+    if (b->len + n + 1 > b->cap) {
+        size_t cap = (b->len + n + 1) * 3 / 2 + 256;
+        uint8_t* p = (uint8_t*)realloc(b->data, cap);
+        if (!p) return false;
+        b->data = p; b->cap = cap;
+    }
+    memcpy(b->data + b->len, data, n);
+    b->len += n;
+    b->data[b->len] = 0;
+    return true;
+}
+static void blob_str(blob* b, const char* s) { blob_add(b, s, strlen(s)); }
+static void blob_free(blob* b) { free(b->data); memset(b, 0, sizeof *b); }
+
+/* a string of the JSON file: UTF-8 stays, bytes that are none become Latin-1 letters */
+static void json_text(blob* b, const char* s)
+{
+    blob_str(b, "\"");
+    for (const uint8_t* p = (const uint8_t*)s; *p; ) {
+        char t[8];
+        if (*p == '"' || *p == '\\') { t[0] = '\\'; t[1] = (char)*p++; blob_add(b, t, 2); }
+        else if (*p == '\n') { blob_str(b, "\\n"); p++; }
+        else if (*p == '\t') { blob_str(b, "\\t"); p++; }
+        else if (*p == '\r') p++;
+        else if (*p < 32) { snprintf(t, sizeof t, "\\u%04x", *p++); blob_str(b, t); }
+        else if (*p < 128) { blob_add(b, p, 1); p++; }
+        else {
+            int n = *p >= 0xF0 && *p < 0xF8 ? 4 : *p >= 0xE0 && *p < 0xF0 ? 3 : *p >= 0xC2 && *p < 0xE0 ? 2 : 0;
+            bool ok = n > 0;
+            for (int i = 1; i < n; i++) if ((p[i] & 0xC0) != 0x80) { ok = false; break; }
+            if (ok) { blob_add(b, p, (size_t)n); p += n; }
+            else { t[0] = (char)(0xC0 | *p >> 6); t[1] = (char)(0x80 | (*p & 63)); blob_add(b, t, 2); p++; }
+        }
+    }
+    blob_str(b, "\"");
+}
+
+/* a text cut to what fits, never in the middle of a letter */
+static void take_text(char* out, const void* in, size_t len)
+{
+    if (len > BYTES - 1) len = BYTES - 1;
+    memcpy(out, in, len);
+    while (len && ((uint8_t)out[len - 1] & 0xC0) == 0x80) {
+        size_t k = len - 1;
+        while (k && ((uint8_t)out[k] & 0xC0) == 0x80) k--;
+        int n = (uint8_t)out[k] >= 0xF0 ? 4 : (uint8_t)out[k] >= 0xE0 ? 3 : 2;
+        if (k + (size_t)n == len) break;
+        len = k;
+    }
+    if (len && (uint8_t)out[len - 1] >= 0xC0) len--;
+    out[len] = 0;
+    char* o = out;
+    for (char* p = out; *p; p++) if (*p != '\r') *o++ = *p;
+    *o = 0;
+}
+
+static bool blank(const char* s) { for (; *s; s++) if ((uint8_t)*s > 32) return false; return true; }
+
+/* ------------------------------------------------------------------ the file */
+
+static bool read_file(const wchar_t* path, blob* out)
+{
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    char buf[16384];
+    DWORD n;
+    while (ReadFile(h, buf, sizeof buf, &n, NULL) && n) blob_add(out, buf, n);
+    CloseHandle(h);
+    return true;
+}
+
+/* whole or not at all: a file beside it, on the disk, then renamed over it */
+static bool write_file(const wchar_t* path, const void* data, size_t len)
+{
+    wchar_t tmp[1200];
+    _snwprintf(tmp, 1200, L"%ls.tmp", path); tmp[1199] = 0;
+    HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0;
+    bool ok = WriteFile(h, data, (DWORD)len, &n, NULL) && n == len && FlushFileBuffers(h);
+    CloseHandle(h);
+    if (ok) ok = MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    if (!ok) DeleteFileW(tmp);
+    return ok;
+}
+
+/* one value that begins at s (an object): where it ends, NULL = it doesn't */
+static const char* json_end(const char* s)
+{
+    int depth = 0;
+    bool in = false;
+    for (; *s; s++) {
+        if (in) { if (*s == '\\' && s[1]) s++; else if (*s == '"') in = false; continue; }
+        if (*s == '"') in = true;
+        else if (*s == '{' || *s == '[') depth++;
+        else if (*s == '}' || *s == ']') { if (--depth == 0) return s + 1; if (depth < 0) return NULL; }
+    }
+    return NULL;
+}
+
+/* the entries that are in the file already, without this session's. false: it is no list of entries */
+static bool old_entries(const blob* file, blob* out, uint32_t* count)
+{
+    const char* s = (const char*)file->data;
+    if (!s) return true;
+    if (!strncmp(s, "\xEF\xBB\xBF", 3)) s += 3;
+    while (*s && (uint8_t)*s <= 32) s++;
+    if (!*s) return true;
+    if (*s++ != '[') return false;
+    char ours[64];
+    snprintf(ours, sizeof ours, "\"%s-", fb.session);
+    for (;;) {
+        while (*s && ((uint8_t)*s <= 32 || *s == ',')) s++;
+        if (*s == ']') return true;
+        if (*s != '{') return false;
+        const char* e = json_end(s);
+        if (!e) return false;
+        /* (ours are known by their id, the first thing in them) */
+        const char* id = strstr(s, "\"id\"");
+        const char* v = id && id < e ? strchr(id + 4, '"') : NULL;
+        if (!(v && v < e && !strncmp(v, ours, strlen(ours)))) {
+            blob_str(out, *count ? ",\n" : "");
+            blob_add(out, s, (size_t)(e - s));
+            (*count)++;
+        }
+        s = e;
+    }
+}
+
+/* the report's lines about one player (who 0..3) or about the whole game (-1), as the inside of an object */
+static void json_lines(blob* b, const pause* p, int who, const char* indent)
+{
+    bool first = true;
+    for (uint32_t i = 0; i < p->line_count; i++) {
+        const char* s = p->lines[i];
+        int of = -1;
+        if (s[0] == 'p' && s[1] >= '0' && s[1] <= '9' && s[2] == '.') { of = s[1] - '0'; s += 3; }
+        if (of != who || !*s) continue;
+        const char* colon = strstr(s, ": ");
+        if (!colon) continue;
+        size_t kn = (size_t)(colon - s);
+        /* a key that was there before took this line along */
+        bool seen = false;
+        for (uint32_t k = 0; k < i && !seen; k++) seen = !strncmp(p->lines[k], p->lines[i], (size_t)(colon + 2 - p->lines[i]));
+        if (seen) continue;
+        char key[LINE];
+        snprintf(key, sizeof key, "%.*s", (int)kn, s);
+        blob value = { 0 };
+        for (uint32_t k = i; k < p->line_count; k++) {
+            if (strncmp(p->lines[k], p->lines[i], (size_t)(colon + 2 - p->lines[i]))) continue;
+            if (value.len) blob_str(&value, ", ");
+            blob_str(&value, p->lines[k] + (colon + 2 - p->lines[i]));
+        }
+        blob_str(b, first ? "\n" : ",\n"); blob_str(b, indent);
+        json_text(b, key); blob_str(b, ": "); json_text(b, value.data ? (const char*)value.data : "");
+        blob_free(&value);
+        first = false;
+    }
+}
+
+static bool write_pauses(void)
+{
+    /* pictures first, so that no entry names one that isn't there */
+    CreateDirectoryW(fb.dir, NULL);
+    for (uint32_t n = 0; n < fb.pause_count; n++) {
+        pause* p = fb.pauses[n];
+        if (!p->dirty) continue;
+        for (int w = 0; w < SLOTS; w++) {
+            entry* e = &p->who[w];
+            wchar_t path[1300], file[200];
+            bool keep = e->want && e->picture.len && !blank(e->text);
+            if (keep && !e->file[0]) {
+                char name[64];
+                int k = 0;
+                for (const char* c = e->name; *c && k < 40; c++) if (!strchr("<>:\"/\\|?*", *c) && (uint8_t)*c >= 32) name[k++] = *c;
+                name[k] = 0;
+                snprintf(e->file, sizeof e->file, "%s %d %s.jpg", p->stamp, w + 1, name);
+                wide(e->file, file, 200);
+                _snwprintf(path, 1300, L"%ls\\%ls", fb.dir, file); path[1299] = 0;
+                if (!write_file(path, e->picture.data, e->picture.len)) { e->file[0] = 0; return false; }
+            } else if (!keep && e->file[0]) {
+                wide(e->file, file, 200);
+                _snwprintf(path, 1300, L"%ls\\%ls", fb.dir, file); path[1299] = 0;
+                DeleteFileW(path);
+                e->file[0] = 0;
+            }
+        }
+    }
+    wchar_t path[1300];
+    _snwprintf(path, 1300, L"%ls\\feedback.json", fb.dir); path[1299] = 0;
+    blob file = { 0 }, out = { 0 };
+    uint32_t count = 0;
+    bool there = read_file(path, &file);
+    blob_str(&out, "[\n");
+    if (there && !old_entries(&file, &out, &count)) {
+        /* somebody's own file, or a broken one: it is put aside, nothing is lost */
+        wchar_t aside[1300];
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        _snwprintf(aside, 1300, L"%ls\\feedback before %04d-%02d-%02d %02d-%02d-%02d.json", fb.dir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); aside[1299] = 0;
+        if (!MoveFileExW(path, aside, 0)) { blob_free(&file); blob_free(&out); return false; }
+        out.len = 0; count = 0;
+        blob_str(&out, "[\n");
+    }
+    blob_free(&file);
+    for (uint32_t n = 0; n < fb.pause_count; n++) {
+        pause* p = fb.pauses[n];
+        for (int w = 0; w < SLOTS; w++) {
+            entry* e = &p->who[w];
+            if (blank(e->text)) continue;
+            char t[200];
+            blob_str(&out, count++ ? ",\n" : "");
+            snprintf(t, sizeof t, "  {\n    \"id\": \"%s-%u-%d\",\n    \"time\": \"%s\",\n    \"player\": ", fb.session, p->number, w + 1, p->time); blob_str(&out, t);
+            json_text(&out, e->name[0] ? e->name : "Player");
+            blob_str(&out, ",\n    \"feedback\": "); json_text(&out, e->text);
+            blob_str(&out, ",\n    \"picture\": "); if (e->file[0]) json_text(&out, e->file); else blob_str(&out, "null");
+            snprintf(t, sizeof t, ",\n    \"players\": %u,\n    \"version\": ", p->players); blob_str(&out, t);
+            json_text(&out, fb.version);
+            blob_str(&out, ",\n    \"game\": {"); json_lines(&out, p, -1, "      "); blob_str(&out, "\n    }");
+            blob_str(&out, ",\n    \"me\": {"); json_lines(&out, p, w, "      "); blob_str(&out, "\n    }\n  }");
+        }
+    }
+    blob_str(&out, "\n]\n");
+    bool ok = write_file(path, out.data, out.len);
+    blob_free(&out);
+    if (ok) for (uint32_t n = 0; n < fb.pause_count; n++) fb.pauses[n]->dirty = false;
+    return ok;
+}
+
+/* ------------------------------------------------------------------ the host's book of pauses */
+
+static int role(uint32_t* local)
+{
+    sg_net_info i = { .size = sizeof i };
+    if (sg_net_get_info(fb.game, &i) != SG_OK) return 0;
+    if (local) *local = i.local_slot;
+    return i.state == SG_NET_STATE_CONNECTED || i.role == 1 ? i.role : 0;
+}
+
+static pause* book(uint32_t number)
+{
+    for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->number == number) return fb.pauses[n];
+    return NULL;
+}
+
+static void name_of(uint32_t slot, char* out, size_t cap)
+{
+    sg_net_player_info i = { .size = sizeof i };
+    if (sg_net_player_info_get(fb.game, slot, &i) == SG_OK && i.connected && i.name[0]) { snprintf(out, cap, "%s", i.name); return; }
+    if (!out[0]) snprintf(out, cap, "Player %u", slot + 1);
+}
+
+static pause* begin(uint32_t number)
+{
+    pause* p = book(number);
+    if (p) return p;
+    p = (pause*)calloc(1, sizeof *p);
+    if (!p) return NULL;
+    if (fb.pause_count == PAUSES) {      /* (the oldest is in the file, but could no longer change) */
+        if (fb.pauses[PAUSES - 1]->dirty) write_pauses();
+        pause* last = fb.pauses[PAUSES - 1];
+        for (int w = 0; w < SLOTS; w++) blob_free(&last->who[w].picture);
+        free(last);
+        fb.pause_count--;
+    }
+    fb.pauses[fb.pause_count++] = p;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    p->number = number;
+    snprintf(p->time, sizeof p->time, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    snprintf(p->stamp, sizeof p->stamp, "%04d-%02d-%02d %02d-%02d-%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    for (int w = 0; w < SLOTS; w++) p->who[w].want = true;
+    return p;
+}
+
+/* something of slot's entry is new: written a second later, so not at every letter */
+static void touch(pause* p, uint32_t slot)
+{
+    name_of(slot, p->who[slot].name, sizeof p->who[slot].name);
+    if (!p->dirty) p->write_at = now_s() + 1.0;
+    p->dirty = true;
+}
+
+static uint32_t player_count(void)
+{
+    uint32_t n = 0;
+    for (uint32_t s = 0; s < SLOTS; s++) {
+        sg_net_player_info i = { .size = sizeof i };
+        if (sg_net_player_info_get(fb.game, s, &i) == SG_OK && i.connected) n++;
+    }
+    return n ? n : 1;
+}
+
+/* ------------------------------------------------------------------ over the network
+ * type (1 text, 2 picture), slot, wants a picture, 0, number of the pause (little endian), then the text or the JPEG */
+
+static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, const void* data, size_t len)
+{
+    uint8_t* m = (uint8_t*)malloc(8 + len);
+    if (!m) return;
+    m[0] = type; m[1] = slot; m[2] = want; m[3] = 0;
+    for (int i = 0; i < 4; i++) m[4 + i] = (uint8_t)(fb.number >> (8 * i));
+    if (len) memcpy(m + 8, data, len);
+    if (sg_net_app_send(fb.game, to, m, (uint32_t)(8 + len)) != SG_OK) say("[warn] feedback: %u bytes were not sent: %s\n", (unsigned)(8 + len), sg_last_error());
+    free(m);
+}
+
+static void show_text(uint32_t slot);
+
+static void receive(void)
+{
+    uint32_t from, len;
+    while ((len = sg_net_app_recv(fb.game, &from, NULL, 0)) > 0) {
+        uint8_t* m = (uint8_t*)malloc(len);
+        if (!m) return;
+        sg_net_app_recv(fb.game, &from, m, len);
+        if (len >= 8) {
+            uint32_t number = m[4] | (uint32_t)m[5] << 8 | (uint32_t)m[6] << 16 | (uint32_t)m[7] << 24;
+            if (role(NULL) == 1) {
+                /* the host knows who it is from: what the message says about that doesn't count */
+                pause* p = from && from < SLOTS ? book(number) : NULL;
+                if (p) {
+                    entry* e = &p->who[from];
+                    char text[BYTES];
+                    if (m[0] == 1) {
+                        take_text(text, m + 8, len - 8);
+                        bool want = m[2] != 0;
+                        if (strcmp(text, e->text) || want != e->want) {
+                            bool type = strcmp(text, e->text) != 0;
+                            snprintf(e->text, sizeof e->text, "%s", text);
+                            e->want = want;
+                            touch(p, from);
+                            if (type && number == fb.number) { snprintf(fb.texts[from], BYTES, "%s", text); show_text(from); fb.send_at = 0; fb.changed = true; }
+                        }
+                    } else if (m[0] == 2 && len > 10 && m[8] == 0xFF && m[9] == 0xD8) {
+                        e->picture.len = 0;
+                        blob_add(&e->picture, m + 8, len - 8);
+                        touch(p, from);
+                    }
+                }
+            } else if (m[0] == 1 && m[1] < SLOTS && m[1] != fb.slot && number == fb.number) {
+                char text[BYTES];
+                take_text(text, m + 8, len - 8);
+                if (strcmp(text, fb.texts[m[1]])) { snprintf(fb.texts[m[1]], BYTES, "%s", text); show_text(m[1]); }
+            }
+        }
+        free(m);
+    }
+}
+
+/* our text and picture where they belong, at most seven times a second; everything again every second, for who came late */
+static void pass_on(void)
+{
+    double t = now_s();
+    int r = role(NULL);
+    bool again = fb.open && t >= fb.again_at;
+    if ((!fb.changed || t < fb.send_at) && !again) return;
+    bool changed = fb.changed;
+    fb.changed = false;
+    fb.send_at = t + 0.15;
+    fb.again_at = t + 1.0;
+    if (r == 2) {
+        send_part(0, 1, (uint8_t)fb.slot, fb.want, fb.mine, strlen(fb.mine));
+        if (fb.want && !fb.picture_sent && fb.shot.len) { fb.picture_sent = true; send_part(0, 2, (uint8_t)fb.slot, 1, fb.shot.data, fb.shot.len); }
+        return;
+    }
+    pause* p = book(fb.number);
+    if (p && fb.slot < SLOTS) {
+        entry* e = &p->who[fb.slot];
+        if (changed && (strcmp(e->text, fb.mine) || e->want != fb.want)) {
+            snprintf(e->text, sizeof e->text, "%s", fb.mine);
+            e->want = fb.want;
+            touch(p, fb.slot);
+        }
+    }
+    if (r == 1 && fb.open)
+        for (uint32_t s = 0; s < SLOTS; s++) if (fb.texts[s][0] || changed || again) send_part(-1, 1, (uint8_t)s, 0, fb.texts[s], strlen(fb.texts[s]));
+}
+
+/* ------------------------------------------------------------------ the picture */
+
+static void jpg_bytes(void* user, void* data, int size) { blob_add((blob*)user, data, (size_t)size); }
+
+static void take_picture(sg_view* view, uint32_t w, uint32_t h)
+{
+    fb.shot.len = 0;
+    if (!view || !w || !h) return;
+    uint8_t* px = (uint8_t*)malloc((size_t)w * h * 4);
+    if (!px) return;
+    if (sg_view_read_pixels(view, px, (size_t)w * h * 4) == SG_OK) {
+        uint32_t ow = w > PICTURE ? PICTURE : w, oh = (uint32_t)((uint64_t)h * ow / w);
+        uint8_t* small = (uint8_t*)malloc((size_t)ow * (oh ? oh : 1) * 3);
+        if (small && oh) {
+            for (uint32_t y = 0; y < oh; y++)
+                for (uint32_t x = 0; x < ow; x++) {
+                    /* every pixel it covers counts the same */
+                    uint32_t x0 = (uint32_t)((uint64_t)x * w / ow), x1 = (uint32_t)((uint64_t)(x + 1) * w / ow), y0 = (uint32_t)((uint64_t)y * h / oh), y1 = (uint32_t)((uint64_t)(y + 1) * h / oh);
+                    uint32_t sum[3] = { 0 }, n = 0;
+                    for (uint32_t b = y0; b < (y1 > y0 ? y1 : y0 + 1); b++)
+                        for (uint32_t a = x0; a < (x1 > x0 ? x1 : x0 + 1); a++, n++)
+                            for (int c = 0; c < 3; c++) sum[c] += px[((size_t)b * w + a) * 4 + (size_t)c];
+                    for (int c = 0; c < 3; c++) small[((size_t)y * ow + x) * 3 + (size_t)c] = (uint8_t)(sum[c] / n);
+                }
+            for (int q = 88; q >= 40; q -= 16) {       /* (a message holds a megabyte) */
+                fb.shot.len = 0;
+                stbi_write_jpg_to_func(jpg_bytes, &fb.shot, (int)ow, (int)oh, 3, small, q);
+                if (fb.shot.len < 900000) break;
+            }
+        }
+        free(small);
+    } else say("[warn] feedback: no picture: %s\n", sg_last_error());
+    free(px);
+}
+
+/* ------------------------------------------------------------------ the text fields */
+
+static void press(int which) { sg_input_key(fb.game, 240u + (uint32_t)which, 1); fb.key_up[which] = 3; }
+
+static void read_mine(void)
+{
+    HWND e = fb.slot < SLOTS ? fb.edit[fb.slot] : NULL;
+    if (!e) return;
+    int n = GetWindowTextLengthW(e);
+    wchar_t* w = (wchar_t*)malloc(((size_t)n + 1) * sizeof *w);
+    char* u = (char*)malloc(((size_t)n + 1) * 4);
+    if (w && u) {
+        GetWindowTextW(e, w, n + 1);
+        int k = WideCharToMultiByte(CP_UTF8, 0, w, -1, u, (n + 1) * 4, NULL, NULL);
+        take_text(fb.mine, u, k > 0 ? (size_t)k - 1 : 0);
+        snprintf(fb.texts[fb.slot], BYTES, "%s", fb.mine);
+        fb.changed = true;
+    }
+    free(w); free(u);
+}
+
+static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
+        if (wp == VK_F6 || wp == VK_ESCAPE) { if (!(lp & (1 << 30))) press(1); return 0; }
+        if (wp == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+    }
+    if (msg == WM_CHAR && (wp == 27 || wp == 1 || wp == 127)) return 0;        /* Escape, Ctrl+A, Ctrl+Backspace leave no letter */
+    return CallWindowProcW(fb.edit_proc, h, msg, wp, lp);
+}
+
+static LRESULT CALLBACK box_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_ERASEBKGND: { RECT r; GetClientRect(h, &r); FillRect((HDC)wp, &r, fb.back); return 1; }
+    case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC:
+        SetTextColor((HDC)wp, fb.ink); SetBkColor((HDC)wp, fb.paper);
+        return (LRESULT)fb.back;
+    case WM_COMMAND:
+        if (HIWORD(wp) == EN_CHANGE && !fb.filling && fb.slot < SLOTS && (HWND)lp == fb.edit[fb.slot]) read_mine();
+        return 0;
+    case WM_CLOSE: return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+static void show_text(uint32_t slot)
+{
+    if (slot >= SLOTS || !fb.edit[slot]) return;
+    size_t n = strlen(fb.texts[slot]);
+    wchar_t* w = (wchar_t*)malloc((n * 2 + 1) * sizeof *w);
+    wchar_t* t = (wchar_t*)malloc((n + 1) * sizeof *t);
+    if (w && t) {
+        wide(fb.texts[slot], t, (int)n + 1);
+        size_t k = 0;
+        for (wchar_t* p = t; *p; p++) { if (*p == L'\n') w[k++] = L'\r'; w[k++] = *p; }
+        w[k] = 0;
+        fb.filling = true;
+        SetWindowTextW(fb.edit[slot], w);
+        SendMessageW(fb.edit[slot], EM_SETSEL, k, k);
+        SendMessageW(fb.edit[slot], EM_SCROLLCARET, 0, 0);
+        fb.filling = false;
+    }
+    free(w); free(t);
+}
+
+static void hide_fields(void)
+{
+    for (int s = 0; s < SLOTS; s++) {
+        if (fb.box[s]) DestroyWindow(fb.box[s]);
+        fb.box[s] = fb.edit[s] = NULL;
+        memset(fb.rect[s], 0, sizeof fb.rect[s]);
+    }
+}
+
+/* over the game's window, where the game drew their frames: they move along with it */
+static void place_fields(void)
+{
+    if (!fb.hwnd || !fb.open) return;
+    RECT c;
+    POINT at = { 0, 0 };
+    GetClientRect(fb.hwnd, &c);
+    ClientToScreen(fb.hwnd, &at);
+    int px = (int)(c.bottom * 0.0255f);
+    if (px < 13) px = 13;
+    if (px != fb.font_px) {
+        if (fb.font) DeleteObject(fb.font);
+        fb.font_px = px;
+        fb.font = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, fb.face);
+        for (int s = 0; s < SLOTS; s++) if (fb.edit[s]) SendMessageW(fb.edit[s], WM_SETFONT, (WPARAM)fb.font, TRUE);
+    }
+    for (uint32_t s = 0; s < SLOTS; s++) {
+        const float* r = fb.rect[s];
+        int x = at.x + (int)(r[0] * (float)c.right), y = at.y + (int)(r[1] * (float)c.bottom), w = (int)(r[2] * (float)c.right), h = (int)(r[3] * (float)c.bottom);
+        if (w < 8 || h < 8) { if (fb.box[s]) { DestroyWindow(fb.box[s]); fb.box[s] = fb.edit[s] = NULL; } continue; }
+        bool fresh = !fb.box[s];
+        if (fresh) {
+            fb.box[s] = CreateWindowExW(WS_EX_TOOLWINDOW, L"SgpuFeedback", L"Feedback", WS_POPUP | WS_CLIPCHILDREN, x, y, w, h, fb.hwnd, NULL, GetModuleHandleW(NULL), NULL);
+            if (!fb.box[s]) { say("[warn] feedback: no text field (%lu)\n", GetLastError()); continue; }
+            fb.edit[s] = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 0, 0, w, h, fb.box[s], NULL, GetModuleHandleW(NULL), NULL);
+            fb.edit_proc = (WNDPROC)SetWindowLongPtrW(fb.edit[s], GWLP_WNDPROC, (LONG_PTR)edit_proc);
+            SendMessageW(fb.edit[s], WM_SETFONT, (WPARAM)fb.font, FALSE);
+            SendMessageW(fb.edit[s], EM_SETLIMITTEXT, LETTERS, 0);
+            show_text(s);
+        }
+        RECT now;
+        GetWindowRect(fb.box[s], &now);
+        if (fresh || now.left != x || now.top != y || now.right - now.left != w || now.bottom - now.top != h) {
+            SetWindowPos(fb.box[s], NULL, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+            MoveWindow(fb.edit[s], 0, 0, w, h, TRUE);
+        }
+        BOOL locked = (fb.flags[s] & 1) == 0 || (fb.flags[s] & 2) != 0;
+        if (((GetWindowLongW(fb.edit[s], GWL_STYLE) & ES_READONLY) != 0) != (locked != 0)) SendMessageW(fb.edit[s], EM_SETREADONLY, (WPARAM)locked, 0);
+        /* (somebody else may have opened the window while this player is in another program: then the keyboard stays there) */
+        if (fresh && (fb.flags[s] & 1) && GetForegroundWindow() == fb.hwnd) SetFocus(fb.edit[s]);
+    }
+}
+
+bool fb_key(UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (!fb.on || !fb.open) return false;
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) {
+        if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) return false;
+        if (wp == VK_F6 || wp == VK_ESCAPE) { if (!(lp & (1 << 30))) press(1); return true; }
+        fb_refocus();
+        return true;
+    }
+    if (msg == WM_CHAR) { if (fb.slot < SLOTS && fb.edit[fb.slot] && wp >= 32) PostMessageW(fb.edit[fb.slot], WM_CHAR, wp, lp); return true; }
+    return msg == WM_KEYUP || msg == WM_SYSKEYUP ? wp != VK_F6 : false;
+}
+
+void fb_refocus(void) { if (fb.on && fb.open && fb.slot < SLOTS && fb.edit[fb.slot]) SetFocus(fb.edit[fb.slot]); }
+
+/* ------------------------------------------------------------------ events and frames */
+
+static void open_window(const sg_event* e, sg_view* view, uint32_t w, uint32_t h)
+{
+    /* (a machine that guessed the pause and was put right by the host may open the same one twice: nothing written is lost) */
+    bool again = fb.begun && fb.number == e->a && fb.slot == e->b;
+    if (fb.open) hide_fields();
+    fb.open = fb.begun = true;
+    fb.number = e->a;
+    fb.slot = e->b;
+    fb.want = e->c != 0;
+    fb.changed = true;
+    fb.send_at = fb.again_at = 0;
+    if (again) { press(0); return; }
+    fb.mine[0] = 0;
+    memset(fb.texts, 0, sizeof fb.texts);
+    memset(fb.lines, 0, sizeof fb.lines);
+    fb.picture_sent = false;
+    fb.script_frame = 0;
+    take_picture(view, w, h);           /* always: the switch may be turned on later */
+    if (role(NULL) != 2) {
+        pause* p = begin(fb.number);
+        if (p) {
+            p->players = player_count();
+            for (uint32_t s = 0; s < SLOTS; s++) name_of(s, p->who[s].name, sizeof p->who[s].name);
+            if (fb.slot < SLOTS) { entry* me = &p->who[fb.slot]; me->want = fb.want; me->picture.len = 0; blob_add(&me->picture, fb.shot.data ? fb.shot.data : (const uint8_t*)"", fb.shot.len); }
+        }
+    }
+    say("[info] feedback: open (%u), picture %u bytes\n", fb.number, (unsigned)fb.shot.len);
+    press(0);
+}
+
+void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
+{
+    if (!fb.on) return;
+    if (e->type == 1140u) open_window(e, view, width, height);
+    else if (e->type == 1141u) {
+        uint32_t line = e->a >> 16, at = e->a & 0xFFFF;
+        if (line >= LINES || at + 20 >= LINE) return;
+        char* t = fb.lines[line] + at;
+        for (int i = 0; i < 4; i++) { t[i] = (char)(e->b >> (8 * i)); t[4 + i] = (char)(e->c >> (8 * i)); }
+        const float f[4] = { e->x, e->y, e->z, e->w };
+        for (int k = 0; k < 4; k++) for (int i = 0; i < 3; i++) t[8 + k * 3 + i] = (char)((uint32_t)f[k] >> (8 * i));
+    }
+    else if (e->type == 1142u) {
+        pause* p = role(NULL) != 2 ? book(fb.number) : NULL;
+        if (!p) return;
+        memcpy(p->lines, fb.lines, sizeof p->lines);
+        p->line_count = e->a < LINES ? e->a : LINES;
+        for (int w = 0; w < SLOTS; w++) if (!blank(p->who[w].text)) { touch(p, (uint32_t)w); break; }
+    }
+    else if (e->type == 1143u && e->a < SLOTS) {
+        fb.rect[e->a][0] = e->x; fb.rect[e->a][1] = e->y; fb.rect[e->a][2] = e->z; fb.rect[e->a][3] = e->w;
+        fb.flags[e->a] = e->b;
+    }
+    else if (e->type == 1144u) { if (fb.want != (e->a != 0)) { fb.want = e->a != 0; fb.changed = true; } }
+    else if (e->type == 1145u && fb.open) {
+        if (fb.hwnd) read_mine();
+        fb.changed = true; fb.send_at = 0;
+        pass_on();                      /* the last letters */
+        fb.open = false;
+        bool had = fb.hwnd && fb.slot < SLOTS && fb.edit[fb.slot] && GetFocus() == fb.edit[fb.slot];
+        hide_fields();
+        if (had) SetFocus(fb.hwnd);
+        for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0;
+        say("[info] feedback: closed (%u)\n", fb.number);
+    }
+}
+
+/* SGPU_FEEDBACK_SCRIPT: what a headless player types */
+static void run_script(void)
+{
+    if (!fb.script || !fb.open) return;
+    fb.script_frame++;
+    for (const char* s = fb.script; s && *s; ) {
+        const char* end = strchr(s, '|');
+        size_t n = end ? (size_t)(end - s) : strlen(s);
+        const char* colon = memchr(s, ':', n);
+        if (colon && (uint32_t)atoi(s) == fb.script_frame) {
+            char t[BYTES];
+            size_t k = 0;
+            for (const char* p = colon + 1; p < s + n && k < BYTES - 1; p++) {
+                if (*p == '\\' && p + 1 < s + n && p[1] == 'n') { t[k++] = '\n'; p++; }
+                else t[k++] = *p;
+            }
+            if (k == 4 && !memcmp(t, "DONE", 4)) press(1);
+            else { take_text(fb.mine, t, k); if (fb.slot < SLOTS) snprintf(fb.texts[fb.slot], BYTES, "%s", fb.mine); fb.changed = true; }
+        }
+        s = end ? end + 1 : NULL;
+    }
+}
+
+void fb_frame(void)
+{
+    if (!fb.on) return;
+    for (int k = 0; k < 2; k++) if (fb.key_up[k] && --fb.key_up[k] == 0) sg_input_key(fb.game, 240u + (uint32_t)k, 0);
+    receive();
+    run_script();
+    pass_on();
+    place_fields();
+    double t = now_s();
+    for (uint32_t n = 0; n < fb.pause_count; n++) {
+        if (!fb.pauses[n]->dirty || t < fb.pauses[n]->write_at) continue;
+        if (!write_pauses()) {
+            /* (an editor holds it, or the disk is full: again in a second, nothing is forgotten) */
+            for (uint32_t k = 0; k < fb.pause_count; k++) fb.pauses[k]->write_at = t + 1.0;
+            say("[warn] feedback: the file can't be written yet (%lu)\n", GetLastError());
+        }
+        break;
+    }
+}
+
+void fb_stop(void)
+{
+    if (!fb.on) return;
+    if (fb.open && fb.hwnd) read_mine();
+    if (fb.open) { fb.changed = true; fb.send_at = 0; pass_on(); }
+    bool dirty = false;
+    for (uint32_t n = 0; n < fb.pause_count; n++) dirty = dirty || fb.pauses[n]->dirty;
+    if (dirty) write_pauses();
+    hide_fields();
+    fb.on = false;
+}
+
+/* ------------------------------------------------------------------ settings */
+
+static COLORREF color_of(const char* key, COLORREF other)
+{
+    char v[32];
+    unsigned rgb;
+    if (!sg_game_project_value(fb.game, key, v, sizeof v) || v[0] != '#' || sscanf(v + 1, "%6x", &rgb) != 1) return other;
+    return RGB(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
+}
+
+/* the newest of the game's own files: which state of it this is */
+static void find_version(void)
+{
+    static const wchar_t* where[] = { L"Code\\*.gs", L"project.json" };
+    FILETIME best = { 0 };
+    for (int i = 0; i < 2; i++) {
+        wchar_t path[1200];
+        WIN32_FIND_DATAW d;
+        _snwprintf(path, 1200, L"%ls\\%ls", fb.project, where[i]); path[1199] = 0;
+        HANDLE h = FindFirstFileW(path, &d);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do if (CompareFileTime(&d.ftLastWriteTime, &best) > 0) best = d.ftLastWriteTime; while (FindNextFileW(h, &d));
+        FindClose(h);
+    }
+    SYSTEMTIME u, t = { 0 };
+    FileTimeToSystemTime(&best, &u);
+    SystemTimeToTzSpecificLocalTime(NULL, &u, &t);
+    snprintf(fb.version, sizeof fb.version, "%s, its files of %04d-%02d-%02d %02d:%02d", sg_game_name(fb.game), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+}
+
+void fb_init(sg_game* game, HWND hwnd, const char* project_dir)
+{
+    memset(&fb, 0, sizeof fb);
+    fb.game = game;
+    fb.hwnd = hwnd;
+    const char* test = getenv("SGPU_FEEDBACK_DIR");
+    if (!hwnd && !(test && test[0])) return;
+    wide(project_dir, fb.project, 1024);
+    size_t pn = wcslen(fb.project);
+    if (pn > 5 && !_wcsicmp(fb.project + pn - 5, L".json")) {      /* (a project may be named by its file) */
+        wchar_t* cut = wcsrchr(fb.project, L'\\');
+        wchar_t* other = wcsrchr(fb.project, L'/');
+        if (other > cut) cut = other;
+        if (cut) *cut = 0; else wcscpy(fb.project, L".");
+    }
+    char v[600];
+    if (test && test[0]) wide(test, fb.dir, 1024);
+    else {
+        wchar_t desk[700] = L"", name[300], raw[1024];
+        PWSTR w = NULL;
+        static const GUID desktop = { 0xB4BFCC3A, 0xDB2C, 0x424C, { 0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41 } };
+        if (SUCCEEDED(SHGetKnownFolderPath(&desktop, 0, NULL, &w)) && w) { wcsncpy(desk, w, 699); CoTaskMemFree(w); }
+        else ExpandEnvironmentStringsW(L"%USERPROFILE%\\Desktop", desk, 700);
+        if (sg_game_project_value(game, "sgpu.feedback.dir", v, sizeof v) && v[0]) { wide(v, raw, 1024); ExpandEnvironmentStringsW(raw, fb.dir, 1024); }
+        else {
+            char title[200];
+            snprintf(title, sizeof title, "%s feedback", sg_game_name(game));
+            for (char* c = title; *c; c++) if (strchr("<>:\"/\\|?*,", *c)) *c = '-';
+            wide(title, name, 300);
+            _snwprintf(fb.dir, 1024, L"%ls\\%ls", desk, name); fb.dir[1023] = 0;
+        }
+    }
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    snprintf(fb.session, sizeof fb.session, "%04d%02d%02d-%02d%02d%02d-%04lx", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetCurrentProcessId() & 0xFFFF);
+    find_version();
+    static wchar_t script[8192];
+    static char script8[24576];
+    DWORD sn = GetEnvironmentVariableW(L"SGPU_FEEDBACK_SCRIPT", script, 8192);       /* (getenv would lose letters) */
+    if (sn && sn < 8192 && WideCharToMultiByte(CP_UTF8, 0, script, -1, script8, sizeof script8, NULL, NULL)) fb.script = script8;
+    if (hwnd) {
+        fb.ink = color_of("sgpu.feedback.color", RGB(237, 231, 206));
+        fb.paper = color_of("sgpu.feedback.back", RGB(6, 17, 25));
+        fb.back = CreateSolidBrush(fb.paper);
+        wcscpy(fb.face, L"Segoe UI");
+        if (sg_game_project_value(game, "sgpu.feedback.font", v, sizeof v) && v[0]) {
+            wchar_t rel[600], path[1700];
+            wide(v, rel, 600);
+            _snwprintf(path, 1700, L"%ls\\%ls", fb.project, rel); path[1699] = 0;
+            if (AddFontResourceExW(path, FR_PRIVATE, NULL) && sg_game_project_value(game, "sgpu.feedback.face", v, sizeof v) && v[0]) wide(v, fb.face, 64);
+        }
+        WNDCLASSW c = { .lpfnWndProc = box_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuFeedback", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) };
+        RegisterClassW(&c);
+    }
+    fb.on = true;
+}
