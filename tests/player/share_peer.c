@@ -5,6 +5,7 @@
  * PEER_EVIL=<what> makes the host lie. */
 #include "../../src/player/share.c"
 #include "../../src/player/saves.c"
+#include "../../src/player/signals.c"
 
 #undef CAP
 static SOCKET g_sock;

@@ -46,6 +46,7 @@
 #include <wchar.h>
 #include "share.h"
 #include "saves.h"
+#include "signals.h"
 
 #ifndef SGPU_ENGINE_STAMP
 #define SGPU_ENGINE_STAMP 0
@@ -503,7 +504,6 @@ static struct {
     bool     at_once;                   /* the host pressed it */
     int      guests;
     double   said_anew;                 /* the word was given: this program starts anew a moment later */
-    uint32_t keys;                      /* 243.. that are down */
     struct { uint32_t ip, tag; uint16_t port; int state; double heard; } peer[8];
     book* volatile made;                /* the thread's: a new one */
     HANDLE   thread;
@@ -1527,14 +1527,6 @@ static bool start_anew(const char* join, int port)
 /* the start before was a new one because it was turned away: not again and again */
 static bool just_did(void) { const char* v = getenv("SGPU_SHARE_ANEW"); return v && GetTickCount64() - strtoull(v, NULL, 10) < 120000; }
 
-static void set_key(sg_game* game, uint32_t key, bool down)
-{
-    uint32_t bit = 1u << (key - 243u);
-    if (((H.keys & bit) != 0) == down) return;
-    H.keys ^= bit;
-    sg_input_key(game, key, down);
-}
-
 /* ---- a guest while they play: its thread */
 
 static void reach(fetch* f, const char* address)
@@ -1655,9 +1647,9 @@ static void guest_frame(sg_game* game, const sg_net_info* i, double t)
             go_back();
         }
     }
-    set_key(game, 243, G.state == S_FETCHING || G.state == S_BUILDING || G.state == S_READY);
-    set_key(game, 244, G.state == S_READY);
-    set_key(game, 245, G.anew && G.state == S_READY);
+    signal_set(game, 243, G.state == S_FETCHING || G.state == S_BUILDING || G.state == S_READY);
+    signal_set(game, 244, G.state == S_READY);
+    signal_set(game, 245, G.anew && G.state == S_READY);
 }
 
 /* ---- the host while they play */
@@ -1703,10 +1695,10 @@ static bool host_frame(sg_game* game, const sg_net_info* i, double t)
             write_whole(p, error, strlen(error));
         }
     }
-    set_key(game, 243, guests && (H.next || code == SG_CODE_COMPILING));
-    set_key(game, 244, all);
-    set_key(game, 245, H.next && H.anew);
-    set_key(game, 246, guests && code == SG_CODE_BROKEN);
+    signal_set(game, 243, guests && (H.next || code == SG_CODE_COMPILING));
+    signal_set(game, 244, all);
+    signal_set(game, 245, H.next && H.anew);
+    signal_set(game, 246, guests && code == SG_CODE_BROKEN);
     if (all && (H.anew ? H.calm == 2 : H.calm >= 1 || H.at_once)) {
         word(game, H.anew ? 2 : 1, H.next->id);
         say("[info] files: everybody has the new version: %s\n", H.anew ? "all start anew" : "swapped");

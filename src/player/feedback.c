@@ -29,6 +29,7 @@
  * headless player types, counted from the frame the window opened; \n is a line break.
  */
 #include "feedback.h"
+#include "signals.h"
 
 #include <shlobj.h>
 #include <stdio.h>
@@ -790,7 +791,7 @@ void fb_frame(void)
     for (int k = 0; k < 2; k++) if (fb.key_up[k] && --fb.key_up[k] == 0) sg_input_key(fb.game, 240u + (uint32_t)k, 0);
     run_script();
     bool filled = fb.open && !blank(fb.mine);
-    if (filled != fb.filled) { fb.filled = filled; sg_input_key(fb.game, 242u, filled); }
+    if (filled != fb.filled) { fb.filled = filled; signal_set(fb.game, 242u, filled); }
     pass_on();
     place_fields();
     double t = now_s();

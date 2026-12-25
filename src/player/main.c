@@ -56,6 +56,7 @@
 #include "feedback.h"
 #include "saves.h"
 #include "share.h"
+#include "signals.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -1041,6 +1042,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KILLFOCUS:
         if (a->game) sg_input_focus_lost(a->game);
+        signals_lost();
         a->debug_keys_down = 0;
         set_lock(a, false);
         return 0;
@@ -1423,6 +1425,7 @@ load:
                 }
                 events_total += n;
             }
+            signals_again(a->game);
             messages(a->game);
             fb_frame();
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
@@ -1573,6 +1576,7 @@ load:
                 }
                 events_total += n;
             }
+            signals_again(a->game);
             messages(a->game);
             fb_frame();
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
