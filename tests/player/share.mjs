@@ -6,7 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), exe = path.join(root, "build", "share_peer.exe");
-const c = spawnSync(path.join(root, ".toolchain/zig/zig.exe"), ["cc", "-std=c11", "-Iinclude", "-Isrc/player", "-O1", "-Wno-inconsistent-dllimport", "tests/player/share_peer.c", "-o", exe,
+// (several of these may run side by side: built only when something is newer)
+const when = p => { try { return fs.statSync(path.join(root, p)).mtimeMs; } catch { return 0; } };
+const old = when("build/share_peer.exe") < Math.max(...["tests/player/share_peer.c", "src/player/share.c", "src/player/share.h", "src/player/saves.c", "src/player/saves.h", "include/sgpu.h"].map(when));
+const c = !old ? { status: 0 } : spawnSync(path.join(root, ".toolchain/zig/zig.exe"), ["cc", "-std=c11", "-Iinclude", "-Isrc/player", "-O1", "-Wno-inconsistent-dllimport", "tests/player/share_peer.c", "-o", exe,
   "-lole32", "-lshell32", "-lws2_32", "-lbcrypt", "-lgdi32", "-luser32"], { cwd: root, encoding: "utf8" });
 if (c.status) { console.error(c.stderr); process.exit(1); }
 const only = process.argv[2], T = fs.mkdtempSync(path.join(os.tmpdir(), "agpu share ")), KEY = "0123456789abcdef", CPU = "fedcba9876543210";
