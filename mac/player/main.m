@@ -55,6 +55,8 @@ typedef struct options {
     uint32_t orientation;          /* --orientation: SG_ORIENTATION_* */
     long long suspend_at, suspend_frames;   /* --suspend-at F[:N]: suspended before frame F for N frames (headless) */
     bool baked;                    /* --baked: SG_CONTEXT_BAKED_ONLY */
+    char save_dir[1024];           /* --save-dir: where a game that keeps itself does (sg_game_save_enable); headless only with it */
+    bool no_save;                  /* --no-save: a window that neither goes on nor keeps anything */
     char data_dir[1024];           /* --data-dir: sg_set_file_system(game_root = the project, data_dir = this) */
     float frame_rate;              /* --frame-rate HZ: sg_view_set_frame_rate */
     bool realtime;          /* --realtime: headless frame f starts at f * dt wall seconds (--pace S: every S seconds) */
@@ -89,7 +91,7 @@ static void usage(void)
     printf("sgpu-player [project_dir_or_json] [--width W --height H] [--fullscreen] [--validation] [--pixels]\n"
            "            [--headless --frames N --dt seconds --screenshot out.png] [--input \"F:KEY:DOWN;F:m:DX:DY;F:p:X:Y;F:T:ID:b|m|e|c:X:Y;F:g:GX:GY:GZ;F:t:TEXT;...\"] [--scene NAME]\n"
            "            [--touch] [--display-scale S | --scale S] [--safe-area L,T,R,B] [--orientation portrait|landscape|...]\n"
-           "            [--suspend-at FRAME[:FRAMES]] [--baked] [--data-dir DIR] [--frame-rate HZ]   (phones: docs/mobile.md)\n"
+           "            [--suspend-at FRAME[:FRAMES]] [--baked] [--data-dir DIR] [--save-dir DIR | --no-save] [--frame-rate HZ]   (phones: docs/mobile.md)\n"
            "            [--realtime | --pace SECONDS]   (headless: frames keep wall-clock pace)  [--audio-capture out.wav]\n"
            "            [--assets-root DIR] [--tools DIR] [--cache DIR]\n"
            "            [--host [PORT] | --join CODE|LINK|HOST[:PORT]] [--name NAME] [--event-log FILE]   (multiplayer; --frames 0 = forever)\n"
@@ -150,6 +152,8 @@ static bool parse_args(options* o, int argc, char** argv)
             i++;
         }
         else if (!strcmp(a, "--baked")) o->baked = true;
+        else if (!strcmp(a, "--save-dir")) { if (!v) return false; snprintf(o->save_dir, sizeof o->save_dir, "%s", v); i++; }
+        else if (!strcmp(a, "--no-save")) o->no_save = true;
         else if (!strcmp(a, "--data-dir")) { if (!v) return false; snprintf(o->data_dir, sizeof o->data_dir, "%s", v); i++; }
         else if (!strcmp(a, "--frame-rate")) { if (!v) return false; o->frame_rate = (float)atof(v); i++; }
         else if (!strcmp(a, "--safe-area")) { if (!v) return false; sscanf(v, "%f,%f,%f,%f", &o->safe[0], &o->safe[1], &o->safe[2], &o->safe[3]); i++; }
@@ -446,6 +450,7 @@ static int run_headless(options* o)
     if (o->record_start >= 0 && !(getenv("SGPU_AUDIO_CAPTURE") && getenv("SGPU_AUDIO_CAPTURE")[0])) setenv("SGPU_AUDIO_CAPTURE", "/dev/null", 1);
     if (o->host_port >= 0 && !getenv("SGPU_NET_PLATFORM")) setenv("SGPU_NET_PLATFORM", "headless", 1);   /* a dedicated host */
     if (load_game(o, SG_CONTEXT_HEADLESS)) { unload(); return 1; }
+    if (o->save_dir[0] && sg_game_save_enable(g_game, o->save_dir) != SG_OK) fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
     if (sg_view_create_offscreen(g_ctx, o->width, o->height, &g_view) != SG_OK) {
         fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
         unload();
@@ -587,12 +592,46 @@ static int run_headless(options* o)
 
 /* ------------------------------------------------------------------ window */
 
+/* the project's own pointers (sgpu.h sg_game_cursor): the system draws them, so they never trail the hand. The game chooses
+   one with SG_EVENT_CURSOR; while the button is held its `down` pointer shows at once, without a round trip through the GPU */
+enum { MAX_CURSORS = 64 };
+static NSCursor* g_cursors[MAX_CURSORS];
+static int g_cursor_down[MAX_CURSORS], g_cursor_count, g_cursor, g_cursor_shown = -1;
+static bool g_button_down;
+
+static void cursors_load(void)
+{
+    sg_cursor c;
+    while (g_cursor_count < MAX_CURSORS && sg_game_cursor(g_game, (uint32_t)g_cursor_count, 0, &c) == SG_OK) {
+        NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:c.width pixelsHigh:c.height bitsPerSample:8 samplesPerPixel:4
+                                                                          hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+                                                                      bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:c.width * 4 bitsPerPixel:32];
+        for (uint32_t y = 0; y < c.height; y++) memcpy([rep bitmapData] + (size_t)y * (size_t)[rep bytesPerRow], c.rgba + (size_t)y * c.width * 4, (size_t)c.width * 4);
+        CGFloat k = c.size / (CGFloat)c.height;
+        NSImage* image = [[NSImage alloc] initWithSize:NSMakeSize(c.width * k, c.size)];
+        rep.size = image.size;
+        [image addRepresentation:rep];
+        g_cursors[g_cursor_count] = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(c.hot[0] * k, c.hot[1] * k)];
+        g_cursor_down[g_cursor_count++] = c.down;
+        sg_free(c.rgba);
+    }
+}
+
+static NSCursor* cursor_now(void)
+{
+    if (!g_cursor_count) return nil;
+    int k = g_cursor;
+    if (g_button_down && g_cursor_down[k] >= 0 && g_cursor_down[k] < g_cursor_count) k = g_cursor_down[k];
+    return g_cursors[k];
+}
+
 @interface SgView : NSView
 @end
 @implementation SgView
 - (BOOL)wantsUpdateLayer { return YES; }
 - (CALayer*)makeBackingLayer { return [CAMetalLayer layer]; }
 - (BOOL)acceptsFirstResponder { return YES; }
+- (void)resetCursorRects { NSCursor* c = cursor_now(); if (c) [self addCursorRect:self.bounds cursor:c]; else [super resetCursorRects]; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { (void)e; return YES; }
 @end
 
@@ -705,6 +744,8 @@ static int run_window(options* o)
         layer.magnificationFilter = kCAFilterNearest;
 
         if (load_game(o, 0)) { unload(); return 1; }
+        if (!o->no_save && sg_game_save_enable(g_game, o->save_dir[0] ? o->save_dir : NULL) != SG_OK) fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
+        cursors_load();
         NSString* name = [NSString stringWithUTF8String:sg_game_name(g_game)];
         if (!name.length) name = @"A&GPU";
         window.title = [name stringByAppendingString:@" — A&GPU"];
@@ -793,6 +834,7 @@ static int run_window(options* o)
                         bool down = e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeOtherMouseDown;
                         if (down && !g_locked && !o->no_lock) { set_lock(true); break; }   /* the click that takes the mouse isn't the game's */
                         int button = e.buttonNumber == 0 ? 0 : e.buttonNumber == 1 ? 1 : 2;
+                        if (button == 0) g_button_down = down;
                         sg_input_mouse_move(g_game, (float)(p.x * scale), (float)(p.y * scale));
                         sg_input_mouse_button(g_game, button, down);
                         break;
@@ -843,6 +885,24 @@ static int run_window(options* o)
                 }
                 sg_game_update(g_game, dt);
                 net_frame(o, 0, NULL);
+                {   /* what the game says to its host: which pointer; that it wants to close */
+                    sg_event evs[64];
+                    uint32_t n = 0;
+                    while (sg_game_poll_events(g_game, evs, 64, &n) == SG_OK && n) {
+                        for (uint32_t i = 0; i < n; i++) {
+                            if (evs[i].type == SG_EVENT_CURSOR && evs[i].a < (uint32_t)g_cursor_count) g_cursor = (int)evs[i].a;
+                            else if (evs[i].type == SG_EVENT_QUIT) g_running = false;
+                        }
+                        if (n < 64) break;
+                    }
+                    if (!([NSEvent pressedMouseButtons] & 1)) g_button_down = false;   /* let go outside the window */
+                    int shown = g_cursor + (g_button_down ? MAX_CURSORS : 0);
+                    if (g_cursor_count && shown != g_cursor_shown) {
+                        g_cursor_shown = shown;
+                        [window invalidateCursorRectsForView:view];
+                        if (!g_locked && !editor_is_open() && window.isKeyWindow && NSPointInRect(m, view.bounds)) [cursor_now() set];
+                    }
+                }
                 if (o->quit_after && ++frames_run >= o->quit_after) g_running = false;
                 if (sg_game_render(g_game, g_view) != SG_OK) {   /* FIFO present paces the loop */
                     fprintf(stderr, "sgpu-player: %s\n", sg_last_error());

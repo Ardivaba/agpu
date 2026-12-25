@@ -348,6 +348,8 @@ typedef struct options {
     int64_t  suspend_at, suspend_frames;
     bool     baked;
     char     data_dir[1024];
+    char     save_dir[1024];        /* --save-dir: where a game that keeps itself does (sg_game_save_enable); headless only with it */
+    bool     no_save;
     float    frame_rate;
     uint32_t width, height, frames;
     double   dt;
@@ -439,6 +441,8 @@ static bool parse_args(options* o, int argc, char** argv)
         }
         else if (!strcmp(a, "--suspend-at")) { NEED(); o->suspend_at = atoll(next); const char* c = strchr(next, ':'); o->suspend_frames = c ? atoll(c + 1) : 30; }
         else if (!strcmp(a, "--baked")) o->baked = true;
+        else if (!strcmp(a, "--save-dir")) { NEED(); snprintf(o->save_dir, sizeof o->save_dir, "%s", next); }
+        else if (!strcmp(a, "--no-save")) o->no_save = true;
         else if (!strcmp(a, "--data-dir")) { NEED(); snprintf(o->data_dir, sizeof o->data_dir, "%s", next); }
         else if (!strcmp(a, "--frame-rate")) { NEED(); o->frame_rate = (float)atof(next); }
         else if (!strcmp(a, "--headless")) o->headless = true;
@@ -909,6 +913,49 @@ static uint32_t js_key(WPARAM vk, LPARAM lp)
     }
 }
 
+/* the project's own pointers (sgpu.h sg_game_cursor), made for this window's DPI; the system draws them, so they never
+   trail the hand. The game chooses one with SG_EVENT_CURSOR; while the left button is held its `down` pointer shows */
+enum { MAX_CURSORS = 64 };
+static HCURSOR g_cursors[MAX_CURSORS];
+static int g_cursor_down[MAX_CURSORS], g_cursor_count, g_cursor;
+
+static HCURSOR cursor_now(void)
+{
+    if (!g_cursor_count) return LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    int k = g_cursor;
+    if ((GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) && g_cursor_down[k] >= 0 && g_cursor_down[k] < g_cursor_count) k = g_cursor_down[k];
+    return g_cursors[k];
+}
+
+static void cursors_load(app* a)
+{
+    HDC dc = GetDC(a->hwnd);
+    int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSY) : 96;
+    sg_cursor c;
+    while (g_cursor_count < MAX_CURSORS && sg_game_cursor(a->game, (uint32_t)g_cursor_count, 0, &c) == SG_OK) {
+        uint32_t px = (uint32_t)(c.size * (float)dpi / 96.0f + 0.5f);
+        sg_free(c.rgba);
+        if (sg_game_cursor(a->game, (uint32_t)g_cursor_count, px, &c) != SG_OK) break;
+        BITMAPV5HEADER h = { .bV5Size = sizeof h, .bV5Width = (LONG)c.width, .bV5Height = -(LONG)c.height, .bV5Planes = 1, .bV5BitCount = 32, .bV5Compression = BI_BITFIELDS,
+                             .bV5RedMask = 0x00ff0000, .bV5GreenMask = 0x0000ff00, .bV5BlueMask = 0x000000ff, .bV5AlphaMask = 0xff000000 };
+        void* bits = NULL;
+        HBITMAP color = CreateDIBSection(dc, (BITMAPINFO*)&h, DIB_RGB_COLORS, &bits, NULL, 0), mask = CreateBitmap((int)c.width, (int)c.height, 1, 1, NULL);
+        HCURSOR made = NULL;
+        if (color && mask && bits) {
+            uint8_t* d = bits;
+            for (size_t k = 0; k < (size_t)c.width * c.height; k++) { d[k * 4] = c.rgba[k * 4 + 2]; d[k * 4 + 1] = c.rgba[k * 4 + 1]; d[k * 4 + 2] = c.rgba[k * 4]; d[k * 4 + 3] = c.rgba[k * 4 + 3]; }
+            ICONINFO info = { .fIcon = FALSE, .xHotspot = (DWORD)(c.hot[0] + 0.5f), .yHotspot = (DWORD)(c.hot[1] + 0.5f), .hbmMask = mask, .hbmColor = color };
+            made = (HCURSOR)CreateIconIndirect(&info);
+        }
+        if (color) DeleteObject(color);
+        if (mask) DeleteObject(mask);
+        sg_free(c.rgba);
+        g_cursors[g_cursor_count] = made ? made : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+        g_cursor_down[g_cursor_count++] = c.down;
+    }
+    if (dc) ReleaseDC(a->hwnd, dc);
+}
+
 static void set_lock(app* a, bool on)
 {
     if (a->soft) { a->soft = false; sg_input_set_soft_cursor(a->game, 0); }
@@ -927,7 +974,7 @@ static void set_lock(app* a, bool on)
         /* the pointer comes back as an arrow in the middle of the view. While it was locked its shape was none, and a
            shape only changes on a mouse move over the window: a remote desktop client that draws the pointer itself
            (Shadow) showed nothing until then, so the shape is set and the pointer moved here. */
-        SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+        SetCursor(cursor_now());
         RECT r;
         if (GetForegroundWindow() == a->hwnd && GetClientRect(a->hwnd, &r)) {
             POINT c = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
@@ -1081,7 +1128,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT) { SetCursor(a->locked ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)); return TRUE; }
+        if (LOWORD(lp) == HTCLIENT) { SetCursor(a->locked ? NULL : cursor_now()); return TRUE; }
         break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -1217,6 +1264,8 @@ static int run(options* o)
         sg_context_destroy(a->ctx);
         return 2;
     }
+
+    if (!o->no_save && (!o->headless || o->save_dir[0]) && sg_game_save_enable(a->game, o->save_dir[0] ? o->save_dir : NULL) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
 
     /* SGPU_GEOMETRY_DEBUG=1..3 starts in an F8 virtual-geometry debug view (Clusters, LOD levels, Residency): headless captures */
     const char* geometry_debug = getenv("SGPU_GEOMETRY_DEBUG");
@@ -1421,6 +1470,7 @@ static int run(options* o)
             outf(1, "sgpu: %s\n", sg_last_error());
             return 1;
         }
+        cursors_load(a);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1519,9 +1569,17 @@ static int run(options* o)
                 for (uint32_t i = 0; i < n; i++) {
                     if (evs[i].type >= 1100u && evs[i].type < 1108u) save_event(o->project, &evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
-                    else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
+                    else if (evs[i].type == SG_EVENT_QUIT) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
+                    else if (evs[i].type == SG_EVENT_CURSOR && evs[i].a < (uint32_t)g_cursor_count) g_cursor = (int)evs[i].a;
                 }
                 events_total += n;
+            }
+            if (g_cursor_count) {   /* the pointer the game wants, or the held one of it; at once, over the picture only */
+                static HCURSOR shown;
+                HCURSOR want = cursor_now();
+                POINT p;
+                RECT cr;
+                if (want != shown && !a->locked && GetForegroundWindow() == a->hwnd && GetCursorPos(&p) && ScreenToClient(a->hwnd, &p) && GetClientRect(a->hwnd, &cr) && PtInRect(&cr, p)) { SetCursor(want); shown = want; }
             }
             if (o->frames) { if (--o->frames == 0) break; }
         }

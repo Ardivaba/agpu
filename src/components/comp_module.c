@@ -381,6 +381,7 @@ typedef struct comp_state {
     struct comp_rb_parity* rb_parity;
     sg_pipeline     rb_copy;           /* shaders/engine/net_copy.comp: an inbox's used records only */
     uint32_t        rb_parity_n, rb_parity_cap;
+    struct comp_save* save;            /* sg_game_save_enable: the game kept over restarts */
 } comp_state;
 
 #define COMP_GATE_BYTES        4096u
@@ -5642,6 +5643,9 @@ static void free_types(comp_state* st, comp_rt* types, uint32_t count, bool defe
 static void comp_destroy(sg_game* game, void* state);
 static bool values_release(comp_state* st, bool wait);
 static bool anim_debug_release(comp_state* st);
+static void save_begin_frame(comp_state* st);
+static void save_update(comp_state* st, double dt);
+static void save_close(comp_state* st);
 static sg_result comp_start(comp_state* st, const st_project* proj, void** state);
 
 static sg_result comp_create(sg_game* game, const cJSON* project, void** state)
@@ -5756,6 +5760,7 @@ static void comp_destroy(sg_game* game, void* state)
         free(j->used);
         free(j);
     }
+    save_close(st);      /* the last word on where the game is, while its buffers are there */
     pending_abort(st);   /* a progressive load still compiling: wait for its workers, drop what they made */
     vkDeviceWaitIdle(st->ctx->device);
     anim_debug_release(st);
@@ -6259,6 +6264,7 @@ static void comp_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     /* instances of a type left uncompiled (compile only what the scene uses): here as in comp_update, for the same loop */
     if (st->reload && st->reload->lazy) reload_poll(st, false);
     else if (st->lazy_pending && !st->reload && !st->pending) lazy_reload(st);
+    save_begin_frame(st);
 }
 
 static void comp_pre_tick(sg_game* game, void* state, VkCommandBuffer cmd, uint64_t tick)
@@ -6357,6 +6363,7 @@ static void comp_update(sg_game* game, void* state, double dt)
     comp_state* st = state;
     if (st->msg_on && !sg_game_is_editing(game)) messages_collect(st);
     audio_collect(st, dt);
+    save_update(st, dt);
     /* a progressive load: the types whose programs finished go live; reloads wait for it */
     if (st->pending) { pending_poll(st); if (st->pending) return; }
     if (reload_poll(st, false)) return;   /* a background reload is compiling: the loaded version keeps running */
@@ -8099,4 +8106,392 @@ SG_API sg_result sg_game_component_values_poll(sg_game* game, uint32_t entity_id
     *out_json = cJSON_PrintUnformatted(arr);
     cJSON_Delete(arr);
     return *out_json ? SG_OK : sg_fail(SG_ERROR, "out of memory");
+}
+
+/* ------------------------------------------------------------------ sgpu.h: a game kept over restarts (sg_game_save_enable)
+ *
+ * File: "SGSV", format 1, the project's version, section count; then per type: name, instance count, field count, the
+ * fields (name, byte size), the instances' (entity, ordinal), and for each instance its fields' bytes one after another.
+ * Strings are a u32 length and the bytes. */
+
+typedef struct save_part { uint32_t type, count, offset, loffset; uint64_t layout; uint32_t* ents; } save_part;
+struct comp_save {
+    char            path[1200], resumed_type[64], resumed_field[64];
+    char            skip[16][64];
+    uint32_t        skip_count, version, frames, resumed_at;
+    double          every, acc;
+    uint8_t*        file; size_t file_size;      /* read at enable, until it is put back */
+    bool            applied;
+    sg_buffer       buf;
+    VkCommandBuffer cmd;
+    uint64_t        value;
+    bool            pending;
+    save_part*      parts; uint32_t part_count;
+};
+
+static bool save_field(const comp_field* fl)
+{
+    return (fl->state || fl->local) && !fl->property && !fl->buffer && !fl->shared && !fl->type->texture && strncmp(fl->name, "sg", 2) != 0;
+}
+
+static bool save_type(const struct comp_save* s, const comp_rt* rt)
+{
+    if (!rt->count || !rt->ents || !rt->buf.buffer || rt->f.cpu || rt->f.mixed) return false;
+    for (uint32_t k = 0; k < s->skip_count; k++) if (!strcmp(s->skip[k], rt->f.name)) return false;
+    for (uint32_t k = 0; k < rt->f.field_count; k++) if (save_field(&rt->f.fields[k])) return true;
+    return false;
+}
+
+static void save_parts_free(struct comp_save* s)
+{
+    for (uint32_t k = 0; k < s->part_count; k++) free(s->parts[k].ents);
+    free(s->parts);
+    s->parts = NULL;
+    s->part_count = 0;
+}
+
+static bool save_release(comp_state* st, bool wait)
+{
+    struct comp_save* s = st->save;
+    if (!s->cmd) return true;
+    if (wait) sg_timeline_wait(st->ctx, s->value);
+    else if (!sg_timeline_reached(st->ctx, s->value)) return false;
+    sg_cmd_sets_free(st->ctx, s->cmd);
+    vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &s->cmd);
+    s->cmd = VK_NULL_HANDLE;
+    return true;
+}
+
+/* copies every kept type's records on a command buffer of its own */
+static bool save_capture(comp_state* st)
+{
+    struct comp_save* s = st->save;
+    save_parts_free(s);
+    s->parts = calloc(st->type_count ? st->type_count : 1, sizeof *s->parts);
+    if (!s->parts) return false;
+    VkDeviceSize bytes = 0;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        if (!save_type(s, rt)) continue;
+        save_part* p = &s->parts[s->part_count];
+        p->ents = malloc((size_t)rt->count * 4);
+        if (!p->ents) return false;
+        memcpy(p->ents, rt->ents, (size_t)rt->count * 4);
+        p->type = t; p->count = rt->count; p->layout = rt->f.layout_hash;
+        p->offset = (uint32_t)bytes;
+        bytes += ((VkDeviceSize)rt->count * rt->f.struct_size + 15u) & ~(VkDeviceSize)15u;
+        p->loffset = UINT32_MAX;
+        if (rt->f.local_size && rt->lbuf.buffer) {
+            p->loffset = (uint32_t)bytes;
+            bytes += ((VkDeviceSize)rt->count * rt->f.local_size + 15u) & ~(VkDeviceSize)15u;
+        }
+        s->part_count++;
+    }
+    if (!s->part_count) return false;
+    if (s->buf.size < bytes) {
+        sg_buffer_destroy(st->ctx, &s->buf);
+        if (sg_buffer_create(st->ctx, bytes, 0, SG_MEM_READBACK, &s->buf) != SG_OK) return false;
+    }
+    VkCommandBufferAllocateInfo ai = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = st->ctx->immediate_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1,
+    };
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    if (vkAllocateCommandBuffers(st->ctx->device, &ai, &cmd) != VK_SUCCESS) return false;
+    if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) { vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd); return false; }
+    sg_cmd_sets_begin(st->ctx, cmd);
+    sg_cmd_barrier(cmd);
+    for (uint32_t k = 0; k < s->part_count; k++) {
+        comp_rt* rt = &st->types[s->parts[k].type];
+        VkBufferCopy c = { 0, s->parts[k].offset, (VkDeviceSize)rt->count * rt->f.struct_size };
+        vkCmdCopyBuffer(cmd, rt->buf.buffer, s->buf.buffer, 1, &c);
+        if (s->parts[k].loffset == UINT32_MAX) continue;
+        VkBufferCopy l = { 0, s->parts[k].loffset, (VkDeviceSize)rt->count * rt->f.local_size };
+        vkCmdCopyBuffer(cmd, rt->lbuf.buffer, s->buf.buffer, 1, &l);
+    }
+    if (vkEndCommandBuffer(cmd) != VK_SUCCESS || sg_submit(st->ctx, cmd, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, &s->value) != SG_OK) {
+        sg_cmd_sets_free(st->ctx, cmd);
+        vkFreeCommandBuffers(st->ctx->device, st->ctx->immediate_pool, 1, &cmd);
+        return false;
+    }
+    s->cmd = cmd;
+    s->pending = true;
+    return true;
+}
+
+typedef struct save_out { uint8_t* data; size_t size, cap; bool bad; } save_out;
+static void out_bytes(save_out* o, const void* p, size_t n)
+{
+    if (o->bad) return;
+    if (o->size + n > o->cap) {
+        size_t cap = o->cap ? o->cap : 1u << 16;
+        while (cap < o->size + n) cap *= 2;
+        uint8_t* d = realloc(o->data, cap);
+        if (!d) { o->bad = true; return; }
+        o->data = d; o->cap = cap;
+    }
+    memcpy(o->data + o->size, p, n);
+    o->size += n;
+}
+static void out_u32(save_out* o, uint32_t v) { out_bytes(o, &v, 4); }
+static void out_str(save_out* o, const char* s) { uint32_t n = (uint32_t)strlen(s); out_u32(o, n); out_bytes(o, s, n); }
+
+/* the finished copy into the file */
+static void save_store(comp_state* st, bool durable)
+{
+    struct comp_save* s = st->save;
+    s->pending = false;
+    const uint8_t* base = s->buf.mapped;
+    if (!base) return;
+    VkMappedMemoryRange range = { .sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, .memory = s->buf.memory, .offset = 0, .size = VK_WHOLE_SIZE };
+    vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
+    save_out o = { 0 };
+    out_bytes(&o, "SGSV", 4);
+    out_u32(&o, 1); out_u32(&o, s->version); out_u32(&o, s->part_count);
+    for (uint32_t k = 0; k < s->part_count; k++) {
+        const save_part* p = &s->parts[k];
+        if (p->type >= st->type_count || st->types[p->type].f.layout_hash != p->layout) { free(o.data); return; }   /* reloaded meanwhile: the next one */
+        const comp_file* f = &st->types[p->type].f;
+        uint32_t fields = 0;
+        for (uint32_t q = 0; q < f->field_count; q++) fields += save_field(&f->fields[q]);
+        out_str(&o, f->name); out_u32(&o, p->count); out_u32(&o, fields);
+        for (uint32_t q = 0; q < f->field_count; q++) if (save_field(&f->fields[q])) { out_str(&o, f->fields[q].name); out_u32(&o, f->fields[q].size); }
+        for (uint32_t i = 0; i < p->count; i++) {
+            uint32_t ordinal = 0;
+            for (uint32_t b = 0; b < i; b++) ordinal += p->ents[b] == p->ents[i];
+            out_u32(&o, p->ents[i]); out_u32(&o, ordinal);
+        }
+        for (uint32_t i = 0; i < p->count; i++)
+            for (uint32_t q = 0; q < f->field_count; q++) {
+                const comp_field* fl = &f->fields[q];
+                if (!save_field(fl)) continue;
+                static const uint8_t zero[16];
+                if (fl->local && p->loffset == UINT32_MAX) { for (uint32_t z = 0; z < fl->size; z += 4) out_bytes(&o, zero, 4); continue; }
+                out_bytes(&o, base + (fl->local ? p->loffset + (size_t)i * f->local_size : p->offset + (size_t)i * f->struct_size) + fl->offset, fl->size);
+            }
+    }
+    if (!o.bad) {
+        sg_result r = durable ? sg_write_file_atomic(s->path, o.data, o.size) : sg_write_file(s->path, o.data, o.size);
+        if (r != SG_OK) sg_log(st->ctx, SG_LOG_WARN, "save: %s", sg_last_error());
+    }
+    free(o.data);
+}
+
+typedef struct save_in { const uint8_t* p; size_t left; bool bad; } save_in;
+static const uint8_t* in_bytes(save_in* in, size_t n)
+{
+    if (in->bad || n > in->left) { in->bad = true; return NULL; }
+    const uint8_t* p = in->p;
+    in->p += n; in->left -= n;
+    return p;
+}
+static uint32_t in_u32(save_in* in) { uint32_t v = 0; const uint8_t* p = in_bytes(in, 4); if (p) memcpy(&v, p, 4); return v; }
+static void in_str(save_in* in, char* out, size_t cap)
+{
+    uint32_t n = in_u32(in);
+    const uint8_t* p = in_bytes(in, n);
+    out[0] = 0;
+    if (p && n < cap) { memcpy(out, p, n); out[n] = 0; }
+}
+
+/* one type's section over its live records. Returns how many instances were found again. */
+static uint32_t save_apply_type(comp_state* st, save_in* in)
+{
+    char name[COMP_NAME_MAX];
+    in_str(in, name, sizeof name);
+    uint32_t count = in_u32(in), fields = in_u32(in);
+    if (in->bad || fields > COMP_MAX_FIELDS || count > 1u << 20) { in->bad = true; return 0; }
+    int32_t t = type_index(st, name);
+    comp_rt* rt = t >= 0 ? &st->types[t] : NULL;
+    if (rt && !save_type(st->save, rt)) rt = NULL;
+    const comp_field** to = calloc(fields ? fields : 1, sizeof *to);
+    uint32_t* sizes = calloc(fields ? fields : 1, sizeof *sizes);
+    if (!to || !sizes) { free(to); free(sizes); in->bad = true; return 0; }
+    for (uint32_t q = 0; q < fields; q++) {
+        char fname[COMP_NAME_MAX];
+        in_str(in, fname, sizeof fname);
+        sizes[q] = in_u32(in);
+        for (uint32_t k = 0; rt && k < rt->f.field_count; k++)
+            if (save_field(&rt->f.fields[k]) && !strcmp(rt->f.fields[k].name, fname) && (rt->f.fields[k].size == sizes[q] || rt->f.fields[k].array_len)) to[q] = &rt->f.fields[k];
+    }
+    const uint8_t* who = in_bytes(in, (size_t)count * 8);
+    uint8_t *data = NULL, *local = NULL;
+    size_t bytes = rt ? (size_t)rt->count * rt->f.struct_size : 0, lbytes = rt && rt->f.local_size && rt->lbuf.buffer ? (size_t)rt->count * rt->f.local_size : 0;
+    if (rt && !in->bad) {
+        data = malloc(bytes);
+        if (lbytes) local = malloc(lbytes);
+        if (!data || (lbytes && !local) || sg_immediate_download(st->ctx, &rt->buf, 0, data, bytes) != SG_OK ||
+            (lbytes && sg_immediate_download(st->ctx, &rt->lbuf, 0, local, lbytes) != SG_OK)) { free(data); free(local); data = local = NULL; }
+    }
+    uint32_t found = 0;
+    for (uint32_t i = 0; i < count && !in->bad; i++) {
+        uint32_t id[2], seen = 0, inst = UINT32_MAX;
+        memcpy(id, who + (size_t)i * 8, 8);
+        for (uint32_t b = 0; data && b < rt->count; b++) if (rt->ents[b] == id[0] && seen++ == id[1]) { inst = b; break; }
+        found += inst != UINT32_MAX;
+        for (uint32_t q = 0; q < fields; q++) {
+            const uint8_t* src = in_bytes(in, sizes[q]);
+            if (!src || inst == UINT32_MAX || !to[q] || (to[q]->local && !local)) continue;
+            uint8_t* dst = to[q]->local ? local + (size_t)inst * rt->f.local_size : data + (size_t)inst * rt->f.struct_size;
+            memcpy(dst + to[q]->offset, src, sizes[q] < to[q]->size ? sizes[q] : to[q]->size);
+        }
+    }
+    if (data && !in->bad && found) {
+        struct comp_save* s = st->save;
+        if (!strcmp(s->resumed_type, rt->f.name))
+            for (uint32_t k = 0; k < rt->f.field_count; k++)
+                if (!strcmp(rt->f.fields[k].name, s->resumed_field) && save_field(&rt->f.fields[k]) && !rt->f.fields[k].local &&
+                    (s->resumed_at == 0 || s->resumed_at < rt->f.fields[k].array_len)) {
+                    int32_t one = 1;
+                    for (uint32_t i = 0; i < rt->count; i++) memcpy(data + (size_t)i * rt->f.struct_size + rt->f.fields[k].offset + (size_t)s->resumed_at * rt->f.fields[k].stride, &one, 4);
+                }
+        sg_immediate_upload(st->ctx, &rt->buf, 0, data, bytes);
+        if (local) sg_immediate_upload(st->ctx, &rt->lbuf, 0, local, lbytes);
+    }
+    free(data); free(local); free(to); free(sizes);
+    return found;
+}
+
+/* walks the whole file first without touching anything: half a file changes nothing */
+static bool save_sound(const struct comp_save* s)
+{
+    save_in in = { s->file, s->file_size, false };
+    const uint8_t* magic = in_bytes(&in, 4);
+    if (!magic || memcmp(magic, "SGSV", 4) != 0 || in_u32(&in) != 1) return false;
+    in_u32(&in);
+    uint32_t parts = in_u32(&in);
+    for (uint32_t k = 0; k < parts && !in.bad; k++) {
+        char name[COMP_NAME_MAX];
+        in_str(&in, name, sizeof name);
+        uint32_t count = in_u32(&in), fields = in_u32(&in);
+        uint64_t each = 0;
+        if (fields > COMP_MAX_FIELDS || count > 1u << 20) return false;
+        for (uint32_t q = 0; q < fields && !in.bad; q++) { in_str(&in, name, sizeof name); each += in_u32(&in); }
+        uint64_t all = (uint64_t)count * (8 + each);
+        if (all > in.left) return false;
+        in_bytes(&in, (size_t)all);
+    }
+    return !in.bad && in.left == 0;
+}
+
+static void save_apply(comp_state* st)
+{
+    struct comp_save* s = st->save;
+    s->applied = true;
+    if (!s->file) return;
+    save_in in = { s->file + 12, s->file_size - 12, false };
+    uint32_t parts = in_u32(&in), found = 0;
+    for (uint32_t k = 0; k < parts && !in.bad; k++) found += save_apply_type(st, &in);
+    sg_log(st->ctx, SG_LOG_INFO, "save: %u component(s) as they were (%s)", found, s->path);
+    free(s->file);
+    s->file = NULL;
+}
+
+/* start of a frame: put back what was kept, once everything runs and OnStart is behind us */
+static void save_begin_frame(comp_state* st)
+{
+    struct comp_save* s = st->save;
+    if (!s || s->applied || st->pending || st->lazy_pending || sg_game_is_editing(st->game)) return;
+    for (uint32_t t = 0; t < st->type_count; t++) if (st->types[t].start_pending) { s->frames = 0; return; }
+    if (++s->frames >= 2) save_apply(st);
+}
+
+static void save_update(comp_state* st, double dt)
+{
+    struct comp_save* s = st->save;
+    if (!s || !s->applied || sg_game_is_editing(st->game)) return;
+    if (s->pending && save_release(st, false)) save_store(st, false);
+    s->acc += dt;
+    if (s->acc < s->every || s->pending) return;
+    s->acc = 0;
+    if (!save_capture(st)) sg_log(st->ctx, SG_LOG_WARN, "save: nothing could be copied");
+}
+
+static void save_close(comp_state* st)
+{
+    struct comp_save* s = st->save;
+    if (!s) return;
+    save_release(st, true);
+    /* (not before what was there has been put back: a game closed while it loads must not lose it) */
+    if (s->applied && !st->pending && save_capture(st)) { save_release(st, true); save_store(st, true); }
+    save_parts_free(s);
+    sg_buffer_destroy(st->ctx, &s->buf);
+    free(s->file);
+    free(s);
+    st->save = NULL;
+}
+
+SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "save_enable: game is NULL");
+    comp_state* st = sg_game_module_state(game, "components");
+    const st_project* proj = sg_game_st_project(game);
+    if (!st || !proj || st->save) return SG_OK;
+    char pj[1200];
+    sg_path_join(pj, sizeof pj, sg_game_project_dir(game), "project.json");
+    char* text = sg_read_file(pj, NULL);
+    cJSON* root = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    const cJSON* c = jget(jget(root, "sgpu"), "save");
+    const cJSON* file = jget(c, "file");
+    if (!cJSON_IsObject(c) || !cJSON_IsString(file) || !file->valuestring[0] || strpbrk(file->valuestring, "/\\:")) { cJSON_Delete(root); return SG_OK; }
+    struct comp_save* s = calloc(1, sizeof *s);
+    if (!s) { cJSON_Delete(root); return sg_fail(SG_ERROR, "out of memory"); }
+    char where[1024] = "";
+    const char* env = getenv("SGPU_SAVE_DIR");
+    if (dir && dir[0]) snprintf(where, sizeof where, "%s", dir);
+    else if (env && env[0]) snprintf(where, sizeof where, "%s", env);
+    else {
+        /* a folder of the user's, named after the project */
+        char name[128];
+        snprintf(name, sizeof name, "%s", sg_game_name(game)[0] ? sg_game_name(game) : "agpu");
+        for (char* p = name; *p; p++) if (strchr("/\\:*?\"<>|", *p)) *p = '_';
+#if defined(__APPLE__)
+        const char* home = getenv("HOME");
+        if (home) snprintf(where, sizeof where, "%s/Library/Application Support/%s", home, name);
+#elif defined(_WIN32)
+        const char* data = getenv("APPDATA");
+        if (data) snprintf(where, sizeof where, "%s/%s", data, name);
+#else
+        const char* data = getenv("XDG_DATA_HOME");
+        const char* home = getenv("HOME");
+        if (data && data[0]) snprintf(where, sizeof where, "%s/%s", data, name);
+        else if (home) snprintf(where, sizeof where, "%s/.local/share/%s", home, name);
+#endif
+    }
+    if (!where[0]) { free(s); cJSON_Delete(root); return sg_fail(SG_ERROR_IO, "save_enable: no folder to keep the game in"); }
+    sg_path_join(s->path, sizeof s->path, where, file->valuestring);
+    const cJSON* every = jget(c, "every");
+    const cJSON* version = jget(c, "version");
+    const cJSON* resumed = jget(c, "resumed");
+    s->every = cJSON_IsNumber(every) && every->valuedouble > 0.05 ? every->valuedouble : 1.0;
+    s->version = cJSON_IsNumber(version) ? (uint32_t)version->valueint : 1;
+    if (cJSON_IsString(resumed)) {
+        const char* dot = strchr(resumed->valuestring, '.');
+        if (dot) {
+            snprintf(s->resumed_type, sizeof s->resumed_type, "%.*s", (int)(dot - resumed->valuestring), resumed->valuestring);
+            snprintf(s->resumed_field, sizeof s->resumed_field, "%s", dot + 1);
+            char* at = strchr(s->resumed_field, '[');
+            if (at) { *at = 0; s->resumed_at = (uint32_t)strtoul(at + 1, NULL, 10); }
+        }
+    }
+    const cJSON* one;
+    cJSON_ArrayForEach(one, jget(c, "skip")) if (cJSON_IsString(one) && s->skip_count < 16) snprintf(s->skip[s->skip_count++], 64, "%s", one->valuestring);
+    cJSON_Delete(root);
+    if (sg_file_exists(s->path)) {
+        s->file = (uint8_t*)sg_read_file(s->path, &s->file_size);
+        uint32_t was = 0;
+        if (s->file && s->file_size >= 16) memcpy(&was, s->file + 8, 4);
+        if (s->file && (!save_sound(s) || was != s->version)) {
+            char aside[1240];
+            snprintf(aside, sizeof aside, "%s.old", s->path);
+            sg_write_file(aside, s->file, s->file_size);
+            sg_log(st->ctx, SG_LOG_WARN, "save: %s is of another version or damaged; kept as %s", s->path, aside);
+            free(s->file);
+            s->file = NULL;
+        }
+    }
+    st->save = s;
+    return SG_OK;
 }

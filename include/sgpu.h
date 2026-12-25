@@ -978,6 +978,25 @@ SG_API sg_result sg_game_set_component_property(sg_game* game, uint32_t entity_i
    frame fail; later game resets retain their usual scene/default initialization behavior. */
 SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
                                                     const char* field, const char* json_value);
+/* The project's own mouse pointers: "sgpu": { "cursors": [{ "file": "textures/hand.png", "size": 44, "hot": [5, 4], "down": 1 }] }.
+   size: how high it is on the screen in points; hot: the pixel of the picture that points; down: the pointer shown while the
+   left button is held (default: itself). A host shows them as the system's pointer (no lag); the game chooses one with
+   sgEmit(SG_EVENT_CURSOR, index, 0u). sg_game_cursor: RGBA8 (straight alpha), malloc'd: sg_free. px: how high the picture is
+   wanted, 0 = as it is. Fails past the last one. */
+enum { SG_EVENT_CURSOR = 1120, SG_EVENT_QUIT = 1111 /* the game asks its host to close */ };
+typedef struct sg_cursor { uint8_t* rgba; uint32_t width, height; float hot[2]; float size; int32_t down; } sg_cursor;
+SG_API sg_result sg_game_cursor(sg_game* game, uint32_t index, uint32_t px, sg_cursor* out);
+/* A game that is still there when it is started again. Project: "sgpu": { "save": { "file": "run.sav", "every": 1,
+   "version": 1, "resumed": "Game.Resumed", "skip": ["Ears"] } }. After sg_game_save_enable every component instance's
+   [State] and [Local] fields (not [Property], [Buffer] or textures) are written to dir/file every `every` seconds without
+   waiting for the GPU, and once more when the game is destroyed; a file that is already there is put back in the first
+   frames, after OnStart, matched by entity, type, field name and size (an array that grew keeps its beginning, a new
+   field its default). "resumed" names an int [State] field
+   ("Game.Resumed", or one element of an array: "Game.Flags[7]") that is then set to 1. A file of another "version" is moved
+   aside to <file>.old. dir NULL: SGPU_SAVE_DIR, else <the user's application data>/<project name>. One slot, replaced
+   atomically: there is nothing for a player to load twice. SG_OK also when the project has no "save" block (does nothing).
+   For the host of a player's window; tests call it with a folder of their own. */
+SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
 /* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,
