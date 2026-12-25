@@ -5,6 +5,7 @@
  *   1 INPUTS  u8 type · u8 0 · u16 nack · nack × u32 ack · u16 nblocks · per block: u16 seat · u32 first · u16 n · n × input
  *             ack[s] = the sender has every input of seat s below this tick (low 32 bits). Client → host: its local seats'
  *             unacknowledged ticks; host → client: every other seat's ticks that client hasn't acknowledged.
+ *             Several a frame when they don't fit one; only the first carries acks (nack 0 in the others).
  *   2 PING    u8 type · u8 0 · u16 0 · u32 client ms                                   (client → host, every 100 ms)
  *   3 PONG    u8 type · u8 0 · u16 0 · u32 echoed ms · u32 host frontier tick          (host → client)
  *   4 HASHES  u8 type · u8 n · u16 0 · n × (u32 tick · u32 lo · u32 hi)                 (host → clients, newest settled)
@@ -364,6 +365,11 @@ static void send_frags(rb_session* s, uint32_t to, uint32_t seat, uint64_t lo, u
     free(p);
 }
 
+/* One frame's inputs for `to`: every tick it hasn't acknowledged, in as many datagrams as that takes. One was not enough:
+   with the 128-byte raw record six ticks fill it, so past a round trip of six ticks (100 ms) a seat's inputs arrived
+   slower than they were made, and the seats after it in the packet never went at all. At most RB_INPUT_PACKETS a frame;
+   the seat that goes first changes every frame, so what a frame leaves out goes in the next one. */
+#define RB_INPUT_PACKETS 8
 static void send_inputs_to(rb_session* s, uint32_t to)
 {
     uint32_t b = s->cfg.input_bytes, max = s->cfg.datagram_max;
@@ -375,8 +381,9 @@ static void send_inputs_to(rb_session* s, uint32_t to)
     if (!p) return;
     p[0] = PK_INPUTS; p[1] = 0; put16(p + 2, nack);
     for (uint32_t i = 0; i < nack; i++) put32(p + 4 + i * 4, (uint32_t)u64max(s->seats[i].next, s->seats[i].join));
-    uint32_t o = 4 + nack * 4 + 2, blocks = 0;
-    for (uint32_t i = 0; i < s->seat_cap; i++) {
+    uint32_t o = head, blocks = 0, packets = 1;
+    for (uint32_t k0 = 0; k0 < s->seat_cap && packets <= RB_INPUT_PACKETS; k0++) {
+        uint32_t i = (k0 + s->frame_no) % s->seat_cap;
         rb_seat* e = &s->seats[i];
         if (!e->present && e->leave == RB_NEVER) continue;
         uint64_t lo, hi = e->next;
@@ -398,22 +405,35 @@ static void send_inputs_to(rb_session* s, uint32_t to)
             if (s->cfg.role == RB_ROLE_HOST && s->frontier > s->last_corr_tick + 30) s->corr_due = 1;
         }
         if (frag) { send_frags(s, to, i, lo, hi); continue; }
-        uint32_t room = o + 8 < max ? (max - o - 8) / b : 0;
-        if (!room) break;
         /* oldest first: the receiver only moves on with contiguous ticks (a backlog after a join or a burst of loss
-           drains a packet at a time) */
-        uint64_t n = hi - lo;
-        if (n > room) { n = room; hi = lo + n; }
-        put16(p + o, i); put32(p + o + 2, (uint32_t)lo); put16(p + o + 6, (uint32_t)n);
-        o += 8;
-        for (uint64_t t = lo; t < hi; t++) {
-            uint64_t k = t & (s->hist - 1);
-            if (e->in_tick[k] == t) memcpy(p + o, e->in + k * b, b); else memset(p + o, 0, b);
-            o += b;
+           drains over a few frames) */
+        while (lo < hi) {
+            uint32_t room = o + 8 < max ? (max - o - 8) / b : 0;
+            if (!room) {
+                /* full: it goes, and the next one starts (its acks went with the first) */
+                put16(p + head - 2, blocks);
+                s->dg_out++;
+                if (s->cb.send) s->cb.send(s->cb.user, to, p, o);
+                blocks = 0;
+                if (++packets > RB_INPUT_PACKETS) return;
+                put16(p + 2, 0);
+                head = 6;
+                o = head;
+                continue;
+            }
+            uint64_t n = u64min(hi - lo, room);
+            put16(p + o, i); put32(p + o + 2, (uint32_t)lo); put16(p + o + 6, (uint32_t)n);
+            o += 8;
+            for (uint64_t t = lo; t < lo + n; t++) {
+                uint64_t k = t & (s->hist - 1);
+                if (e->in_tick[k] == t) memcpy(p + o, e->in + k * b, b); else memset(p + o, 0, b);
+                o += b;
+            }
+            lo += n;
+            blocks++;
         }
-        blocks++;
     }
-    put16(p + 4 + nack * 4, blocks);
+    put16(p + head - 2, blocks);
     s->dg_out++;
     if (s->cb.send) s->cb.send(s->cb.user, to, p, o);
 }

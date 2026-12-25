@@ -11,7 +11,9 @@
  * Video recorder: P (project.json "sgpu.recorder.key") starts recording the window with its sound into
  * <Desktop>\<Project>_YYYY-MM-DD_HH-MM-SS.mp4 ("sgpu.recorder.dir" or --record-dir elsewhere), then pauses / resumes
  * it (the file is a clean cut of the recorded parts); O ("sgpu.recorder.saveKey") saves it. "sgpu.recorder.enabled":
- * false turns both off. The presses are not passed to the game. Headless: --record-start / --record-stop FRAME (or the
+ * false turns both off. The presses are not passed to the game. While a text field has the keyboard (Ui.TextEntry) every key is a letter:
+ * none of the window's hotkeys work. N starts the scene again ("sgpu.restartKey": another key, or "none"). "sgpu.windowKeys": false
+ * gives the game the whole keyboard: no recorder, restart, scene or debug keys, and no frame counter (Alt+F4 still closes). Headless: --record-start / --record-stop FRAME (or the
  * key through --input) record the offscreen frames on the --dt clock, waiting for the encoder instead of dropping
  * frames (--record-realtime: wall clock and dropping, as a window does). A headless recording prints one line
  * "SGPU_RECORD {json}" (path, seconds, frames, presented, duplicated, dropped, bytes, encoder, error).
@@ -644,6 +646,9 @@ typedef struct app {
     float       soft_x, soft_y;
     int         modal_gap;          /* frames since the UI last reported a modal */
     bool        restart;            /* the scene from its start, before the next frame */
+    bool        ui_typing;          /* a text field has the keyboard: the window's own keys are letters */
+    bool        no_window_keys;     /* project.json "sgpu.windowKeys": false: the keyboard is the game's */
+    uint32_t    restart_key;        /* virtual key: the scene again, 0 = off (Home always does) */
     bool        relock, soft_wanted;
     uint32_t    width, height;
     const options* opts;
@@ -788,12 +793,16 @@ static void recorder_setup(app* a, const options* o)
 {
     char v[1024];
     a->opts = o;
+    a->restart_key = 'N';
+    if (sg_game_project_value(a->game, "sgpu.restartKey", v, sizeof v)) a->restart_key = parse_key_name(v);
     a->rec_key = 'P';
     if (sg_game_project_value(a->game, "sgpu.recorder.key", v, sizeof v)) a->rec_key = parse_key_name(v);
     a->save_key = 'O';
     if (sg_game_project_value(a->game, "sgpu.recorder.saveKey", v, sizeof v)) a->save_key = parse_key_name(v);
     if (a->save_key == a->rec_key) a->save_key = 0;
     if (sg_game_project_value(a->game, "sgpu.recorder.enabled", v, sizeof v) && !strcmp(v, "false")) a->rec_key = a->save_key = 0;
+    a->no_window_keys = sg_game_project_value(a->game, "sgpu.windowKeys", v, sizeof v) && !strcmp(v, "false");
+    if (a->no_window_keys) a->rec_key = a->save_key = a->restart_key = 0;
     if (o->record_dir[0]) snprintf(a->rec_dir, sizeof a->rec_dir, "%s", o->record_dir);
     else if (sg_game_project_value(a->game, "sgpu.recorder.dir", v, sizeof v) && v[0]) {
         /* "%USERPROFILE%\Videos"-style variables are expanded; a relative folder is the project's */
@@ -1013,7 +1022,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
         if (wp == VK_ESCAPE && a->locked && !a->soft) { set_lock(a, false); return 0; }
-        if (((a->rec_key && wp == a->rec_key) || (a->save_key && wp == a->save_key)) &&
+        if (!a->ui_typing && ((a->rec_key && wp == a->rec_key) || (a->save_key && wp == a->save_key)) &&
             !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) {
             /* the recorder's keys: the game never sees them */
             if (!(lp & (1 << 30))) { if (wp == a->rec_key) recorder_toggle(a); else recorder_stop(a, false); }
@@ -1021,11 +1030,11 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         }
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) { a->quit = true; return 0; }
-        if ((wp == VK_NEXT || wp == VK_PRIOR) && !(lp & 0x40000000)) { switch_scene(a, wp == VK_NEXT ? 1 : -1); return 0; }
+        if (!a->ui_typing && !a->no_window_keys && (wp == VK_NEXT || wp == VK_PRIOR) && !(lp & 0x40000000)) { switch_scene(a, wp == VK_NEXT ? 1 : -1); return 0; }
         /* N (or Home): the scene again from its start, in this window (a recording goes on); not while a menu is up,
            where N is a letter to type */
-        if ((wp == VK_HOME || (wp == 'N' && !a->ui_modal)) && !(lp & 0x40000000)) { a->restart = true; return 0; }
-        if (a->game && (wp == VK_F7 || wp == VK_F8) &&
+        if (!a->ui_typing && !a->no_window_keys && (wp == VK_HOME || (a->restart_key && wp == a->restart_key && !a->ui_modal)) && !(lp & 0x40000000)) { a->restart = true; return 0; }
+        if (a->game && !a->no_window_keys && (wp == VK_F7 || wp == VK_F8) &&
             !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) &&
             (!(lp & (1 << 30)) || (a->debug_keys_down & (1u << (wp - VK_F7))))) {
             if (!(lp & (1 << 30))) player_debug_key(a, (uint32_t)wp);
@@ -1128,21 +1137,56 @@ static HWND create_window(const options* o)
 
 /* a game's save: a user event of type 1100..1107 (sgEmit) is slot 0..7; its three words and four floats are kept
    beside the project (.sgpu/save<slot>.txt) for whatever starts the game next to hand back (a launcher writing them
-   into the scene's properties) */
-static void save_event(const char* project, const sg_event* e)
+   into the scene's properties, or load_saves below) */
+static void save_path(const char* project, uint32_t slot, bool make, char* path, size_t cap)
 {
     char dir[1024];
     snprintf(dir, sizeof dir, "%s", project);
-    char* cut = dir;
-    for (char* p = dir; *p; p++) if (*p == '\\' || *p == '/') cut = p;
-    *cut = 0;
+    size_t len = strlen(dir);
+    /* a project.json is named: the folder it is in; a folder: itself */
+    if (len > 5 && !_stricmp(dir + len - 5, ".json")) {
+        char* cut = dir;
+        for (char* p = dir; *p; p++) if (*p == '\\' || *p == '/') cut = p;
+        *cut = 0;
+    }
+    snprintf(path, cap, "%s%s.sgpu", dir, dir[0] ? "\\" : "");
+    if (make) CreateDirectoryA(path, NULL);
+    snprintf(path, cap, "%s%s.sgpu\\save%u.txt", dir, dir[0] ? "\\" : "", slot);
+}
+
+/* project.json "sgpu": { "save": { "entity": 2, "type": "Profile" } }: what the game saved last time goes into that
+   component's properties Save<slot>A, B, C (int) and Save<slot>X, Y, Z, W (float) before its first tick */
+static void load_saves(app* a, const char* project)
+{
+    char entity[32], type[128];
+    if (sg_game_project_value(a->game, "sgpu.save.type", type, sizeof type) <= 0 || !type[0]) return;
+    if (sg_game_project_value(a->game, "sgpu.save.entity", entity, sizeof entity) <= 0) return;
+    for (uint32_t slot = 0; slot < 8; slot++) {
+        char path[1100];
+        save_path(project, slot, false, path, sizeof path);
+        FILE* f = fopen(path, "rb");
+        if (!f) continue;
+        unsigned word[3];
+        float number[4];
+        int got = fscanf(f, "%u %u %u %f %f %f %f", &word[0], &word[1], &word[2], &number[0], &number[1], &number[2], &number[3]);
+        fclose(f);
+        if (got != 7) { outf(1, "sgpu: %s is damaged and was not loaded\n", path); continue; }
+        for (int i = 0; i < 7; i++) {
+            char field[16], value[48];
+            snprintf(field, sizeof field, "Save%u%c", slot, "ABCXYZW"[i]);
+            if (i < 3) snprintf(value, sizeof value, "%d", (int)word[i]); else snprintf(value, sizeof value, "%.9g", number[i - 3]);
+            if (sg_game_initialize_component_value(a->game, (uint32_t)atoi(entity), type, 0, field, value) != SG_OK) { outf(1, "sgpu: save %u: %s\n", slot, sg_last_error()); break; }
+        }
+    }
+}
+
+static void save_event(const char* project, const sg_event* e)
+{
     char path[1100];
-    snprintf(path, sizeof path, "%s%s.sgpu", dir, dir[0] ? "\\" : "");
-    CreateDirectoryA(path, NULL);
-    snprintf(path, sizeof path, "%s%s.sgpu\\save%u.txt", dir, dir[0] ? "\\" : "", e->type - 1100u);
+    save_path(project, e->type - 1100u, true, path, sizeof path);
     FILE* f = fopen(path, "wb");
     if (!f) return;
-    fprintf(f, "%u %u %u %g %g %g %g\n", e->a, e->b, e->c, e->x, e->y, e->z, e->w);
+    fprintf(f, "%u %u %u %.9g %.9g %.9g %.9g\n", e->a, e->b, e->c, e->x, e->y, e->z, e->w);
     fclose(f);
 }
 
@@ -1233,6 +1277,7 @@ static int run(options* o)
         }
     }
 
+    load_saves(a, o->project);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {
         outf(1, "sgpu: --host: %s\n", sg_last_error());
@@ -1349,7 +1394,7 @@ static int run(options* o)
                     else if (!actions[i].motion && !actions[i].point && (actions[i].key == VK_F7 || actions[i].key == VK_F8)) {
                         if (actions[i].down) player_debug_key(a, actions[i].key);   /* the player's debug keys (scripted F7 / F8: 118 / 119) */
                     }
-                    else if (actions[i].key == 'N' && !actions[i].motion && !actions[i].point) { if (actions[i].down) sg_game_reset(a->game); }
+                    else if (a->restart_key && actions[i].key == a->restart_key && !actions[i].motion && !actions[i].point) { if (actions[i].down) sg_game_reset(a->game); }
                     else if (actions[i].motion) sg_input_mouse_delta(a->game, actions[i].dx, actions[i].dy);
                     else if (actions[i].touch) sg_input_touch(a->game, actions[i].id, actions[i].phase, actions[i].dx, (float)view_h - actions[i].dy, 0, 0);
                     else if (actions[i].point) sg_input_mouse_move(a->game, actions[i].dx, (float)view_h - actions[i].dy);
@@ -1380,7 +1425,7 @@ static int run(options* o)
                 for (uint32_t i = 0; i < n; i++) {
                     uint32_t t = evs[i].type;
                     event_counts[t == 0 ? 0 : t == 1 ? 1 : t == 2 ? 2 : t >= 1024 ? 3 : 4]++;
-                    if (elog) fprintf(elog, "%u %u %u %u %u %g %g %g %g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
+                    if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                 }
                 events_total += n;
@@ -1399,7 +1444,7 @@ static int run(options* o)
             for (uint32_t i = 0; i < n; i++) {
                 uint32_t t = evs[i].type;
                 event_counts[t == 0 ? 0 : t == 1 ? 1 : t == 2 ? 2 : t >= 1024 ? 3 : 4]++;
-                if (elog) fprintf(elog, "%u %u %u %u %u %g %g %g %g\n", o->frames, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
+                if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", o->frames, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                 if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
             }
             events_total += n;
@@ -1408,7 +1453,9 @@ static int run(options* o)
         if (glog) fclose(glog);
     } else {
         dpi_aware();
-        a->allow_lock = !o->no_lock;
+        char lock[16];
+        sg_game_project_value(a->game, "sgpu.pointerLock", lock, sizeof lock);   /* "pointerLock": false: a game played with the cursor */
+        a->allow_lock = !o->no_lock && strcmp(lock, "false") != 0;
         a->hwnd = create_window(o);
         set_title(a->hwnd, sg_game_name(a->game));
         ShowWindow(a->hwnd, SW_SHOW);
@@ -1426,7 +1473,7 @@ static int run(options* o)
         LARGE_INTEGER freq, last, now;
         QueryPerformanceFrequency(&freq);
         QueryPerformanceCounter(&last);
-        a->fps_visible = true;
+        a->fps_visible = !a->no_window_keys;
         a->debug_dirty = true;
         bool first = true;
         uint32_t shown_frames = 0;
@@ -1446,7 +1493,8 @@ static int run(options* o)
             shown_frames++;
             for (int i = 0; i < action_count; i++)
                 if (actions[i].frame == shown_frames && !actions[i].motion && !actions[i].point) {
-                    if (actions[i].key == 'N') { if (actions[i].down) a->restart = true; }
+                    if (a->ui_typing && actions[i].key < 1000) sg_input_key(a->game, actions[i].key, actions[i].down);
+                    else if (a->restart_key && actions[i].key == a->restart_key) { if (actions[i].down) a->restart = true; }
                     else if (a->rec_key && actions[i].key == a->rec_key) { if (actions[i].down) recorder_toggle(a); }   /* what a window shows, recorded: the look of a test */
                     else if (a->save_key && actions[i].key == a->save_key) { if (actions[i].down) recorder_stop(a, false); }
                     else if (actions[i].key >= 1000 && actions[i].key <= 1002) sg_input_mouse_button(a->game, (int)actions[i].key - 1000, actions[i].down);
@@ -1475,6 +1523,7 @@ static int run(options* o)
             }
             {
                 bool modal = sg_game_ui_modal(a->game) != 0;
+                a->ui_typing = sg_game_ui_typing(a->game) != 0;
                 /* a menu over a captured mouse: the capture is released for it, so the system's own pointer is used (its
                    speed, its acceleration, no frame of lag), and taken back when the menu is gone. A frame or two
                    without the report (the readback trails the frame) does not end it. SGPU_SOFT_CURSOR=1 keeps the

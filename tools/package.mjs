@@ -125,6 +125,9 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 for (const d of Object.values(D)) fs.mkdirSync(d, { recursive: true });
 copy(PLAYER, playerOut);
 copy(RUNTIME, path.join(D.lib, path.basename(RUNTIME)));
+// Steam (sgpu.net.steam): Valve's library next to the runtime, which loads it from there
+const STEAM = path.join(path.dirname(RUNTIME), "steam_api64.dll");
+if (PLATFORM === "windows" && projectJson.sgpu?.net?.steam) { if (fs.existsSync(STEAM)) copy(STEAM, path.join(D.lib, "steam_api64.dll")); else fail(`the project plays through Steam (sgpu.net.steam), but ${STEAM} is missing`); }
 const notes = [];
 if (PLATFORM === "macos") {
   // MoltenVK: $SGPU_MOLTENVK, next to the runtime, Homebrew
@@ -217,8 +220,8 @@ if (usesPhysics) {
     if (r.status !== 0) fail(`the physics kernels did not compile:\n${(r.stdout + r.stderr).slice(-2000)}\n(--no-physics packages a game that has no physics without them)`);
     fs.cpSync(path.join(REPO, "web", "build", "sgpu-shaders"), KERNELS, { recursive: true });
   }
-  // the web-only variants stay out
-  for (const f of fs.readdirSync(path.join(KERNELS, "physics"))) if (/^(Narrowphase(Prim|Hull|Mesh|Vox)|CcdClampWeb|QueryRun.+)\.spv$/.test(f)) fs.rmSync(path.join(KERNELS, "physics", f));
+  // the web-only variants stay out (the QueryRun* ones stay in: the native player loads them too, physics.c kernel_wanted)
+  for (const f of fs.readdirSync(path.join(KERNELS, "physics"))) if (/^(Narrowphase(Prim|Hull|Mesh|Vox)|CcdClampWeb)\.spv$/.test(f)) fs.rmSync(path.join(KERNELS, "physics", f));
 }
 
 // ---------------------------------------------------------------- 5. sign (macOS), then warm the caches with the packaged player

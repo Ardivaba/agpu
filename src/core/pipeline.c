@@ -534,7 +534,8 @@ static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModul
     uint32_t marked = 0;
     if (sg_spirv_noinline(s, &flat, &marked)) s = &flat;
     sg_spirv salted = { 0 };
-    if (getenv("SGPU_SPIRV_SALT") && s->bytes >= 96 * 1024) {   /* (measurements: a cold compile of the big programs) */
+    const char* salt = getenv("SGPU_SPIRV_SALT");
+    if (salt && s->bytes >= (salt[0] && salt[1] == 'a' ? 0u : 96u * 1024u)) {   /* (measurements: a cold compile of the big programs; "Xa": of all. Another X each time) */
         salted.words = malloc(s->bytes);
         if (salted.words) { memcpy(salted.words, s->words, s->bytes); salted.bytes = s->bytes; sg_spirv_salt(&salted); s = &salted; }
     }

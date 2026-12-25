@@ -579,6 +579,8 @@ async function main() {
       }
     }
   }
+  // Valve's Steam library (net_steam.c loads it from the runtime's folder), if it was put into the toolchain
+  { const s = path.join(ROOT, ".toolchain", "steam", "steam_api64.dll"), d = path.join(BUILD, "steam_api64.dll"); if (fs.existsSync(s) && mtime(d) < mtime(s)) fs.copyFileSync(s, d); }
   // zig drops .pdb files next to outputs; keep only what we ship
   if (COPY_TO) {
     fs.mkdirSync(COPY_TO, { recursive: true });

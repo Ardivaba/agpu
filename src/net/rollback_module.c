@@ -649,8 +649,11 @@ static void diag_compare(rbm* s)
     char text[160] = "";
     if (s->diag_len >= RBM_SLOT_HEAD + s->slot_bytes && rd32_(s->diag_blob) == RBM_SLOT_MAGIC) {
         const uint8_t* host = s->diag_blob + RBM_SLOT_HEAD;
-        for (uint32_t k = 0; k < s->sec_n && !text[0]; k++) {
-            const rbm_section* sec = &s->sec[k];
+        /* first what the hash covers; the rest (transforms, ...) may differ between machines and only says something
+           when nothing hashed does */
+        for (uint32_t q = 0; q < s->sec_n * 2 && !text[0]; q++) {
+            const rbm_section* sec = &s->sec[q % s->sec_n];
+            if ((q < s->sec_n) != (sec->hashed != 0)) continue;
             const uint8_t* a = mine + sec->offset, *b = host + sec->offset;
             if (!memcmp(a, b, sec->size)) continue;
             if (sec->kind == SEC_MODULE && sec->m->name && !strcmp(sec->m->name, "components"))
@@ -1237,17 +1240,27 @@ rewind_done:
     s->block_bytes = (s->kb_offset + 768 + 255) & ~(VkDeviceSize)255;
     if (s->trace && count > 8) sg_log(sg_game_context(game), SG_LOG_INFO, "rollback trace: frame %llu runs ticks %llu..%llu (%u new)", (unsigned long long)s->frames,
                                       (unsigned long long)first, (unsigned long long)last, n);
-    s->ucur = count ? io_free(s, s->up) : NULL;
-    if (s->ucur && io_reserve(s, s->ucur, s->block_bytes * count, SG_MEM_UPLOAD, 0)) {
+    /* a frame without a tick (a 165 Hz screen, 60 ticks a second) still gets the newest tick's rows for its frame passes: the
+       game's own upload just rewrote them with this machine's seat alone, and Network.PlayerCount flickered */
+    uint32_t blocks = count ? count : first > 0 ? 1 : 0;
+    uint64_t base = count ? first : first - 1;
+    s->ucur = blocks ? io_free(s, s->up) : NULL;
+    if (s->ucur && io_reserve(s, s->ucur, s->block_bytes * blocks, SG_MEM_UPLOAD, 0)) {
         rb_stats fst;
         rb_stats_get(s->rb, &fst);
         const rb_desync* dd;
         uint32_t nd = rb_desyncs(s->rb, &dd);
         free(s->block_sum);
-        s->block_sum = calloc(count, sizeof *s->block_sum);
-        for (uint32_t k = 0; k < count; k++) {
+        s->block_sum = calloc(blocks, sizeof *s->block_sum);
+        for (uint32_t k = 0; k < blocks; k++) {
             uint8_t* b = (uint8_t*)s->ucur->buf.mapped + s->block_bytes * k;
-            build_block(s, first + k, b, &fst, nd);
+            build_block(s, base + k, b, &fst, nd);
+            /* shown once already: who came and went is news only on the tick's own frame */
+            if (!count)
+                for (uint32_t p = 0; p < np; p++) {
+                    float* f = (float*)b + (((size_t)p * 4 + 3) * 256 + RBM_NET_TEXEL) * 4;
+                    *f = (float)((uint32_t)*f & ~(uint32_t)(RB_SLOT_JOINED | RB_SLOT_LEFT));
+                }
             if (s->block_sum) s->block_sum[k] = sg_hash64(b, (size_t)s->block_bytes, 0x5247u);
         }
         s->img_sum[0] = s->img_sum[1] = 0;   /* the game's own upload rewrote both tick images this frame */
@@ -1259,9 +1272,9 @@ rewind_done:
         s->up_count = 0;
     }
     /* frame passes see the newest tick's net block (Network.Input in OnUpdate); their keys and mouse stay live */
-    if (s->ucur && n > 0) {
+    if (s->ucur) {
         sg_image* pl = sg_game_players_image(game, 0);
-        VkDeviceSize o = s->block_bytes * (count - 1);
+        VkDeviceSize o = s->block_bytes * (blocks - 1);
         if (pl && pl->height >= 4 * np) {
             VkBufferImageCopy* regs = malloc(sizeof *regs * np);
             for (uint32_t p = 0; regs && p < np; p++)

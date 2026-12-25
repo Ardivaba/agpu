@@ -33,7 +33,7 @@ one call per instance on the game thread. Its fields are mirrored to the GPU eve
 as usual (`Target.Spun`); it can't have draw hooks, kernels, messages or textures, and for now it can use its own
 fields, its transform, `Time`, `Input` and the maths. A component that stays within that runs unchanged under either
 base class. How it works: [src/components/README.md](../src/components/README.md) ("CPU components"); example:
-`examples/cpu-components`. macOS only so far.
+`examples/cpu-components`.
 
 Derive from `MixedComponent` for both in one class: the usual methods run on the GPU, `OnCpuStart` / `OnCpuFixedUpdate`
 / `OnCpuUpdate` on the CPU. Fields marked `[Cpu]` are the CPU's (the GPU reads them the same tick); the others are the

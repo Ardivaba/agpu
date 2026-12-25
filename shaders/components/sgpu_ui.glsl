@@ -852,8 +852,11 @@ void sgUiTextRun_(vec4 r, SgText t, SgUiStyle s, bool shadow);
 void sgUiText(vec4 r, SgText t, SgUiStyle s)
 {
     if (!_sgUi.on || t.len == 0u) return;
-    if (s.textShadow.a > 0.0) sgUiTextRun_(vec4(r.xy + s.textShadowOffset, r.zw), t, s, true);
-    sgUiTextRun_(r, t, s, false);
+    /* the shadow, then the text: a loop, so the run is in every caller once and not twice (a HUD's compile time is mostly this). The bound is read from the buffer
+       (always 2): a compiler that knew it would write the run out twice again */
+    int end = 2 + int(sg_ui[SG_UI_FONTS] >> 31u);
+    for (int k = s.textShadow.a > 0.0 ? 0 : 1; k < end; k++)
+        sgUiTextRun_(k == 0 ? vec4(r.xy + s.textShadowOffset, r.zw) : r, t, s, k == 0);
 }
 /* responsive text: the style's font size, or smaller so the text fits on one line in r's width (a title on a phone in
    portrait); sgUiTextFit draws it. minSize keeps it readable (then it is clipped as plain text would be). */

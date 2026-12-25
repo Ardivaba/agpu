@@ -511,6 +511,9 @@ SG_API void      sg_input_set_soft_cursor(sg_game* game, int32_t on);   /* the U
 /* 1 while a modal screen UI (GPU# Ui.BeginModal: a pause menu, a settings panel) ran within the last frames, read back a
    frame late; a host releases the pointer lock while it is set so the panel can be clicked, and takes it back after. */
 SG_API int32_t   sg_game_ui_modal(sg_game* game);
+/* 1 while a text field of a screen UI (GPU# Ui.TextEntry) has the keyboard, read back a frame late: a host's own hotkeys are
+   letters then. */
+SG_API int32_t   sg_game_ui_typing(sg_game* game);
 /* 1 while the first load's component types are still going live (a cold compile): how many are, of how many */
 SG_API int32_t   sg_game_components_loading(sg_game* game, uint32_t* live, uint32_t* total);
 /* Folder that texture/data paths in the project resolve against when they aren't found next to project.json

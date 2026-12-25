@@ -11,6 +11,8 @@
 #endif
 #include <windows.h>
 #include <mmsystem.h>
+#define setenv(name, value, overwrite) _putenv_s(name, value)
+#define unsetenv(name) _putenv_s(name, "")
 #else
 #include <time.h>
 #include <unistd.h>

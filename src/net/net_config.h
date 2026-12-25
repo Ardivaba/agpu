@@ -21,6 +21,7 @@
  *     "port": 27015,               // UDP port of a host (0 = any)
  *     "provider": "standalone",    // "standalone" | "self" | "firebase" | an adapter the host registers ("central" later)
  *     "server": "",                // your own signalling server (tools/net/signal-server.mjs, sgpu-player --signal): 6-letter rooms
+ *     "steam": 480,                // Steam lobbies and NAT traversal under this app id (net_steam.h; 0 = off)
  *     "joinWait": 0,               // seconds a join keeps trying (0 = forever)
  *     "gameId": "",                // what LAN lists / joins match on (default: the project's "name")
  *     "version": "",               // splits incompatible builds (default: the content hash)
@@ -75,6 +76,7 @@ typedef struct sg_net_config {
     char     region[32];          /* "auto" */
     char     join_url[192];       /* "agpu://join/" */
     uint8_t  web_signalling;      /* 1 */
+    uint32_t steam_app;           /* "steam": a Steam app id, 0 = off (SGPU_NET_STEAM overrides) */
     double   join_wait;           /* "joinWait": seconds a join keeps trying, 0 = forever */
     uint8_t  reserved1[3];
     char     firebase_url[256];   /* only for signalling = "firebase" */

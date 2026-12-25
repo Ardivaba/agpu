@@ -44,7 +44,7 @@ sg_result sg_spirv_load_file(const char* path, sg_spirv* out)
 bool sg_find_tool(const char* tool_dir, const char* name, char* out, size_t cap)
 {
     if (!tool_dir || !tool_dir[0] || sg_baked_only()) return false;
-    const char* sub[] = { "", "glslang/bin/", "dxc/bin/x64/", "bin/", "bin/x64/" };
+    const char* sub[] = { "", "glslang/bin/", "dxc/bin/x64/", "bin/", "bin/x64/", "zig/" };
 #ifdef _WIN32
     const char* exe = ".exe";
 #else

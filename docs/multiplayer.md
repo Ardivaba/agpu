@@ -339,6 +339,14 @@ Each pair of peers takes the best path, never the lowest common denominator:
   `sg_net_join_transport` to join over it. Signalling providers are a seam too: the web page takes `?net=local`
   (BroadcastChannel) or the optional Firebase adapter (`net.json`) for browser-hosted rooms.
 
+* **Steam** (Windows, `src/net/net_steam.c`): `"sgpu": { "net": { "steam": 480 } }` (an app id; 480 is Valve's public test
+  app). A host also opens a Steam lobby that carries its room code; `Network.Join( code )` looks there first and falls back
+  to the local network; `Network.LanCount / Lan( i ) / JoinLan( i )` also list friends who host. Datagrams go through
+  ISteamNetworkingMessages: peer to peer where Steam punches through the NATs, else over Valve's relays. No ports to
+  forward. Needs `steam_api64.dll` next to `sgpu.dll` (put Valve's into `.toolchain/steam/`; build.mjs and package.mjs
+  copy it), Steam running, and two different accounts. Without any of that the other transports carry on.
+  `SGPU_NET_STEAM=0` turns it off (tests). Test: `node tests/net/steam-test.mjs` (a stand-in for the dll).
+
 **C API** (`sgpu.h`, "multiplayer sessions on every platform"):
 
 | call | |
@@ -476,6 +484,7 @@ Every key is optional. Counts and sizes are defaults you raise, not walls.
 | `webSignalling` | true | native hosts accept browser joiners on their port |
 | `lan` | true | announce and discover on the local network |
 | `ice` | none | STUN / TURN servers for browser peers over the internet (`[{ "urls": "turn:...", "username", "credential" }]`) |
+| `steam` | 0 | a Steam app id: lobbies by room code, friends' rooms, NAT traversal and relays through Steam |
 | `firebase` | | `{ "databaseURL": "https://..." }` when `provider` is `"firebase"` |
 | `gameId`, `version`, `region` | project name, content hash, `"auto"` | what LAN lists match on |
 

@@ -484,6 +484,14 @@ SG_API int32_t sg_game_ui_modal(sg_game* game)
     return st->modal;
 }
 
+SG_API int32_t sg_game_ui_typing(sg_game* game)
+{
+    ui_state* st = game ? sg_game_module_state(game, "ui") : NULL;
+    if (!st || !st->active) return 0;
+    ui_poll(st);
+    return st->typing;
+}
+
 /* The words GPU code last gave Network.SetInputWord (read back a frame or two late; zeros without UI). */
 void sg_ui_net_pending(sg_game* game, uint32_t out[8])
 {

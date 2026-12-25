@@ -22,6 +22,7 @@
 #define RING      64
 #define IN_MAX    4096
 static uint32_t IN_BYTES = 8;   /* --big: 3000, bigger than a datagram (FRAG pieces) */
+static uint32_t DATAGRAM = 0;   /* --raw: the engine's 900 */
 
 static int g_fail;
 #define CHECK(c, ...) do { if (!(c)) { printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); g_fail++; } } while (0)
@@ -192,7 +193,7 @@ static void peer_start(int id, int drift)
     p->id = id; p->on = 1; p->drift = drift;
     for (int i = 0; i < RING; i++) p->ring_tick[i] = RB_NONE;
     rb_config c = { .role = id == 0 ? RB_ROLE_HOST : RB_ROLE_CLIENT, .local_slot = (uint32_t)id, .input_bytes = IN_BYTES,
-                    .seats = 2, .window = 12, .input_delay = -1, .max_input_delay = 6, .hash_interval = 1, .tick_rate = 60 };
+                    .seats = 2, .window = 12, .input_delay = -1, .max_input_delay = 6, .hash_interval = 1, .tick_rate = 60, .datagram_max = DATAGRAM };
     rb_callbacks cb = { .user = p, .send = send_dg, .send_reliable = send_rel };
     p->rb = rb_create(&c, &cb);
     if (id == 0) save(p, 0);
@@ -231,8 +232,41 @@ static int compare(int c, uint64_t* at)
     return -1;
 }
 
+/* --raw: a game without a [NetInput] struct sends the 128-byte key record, and six of them fill a datagram. Four players
+   on a round trip of about nine ticks: more is always unacknowledged than one datagram holds, and the host relays three
+   seats to each client. Everybody has to keep up all the same: no seat starves behind another one. */
+static int raw_records(void)
+{
+    IN_BYTES = 128; DATAGRAM = 900;
+    g_latency = 65; g_jitter = 20; g_loss = 0.05;
+    printf("rollback core: 4 players, 128-byte inputs, %.0f+-%.0f ms one way, %.0f%% datagram loss\n", g_latency, g_jitter / 2, g_loss * 100);
+    for (int i = 0; i < PEERS; i++) peer_start(i, 0);
+    run_ms(2000);   /* everybody joined and in step */
+    rb_stats a[PEERS], b[PEERS];
+    for (int i = 0; i < PEERS; i++) rb_stats_get(g_peers[i].rb, &a[i]);
+    uint64_t behind[PEERS] = { 0 };
+    const int frames = 360;
+    for (int f = 0; f < frames; f++) {
+        run_ms(1);
+        for (int i = 0; i < PEERS; i++) { rb_stats x; rb_stats_get(g_peers[i].rb, &x); behind[i] += x.predicted_ticks; }
+    }
+    for (int i = 0; i < PEERS; i++) {
+        rb_stats_get(g_peers[i].rb, &b[i]);
+        uint64_t stalls = b[i].stalls - a[i].stalls, bad = b[i].hash_mismatches - a[i].hash_mismatches, checks = b[i].hash_checks - a[i].hash_checks;
+        double mean = (double)behind[i] / frames;
+        printf("  %s %d: %.1f ticks predicted on average, %llu stalled frames of %d, %llu hash checks, %llu mismatches\n", i ? "client" : "host  ", i, mean,
+               (unsigned long long)stalls, frames, (unsigned long long)checks, (unsigned long long)bad);
+        CHECK(stalls < 36, "peer %d stalled %llu frames of %d: inputs don't arrive as fast as they are made", i, (unsigned long long)stalls, frames);
+        CHECK(!i || checks > 250, "client %d compared %llu ticks of %d", i, (unsigned long long)checks, frames);
+    }
+    for (int i = 0; i < PEERS; i++) rb_destroy(g_peers[i].rb);
+    printf(g_fail ? "rollback core (raw records): %d FAILED\n" : "rollback core (raw records): ok\n", g_fail);
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--raw") == 0) return raw_records();
     int big = argc > 1 && strcmp(argv[1], "--big") == 0;
     if (big) IN_BYTES = 3000;
     printf("rollback core: host + clients, %.0f+-%.0f ms one way, %.0f%% datagram loss\n", g_latency, g_jitter / 2, g_loss * 100);
