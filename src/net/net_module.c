@@ -762,7 +762,9 @@ void net_join_address(sg_game* game, char* out, size_t cap)
 {
     net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
     if (cap) out[0] = 0;
-    if (s && s->role == SG_NETC_ROLE_CLIENT && !s->join_via && s->join_addr[0]) snprintf(out, cap, "%s:%u", s->join_addr, s->join_port);
+    if (!s || s->role != SG_NETC_ROLE_CLIENT || s->join_via || !s->join_addr[0]) return;
+    if (strchr(s->join_addr, ':')) snprintf(out, cap, "%s", s->join_addr);          /* (it was given with its port) */
+    else snprintf(out, cap, "%s:%u", s->join_addr, s->join_port);
 }
 
 SG_API int32_t sg_net_turned_away(sg_game* game, char* address, uint32_t cap)
@@ -770,7 +772,7 @@ SG_API int32_t sg_net_turned_away(sg_game* game, char* address, uint32_t cap)
     net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
     if (address && cap) address[0] = 0;
     if (!s || s->role != SG_NETC_ROLE_CLIENT || (s->last_reason != SG_NETC_REASON_REJECT_CONTENT && s->last_reason != SG_NETC_REASON_REJECT_INPUT)) return 0;
-    if (address && !s->join_via) snprintf(address, cap, "%s:%u", s->join_addr, s->join_port);
+    if (address) net_join_address(game, address, cap);
     return 1;
 }
 

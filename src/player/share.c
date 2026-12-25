@@ -1550,7 +1550,7 @@ static int get_next(fetch* f, bool* anew)
     const char* why = "";
     uint8_t h[32];
     int r = fetch_all(f, &l, 1, list_done, NULL, NULL), result = -1;
-    if (r || !sha_of(l.mem, f->len, h) || memcmp(h, f->id, 32)) { free(l.mem); return -1; }
+    if (r || !sha_of(l.mem, f->len, h) || memcmp(h, f->id, 32)) { say("[info] files: the new list didn't come whole (%d): once more\n", r); free(l.mem); return -1; }
     book *b = book_read((const char*)l.mem, f->len, &why), *mine = calloc(1, sizeof *mine);
     free(l.mem);
     if (!b) say("[warn] files: the new version was refused: %s\n", why);
@@ -1581,7 +1581,8 @@ static DWORD WINAPI guest_thread(void* unused)
     (void)unused;
     reach(&f, G.address);
     f.s = socket(AF_INET, SOCK_DGRAM, 0);
-    if (f.s == INVALID_SOCKET || !near_by(f.ip)) { G.refused = true; return 0; }
+    if (f.s == INVALID_SOCKET || !near_by(f.ip)) { say("[info] files: nothing comes over while we play: %s is neither on Tailscale nor in a private network\n", G.address); G.refused = true; return 0; }
+    say("[info] files: changes of %s come over while we play\n", f.who);
     int big = 1 << 20;
     setsockopt(f.s, SOL_SOCKET, SO_RCVBUF, (const char*)&big, sizeof big);
     f.next = f.quiet = true;
