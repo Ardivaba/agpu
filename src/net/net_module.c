@@ -757,6 +757,23 @@ static void foreign_datagram(void* user, const sg_net_addr* from, const void* by
     if (s->foreign && sg_net_addr_ipv4(from, &ip, &port)) s->foreign(s->foreign_user, ip, port, bytes, len);
 }
 
+/* client: the host's address, "" over Steam or another transport */
+void net_join_address(sg_game* game, char* out, size_t cap)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (cap) out[0] = 0;
+    if (s && s->role == SG_NETC_ROLE_CLIENT && !s->join_via && s->join_addr[0]) snprintf(out, cap, "%s:%u", s->join_addr, s->join_port);
+}
+
+SG_API int32_t sg_net_turned_away(sg_game* game, char* address, uint32_t cap)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (address && cap) address[0] = 0;
+    if (!s || s->role != SG_NETC_ROLE_CLIENT || (s->last_reason != SG_NETC_REASON_REJECT_CONTENT && s->last_reason != SG_NETC_REASON_REJECT_INPUT)) return 0;
+    if (address && !s->join_via) snprintf(address, cap, "%s:%u", s->join_addr, s->join_port);
+    return 1;
+}
+
 SG_API sg_result sg_net_set_foreign(sg_game* game, sg_net_foreign_fn fn, void* user)
 {
     net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;

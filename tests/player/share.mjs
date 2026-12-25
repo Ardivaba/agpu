@@ -118,6 +118,40 @@ const cases = {
     is("nothing is asked of an address on the open internet", r.includes("neither on Tailscale") && r.includes("JOIN"), r);
   },
 };
+Object.assign(cases, {
+  // they are playing: "guests.txt", "state.txt" and "calm.txt" say what the runtime and the game of the host would
+  async "live"() {
+    const wait = s => new Promise(r => setTimeout(r, s * 1000));
+    const begin = async (name, genv = {}) => {
+      const d = copies(name); d.word = path.join(T, name, "word"); fs.writeFileSync(d.word, ""); put(d.h, "guests.txt", "0"); put(d.h, "state.txt", "0"); put(d.h, "calm.txt", "0");
+      const h = await host(d, { PEER_WORD: d.word, SGPU_SHARE_DRY: "1" }); await guest(d);
+      const p = spawn(exe, ["guest", d.g, "127.0.0.1:" + d.port, "40"], { env: { ...process.env, SGPU_SHARE: "1", SGPU_SAVE_DIR: d.s, SGPU_SHARE_ANSWER: "no", PEER_WORD: d.word, SGPU_SHARE_DRY: "1", ...genv } });
+      p.out = ""; p.stdout.on("data", x => p.out += x); put(d.h, "guests.txt", "1"); await wait(3.2); return { d, h, p, end() { h.kill(); p.kill(); } };
+    };
+    const until = async (f, s) => { for (let i = 0; i < s * 20 && !f(); i++) await wait(0.05); return f(); };
+    const KEY2 = "2222222222222222";
+    const change = (d, text, key) => { put(d.h, "Code/Sim.gs", text); put(d.h, "Code/New.gs", "a new one"); put(d.h, `.sgpu/cache/gsharp/${key}/manifest.json`, "{}" + key); put(d.h, ".sgpu/cache/cccccccccccccccc.spv", noise(300000)); put(d.h, "key.txt", key);
+      fs.appendFileSync(path.join(d.h, "used.txt"), `.sgpu/cache/cccccccccccccccc.spv\n.sgpu/cache/gsharp/${key}/manifest.json\n`); put(d.h, "state.txt", "2"); };
+    const code = d => fs.readFileSync(path.join(d.g, "Code/Sim.gs"), "utf8");
+    let a = await begin("live"); change(a.d, "sim of 9 o'clock", KEY2);
+    const ready = await until(() => a.h.out.includes("KEY 244 1") && a.p.out.includes("KEY 244 1"), 12);
+    is("a change comes over while they play, and waits", ready && code(a.d) === "sim of 9 o'clock" && !a.h.out.includes("SWAP") && !a.p.out.includes("SWAP"), a.h.out + "\n---\n" + a.p.out);
+    put(a.d.h, "calm.txt", "1"); const both = await until(() => a.h.out.includes("SWAP") && a.p.out.includes("SWAP"), 3); put(a.d.h, "calm.txt", "0"); put(a.d.h, "state.txt", "0");
+    is("a calm moment: both swap", both, a.h.out + "\n---\n" + a.p.out); await wait(2.5);
+    is("and nothing is on its way any more", /KEY 243 0\s*(KEY 24[45] 0\s*)*$/.test(a.p.out.replace(/\[.*\n/g, "")) || a.p.out.lastIndexOf("KEY 243 0") > a.p.out.lastIndexOf("KEY 243 1"), a.p.out);
+    change(a.d, "sim of 10 o'clock", "3333333333333333"); await wait(1.2); change(a.d, "sim of 11 o'clock", "4444444444444444"); await until(() => code(a.d) === "sim of 11 o'clock", 12); put(a.d.h, "calm.txt", "1");
+    is("two changes quickly after another: the last one counts", await until(() => (a.h.out.match(/SWAP/g) || []).length === 2 && (a.p.out.match(/SWAP/g) || []).length === 2, 8) && code(a.d) === "sim of 11 o'clock", a.h.out + "\n---\n" + a.p.out); put(a.d.h, "calm.txt", "0"); put(a.d.h, "state.txt", "0"); await wait(1);
+    put(a.d.h, "Code/Sim.gs", "broken"); put(a.d.h, "key.txt", "5555555555555555"); put(a.d.h, "state.txt", "4"); await wait(4);
+    is("broken code stays with the host, who is told why", code(a.d) === "sim of 11 o'clock" && a.h.out.includes("KEY 246 1") && fs.readFileSync(path.join(a.d.h, ".sgpu/update-error.txt"), "utf8").includes("made up"), a.h.out);
+    put(a.d.h, "Code/Sim.gs", "sim of 11 o'clock"); put(a.d.h, "key.txt", "4444444444444444"); put(a.d.h, "state.txt", "0"); await wait(2.5);
+    put(a.d.h, "sounds/new.wav", noise(400000)); await until(() => a.h.out.includes("KEY 245 1") && a.h.out.lastIndexOf("KEY 244 1") > a.h.out.lastIndexOf("SWAP"), 12); put(a.d.h, "calm.txt", "1"); await wait(1.2);
+    const notyet = !a.h.out.includes("ANEW") && !fs.existsSync(path.join(a.d.g, "sounds/new.wav")); put(a.d.h, "calm.txt", "2");
+    is("a new sound: fetched quietly, not at any calm moment but in the camp both start anew", notyet && await until(() => a.h.out.includes("ANEW") && a.p.out.includes("ANEW"), 6) && a.p.out.includes("--join") && a.h.out.includes("--host 1"), a.h.out + "\n---\n" + a.p.out);
+    const r = await guest({ ...a.d }, {}, false); is("and at that start it is there", fs.existsSync(path.join(a.d.g, "sounds/new.wav")), r.out); a.end();
+    a = await begin("live broken", { PEER_BROKEN: "1" }); const was = code(a.d); change(a.d, "not here", KEY2); await until(() => a.p.out.includes("can't be used here"), 12); put(a.d.h, "calm.txt", "1"); await wait(3);
+    is("it can't be built on the guest's PC: nobody swaps, the guest's files are as before", !a.h.out.includes("SWAP") && code(a.d) === was, a.h.out + "\n---\n" + a.p.out); a.end();
+  },
+});
 const t0 = Date.now();
 for (const [name, run] of Object.entries(cases)) if (!only || only === name) await run();
 fs.rmSync(T, { recursive: true, force: true });

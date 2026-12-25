@@ -1484,6 +1484,17 @@ SG_API sg_result sg_net_foreign_send(sg_game* game, uint32_t ip, uint16_t port, 
 /* The files of <project>/.sgpu/cache this run read or wrote so far, by index: 1, or 0 past the last one. A copy of the
    project with these runs without compilers. */
 SG_API int32_t   sg_cache_used(uint32_t index, char* out, uint32_t cap);
+/* Several machines run one game and its code changes: each compiles it in the background as ever, but with hold on it is
+   not swapped in when it is done. sg_code_state says how the last change stands; sg_code_swap swaps a finished one in at
+   the next update (state kept as in every hot reload). sg_code_take: the files of Code/ were exchanged, with the compiled
+   code in .sgpu/cache: take them in now, also without compilers. Main thread. */
+enum { SG_CODE_SAME = 0, SG_CODE_COMPILING = 1, SG_CODE_READY = 2, SG_CODE_READY_ANEW = 3, SG_CODE_BROKEN = 4 };      /* READY_ANEW: the players' input or the scene's set-up changes with it: a session has to begin anew */
+SG_API void      sg_code_hold(sg_game* game, int32_t hold);
+SG_API void      sg_code_swap(sg_game* game);
+SG_API void      sg_code_take(sg_game* game);
+SG_API int32_t   sg_code_state(sg_game* game, char* error, uint32_t cap);
+/* 1: this client was turned away by the host because its game is another version; address: "1.2.3.4:27015", "" over Steam. */
+SG_API int32_t   sg_net_turned_away(sg_game* game, char* address, uint32_t cap);
 /* The folder of .sgpu/cache/gsharp the GPU# sources (Code/) belong to as they are on the disk now: 1, or 0 without any. The
    code that runs is the last one sg_cache_used gives; another one here: a change was not taken in (yet). Any thread. */
 SG_API int32_t   sg_code_key(sg_game* game, char* out, uint32_t cap);

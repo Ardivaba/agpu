@@ -263,6 +263,19 @@ static LRESULT CALLBACK splash_proc(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProcW(h, m, w, l);
 }
 
+/* Messages of the players' programs to each other, over the game's connection: whose they are says the first byte. */
+static void messages(sg_game* game)
+{
+    uint32_t from, len;
+    while ((len = sg_net_app_recv(game, &from, NULL, 0)) > 0) {
+        uint8_t* m = malloc(len);
+        if (!m) return;
+        sg_net_app_recv(game, &from, m, len);
+        if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
+        free(m);
+    }
+}
+
 /* The teardown of a closed window gets this long; then the process ends (its caches are written as it runs). */
 static DWORD WINAPI exit_watch(LPVOID unused)
 {
@@ -1391,10 +1404,12 @@ load:
                     event_counts[t == 0 ? 0 : t == 1 ? 1 : t == 2 ? 2 : t >= 1024 ? 3 : 4]++;
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
+                    if (t == 1113u) sh_event(&evs[i]);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
                 }
                 events_total += n;
             }
+            messages(a->game);
             fb_frame();
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
         }
@@ -1539,10 +1554,12 @@ load:
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
+                    else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;
             }
+            messages(a->game);
             fb_frame();
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }

@@ -14,5 +14,10 @@ bool sh_load_failed(void);
    anew with --join. true: this program ends now. */
 bool sh_frame(sg_game* game);
 void sh_close(sg_game* game);
+/* While they play: the host's code changes, everybody gets it and all swap at once (share.c, "while they play").
+   sh_message: of another player's program, sh_event: the game emitted 1113. */
+#define SH_MESSAGES 0xC0
+void sh_message(uint32_t from, const uint8_t* m, uint32_t len);
+void sh_event(const sg_event* e);
 
 #endif

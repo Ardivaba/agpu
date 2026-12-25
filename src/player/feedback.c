@@ -446,13 +446,10 @@ static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, cons
 
 static void show_text(uint32_t slot);
 
-static void receive(void)
+void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
 {
-    uint32_t from, len;
-    while ((len = sg_net_app_recv(fb.game, &from, NULL, 0)) > 0) {
-        uint8_t* m = (uint8_t*)malloc(len);
-        if (!m) return;
-        sg_net_app_recv(fb.game, &from, m, len);
+    if (!fb.on) return;
+    {
         if (len >= 8) {
             uint32_t number = m[4] | (uint32_t)m[5] << 8 | (uint32_t)m[6] << 16 | (uint32_t)m[7] << 24;
             if (role(NULL) == 1) {
@@ -483,7 +480,6 @@ static void receive(void)
                 if (strcmp(text, fb.texts[m[1]])) { snprintf(fb.texts[m[1]], BYTES, "%s", text); show_text(m[1]); }
             }
         }
-        free(m);
     }
 }
 
@@ -792,7 +788,6 @@ void fb_frame(void)
 {
     if (!fb.on) return;
     for (int k = 0; k < 2; k++) if (fb.key_up[k] && --fb.key_up[k] == 0) sg_input_key(fb.game, 240u + (uint32_t)k, 0);
-    receive();
     run_script();
     bool filled = fb.open && !blank(fb.mine);
     if (filled != fb.filled) { fb.filled = filled; sg_input_key(fb.game, 242u, filled); }

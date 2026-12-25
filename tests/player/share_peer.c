@@ -37,8 +37,27 @@ sg_result sg_net_foreign_send(sg_game* g, uint32_t ip, uint16_t port, const void
     g_last = h;
     return SG_OK;
 }
-sg_result sg_net_get_info(sg_game* g, sg_net_info* i) { (void)g; i->role = g_hosting ? 1 : 0; i->state = 2; return SG_OK; }
-sg_result sg_net_player_info_get(sg_game* g, uint32_t s, sg_net_player_info* i) { (void)g; (void)s; strcpy(i->name, "Ada"); return SG_OK; }
+static bool g_playing;
+static char g_address[64];
+sg_result sg_net_get_info(sg_game* g, sg_net_info* i) { (void)g; i->role = g_hosting ? 1 : g_playing ? 2 : 0; i->state = 2; strcpy(i->address, g_hosting ? "127.0.0.1:1" : g_address); return SG_OK; }
+/* the runtime's side of a change, by files in the folder: state.txt = SG_CODE_*; a guest that takes in is ready a moment later */
+static int g_state = -1, g_held, g_swaps;
+static double g_taken;
+void sg_code_hold(sg_game* g, int32_t on) { (void)g; g_held = on; }
+void sg_code_swap(sg_game* g) { (void)g; g_swaps++; g_state = 0; g_taken = 0; printf("SWAP\n"); fflush(stdout); }
+void sg_code_take(sg_game* g) { (void)g; g_taken = now_s(); }
+int32_t sg_code_state(sg_game* g, char* e, uint32_t cap)
+{
+    (void)g;
+    if (e && cap) snprintf(e, cap, "Code/Sim.gs:1:1: error: made up");
+    if (!g_hosting) return !g_taken ? 0 : now_s() - g_taken < 0.4 ? SG_CODE_COMPILING : getenv("PEER_BROKEN") ? SG_CODE_BROKEN : SG_CODE_READY;
+    return atoi(text_of("state.txt"));
+}
+int32_t sg_net_turned_away(sg_game* g, char* a, uint32_t c) { (void)g; (void)a; (void)c; return 0; }
+/* the game's own connection: a file both see */
+sg_result sg_net_app_send(sg_game* g, int32_t to, const void* b, uint32_t n) { (void)g; (void)to; FILE* f = fopen(getenv("PEER_WORD"), "ab"); fwrite(b, 1, n, f); fclose(f); return SG_OK; }
+void sg_input_key(sg_game* g, uint32_t k, int32_t down) { (void)g; printf("KEY %u %d\n", k, down); fflush(stdout); }
+sg_result sg_net_player_info_get(sg_game* g, uint32_t s, sg_net_player_info* i) { (void)g; strcpy(i->name, "Ada"); i->connected = s <= (uint32_t)atoi(text_of("guests.txt")); return SG_OK; }
 void sg_net_set_name(sg_game* g, const char* n) { (void)g; (void)n; }
 int32_t sg_net_code_decode(const char* c, char* o, uint16_t* p) { (void)c; (void)o; (void)p; return 0; }
 sg_result sg_game_initialize_component_value(sg_game* g, uint32_t e, const char* t, uint32_t n, const char* f, const char* v) { (void)g; (void)e; (void)t; (void)n; (void)f; (void)v; return SG_OK; }
@@ -104,6 +123,20 @@ int main(int argc, char** argv)
         printf("%s after %.2f s\n", join ? "JOIN" : "ALONE", now_s() - t);
         if (getenv("PEER_LOADFAIL")) printf(sh_load_failed() ? "BACK\n" : "STAYED\n");
         else if (!getenv("PEER_CRASH")) sh_frame((sg_game*)1);
+        if (argc > 4) {                                    /* and plays for so many seconds */
+            double end = now_s() + atof(argv[4]);
+            size_t heard = 0;
+            g_playing = true;
+            snprintf(g_address, sizeof g_address, "%s", argv[3]);
+            while (now_s() < end) {
+                uint8_t m[8];
+                FILE* w = fopen(getenv("PEER_WORD"), "rb");
+                if (w) { fseek(w, (long)heard, SEEK_SET); if (fread(m, 1, 8, w) == 8) { heard += 8; sh_message(0, m, 8); } fclose(w); }
+                if (sh_frame((sg_game*)1)) { printf("ANEW\n"); return 0; }
+                Sleep(10);
+            }
+            sh_close((sg_game*)1);
+        }
         return 0;
     }
     g_sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -122,7 +155,8 @@ int main(int argc, char** argv)
         if (now_s() < next) { Sleep(1); } else { next = now_s() + 1.0 / 60.0; }
         while (g_first && g_first->due <= now_s()) { held* h = g_first; sendto(g_sock, h->b, h->len, 0, (struct sockaddr*)&h->to, sizeof h->to); g_first = h->next; if (!g_first) g_last = NULL; free(h); }
         if (now_s() + 0.001 < next && next - now_s() < 1.0 / 60.0 - 0.0005) continue;
-        sh_frame((sg_game*)1);
+        { static int calm = -1; int c = atoi(text_of("calm.txt")); if (c != calm) { calm = c; sg_event e = { .type = 1113, .a = (uint32_t)c }; sh_event(&e); } }
+        if (sh_frame((sg_game*)1)) { printf("ANEW\n"); fflush(stdout); return 0; }
         if ((v = getenv("PEER_EVIL")) != NULL) lie(v);
         struct sockaddr_in from;
         int fl = sizeof from, n;

@@ -237,6 +237,9 @@ typedef struct comp_state {
     uint64_t      source_stamp;
     bool          source_stamp_valid;
     struct reload_job* reload;       /* a hot reload compiling on its own thread (non-blocking reload) */
+    bool          hold, swap, take;  /* sg_code_hold: a finished one waits for sg_code_swap; sg_code_take: look at the files now */
+    int32_t       code_state;        /* SG_CODE_* of the last change */
+    char*         code_error;        /* what was wrong with it */
     comp_pending* pending;           /* a progressive first load still creating pipelines (types go live as they finish) */
     bool          first_load;        /* comp_start's load_types (the one that may be progressive) */
     bool          lazy_pending;      /* a type left uncompiled (comp_file.lazy_skip) has instances now: reload with it */
@@ -5151,6 +5154,7 @@ typedef struct reload_job {
     HANDLE thread;
     volatile LONG done;
     bool blocked;
+    bool cpu_bad;                    /* held: its CPU side doesn't build */
     bool lazy;                       /* started for compile only what the scene uses: swapped in by begin_frame too */
     char* live;                      /* the editor's live joint ids, read on the main thread */
     char* used;                      /* the scene's component types (scene_used_types), read on the main thread */
@@ -5165,6 +5169,8 @@ typedef struct reload_job {
 } reload_job;
 static bool async_reload(comp_state* st);
 static void reload_start(comp_state* st);
+static void reload_drop(comp_state* st, reload_job* j);
+static void code_said(comp_state* st, int32_t state, const char* error);
 static void reload_finish(comp_state* st, reload_job* j);
 static bool reload_poll(comp_state* st, bool wait);
 static void lazy_reload(comp_state* st);
@@ -6351,6 +6357,28 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     gate_frame(st, cmd);
 }
 
+SG_API void sg_code_hold(sg_game* game, int32_t hold)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (st) st->hold = hold != 0;         /* (let go: what waits goes in at the next update) */
+}
+SG_API void sg_code_swap(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (st && st->reload) st->swap = true;
+}
+SG_API void sg_code_take(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (st) st->take = true;
+}
+SG_API int32_t sg_code_state(sg_game* game, char* error, uint32_t cap)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (error && cap) snprintf(error, cap, "%s", st && st->code_error ? st->code_error : "");
+    return st ? st->take ? SG_CODE_COMPILING : st->code_state : SG_CODE_SAME;
+}
+
 SG_API int32_t sg_code_key(sg_game* game, char* out, uint32_t cap)
 {
     comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
@@ -6366,10 +6394,32 @@ static void comp_update(sg_game* game, void* state, double dt)
     audio_collect(st, dt);
     /* a progressive load: the types whose programs finished go live; reloads wait for it */
     if (st->pending) { pending_poll(st); if (st->pending) return; }
-    if (reload_poll(st, false)) return;   /* a background reload is compiling: the loaded version keeps running */
+    if (reload_poll(st, false)) {         /* a background reload is compiling: the loaded version keeps running */
+        /* one that waits for its swap: the files may change once more, then it is not the one to swap in */
+        bool again = st->take;
+        if (!st->reload || !st->reload->done || st->reload->lazy) return;
+        if (!again && st->ctx->tool_dir[0] && (st->poll_acc += dt) >= 0.5) {
+            uint64_t now = 0;
+            st->poll_acc = 0;
+            again = comp_source_stamp(st->dir, st->rel_prefix, &now) && st->source_stamp_valid && now != st->source_stamp;
+        }
+        if (!again) return;
+        reload_job* j = st->reload;
+        st->reload = NULL;
+        reload_drop(st, j);
+        code_said(st, SG_CODE_SAME, NULL);
+        st->poll_acc = 1.0;
+    }
     /* instances of a type whose programs were not compiled (compile only what the scene uses): reload with them, also
        without compilers (a shipped game's cache holds every program: comp_precompile) */
     if (st->lazy_pending) { lazy_reload(st); return; }
+    if (st->take) {                       /* new files came with their compiled code: no compilers needed */
+        st->take = false;
+        st->source_stamp_valid = comp_source_stamp(st->dir, st->rel_prefix, &st->source_stamp);
+        code_said(st, SG_CODE_COMPILING, NULL);
+        reload_start(st);
+        return;
+    }
     if (!st->ctx->tool_dir[0]) return;
     st->poll_acc += dt;
     if (st->poll_acc < 0.5) return;
@@ -6384,6 +6434,7 @@ static void comp_update(sg_game* game, void* state, double dt)
     st->source_stamp = stamp;
     st->source_stamp_valid = stamp_valid;
 
+    code_said(st, SG_CODE_COMPILING, NULL);
     if (async_reload(st)) {
         reload_start(st);
         return;
@@ -6393,6 +6444,7 @@ static void comp_update(sg_game* game, void* state, double dt)
     j->st = st;
     j->t0 = sg_time_seconds();
     j->r = load_types(st, sg_game_st_project(game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+    code_said(st, j->r ? SG_CODE_BROKEN : SG_CODE_SAME, j->diag.data ? j->diag.data : sg_last_error());
     reload_finish(st, j);
 }
 
@@ -6451,6 +6503,7 @@ static void reload_apply(comp_state* st, comp_rt* types, uint32_t count, sg_pipe
 
 static bool async_reload(comp_state* st)
 {
+    if (st->hold) return true;
     static int v = -2;
     if (v == -2) { const char* e = getenv("SGPU_ASYNC_RELOAD"); v = e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : -1; }
     if (v == 0) return false;
@@ -6465,6 +6518,8 @@ static DWORD WINAPI reload_thread(void* arg)
     j->r = load_types_ex(j->st, sg_game_st_project(j->st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups,
                          true, &j->blocked);
     if (j->r) snprintf(j->error, sizeof j->error, "%s", sg_last_error());
+    /* the CPU side here too, so that the swap has nothing left to build (what is wrong with it is said there) */
+    if (!j->r && !j->blocked && j->st->hold) { sg_str d = { 0 }; j->cpu_bad = !cpu_prebuild(j->st, j->types, j->count, &d); if (j->cpu_bad) sg_str_append(&j->diag, d.data ? d.data : ""); sg_str_free(&d); }
     g_used_types = NULL;
     g_live_joints = NULL;
     InterlockedExchange(&j->done, 1);
@@ -6532,11 +6587,50 @@ static void reload_finish(comp_state* st, reload_job* j)
 }
 
 /* a running background reload: swap it in once done (true while it runs) */
+static const comp_file* net_capture_type(comp_state* st);
+
+static void code_said(comp_state* st, int32_t state, const char* error)
+{
+    st->code_state = state;
+    free(st->code_error);
+    st->code_error = state == SG_CODE_BROKEN ? sg_strdup(error && error[0] ? error : "unknown error") : NULL;
+}
+
+/* a finished one nobody wants any more (the files have changed again) */
+static void reload_drop(comp_state* st, reload_job* j)
+{
+    if (j->thread) { WaitForSingleObject(j->thread, INFINITE); CloseHandle(j->thread); }
+    if (j->r == SG_OK && !j->blocked) {
+        free_types(st, j->types, j->count, false);
+        for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &j->link[i]);
+        fused_groups_destroy(st->ctx, &j->groups);
+        for (uint32_t q = 0; q < j->draws.count; q++) destroy_draw_variant(st->ctx, &j->draws.v[q]);
+    }
+    sg_str_free(&j->diag);
+    free(j->live);
+    free(j->used);
+    free(j);
+}
+
 static bool reload_poll(comp_state* st, bool wait)
 {
     reload_job* j = st->reload;
     if (!j) return false;
     if (!wait && !j->done) return true;
+    if (!wait && st->hold && !j->lazy && !j->r && !j->cpu_bad) {
+        /* finished, but the others are not: it waits here (sg_code_hold) */
+        if (!st->swap) {
+            if (st->code_state == SG_CODE_COMPILING) {
+                const comp_file* now = net_capture_type(st);
+                uint32_t words = 0;
+                for (uint32_t t = 0; t < j->count; t++) if (j->types[t].f.net_input && j->types[t].f.cpu) words = j->types[t].f.net_input_words;
+                st->code_state = j->blocked || words != (now ? now->net_input_words : 0) ? SG_CODE_READY_ANEW : SG_CODE_READY;
+            }
+            return true;
+        }
+    }
+    st->swap = false;
+    if (!j->lazy) code_said(st, j->r || j->cpu_bad ? SG_CODE_BROKEN : SG_CODE_SAME, j->diag.data ? j->diag.data : j->error);
     st->reload = NULL;
     reload_finish(st, j);
     return false;

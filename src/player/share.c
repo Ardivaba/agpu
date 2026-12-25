@@ -23,6 +23,14 @@
  * The files are written beside the old ones (.sgpu/update/new) and exchanged when all are there and right; the old ones are
  * kept (.sgpu/before). An exchange that was cut off is finished at the next start, or taken back when that fails.
  *
+ * While they play (a host whose Code/ changes, "agpu/docs/multiplayer.md"): the runtime compiles the change in the background
+ * and holds it (sg_code_hold). The host makes the next list; every guest asks once a second (HELLO with "next" set, and how far
+ * it is), fetches what is new, puts it in place and takes it in (sg_code_take), which also only prepares it. When everybody has
+ * it, the host says the word (a reliable message of the game's connection) at a calm moment, and all swap. What isn't code
+ * (scene, pictures, sounds) needs a new start: that word comes in the camp, all programs start anew and meet again.
+ *   event 1113 from the game: a = 0 a fight, 1 a calm moment, 2 the camp; 3 = the host wants it now
+ *   keys to the game: 243 something new is on its way, 244 everybody has it, 245 it needs a new start, 246 the change is broken
+ *
  * Tests: SGPU_SHARE=1 lets headless runs take part, SGPU_SHARE_ANSWER=yes|no answers for the player. SGPU_SHARE=0: off.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -55,7 +63,8 @@
 #define MAX_LIST   (4u << 20)
 #define PATH_MAX_  200
 #define WP         1200
-enum { K_HELLO = 1, K_WELCOME, K_WAIT, K_GET, K_DATA, K_GONE };
+enum { K_HELLO = 1, K_WELCOME, K_WAIT, K_GET, K_DATA, K_GONE, K_NONE };
+enum { S_NOTHING, S_FETCHING, S_BUILDING, S_READY, S_CANNOT };          /* how far a guest is with the next version */
 
 /* ------------------------------------------------------------------ small things */
 
@@ -487,14 +496,22 @@ static bool signed_by(const uint8_t pub[64], const uint8_t hash[32], const uint8
 
 static struct {
     sg_game* game;
-    book*    now;                       /* what is given (main thread) */
+    book*    now;                       /* what this game runs (main thread) */
+    book*    next;                      /* and what it will run when all have it; NULL: nothing new */
+    bool     anew;                      /* the next one needs a new start */
+    int      calm;                      /* 0 a fight, 1 a calm moment, 2 the camp */
+    bool     at_once;                   /* the host pressed it */
+    int      guests;
+    double   said_anew;                 /* the word was given: this program starts anew a moment later */
+    uint32_t keys;                      /* 243.. that are down */
+    struct { uint32_t ip, tag; uint16_t port; int state; double heard; } peer[8];
     book* volatile made;                /* the thread's: a new one */
     HANDLE   thread;
     volatile LONG busy;                 /* the files here are not what this game runs: a change is being taken in */
     double   looked, tokens, tokens_at;
     uint8_t  secret[32];
     char     game_name[64], my_name[32];
-    struct { uint32_t file; HANDLE h; uint64_t used; } open[8];
+    struct { const entry* e; HANDLE h; uint64_t used; } open[8];
     uint64_t uses;
     uint64_t sent;
     bool     ready;
@@ -582,6 +599,20 @@ static DWORD WINAPI book_thread(void* old)
     return 0;
 }
 
+/* is there more new than code? */
+static bool needs_start(const book* was, const book* is)
+{
+    for (int side = 0; side < 2; side++) {
+        const book *a = side ? was : is, *b = side ? is : was;
+        for (uint32_t i = 0; i < a->n; i++) {
+            const entry *e = &a->e[i], *o;
+            if (!strncmp(e->path, "Code/", 5) || !strncmp(e->path, ".sgpu/", 6)) continue;
+            if (!(o = book_find(b, e->path)) || memcmp(o->sha, e->sha, 32)) return true;
+        }
+    }
+    return false;
+}
+
 /* looks whether the files are still those of the list; at most every `every` seconds, on a thread of its own */
 static void look_again(double every)
 {
@@ -592,17 +623,24 @@ static void look_again(double every)
         if (b) {
             char h[65];
             close_files();
-            book_free(H.now);
-            H.now = b;
             hex(b->id, 4, h);
-            say("[info] files: %u files, %.1f MB can be given to who joins (list %s)\n", b->n, (double)b->total / 1048576.0, h);
+            if (!H.guests || !H.now) {
+                book_free(H.now); book_free(H.next);
+                H.now = b; H.next = NULL;
+                say("[info] files: %u files, %.1f MB can be given to who joins (list %s)\n", b->n, (double)b->total / 1048576.0, h);
+            } else {
+                book_free(H.next);
+                H.next = NULL;
+                if (!memcmp(b->id, H.now->id, 32)) book_free(b);                 /* (it was changed back) */
+                else { H.next = b; H.anew = needs_start(H.now, b); say("[info] files: a new version (list %s), %s\n", h, H.anew ? "for a new start in the camp" : "code only"); }
+            }
         }
     }
     double t = now_s();
     if (H.now && t - H.looked < every) return;
     if (!H.now && t - H.looked < 0.5) return;
     H.looked = t;
-    H.thread = CreateThread(NULL, 1u << 20, book_thread, H.now, 0, NULL);
+    H.thread = CreateThread(NULL, 1u << 20, book_thread, H.next ? H.next : H.now, 0, NULL);
     if (H.thread) SetThreadPriority(H.thread, THREAD_PRIORITY_BELOW_NORMAL);
 }
 
@@ -613,9 +651,8 @@ static uint64_t cookie_of(uint32_t ip, uint16_t port)
     return sha_of(m, sizeof m, out) ? r64(out) : 0;
 }
 
-static uint32_t read_piece(uint32_t file, uint64_t at, uint8_t* out)
+static uint32_t read_piece(const book* b, uint32_t file, uint64_t at, uint8_t* out)
 {
-    const book* b = H.now;
     if (file == THE_LIST) {
         if (at >= b->len) return 0;
         uint32_t n = b->len - (uint32_t)at < PIECE ? b->len - (uint32_t)at : PIECE;
@@ -627,19 +664,27 @@ static uint32_t read_piece(uint32_t file, uint64_t at, uint8_t* out)
     uint32_t n = e->size - at < PIECE ? (uint32_t)(e->size - at) : PIECE;
     if (e->mem) { memcpy(out, e->mem + at, n); return n; }
     int slot = 0;
-    for (int i = 0; i < 8; i++) { if (H.open[i].h && H.open[i].file == file) { slot = i; break; } if (H.open[i].used < H.open[slot].used) slot = i; }
-    if (!H.open[slot].h || H.open[slot].file != file) {
+    for (int i = 0; i < 8; i++) { if (H.open[i].h && H.open[i].e == e) { slot = i; break; } if (H.open[i].used < H.open[slot].used) slot = i; }
+    if (!H.open[slot].h || H.open[slot].e != e) {
         wchar_t p[WP];
         if (H.open[slot].h) CloseHandle(H.open[slot].h);
         full(e->path, p);
         HANDLE h = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
         H.open[slot].h = h == INVALID_HANDLE_VALUE ? NULL : h;
-        H.open[slot].file = file;
+        H.open[slot].e = e;
     }
     H.open[slot].used = ++H.uses;
     OVERLAPPED o = { .Offset = (DWORD)at, .OffsetHigh = (DWORD)(at >> 32) };
     DWORD got = 0;
     return H.open[slot].h && ReadFile(H.open[slot].h, out, n, &got, &o) && got == n ? n : 0;
+}
+
+/* a guest's program tells how far it is */
+static void peer_says(uint32_t ip, uint16_t port, uint32_t tag, int state)
+{
+    int k = 0;
+    for (int i = 0; i < 8; i++) { if (H.peer[i].ip == ip && H.peer[i].port == port) { k = i; break; } if (H.peer[i].heard < H.peer[k].heard) k = i; }
+    H.peer[k].ip = ip; H.peer[k].port = port; H.peer[k].tag = tag; H.peer[k].state = state; H.peer[k].heard = now_s();
 }
 
 static void on_datagram(void* user, uint32_t ip, uint16_t port, const void* bytes, uint32_t len)
@@ -650,26 +695,30 @@ static void on_datagram(void* user, uint32_t ip, uint16_t port, const void* byte
     if (len < 8 || r32(p) != MAGIC || p[5] != 1 || !near_by(ip)) return;
     if (p[4] == K_HELLO && len >= HELLO_SIZE) {
         const uint8_t* nonce = p + 8;
-        look_again(3.0);
-        bool now = H.now && !H.busy && !H.thread;          /* (not while it looks: the list may be of yesterday) */
-        uint8_t* o = head(out, now ? K_WELCOME : K_WAIT);
+        bool next = p[6] == 1;
+        if (next) peer_says(ip, port, r32(p + 32), p[36]);
+        if (!H.guests) look_again(3.0);
+        const book* b = next ? H.next : H.now;
+        bool now = next ? b != NULL : b && (H.guests || (!H.busy && !H.thread));          /* (not while it looks: the list may be of yesterday) */
+        uint8_t* o = head(out, now ? K_WELCOME : next ? K_NONE : K_WAIT);
         memcpy(o, nonce, 16); o += 16;
         if (now) {
             uint8_t h[32], sig[64];
             ULONG n = 0;
             if (!own_key()) return;
-            what_is_signed(nonce, H.now->id, H.now->len, SGPU_ENGINE_STAMP, h);
+            what_is_signed(nonce, b->id, b->len, SGPU_ENGINE_STAMP, h);
             if (BCryptSignHash(g_key, NULL, h, 32, sig, 64, &n, 0) != 0 || n != 64) return;
-            w64(o, cookie_of(ip, port)); w64(o + 8, SGPU_ENGINE_STAMP); w32(o + 16, H.now->len); o += 20;
-            memcpy(o, H.now->id, 32); memcpy(o + 32, g_pub, 64); memcpy(o + 96, sig, 64); memset(o + 160, 0, 32);
+            w64(o, cookie_of(ip, port)); w64(o + 8, SGPU_ENGINE_STAMP); w32(o + 16, b->len); o += 20;
+            memcpy(o, b->id, 32); memcpy(o + 32, g_pub, 64); memcpy(o + 96, sig, 64); memset(o + 160, 0, 32);
             snprintf((char*)o + 160, 32, "%s", H.my_name);
             o += 192;
         }
         sg_net_foreign_send(H.game, ip, port, out, (uint32_t)(o - out));
         return;
     }
-    if (p[4] != K_GET || len < 22 || !H.now || r64(p + 8) != cookie_of(ip, port)) return;
-    if (r32(p + 16) != r32(H.now->id)) {
+    if (p[4] != K_GET || len < 22 || r64(p + 8) != cookie_of(ip, port)) return;
+    const book* b = H.now && r32(p + 16) == r32(H.now->id) ? H.now : H.next && r32(p + 16) == r32(H.next->id) ? H.next : NULL;
+    if (!b) {
         w32(head(out, K_GONE), r32(p + 16));
         sg_net_foreign_send(H.game, ip, port, out, 12);
         return;
@@ -683,12 +732,12 @@ static void on_datagram(void* user, uint32_t ip, uint16_t port, const void* byte
     for (uint32_t i = 0; i < runs; i++) {
         const uint8_t* r = p + 22 + i * 8;
         uint32_t file = r16(r), piece = r32(r + 2), count = r16(r + 6);
-        if (file != THE_LIST && file >= H.now->n) return;
+        if (file != THE_LIST && file >= b->n) return;
         for (; count && left && H.tokens > 0; count--, left--, piece++) {
             uint8_t* o = head(out, K_DATA);
-            uint32_t n = read_piece(file, (uint64_t)piece * PIECE, o + 12);
+            uint32_t n = read_piece(b, file, (uint64_t)piece * PIECE, o + 12);
             if (!n) break;
-            w32(o, r32(H.now->id)); w16(o + 4, file); w32(o + 6, piece); w16(o + 10, n);
+            w32(o, r32(b->id)); w16(o + 4, file); w32(o + 6, piece); w16(o + 10, n);
             sg_net_foreign_send(H.game, ip, port, out, 20 + n);
             H.tokens -= n + 60;
             H.sent += n;
@@ -998,7 +1047,10 @@ typedef struct fetch {
     uint64_t cookie, engine;
     uint8_t  id[32], pub[64];
     uint32_t len;
-    double   rtt, rate;
+    double   rtt, rate, cap;            /* bytes a second, and no more than */
+    int      state;                     /* asks for the next version: S_*, and which one that is about */
+    uint32_t tag;
+    bool     next, quiet;               /* quiet: they are playing, nothing is shown or asked */
 } fetch;
 
 static int hear(fetch* f, uint8_t* b, int cap, double wait)
@@ -1014,7 +1066,7 @@ static int hear(fetch* f, uint8_t* b, int cap, double wait)
     return n;
 }
 
-/* 1: it answered, 0: nobody there who gives files, -1: somebody who isn't who they say, -2: stopped by the player */
+/* 2: (next) nothing new, 1: it answered, 0: nobody there who gives files, -1: somebody who isn't who they say, -2: stopped by the player */
 static int greet(fetch* f, double patience)
 {
     uint8_t m[HELLO_SIZE] = { 0 }, b[2048], nonce[16];
@@ -1023,13 +1075,15 @@ static int greet(fetch* f, double patience)
     if (!random_bytes(nonce, 16)) return 0;
     uint8_t* p = head(m, K_HELLO);
     memcpy(p, nonce, 16); w64(p + 16, SGPU_ENGINE_STAMP);
+    if (f->next) { m[6] = 1; w32(m + 32, f->tag); m[36] = (uint8_t)f->state; }
     for (;;) {
         double t = now_s();
-        if (closed()) return -2;
+        if (!f->quiet && closed()) return -2;
         if (t - t0 > (waited > 0 ? 40.0 : patience)) return 0;
         if (t - last > 0.25) { last = t; sendto(f->s, (const char*)m, sizeof m, 0, (struct sockaddr*)&f->to, sizeof f->to); }
         if (!(n = hear(f, b, sizeof b, 0.05)) || memcmp(b + 8, nonce, 16)) continue;
-        if (b[4] == K_WAIT) { if (!waited) { waited = t; show("Asking the host", -1, "The host's game is taking in a change. This goes on as soon as it is ready."); } continue; }
+        if (b[4] == K_NONE) return 2;
+        if (b[4] == K_WAIT) { if (!waited) { waited = t; if (!f->quiet) show("Asking the host", -1, "The host's game is taking in a change. This goes on as soon as it is ready."); } continue; }
         if (b[4] != K_WELCOME || n < 8 + 16 + 20 + 192) continue;
         const uint8_t* q = b + 24;
         uint8_t h[32];
@@ -1042,6 +1096,18 @@ static int greet(fetch* f, double patience)
         return 1;
     }
 }
+
+/* the part of a guest that runs while they play: a thread that asks, the main thread that takes in */
+static struct {
+    HANDLE   thread;
+    volatile LONG stop, step;           /* step: 0 nothing, 1 new code lies in place: take it in, 2 it was taken */
+    volatile LONG state;                /* S_* */
+    uint32_t tag;                       /* of the version that is about */
+    char     address[64];
+    bool     anew;                      /* that one needs a new start */
+    double   tried;
+    bool     refused;                   /* this host isn't known, or it can't be done here */
+} G;
 
 /* what is to be fetched: pieces, one after another over all files */
 typedef struct want { uint32_t file; uint64_t size; uint8_t* mem; uint32_t first, pieces, got; } want;
@@ -1065,7 +1131,7 @@ static int fetch_all(fetch* f, want* w, uint32_t n, int (*done)(void*, uint32_t)
         double t = now_s();
         uint32_t ms = (uint32_t)((t - t0) * 1000.0) + 1;
         double late = f->rtt * 2.0 + 0.08;
-        if (closed()) { result = -2; goto out; }
+        if (f->quiet ? G.stop : closed()) { result = -2; goto out; }
         if (t - heard > 12.0) { result = -1; goto out; }
         budget += (t - before) * f->rate;
         before = t;
@@ -1129,7 +1195,7 @@ static int fetch_all(fetch* f, want* w, uint32_t n, int (*done)(void*, uint32_t)
             bool full_up = (double)came * PIECE > f->rate * 0.2 * 0.6;        /* (as fast as it was let) */
             if (share > 0.18) f->rate *= 0.75; else if (share < 0.03 && full_up) f->rate *= 1.3; else if (share < 0.13 && full_up) f->rate *= 1.08;
             if (f->rate < 60e3) f->rate = 60e3;
-            if (f->rate > 11e6) f->rate = 11e6;
+            if (f->rate > (f->cap > 0 ? f->cap : 11e6)) f->rate = f->cap > 0 ? f->cap : 11e6;
             sent = lost = came = 0; measured = t;
         }
         if (title && t - shown > 0.1) {
@@ -1181,6 +1247,60 @@ static bool trusted(const fetch* f, bool remember)
     return yes;
 }
 
+/* what is different here from the host's list; mine: this copy's Code/ (all of that counts) */
+typedef struct diff { uint32_t* index; want* w; uint32_t n, differ, gone; uint64_t bytes; bool must, anew; } diff;
+
+static bool compare(const book* b, book* mine, diff* d)
+{
+    memset(d, 0, sizeof *d);
+    d->index = malloc((b->n + 1) * 4); d->w = calloc(b->n + 1, sizeof *d->w);
+    if (!d->index || !d->w) { free(d->index); free(d->w); return false; }
+    for (uint32_t i = 0; i < b->n; i++) {
+        const entry* e = &b->e[i];
+        wchar_t p[WP], q[WP];
+        uint64_t size;
+        uint8_t h[32];
+        full(e->path, p); aside("update/new/", e->path, q);
+        if (is_file(p, &size, NULL) && size == e->size && sha_file(p, h) && !memcmp(h, e->sha, 32)) {
+            if (straight(q)) DeleteFileW(q);                     /* (another version of it, from a try before) */
+            continue;
+        }
+        d->differ++;
+        bool code = !strncmp(e->path, "Code/", 5);
+        if (!strchr(e->path, '/') || code) d->must = true;
+        if (!code && strncmp(e->path, ".sgpu/", 6)) d->anew = true;
+        if (straight(q) && is_file(q, &size, NULL) && size == e->size && sha_file(q, h) && !memcmp(h, e->sha, 32)) continue;      /* (from a try before) */
+        d->index[d->n] = i; d->w[d->n].file = i; d->w[d->n].size = e->size; d->bytes += e->size; d->n++;
+    }
+    gather(mine, "Code");
+    for (uint32_t i = 0; i < mine->n; i++) if (!book_find(b, mine->e[i].path)) { d->gone++; d->must = true; }
+    return true;
+}
+
+/* all that came is to be put in place, and code the host doesn't have goes */
+static bool make_plan(const book* b, const book* mine)
+{
+    size_t cap = 200 + (size_t)(b->n + mine->n + 1) * (PATH_MAX_ + 4), at;
+    char* text = malloc(cap);
+    uint32_t lines = 0;
+    wchar_t p[WP], q[WP];
+    if (!text) return false;
+    at = (size_t)snprintf(text, cap, "agpu exchange 1\n");
+    for (uint32_t i = 0; i < b->n; i++) {
+        aside("update/new/", b->e[i].path, p);
+        if (!is_file(p, NULL, NULL)) continue;
+        full(b->e[i].path, p);
+        at += (size_t)snprintf(text + at, cap - at, "%c %s\n", is_file(p, NULL, NULL) ? 'r' : 'n', b->e[i].path);
+        lines++;
+    }
+    for (uint32_t i = 0; i < mine->n; i++) if (!book_find(b, mine->e[i].path)) { at += (size_t)snprintf(text + at, cap - at, "d %s\n", mine->e[i].path); lines++; }
+    at += (size_t)snprintf(text + at, cap - at, "end %u\n", lines);
+    aside("update/", "plan.new", p); aside("update/", "plan.txt", q);
+    bool ok = write_whole(p, text, at) && move_to(p, q);
+    free(text);
+    return ok;
+}
+
 /* true: this start may join. false: it can't, or the player doesn't want to */
 static bool bring(fetch* f, const char* game)
 {
@@ -1207,31 +1327,24 @@ static bool bring(fetch* f, const char* game)
             goto out;
         }
         /* what is missing here */
-        free(index); free(w);
-        index = malloc((b->n + 1) * 4); w = calloc(b->n + 1, sizeof *w);
-        if (!index || !w) goto out;
-        uint32_t n = 0, differ = 0;
-        uint64_t bytes = 0;
-        bool must = false;
-        for (uint32_t i = 0; i < b->n; i++) {
-            const entry* e = &b->e[i];
-            wchar_t p[WP];
-            uint64_t size;
-            full(e->path, p);
-            if (is_file(p, &size, NULL) && size == e->size && sha_file(p, h) && !memcmp(h, e->sha, 32)) continue;
-            differ++;
-            if (!strchr(e->path, '/') || !strncmp(e->path, "Code/", 5)) must = true;
-            aside("update/new/", e->path, p);
-            if (straight(p) && is_file(p, &size, NULL) && size == e->size && sha_file(p, h) && !memcmp(h, e->sha, 32)) continue;      /* (from a try before) */
-            index[n] = i; w[n].file = i; w[n].size = e->size; bytes += e->size; n++;
-        }
-        /* code that isn't the host's has to go: all of Code/ counts */
+        diff d;
         book* mine = calloc(1, sizeof *mine);
-        uint32_t gone = 0;
         if (!mine) goto out;
-        gather(mine, "Code");
-        for (uint32_t i = 0; i < mine->n; i++) if (!book_find(b, mine->e[i].path)) { gone++; must = true; }
-        if (!differ && !gone) { book_free(mine); join = true; goto out; }
+        if (!compare(b, mine, &d)) { book_free(mine); goto out; }
+        free(index); free(w);
+        index = d.index; w = d.w;
+        uint32_t n = d.n, differ = d.differ, gone = d.gone;
+        uint64_t bytes = d.bytes;
+        bool must = d.must;
+        if (!differ && !gone) {
+            book_free(mine);
+            join = true;
+            if (g_workshop || f->engine != (uint64_t)SGPU_ENGINE_STAMP || trusted(f, false)) goto out;
+            show("Take changes while you play?", -1, "%s (%s) has the same version of %s as you.\n\nWhen it changes while you play together, may the new one come over by itself? It contains program code that will run on your PC. Say yes only if you know and trust the person who hosts.\n\n"
+                 "You are asked once for this PC. With no you play together as ever.", f->host[0] ? f->host : "The host", f->who, game);
+            if (ask("Yes", "No")) trusted(f, true);
+            goto out;
+        }
         say("[info] files: %u differ from the host's, %u to fetch (%.1f MB), %u to go\n", differ, n, (double)bytes / 1048576.0, gone);
         if (g_workshop) {
             book_free(mine);
@@ -1279,25 +1392,7 @@ static bool bring(fetch* f, const char* game)
         }
         say("[info] files: %u files, %.1f MB in %.1f s\n", n, (double)bytes / 1048576.0, now_s() - t0);
         /* the plan: from here on it is to be done */
-        size_t cap = 200 + (size_t)(differ + gone + 1) * (PATH_MAX_ + 4), at = 0;
-        char* text = malloc(cap);
-        uint32_t lines = 0;
-        if (!text) { book_free(mine); goto out; }
-        at = (size_t)snprintf(text, cap, "agpu exchange 1\n");
-        for (uint32_t i = 0; i < b->n; i++) {
-            wchar_t p[WP];
-            aside("update/new/", b->e[i].path, p);
-            if (!is_file(p, NULL, NULL)) continue;
-            full(b->e[i].path, p);
-            at += (size_t)snprintf(text + at, cap - at, "%c %s\n", is_file(p, NULL, NULL) ? 'r' : 'n', b->e[i].path);
-            lines++;
-        }
-        for (uint32_t i = 0; i < mine->n; i++) if (!book_find(b, mine->e[i].path)) { at += (size_t)snprintf(text + at, cap - at, "d %s\n", mine->e[i].path); lines++; }
-        at += (size_t)snprintf(text + at, cap - at, "end %u\n", lines);
-        wchar_t p[WP], q[WP];
-        aside("update/", "plan.new", p); aside("update/", "plan.txt", q);
-        bool ok = write_whole(p, text, at) && move_to(p, q);
-        free(text);
+        bool ok = make_plan(b, mine);
         book_free(mine);
         show(title, 1.0, "Putting the files in place...");
         if (!ok || exchange() != 1) { why = "The files couldn't be exchanged (is another copy of the game running?). It is as it was before."; goto tell; }
@@ -1398,8 +1493,8 @@ bool sh_load_failed(void)
     return back;
 }
 
-/* this program once more, with other arguments: --join address in place of whatever joined before */
-static bool start_anew(const char* address)
+/* this program once more: joining `join`, or hosting on `port`, in place of whatever it did before */
+static bool start_anew(const char* join, int port)
 {
     int n = 0;
     wchar_t** v = CommandLineToArgvW(GetCommandLineW(), &n);
@@ -1409,21 +1504,243 @@ static bool start_anew(const char* address)
     size_t at = (size_t)_snwprintf(line, 32000, L"\"%ls\"", exe);
     for (int i = 1; i < n && at < 30000; i++) {
         if (!wcscmp(v[i], L"--join")) { i++; continue; }
-        if (!wcscmp(v[i], L"--host")) continue;
+        if (!wcscmp(v[i], L"--host")) { if (i + 1 < n && v[i + 1][0] >= L'0' && v[i + 1][0] <= L'9') i++; continue; }
         size_t k = wcslen(v[i]);
         bool slash = k && v[i][k - 1] == L'\\';
         at += (size_t)_snwprintf(line + at, 32000 - at, L" \"%ls%ls\"", v[i], slash ? L"\\" : L"");
     }
     LocalFree(v);
-    MultiByteToWideChar(CP_UTF8, 0, address, -1, a, 128);
-    _snwprintf(line + at, 32000 - at, L" --join \"%ls\"", a);
-    SetEnvironmentVariableW(L"SGPU_SHARE_ANEW", L"1");
+    if (join) { MultiByteToWideChar(CP_UTF8, 0, join, -1, a, 128); _snwprintf(line + at, 32000 - at, L" --join \"%ls\"", a); }
+    else _snwprintf(line + at, 32000 - at, L" --host %d", port);
+    _snwprintf(a, 128, L"%llu", (unsigned long long)GetTickCount64());
+    SetEnvironmentVariableW(L"SGPU_SHARE_ANEW", a);
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
-    BOOL ok = CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+    if (getenv("SGPU_SHARE_DRY")) { say("[info] files: would start: %ls\n", line); free(line); return true; }      /* (tests) */
+    fflush(stdout);
+    BOOL ok = CreateProcessW(exe, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
     free(line);
     if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     return ok;
+}
+
+/* the start before was a new one because it was turned away: not again and again */
+static bool just_did(void) { const char* v = getenv("SGPU_SHARE_ANEW"); return v && GetTickCount64() - strtoull(v, NULL, 10) < 120000; }
+
+static void set_key(sg_game* game, uint32_t key, bool down)
+{
+    uint32_t bit = 1u << (key - 243u);
+    if (((H.keys & bit) != 0) == down) return;
+    H.keys ^= bit;
+    sg_input_key(game, key, down);
+}
+
+/* ---- a guest while they play: its thread */
+
+static void reach(fetch* f, const char* address)
+{
+    char host[64];
+    snprintf(host, sizeof host, "%s", address);
+    char* c = strrchr(host, ':');
+    int port = c ? atoi(c + 1) : g_port;
+    if (c) *c = 0;
+    f->to.sin_family = AF_INET;
+    f->to.sin_port = htons((u_short)port);
+    f->to.sin_addr.s_addr = inet_addr(host);
+    f->ip = ntohl(f->to.sin_addr.s_addr);
+    ip_text(f->ip, f->who);
+}
+
+/* one new version: S_READY / S_BUILDING when its files are here, S_CANNOT, or -1: once more */
+static int get_next(fetch* f, bool* anew)
+{
+    want l = { THE_LIST, f->len, NULL, 0, 0, 0 };
+    const char* why = "";
+    uint8_t h[32];
+    int r = fetch_all(f, &l, 1, list_done, NULL, NULL), result = -1;
+    if (r || !sha_of(l.mem, f->len, h) || memcmp(h, f->id, 32)) { free(l.mem); return -1; }
+    book *b = book_read((const char*)l.mem, f->len, &why), *mine = calloc(1, sizeof *mine);
+    free(l.mem);
+    if (!b) say("[warn] files: the new version was refused: %s\n", why);
+    diff d = { 0 };
+    if (!b || !mine || !compare(b, mine, &d)) { book_free(b); book_free(mine); return S_CANNOT; }
+    say("[info] files: a new version: %u files, %.1f MB to fetch while we play%s\n", d.differ + d.gone, (double)d.bytes / 1048576.0, d.anew ? ", for a new start in the camp" : "");
+    take t = { b, d.index, d.w, NULL };
+    double t0 = now_s();
+    f->rate = 200e3;
+    r = d.n ? fetch_all(f, d.w, d.n, file_done, &t, NULL) : 0;
+    for (uint32_t i = 0; i < d.n; i++) free(d.w[i].mem);
+    if (!r) {
+        say("[info] files: %.1f MB in %.1f s\n", (double)d.bytes / 1048576.0, now_s() - t0);
+        *anew = d.anew;
+        if (!d.differ && !d.gone) result = d.anew ? S_READY : S_BUILDING;                         /* (all of it was here already) */
+        else if (!make_plan(b, mine)) result = S_CANNOT;
+        else result = d.anew ? S_READY : exchange() == 1 ? S_BUILDING : S_CANNOT;
+    } else if (r == -3 && t.bad && !strcmp(t.bad, "the disk")) result = S_CANNOT;
+    free(d.index); free(d.w);
+    book_free(b); book_free(mine);
+    return result;
+}
+
+static DWORD WINAPI guest_thread(void* unused)
+{
+    fetch f = { 0 };
+    uint32_t cannot = 0;
+    (void)unused;
+    reach(&f, G.address);
+    f.s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (f.s == INVALID_SOCKET || !near_by(f.ip)) { G.refused = true; return 0; }
+    int big = 1 << 20;
+    setsockopt(f.s, SOL_SOCKET, SO_RCVBUF, (const char*)&big, sizeof big);
+    f.next = f.quiet = true;
+    f.cap = 600e3;                       /* (they are playing on the same line) */
+    f.rtt = 0.1;
+    while (!G.stop) {
+        f.state = (int)G.state; f.tag = G.tag;
+        int r = greet(&f, 1.5);
+        if (r == 1) {
+            uint32_t tag = r32(f.id);
+            if (f.engine != (uint64_t)SGPU_ENGINE_STAMP || !trusted(&f, false)) { say("[info] files: %s\n", f.engine != (uint64_t)SGPU_ENGINE_STAMP ? "the host has another build of the engine: nothing comes over" : "this host may not send changes (you were not asked, or said no)"); G.refused = true; break; }
+            if (tag != G.tag && tag != cannot) {
+                bool anew = false;
+                G.tag = tag;
+                InterlockedExchange(&G.step, 0);
+                InterlockedExchange(&G.state, S_FETCHING);
+                int got = get_next(&f, &anew);
+                if (got < 0) { G.tag = 0; InterlockedExchange(&G.state, S_NOTHING); }
+                else {
+                    G.anew = anew;
+                    if (got == S_CANNOT) cannot = tag;
+                    if (got == S_BUILDING) InterlockedExchange(&G.step, 1);          /* the main thread takes it in */
+                    InterlockedExchange(&G.state, got);
+                }
+            }
+        }
+        for (int i = 0; i < 10 && !G.stop; i++) Sleep(100);
+    }
+    closesocket(f.s);
+    return 0;
+}
+
+static void guest_stop(bool wait)
+{
+    if (!G.thread) return;
+    InterlockedExchange(&G.stop, 1);
+    if (WaitForSingleObject(G.thread, wait ? 4000 : 0) != WAIT_OBJECT_0) return;
+    CloseHandle(G.thread);
+    G.thread = NULL;
+    G.stop = 0;
+}
+
+static void guest_frame(sg_game* game, const sg_net_info* i, double t)
+{
+    bool on = i->state == SG_NET_STATE_CONNECTED;
+    if (!on) guest_stop(false);
+    else if (!G.thread && !G.refused && t - G.tried > 2.0 && i->address[0]) {
+        G.tried = t;
+        if (g_workshop) { G.refused = true; say("[info] files: this copy is worked on: the host's changes don't come over\n"); return; }
+        snprintf(G.address, sizeof G.address, "%s", i->address);
+        G.thread = CreateThread(NULL, 1u << 20, guest_thread, NULL, 0, NULL);
+        if (G.thread) SetThreadPriority(G.thread, THREAD_PRIORITY_BELOW_NORMAL);
+    }
+    if (G.step == 1) { InterlockedExchange(&G.step, 2); sg_code_hold(game, 1); sg_code_take(game); }
+    else if (G.step == 2 && G.state == S_BUILDING) {
+        char error[1024];
+        int s = sg_code_state(game, error, sizeof error);
+        if (s == SG_CODE_READY || s == SG_CODE_READY_ANEW) { say("[info] files: the new version is ready here\n"); InterlockedExchange(&G.state, S_READY); }
+        else if (s == SG_CODE_BROKEN || s == SG_CODE_SAME) {
+            say("[warn] files: the new version can't be used here, the one before stays:\n%s\n", error);
+            InterlockedExchange(&G.step, 0);
+            InterlockedExchange(&G.state, S_CANNOT);
+            go_back();
+        }
+    }
+    set_key(game, 243, G.state == S_FETCHING || G.state == S_BUILDING || G.state == S_READY);
+    set_key(game, 244, G.state == S_READY);
+    set_key(game, 245, G.anew && G.state == S_READY);
+}
+
+/* ---- the host while they play */
+
+static void word(sg_game* game, uint8_t what, const uint8_t id[32])
+{
+    uint8_t m[8] = { SH_MESSAGES + 1, what };
+    memcpy(m + 4, id, 4);
+    sg_net_app_send(game, -1, m, sizeof m);
+}
+
+static bool host_frame(sg_game* game, const sg_net_info* i, double t)
+{
+    int guests = 0, ready = 0;
+    char error[2048];
+    for (uint32_t s = 1; s < 8; s++) { sg_net_player_info p = { .size = sizeof p }; if (sg_net_player_info_get(game, s, &p) == SG_OK && p.connected) guests++; }
+    if (H.said_anew > 0) {                                     /* the word is on its way: a moment, then this one too */
+        if (t < H.said_anew) return false;
+        const char* c = strrchr(i->address, ':');
+        return start_anew(NULL, c ? atoi(c + 1) : g_port);
+    }
+    int code = sg_code_state(game, error, sizeof error);
+    if (guests != H.guests) {
+        H.guests = guests;
+        sg_code_hold(game, guests > 0);
+        if (!guests && H.next) { book_free(H.now); H.now = H.next; H.next = NULL; close_files(); }      /* (nobody to wait for: the runtime swaps by itself) */
+    }
+    if (guests && code != SG_CODE_COMPILING && code != SG_CODE_BROKEN) look_again(2.0);
+    else if (!H.now) look_again(1e9);                          /* (the list is made as soon as one hosts; after that when somebody asks) */
+    if (H.next) {
+        uint32_t tag = r32(H.next->id);
+        for (int k = 0; k < 8; k++) if (t - H.peer[k].heard < 4.0 && H.peer[k].tag == tag && H.peer[k].state == S_READY) ready++;
+        if (code == SG_CODE_READY_ANEW) H.anew = true;
+    }
+    bool all = guests && H.next && ready >= guests && (H.anew || code == SG_CODE_READY);
+    static int was = SG_CODE_SAME;
+    if (code != was) {
+        was = code;
+        if (code == SG_CODE_BROKEN && guests) {
+            wchar_t p[WP];
+            say("[warn] files: the change is broken, everybody stays on the version before:\n%s\n", error);
+            full(".sgpu/update-error.txt", p);
+            write_whole(p, error, strlen(error));
+        }
+    }
+    set_key(game, 243, guests && (H.next || code == SG_CODE_COMPILING));
+    set_key(game, 244, all);
+    set_key(game, 245, H.next && H.anew);
+    set_key(game, 246, guests && code == SG_CODE_BROKEN);
+    if (all && (H.anew ? H.calm == 2 : H.calm >= 1 || H.at_once)) {
+        word(game, H.anew ? 2 : 1, H.next->id);
+        say("[info] files: everybody has the new version: %s\n", H.anew ? "all start anew" : "swapped");
+        if (H.anew) { H.said_anew = t + 0.6; return false; }
+        sg_code_swap(game);
+        book_free(H.now); H.now = H.next; H.next = NULL;
+        close_files();
+    }
+    H.at_once = false;
+    return false;
+}
+
+/* the word of the host */
+void sh_message(uint32_t from, const uint8_t* m, uint32_t len)
+{
+    (void)from;
+    if (!g_on || g_workshop || !H.game || len < 8 || m[0] != SH_MESSAGES + 1) return;
+    sg_net_info i = { .size = sizeof i };
+    if (sg_net_get_info(H.game, &i) != SG_OK || i.role != 2) return;          /* (a host takes no orders) */
+    if (m[1] == 1 && G.state == S_READY && G.tag == r32(m + 4)) {
+        wchar_t p[WP];
+        say("[info] files: swapped\n");
+        sg_code_swap(H.game);
+        InterlockedExchange(&G.step, 0);
+        InterlockedExchange(&G.state, S_NOTHING);
+        aside("before/", "untested", p);
+        DeleteFileW(p);
+    } else if (m[1] == 2 && !G.refused) { say("[info] files: the host starts anew, so do we\n"); H.said_anew = now_s(); }
+}
+
+void sh_event(const sg_event* e)
+{
+    if (e->a <= 2) H.calm = (int)e->a;
+    else if (e->a == 3) H.at_once = true;
 }
 
 bool sh_frame(sg_game* game)
@@ -1439,18 +1756,25 @@ bool sh_frame(sg_game* game)
         sg_net_set_foreign(game, on_datagram, NULL);
         if (!g_workshop) { wchar_t p[WP]; aside("before/", "untested", p); DeleteFileW(p); }
     }
-    if (t - asked < 0.5) return false;
+    if (t - asked < 0.2) return false;
     asked = t;
     sg_net_info i = { .size = sizeof i };
     if (sg_net_get_info(game, &i) != SG_OK) return false;
     if (i.role == 1) {
         sg_net_player_info me = { .size = sizeof me };
         if (sg_net_player_info_get(game, 0, &me) == SG_OK) snprintf(H.my_name, sizeof H.my_name, "%.31s", me.name);
-        look_again(1e9);                /* (the list is made as soon as one hosts; after that when somebody asks) */
-    } else if (i.role == 2 && (i.reason == 7u || i.reason == 8u) && i.state != SG_NET_STATE_CONNECTED && !g_headless && !getenv("SGPU_SHARE_ANEW") && i.address[0]) {
-        /* turned away: another version. The start looks after the files */
-        say("[info] files: the host has another version: starting anew to get it\n");
-        return start_anew(i.address);
+        return host_frame(game, &i, t);
+    }
+    if (i.role == 2) {
+        char address[64];
+        if (H.said_anew > 0 && G.address[0]) { guest_stop(true); return start_anew(G.address, 0); }
+        if (!g_workshop && i.state != SG_NET_STATE_CONNECTED && sg_net_turned_away(game, address, sizeof address) && address[0] && !just_did()) {
+            /* another version. The start looks after the files */
+            say("[info] files: the host has another version: starting anew to get it\n");
+            guest_stop(true);
+            return start_anew(address, 0);
+        }
+        guest_frame(game, &i, t);
     }
     return false;
 }
@@ -1459,6 +1783,7 @@ void sh_close(sg_game* game)
 {
     if (!H.ready) return;
     sg_net_set_foreign(game, NULL, NULL);
+    guest_stop(true);
     if (H.thread) { WaitForSingleObject(H.thread, 5000); CloseHandle(H.thread); H.thread = NULL; }
     close_files();
     if (H.sent) say("[info] files: %.1f MB given away\n", (double)H.sent / 1048576.0);

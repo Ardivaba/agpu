@@ -15,6 +15,8 @@ void fb_init(sg_game* game, HWND hwnd, const char* project_dir);
 enum { FB_EVENT_FIRST = 1140, FB_EVENT_LAST = 1147 };
 void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height);
 /* once a frame, after the events */
+/* A message of another player's feedback window (main.c reads them all). */
+void fb_message(uint32_t from, const uint8_t* m, uint32_t len);
 void fb_frame(void);
 /* the game's window got a key or a letter while the feedback window is up: true = not for the game */
 bool fb_key(UINT msg, WPARAM wp, LPARAM lp);

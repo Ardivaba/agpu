@@ -59,6 +59,7 @@ typedef struct server_join {
 } server_join;
 
 uint64_t net_content_hash(sg_game* game);      /* net_module.c */
+void net_join_address(sg_game* game, char* out, size_t cap);
 
 typedef struct sess {
     sg_game*     game;
@@ -1138,6 +1139,7 @@ SG_API sg_result sg_net_get_info(sg_game* game, sg_net_info* out)
         i.room_state = s->room_state;
         snprintf(i.code, sizeof i.code, "%s", s->code);
         snprintf(i.address, sizeof i.address, "%s", s->address);
+        if (i.role == SG_NETC_ROLE_CLIENT) net_join_address(game, i.address, sizeof i.address);
         snprintf(i.link, sizeof i.link, "%s", s->link);
         snprintf(i.room, sizeof i.room, "%s", s->srv_room);
     }
