@@ -14,6 +14,7 @@
  *   1144 picture    a = 1 wanted, 0 not
  *   1145 closed
  *   1146 thrown away: our text and picture of this pause go, also out of the file
+ *   1147 how much it matters: a player, b 0 low, 1 normal, 2 high (the host's game tells it for everybody)
  * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field, key 242 is down while there is
  * something in ours.
  *
@@ -58,6 +59,7 @@ typedef struct entry {
     char  file[200];                   /* the picture's, "" = none yet */
     blob  picture;
     bool  want;                        /* a picture */
+    int   weight;                      /* -1 low, 0 normal, 1 high */
 } entry;
 
 typedef struct pause {
@@ -349,6 +351,7 @@ static bool write_pauses(void)
             snprintf(t, sizeof t, "  {\n    \"id\": \"%s-%u-%d\",\n    \"time\": \"%s\",\n    \"player\": ", fb.session, p->number, w + 1, p->time); blob_str(&out, t);
             json_text(&out, e->name[0] ? e->name : "Player");
             blob_str(&out, ",\n    \"feedback\": "); json_text(&out, e->text);
+            blob_str(&out, e->weight < 0 ? ",\n    \"priority\": \"low\"" : e->weight > 0 ? ",\n    \"priority\": \"high\"" : ",\n    \"priority\": \"normal\"");
             blob_str(&out, ",\n    \"picture\": "); if (e->file[0]) json_text(&out, e->file); else blob_str(&out, "null");
             snprintf(t, sizeof t, ",\n    \"players\": %u,\n    \"version\": ", p->players); blob_str(&out, t);
             json_text(&out, fb.version);
@@ -743,6 +746,11 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         fb.changed = true; fb.send_at = 0;
         pass_on();
         for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0;
+    }
+    else if (e->type == 1147u && fb.open && e->a < SLOTS && e->b < 3) {
+        pause* p = role(NULL) != 2 ? book(fb.number) : NULL;
+        int w = (int)e->b - 1;
+        if (p && p->who[e->a].weight != w) { p->who[e->a].weight = w; if (!blank(p->who[e->a].text)) touch(p, e->a); }
     }
     else if (e->type == 1145u && fb.open) {
         if (fb.hwnd) read_mine();

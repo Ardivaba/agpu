@@ -18,6 +18,7 @@ itself and draws it; `src/player/feedback.c` has the text fields, the network an
 6. **Key 241** is pressed when F6 or Escape is pressed in the text field.
 7. `sgEmit( 1145 )` when the pause is over.
 8. `sgEmit( 1146 )` throws away what this player wrote in this pause and their picture, also out of the file (a Cancel button).
+9. `sgEmit( 1147, player, priority )`: 0 low, 1 normal, 2 high; the host's game tells it for everybody. In the file `"priority"`: `"low"`, `"normal"` or `"high"`.
 
 **Key 242** is down while there is something in this player's own field: a game can tell who has begun to write.
 
