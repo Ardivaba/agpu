@@ -447,6 +447,15 @@ player):
 * The guest is asked once per host (its key is remembered in `trusted.txt` with the saves). Paths, kinds of files, sizes,
   checksums and the host's signature are checked; the version before stays in `.sgpu/before` and comes back when the new
   one doesn't load. A copy with compilers (`--tools`) or a `.git` is never changed.
+* **While they play** a host whose files change (a developer saving code) takes everybody along. With guests connected the
+  runtime compiles a change in the background and holds it (`sg_code_hold`); every guest fetches it at 600 KB/s at most,
+  puts it in place and prepares it too (`sg_code_take`, no compilers needed); when all are ready the host says the word at a
+  calm moment and all swap (`sg_code_swap`), state kept as in every hot reload. Broken code stays with the host
+  (`.sgpu/update-error.txt`). A change that isn't only code (scene, pictures, sounds, or another `[NetInput]` struct) waits
+  for the camp: then all programs start anew and meet again. Only for guests who said yes to this host.
+  The game takes part with one event and four keys: `sgEmit( 1113, a )` from the host's game, a = 0 a fight, 1 a calm
+  moment, 2 the camp (a new start is fine), 3 the host wants it now; keys 243 something new is on its way, 244 everybody has
+  it, 245 it needs a new start, 246 the change is broken. A game that never sends 1113 never swaps while others are there.
 * Tests: `node tests/player/share.mjs`. `SGPU_SHARE=0` turns it off, `SGPU_SHARE=1` lets headless runs take part.
 
 A player's saves: `"save": { "entity": 2, "type": "Profile", "folder": "My Game" }` keeps them in `%LOCALAPPDATA%\My Game`,
