@@ -54,6 +54,7 @@
 
 #include "sgpu.h"
 #include "feedback.h"
+#include "saves.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -1140,95 +1141,6 @@ static HWND create_window(const options* o)
     return hwnd;
 }
 
-/* a game's save: a user event of type 1100..1107 (sgEmit) is slot 0..7; its three words and four floats are kept
-   beside the project (.sgpu/save<slot>.txt) for whatever starts the game next to hand back (a launcher writing them
-   into the scene's properties, or load_saves below) */
-static void save_path(const char* project, uint32_t slot, bool make, char* path, size_t cap)
-{
-    char dir[1024];
-    snprintf(dir, sizeof dir, "%s", project);
-    size_t len = strlen(dir);
-    /* a project.json is named: the folder it is in; a folder: itself */
-    if (len > 5 && !_stricmp(dir + len - 5, ".json")) {
-        char* cut = dir;
-        for (char* p = dir; *p; p++) if (*p == '\\' || *p == '/') cut = p;
-        *cut = 0;
-    }
-    snprintf(path, cap, "%s%s.sgpu", dir, dir[0] ? "\\" : "");
-    if (make) CreateDirectoryA(path, NULL);
-    snprintf(path, cap, "%s%s.sgpu\\save%u.txt", dir, dir[0] ? "\\" : "", slot);
-}
-
-/* project.json "sgpu": { "save": { "entity": 2, "type": "Profile" } }: what the game saved last time goes into that
-   component's properties Save<slot>A, B, C (int) and Save<slot>X, Y, Z, W (float) before its first tick */
-static void load_saves(app* a, const char* project)
-{
-    char entity[32], type[128];
-    if (sg_game_project_value(a->game, "sgpu.save.type", type, sizeof type) <= 0 || !type[0]) return;
-    if (sg_game_project_value(a->game, "sgpu.save.entity", entity, sizeof entity) <= 0) return;
-    for (uint32_t slot = 0; slot < 8; slot++) {
-        char path[1100];
-        save_path(project, slot, false, path, sizeof path);
-        FILE* f = fopen(path, "rb");
-        if (!f) continue;
-        unsigned word[3];
-        float number[4];
-        int got = fscanf(f, "%u %u %u %f %f %f %f", &word[0], &word[1], &word[2], &number[0], &number[1], &number[2], &number[3]);
-        fclose(f);
-        if (got != 7) { outf(1, "sgpu: %s is damaged and was not loaded\n", path); continue; }
-        for (int i = 0; i < 7; i++) {
-            char field[16], value[48];
-            snprintf(field, sizeof field, "Save%u%c", slot, "ABCXYZW"[i]);
-            if (i < 3) snprintf(value, sizeof value, "%d", (int)word[i]); else snprintf(value, sizeof value, "%.9g", number[i - 3]);
-            if (sg_game_initialize_component_value(a->game, (uint32_t)atoi(entity), type, 0, field, value) != SG_OK) { outf(1, "sgpu: save %u: %s\n", slot, sg_last_error()); break; }
-        }
-    }
-}
-
-/* The player's name on the network, kept in <project>/.sgpu/name.txt. e: sgEmit( 1112, letters 0..23, 0 ends it: 4 each in a b c, 3 each in x y z w ),
-   a new one, or an empty one for none (then Steam's counts); NULL: the kept one is read */
-static void player_name(sg_game* game, const char* project, const sg_event* e)
-{
-    char path[1100], name[80] = "";
-    save_path(project, 0, e != NULL, path, sizeof path);
-    strcpy(path + strlen(path) - strlen("save0.txt"), "name.txt");
-    if (e) {
-        uint8_t raw[24];
-        const uint32_t u[3] = { e->a, e->b, e->c };
-        const float f[4] = { e->x, e->y, e->z, e->w };
-        for (int i = 0; i < 12; i++) raw[i] = (uint8_t)(u[i / 4] >> (8 * (i % 4)));
-        for (int i = 0; i < 12; i++) raw[12 + i] = (uint8_t)((uint32_t)f[i / 3] >> (8 * (i % 3)));
-        size_t k = 0;
-        for (int i = 0; i < 24 && raw[i]; i++) {       /* Latin-1 to UTF-8 */
-            if (raw[i] < 32) continue;
-            if (raw[i] < 128) name[k++] = (char)raw[i];
-            else { name[k++] = (char)(0xC0 | raw[i] >> 6); name[k++] = (char)(0x80 | (raw[i] & 63)); }
-        }
-        while (k && name[k - 1] == ' ') k--;
-        name[k] = 0;
-        FILE* w = fopen(path, "wb");
-        if (w) { fputs(name, w); fclose(w); }
-    } else {
-        FILE* r = fopen(path, "rb");
-        if (!r) return;
-        size_t n = fread(name, 1, sizeof name - 1, r);
-        fclose(r);
-        name[n] = 0;
-        name[strcspn(name, "\r\n")] = 0;
-    }
-    if (e || name[0]) sg_net_set_name(game, name);
-}
-
-static void save_event(const char* project, const sg_event* e)
-{
-    char path[1100];
-    save_path(project, e->type - 1100u, true, path, sizeof path);
-    FILE* f = fopen(path, "wb");
-    if (!f) return;
-    fprintf(f, "%u %u %u %.9g %.9g %.9g %.9g\n", e->a, e->b, e->c, e->x, e->y, e->z, e->w);
-    fclose(f);
-}
-
 static void set_title(HWND hwnd, const char* name)
 {
     char t[512];
@@ -1316,9 +1228,10 @@ static int run(options* o)
         }
     }
 
-    load_saves(a, o->project);
+    sv_open(a->game, o->project, o->headless);
+    sv_load(a->game);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
-    else player_name(a->game, o->project, NULL);         /* what the player typed once (event 1112) */
+    else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {
         outf(1, "sgpu: --host: %s\n", sg_last_error());
         sg_game_destroy(a->game);
@@ -1611,10 +1524,10 @@ static int run(options* o)
             uint32_t n;
             while (sg_game_poll_events(a->game, evs, 256, &n) == SG_OK && n) {
                 for (uint32_t i = 0; i < n; i++) {
-                    if (evs[i].type >= 1100u && evs[i].type < 1108u) save_event(o->project, &evs[i]);
+                    if (evs[i].type >= 1100u && evs[i].type < 1108u) sv_event(&evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
-                    else if (evs[i].type == 1112u && !o->name[0]) player_name(a->game, o->project, &evs[i]);
+                    else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;
