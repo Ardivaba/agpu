@@ -31,6 +31,7 @@
 // Every .c under src is part of sgpu.dll except src/player (its own exe, linking the dll), so modules added
 // later (src/physics, src/net, src/audio, src/scene, ...) are picked up automatically. Warnings are errors in
 // src/core, src/shadertoy and src/game; elsewhere they are reported only.
+import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -79,7 +80,7 @@ const BASE_FLAGS = [
 // warnings are errors here (our own code); other agents' modules only warn
 const STRICT_DIRS = ["src/core", "src/shadertoy", "src/game"];
 const DLL_LIBS = ["-luser32", "-lgdi32", "-lws2_32", "-lwinmm", "-lole32", "-lshell32"];
-const EXE_LIBS = ["-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32"];
+const EXE_LIBS = ["-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32", "-lbcrypt"];
 const fw = names => names.flatMap(n => ["-framework", n]);
 const MAC_DYLIB_LIBS = [...fw(["CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo",
   "CoreText", "CoreGraphics"]), "-lpthread", "-lm"];
@@ -166,6 +167,17 @@ function walk(dir, filter, out = []) {
 }
 
 const mtime = p => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
+
+// Which engine this is: a hash of its sources, the same for the same sources wherever they are built. A host's compiled code
+// only goes to a guest with the same one (src/player/share.c).
+function engineStamp() {
+  const h = createHash("sha256");
+  for (const top of ["include", "src", "shaders"])
+    for (const p of walk(path.join(ROOT, top), p => /\.(c|h|m|hpp|glsl|vert|frag|comp|hlsl|hlsli|inl)$/.test(p)).map(p => [path.relative(ROOT, p).replace(/\\/g, "/"), p]).sort((a, b) => a[0] < b[0] ? -1 : 1)) {
+      h.update(p[0] + "\0"); h.update(fs.readFileSync(p[1], "latin1").replace(/\r\n/g, "\n"), "latin1");
+    }
+  return "0x" + h.digest("hex").slice(0, 16) + "ull";
+}
 
 // Is obj older than its source or any header it depended on last time (from the -MMD .d file)?
 function stale(obj, src, extraFlagsKey) {
@@ -516,7 +528,7 @@ async function main() {
   const dllUnits = dllSources.sort().map(s => unitFor(s, ["-DSGPU_BUILD", ...dcFlags(s, dc), ...cefFlags(s)]));
   const helperUnits = HAVE_CEF ? [unitFor(path.join(srcDir, "web", "helper", "main.c"), [`-DCEF_API_VERSION=${CEF_API}`, "-I" + CEF_DIR])] : [];
   const exeUnits = MAC ? walk(path.join(ROOT, "mac", "player"), p => p.endsWith(".m")).sort().map(s => unitFor(s, []))
-    : walk(path.join(srcDir, "player"), p => p.endsWith(".c")).map(s => unitFor(s, []));
+    : walk(path.join(srcDir, "player"), p => p.endsWith(".c")).map(s => unitFor(s, s.endsWith("share.c") ? [`-DSGPU_ENGINE_STAMP=${engineStamp()}`] : []));
 
   const { failed, built } = await compileAll([...dllUnits, ...exeUnits, ...helperUnits]);
   if (failed.length) { console.error(`\nbuild failed: ${failed.join(", ")}`); process.exit(1); }

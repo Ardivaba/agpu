@@ -146,6 +146,12 @@ sg_result sg_netc_join(const sg_netc_config* cfg, const char* address, uint16_t 
 /* client over a given transport (WebRTC channel, relay, yours) to `host` on it. The transport struct is copied. */
 sg_result sg_netc_join_via(const sg_netc_config* cfg, const sg_net_transport* transport, const sg_net_addr* host, sg_netc** out);
 /* host: also accept players on this transport from now on. Returns its index. */
+/* Datagrams on our own UDP socket that are not ours (another first word): given to fn, on the host only (the player's file
+   service, src/player/share.c). Never from another transport: what comes over Steam or WebRTC doesn't get there. */
+typedef void (*sg_netc_foreign_fn)(void* user, const sg_net_addr* from, const void* bytes, uint32_t len);
+void      sg_netc_set_foreign(sg_netc* net, sg_netc_foreign_fn fn, void* user);
+int       sg_netc_foreign_send(sg_netc* net, const sg_net_addr* to, const void* bytes, uint32_t len);
+void      sg_netc_set_content_hash(sg_netc* net, uint64_t hash);
 sg_result sg_netc_add_transport(sg_netc* net, const sg_net_transport* transport);
 /* the endpoint's own UDP socket (NULL with SG_NETC_NO_UDP): LAN replies, raw probes on the same port */
 struct sg_net_udp* sg_netc_udp(sg_netc* net);

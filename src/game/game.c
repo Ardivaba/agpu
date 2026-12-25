@@ -180,10 +180,9 @@ SG_API sg_result sg_game_load(sg_context* ctx, const char* project_path, const s
 
 SG_API const char* sg_game_name(sg_game* g) { return g && g->prog ? g->prog->proj->name : ""; }
 
-SG_API int32_t sg_game_project_value(sg_game* g, const char* dotted_path, char* out, uint32_t cap)
+static int32_t json_value(const cJSON* o, const char* dotted_path, char* out, uint32_t cap)
 {
     if (out && cap) out[0] = 0;
-    const cJSON* o = g && g->prog ? g->prog->proj->json : NULL;
     if (!o || !dotted_path || !out || !cap) return 0;
     for (const char* p = dotted_path; o && *p;) {
         const char* dot = strchr(p, '.');
@@ -198,8 +197,27 @@ SG_API int32_t sg_game_project_value(sg_game* g, const char* dotted_path, char* 
     if (cJSON_IsString(o)) snprintf(out, cap, "%s", o->valuestring);
     else if (cJSON_IsNumber(o)) snprintf(out, cap, "%g", o->valuedouble);
     else if (cJSON_IsBool(o)) snprintf(out, cap, "%s", cJSON_IsTrue(o) ? "true" : "false");
+    else if (cJSON_IsArray(o)) {
+        const cJSON* e;
+        size_t n = 0;
+        cJSON_ArrayForEach(e, o) if (cJSON_IsString(e) && n < cap) n += (size_t)snprintf(out + n, cap - n, "%s\n", e->valuestring);
+        if (!n) return 0;
+    }
     else return 0;
     return 1;
+}
+
+SG_API int32_t sg_game_project_value(sg_game* g, const char* dotted_path, char* out, uint32_t cap)
+{
+    return json_value(g && g->prog ? g->prog->proj->json : NULL, dotted_path, out, cap);
+}
+
+SG_API int32_t sg_json_value(const char* json, const char* dotted_path, char* out, uint32_t cap)
+{
+    cJSON* o = json ? cJSON_Parse(json) : NULL;
+    int32_t r = json_value(o, dotted_path, out, cap);
+    cJSON_Delete(o);
+    return r;
 }
 
 SG_API void sg_game_set_assets_root(sg_game* g, const char* path)

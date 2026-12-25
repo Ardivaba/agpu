@@ -185,6 +185,8 @@ char* sg_str_take(sg_str* s);          /* returns the buffer (never NULL), reset
 char*     sg_strdup(const char* s);
 bool      sg_file_exists(const char* path);
 bool      sg_dir_exists(const char* path);
+/* A file of the cache was read or written: what this run needs of it (sg_cache_used). Any thread. */
+void      sg_cache_note(const char* path);
 /* Flushes a uniquely created sibling temp file before replacing path; failures leave the previous file intact. */
 sg_result sg_write_file_atomic(const char* path, const void* data, size_t size);
 sg_result sg_mkdirs(const char* path);  /* creates every missing directory of path */

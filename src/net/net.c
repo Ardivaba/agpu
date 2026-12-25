@@ -226,6 +226,7 @@ typedef struct netc_player { uint8_t connected; uint8_t platform; uint16_t gener
 typedef struct netc_tp { sg_net_transport t; } netc_tp;
 
 struct sg_netc {
+    sg_netc_foreign_fn foreign; void* foreign_user;
     int         role, state;
     netc_tp     tps[SG_NETC_MAX_TRANSPORTS];
     uint32_t    tp_count;
@@ -1551,6 +1552,22 @@ static void host_packet(sg_netc* n, uint32_t tp, const sg_net_addr* from, uint32
     else recv_data(n, p, r);
 }
 
+/* our own UDP socket: not Steam's, not a data channel's */
+static int udp_tp(const sg_netc* n, uint32_t tp)
+{
+    return n->udp && n->tps[tp].t.path == SG_NET_PATH_UDP && n->tps[tp].t.name && !strcmp(n->tps[tp].t.name, "udp");
+}
+
+void sg_netc_set_foreign(sg_netc* n, sg_netc_foreign_fn fn, void* user) { if (n) { n->foreign = fn; n->foreign_user = user; } }
+void sg_netc_set_content_hash(sg_netc* n, uint64_t hash) { if (n) n->cfg.content_hash = hash; }
+
+int sg_netc_foreign_send(sg_netc* n, const sg_net_addr* to, const void* bytes, uint32_t len)
+{
+    if (!n || !to || len > NETC_MTU) return -1;
+    for (uint32_t tp = 0; tp < n->tp_count; tp++) if (udp_tp(n, tp)) return n->tps[tp].t.send(n->tps[tp].t.user, to, bytes, len);
+    return -1;
+}
+
 static void receive_all(sg_netc* n)
 {
     uint8_t buf[2048];
@@ -1567,7 +1584,10 @@ static void receive_all(sg_netc* n)
             if (len < 4 || len > NETC_MTU) continue;
             rbuf r = { buf, (uint32_t)len, 0, 0 };
             uint32_t magic = r16(&r), version = r8(&r), type = r8(&r);
-            if (magic != NETC_MAGIC) continue;
+            if (magic != NETC_MAGIC) {
+                if (n->foreign && n->role == SG_NETC_ROLE_HOST && udp_tp(n, tp)) n->foreign(n->foreign_user, &from, buf, (uint32_t)len);
+                continue;
+            }
             if (n->role == SG_NETC_ROLE_HOST) {
                 host_packet(n, tp, &from, version, type, &r);
                 netc_peer* p = host_find(n, tp, &from);

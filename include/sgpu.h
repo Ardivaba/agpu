@@ -1474,6 +1474,23 @@ SG_API void      sg_input_text(sg_game* game, const char* utf8);
    library is used in place of compiling or loading one, on any platform. Returns 1, or 0 when the table is full. */
 SG_API int32_t sg_cpu_register_static(uint64_t hash, const char* const* names, void* const* fns, uint32_t count);
 
+/* ---------------------------------------------------------------- files for the others (the player's src/player/share.c)
+   A host's own UDP port also takes datagrams that are not the game's: whatever doesn't begin with its magic goes to fn, on
+   the main thread, inside sg_game_update, with the sender's address (ip: host order). Only what came through that socket,
+   never what came over Steam, a data channel or a relay. fn = NULL: they are dropped (the default). */
+typedef void (*sg_net_foreign_fn)(void* user, uint32_t ip, uint16_t port, const void* bytes, uint32_t len);
+SG_API sg_result sg_net_set_foreign(sg_game* game, sg_net_foreign_fn fn, void* user);
+SG_API sg_result sg_net_foreign_send(sg_game* game, uint32_t ip, uint16_t port, const void* bytes, uint32_t len);
+/* The files of <project>/.sgpu/cache this run read or wrote so far, by index: 1, or 0 past the last one. A copy of the
+   project with these runs without compilers. */
+SG_API int32_t   sg_cache_used(uint32_t index, char* out, uint32_t cap);
+/* The folder of .sgpu/cache/gsharp the GPU# sources (Code/) belong to as they are on the disk now: 1, or 0 without any. The
+   code that runs is the last one sg_cache_used gives; another one here: a change was not taken in (yet). Any thread. */
+SG_API int32_t   sg_code_key(sg_game* game, char* out, uint32_t cap);
+/* A value of a JSON text ("sgpu.net.steam"), as sg_game_project_value gives it: 1, or 0 when it isn't there. An array of
+   strings: one a line. */
+SG_API int32_t   sg_json_value(const char* json, const char* dotted_path, char* out, uint32_t cap);
+
 #ifdef __cplusplus
 }
 #endif

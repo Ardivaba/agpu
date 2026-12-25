@@ -157,10 +157,56 @@ static char* clean_glslang_output(const char* out, const char* tmp_path, const c
     return sg_str_take(&s);
 }
 
+/* ---- what this run needs of the cache: every file read from it or written into it, each once */
+static SRWLOCK g_used_lock = SRWLOCK_INIT;
+static char** g_used;
+static uint32_t g_used_count, g_used_cap;
+static uint64_t* g_used_hash;           /* open addressing, 0 = free */
+static uint32_t g_used_hash_cap;
+
+void sg_cache_note(const char* path)
+{
+    if (!path || !path[0]) return;
+    uint64_t h = sg_hash64(path, strlen(path), 0x75736564ull) | 1u;
+    AcquireSRWLockExclusive(&g_used_lock);
+    if ((g_used_count + 1) * 2 > g_used_hash_cap) {
+        uint32_t cap = g_used_hash_cap ? g_used_hash_cap * 2 : 2048;
+        uint64_t* t = calloc(cap, sizeof *t);
+        if (!t) { ReleaseSRWLockExclusive(&g_used_lock); return; }
+        for (uint32_t i = 0; i < g_used_hash_cap; i++) if (g_used_hash[i]) { uint32_t k = (uint32_t)(g_used_hash[i] >> 8) & (cap - 1); while (t[k]) k = (k + 1) & (cap - 1); t[k] = g_used_hash[i]; }
+        free(g_used_hash);
+        g_used_hash = t; g_used_hash_cap = cap;
+    }
+    uint32_t k = (uint32_t)(h >> 8) & (g_used_hash_cap - 1);
+    while (g_used_hash[k] && g_used_hash[k] != h) k = (k + 1) & (g_used_hash_cap - 1);
+    if (!g_used_hash[k]) {
+        if (g_used_count == g_used_cap) {
+            uint32_t cap = g_used_cap ? g_used_cap * 2 : 1024;
+            char** p = realloc(g_used, cap * sizeof *p);
+            if (!p) { ReleaseSRWLockExclusive(&g_used_lock); return; }
+            g_used = p; g_used_cap = cap;
+        }
+        g_used_hash[k] = h;
+        g_used[g_used_count++] = sg_strdup(path);
+    }
+    ReleaseSRWLockExclusive(&g_used_lock);
+}
+
+SG_API int32_t sg_cache_used(uint32_t index, char* out, uint32_t cap)
+{
+    AcquireSRWLockShared(&g_used_lock);
+    int32_t ok = index < g_used_count && out && cap;
+    if (ok) snprintf(out, cap, "%s", g_used[index]);
+    ReleaseSRWLockShared(&g_used_lock);
+    return ok;
+}
+
 static sg_result load_cached(const char* path, sg_spirv* out)
 {
     if (!sg_file_exists(path)) return SG_ERROR;
-    return sg_spirv_load_file(path, out);
+    sg_result r = sg_spirv_load_file(path, out);
+    if (r == SG_OK) sg_cache_note(path);
+    return r;
 }
 
 /* ------------------------------------------------------------------ concurrent compiles of one key
@@ -270,7 +316,7 @@ static void plain_load(const char* spv, const sg_spirv* used)
 /* the compiled words into the cache (best effort: when another writer wins the rename race its file is identical) */
 static void cache_store(const char* spv, const sg_spirv* s)
 {
-    if (spv[0]) (void)sg_write_file(spv, s->words, s->bytes);
+    if (spv[0] && sg_write_file(spv, s->words, s->bytes) == SG_OK) sg_cache_note(spv);
 }
 
 static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_dir, const char* spv, uint64_t key, const char* source,

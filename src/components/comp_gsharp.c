@@ -78,6 +78,22 @@ static uint64_t hash_file(const char* path, uint64_t h)
     return h;
 }
 
+uint64_t comp_sources_hash(const char* code_dir)
+{
+    gs_list l = { 0 };
+    uint64_t h = 1469598103934665603ull;
+    walk(code_dir, "", &l);
+    if (l.count > 1) qsort(l.rel, l.count, sizeof *l.rel, cmp_rel);
+    for (uint32_t i = 0; i < l.count; i++) {
+        char full[1700];
+        snprintf(full, sizeof full, "%s/%s", code_dir, l.rel[i]);
+        h = sg_hash64(l.rel[i], strlen(l.rel[i]) + 1, h);
+        h = hash_file(full, h);
+    }
+    free(l.rel);
+    return h;
+}
+
 typedef struct gs_meta {
     char rel[512];
     FILETIME write_time;
@@ -589,15 +605,13 @@ static void prune(const char* gs_root, const char* keep)
 
 /* ------------------------------------------------------------------ discovery */
 
-/* the generated folder for code_dir (compiling it when needed); *hash = the inputs' hash. false: no .gs files */
-static bool prepare(const char* code_dir, const char* rel_prefix, const char* tools,
-                    char* gen, size_t cap, uint64_t* hash, sg_result* result, sg_str* diag)
+static SRWLOCK g_key_lock = SRWLOCK_INIT;      /* (its lists are static) */
+
+/* what the generated folder is named after: every input of the GPU# compiler. false: no .gs files */
+static bool inputs_key(const char* code_dir, const char* rel_prefix, const char* project, uint64_t* hash)
 {
-    *result = SG_OK;
     gs_list l = { 0 };
     walk(code_dir, "", &l);
-    char project[1024];
-    sg_path_dir(code_dir, project, sizeof project);
     static char lib_dirs[GS_MAX_LIBRARIES][1024], lib_names[GS_MAX_LIBRARIES][128];
     uint32_t lib_count = library_roots(project, lib_dirs, lib_names, GS_MAX_LIBRARIES), lib_sources = 0;
     gs_list libs[GS_MAX_LIBRARIES] = { 0 };
@@ -631,6 +645,34 @@ static bool prepare(const char* code_dir, const char* rel_prefix, const char* to
         sg_path_join(p, sizeof p, project, extra[i]);
         h = hash_file(sg_file_exists(p) ? p : "", h);
     }
+    *hash = h;
+    return true;
+}
+
+bool comp_gsharp_key(const char* code_dir, const char* rel_prefix, char* out, size_t cap)
+{
+    char project[1024];
+    uint64_t h = 0;
+    sg_path_dir(code_dir, project, sizeof project);
+    AcquireSRWLockExclusive(&g_key_lock);
+    bool ok = inputs_key(code_dir, rel_prefix, project, &h);
+    ReleaseSRWLockExclusive(&g_key_lock);
+    if (ok) snprintf(out, cap, "%016llx", (unsigned long long)h); else if (cap) out[0] = 0;
+    return ok;
+}
+
+/* the generated folder for code_dir (compiling it when needed); *hash = the inputs' hash. false: no .gs files */
+static bool prepare(const char* code_dir, const char* rel_prefix, const char* tools,
+                    char* gen, size_t cap, uint64_t* hash, sg_result* result, sg_str* diag)
+{
+    *result = SG_OK;
+    char project[1024];
+    uint64_t h = 0;
+    sg_path_dir(code_dir, project, sizeof project);
+    AcquireSRWLockExclusive(&g_key_lock);
+    bool any = inputs_key(code_dir, rel_prefix, project, &h);
+    ReleaseSRWLockExclusive(&g_key_lock);
+    if (!any) return false;
     *hash = h;
 
     char root[1100];
@@ -703,6 +745,7 @@ sg_result comp_gsharp_discover_with_tools(const char* code_dir, const char* rel_
     cJSON* m = text ? cJSON_Parse(text) : NULL;
     free(text);
     if (!m) { sg_str_appendf(diag, "%serror: unreadable GPU# output %s\n", rel_prefix, path); return SG_ERROR_COMPILE; }
+    sg_cache_note(path);
     const cJSON* d = cJSON_GetObjectItemCaseSensitive(m, "diagnostics");
     if (cJSON_IsString(d) && d->valuestring[0]) sg_str_append(diag, d->valuestring);
     if (!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(m, "ok"))) { cJSON_Delete(m); return SG_ERROR_COMPILE; }

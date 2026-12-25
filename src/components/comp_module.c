@@ -6351,6 +6351,13 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     gate_frame(st, cmd);
 }
 
+SG_API int32_t sg_code_key(sg_game* game, char* out, uint32_t cap)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (out && cap) out[0] = 0;
+    return st && out && comp_gsharp_key(st->dir, st->rel_prefix, out, cap);
+}
+
 /* hot reload: poll the component files (only when compilers are available) */
 static void comp_update(sg_game* game, void* state, double dt)
 {
@@ -6427,6 +6434,7 @@ static void reload_apply(comp_state* st, comp_rt* types, uint32_t count, sg_pipe
         const char* trace = getenv("SGPU_COMPILE_TRACE");
         if (trace && trace[0] == '1') fprintf(stderr, "[compile] reload: done in %.0f ms\n", (sg_time_seconds() - reload_t0) * 1000.0);
     }
+    { void net_content_changed(sg_game* game); net_content_changed(game); }
     sg_log(st->ctx, r ? SG_LOG_ERROR : SG_LOG_INFO, "components: reloaded %u type(s)%s", count, r ? " (instance rebuild failed)" : "");
     sg_str_free(&diag);
 }

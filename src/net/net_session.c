@@ -58,10 +58,11 @@ typedef struct server_join {
     double       t0;
 } server_join;
 
+uint64_t net_content_hash(sg_game* game);      /* net_module.c */
+
 typedef struct sess {
     sg_game*     game;
     sg_net_config cfg;
-    uint64_t     content_hash;
     /* host room */
     uint32_t     room_flags, room_state;
     char         room_name[32];
@@ -232,7 +233,7 @@ static void announce(sess* s, sg_netc* n)
     a.room_state = s->room_state;
     a.platform = net_session_platform(s->game);
     a.flags = s->ws ? 1 : 0;
-    a.content_hash = s->content_hash;
+    a.content_hash = net_content_hash(s->game);
     sg_net_lan_set_announce(s->lan, &a);
 }
 
@@ -254,7 +255,7 @@ static void host_steam(sess* s, sg_netc* n)
     sg_netc_stats st;
     st.size = sizeof st;
     sg_netc_stats_get(n, &st);
-    r.content_hash = s->content_hash;
+    r.content_hash = net_content_hash(s->game);
     r.players = st.player_count;
     r.max_players = sg_netc_max_players(n);
     r.room_state = s->room_state;
@@ -309,7 +310,7 @@ static void host_attach(sess* s, sg_netc* n)
     if (s->ws) {
         char info[512];
         snprintf(info, sizeof info, "{\"name\":\"%s\",\"code\":\"%s\",\"game\":\"%016llx\",\"web\":1,\"platform\":%u}",
-                 s->room_name[0] ? s->room_name : "game", s->code, (unsigned long long)s->content_hash, net_session_platform(s->game));
+                 s->room_name[0] ? s->room_name : "game", s->code, (unsigned long long)net_content_hash(s->game), net_session_platform(s->game));
         sg_net_ws_set_info(s->ws, info);
     }
 #if !defined(SGPU_WEB)
@@ -359,7 +360,7 @@ static void host_update(sess* s)
             char m[256];
             const char* nm = s->room_name[0] ? s->room_name : sg_game_net_name(s->game);
             snprintf(m, sizeof m, "{\"type\":\"host\",\"name\":\"%s\",\"platform\":%u,\"game\":\"%016llx\"}", nm && nm[0] ? nm : "game",
-                     net_session_platform(s->game), (unsigned long long)s->content_hash);
+                     net_session_platform(s->game), (unsigned long long)net_content_hash(s->game));
             sg_net_wsc_send(s->srv, m);
         }
     }
@@ -407,9 +408,6 @@ static sg_result sess_create(sg_game* game, const cJSON* project, void** state)
     if (!s) return SG_ERROR;
     s->game = game;
     sg_net_config_parse(project, &s->cfg);
-    char* text = project ? cJSON_PrintUnformatted(project) : NULL;
-    s->content_hash = text ? sg_hash64(text, strlen(text), 0x5347504eull) : 0;   /* = net_module's content hash */
-    free(text);
     if (s->cfg.server[0]) {
         const char* v = s->cfg.server;
         {   /* its UDP port answers STUN: an ICE server for every WebRTC peer of this game */
@@ -971,7 +969,7 @@ int net_session_join_steam(sg_game* game, const char* text)
     snprintf(s->st.text, sizeof s->st.text, "%s", text);
     snprintf(s->st.code, sizeof s->st.code, "%s", code);
     s->st.active = 1;
-    sg_net_steam_find(code, s->content_hash);
+    sg_net_steam_find(code, net_content_hash(s->game));
     sg_game_set_net_status(game, SG_NETC_ROLE_CLIENT, 1, 0, 0);
     sg_log(sg_game_context(game), SG_LOG_INFO, "net: looking for room %s on Steam", code);
     return 1;
@@ -993,7 +991,7 @@ static void st_update(sess* s)
     sg_net_steam_room r;
     int f = sg_net_steam_found(&r);
     if (f > 0) {
-        if (r.content_hash != s->content_hash) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: room %s runs another version of the game", s->st.code);
+        if (r.content_hash != net_content_hash(s->game)) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: room %s runs another version of the game", s->st.code);
         sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s found on Steam (%s)", s->st.code, r.name);
         st_join(s, r.host);
     } else if (f < 0) {
@@ -1213,7 +1211,7 @@ SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t ma
     if (s->lan) {
         if (!s->lan_listen) { s->lan_listen = 1; sg_net_lan_query(s->lan); }
         sg_net_lan_poll(s->lan);
-        if (out && max) n = sg_net_lan_games(s->lan, out, max, s->content_hash);
+        if (out && max) n = sg_net_lan_games(s->lan, out, max, net_content_hash(s->game));
     }
     /* friends who host through Steam, wherever they are (one on this network is listed already) */
     if (s->cfg.steam_app && out && sg_net_steam_open(s->cfg.steam_app)) {
@@ -1232,7 +1230,7 @@ SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t ma
             g->max_players = r[i].max_players;
             g->room_state = r[i].room_state;
             g->platform = r[i].platform;
-            g->same_game = r[i].content_hash == s->content_hash;
+            g->same_game = r[i].content_hash == net_content_hash(s->game);
         }
     }
     return n;

@@ -65,7 +65,7 @@ static bool plain(const char* s)
     return true;
 }
 
-static bool put(const wchar_t* name, const char* text)
+bool sv_write(const wchar_t* name, const void* bytes, size_t n)
 {
     if (!g_dir[0]) return false;
     CreateDirectoryW(g_dir, NULL);
@@ -75,15 +75,25 @@ static bool put(const wchar_t* name, const char* text)
     in_dir(g_dir, tmp, beside_it);
     FILE* f = _wfopen(beside_it, L"wb");
     if (!f) return false;
-    size_t n = strlen(text);
-    bool ok = fwrite(text, 1, n, f) == n;
+    bool ok = fwrite(bytes, 1, n, f) == n;
     ok = fclose(f) == 0 && ok;
     ok = ok && MoveFileExW(beside_it, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     if (!ok) DeleteFileW(beside_it);
     return ok;
 }
 
-static bool get(const wchar_t* name, char* out, size_t cap)
+static bool put(const wchar_t* name, const char* text) { return sv_write(name, text, strlen(text)); }
+
+bool sv_path(const wchar_t* name, wchar_t* out, int cap)
+{
+    if (!g_dir[0]) return false;
+    CreateDirectoryW(g_dir, NULL);
+    _snwprintf(out, (size_t)cap, L"%ls\\%ls", g_dir, name);
+    out[cap - 1] = 0;
+    return true;
+}
+
+bool sv_read(const wchar_t* name, char* out, size_t cap)
 {
     wchar_t path[CAP];
     in_dir(g_dir, name, path);
@@ -101,7 +111,7 @@ static void take_over(const wchar_t* from)
     char me[CAP * 3], *list = calloc(1, 65536);
     if (!list) return;
     WideCharToMultiByte(CP_UTF8, 0, from, -1, me, sizeof me, NULL, NULL);
-    get(L"taken.txt", list, 65536 - sizeof me - 4);
+    sv_read(L"taken.txt", list, 65536 - sizeof me - 4);
     size_t n = strlen(me);
     for (const char* l = list; *l; ) {
         const char* end = strchr(l, '\n');
@@ -124,7 +134,24 @@ static void take_over(const wchar_t* from)
     free(list);
 }
 
-void sv_open(sg_game* game, const char* project, bool headless)
+/* a value of the project.json: a folder is named, or the file */
+static bool value(const char* project, const char* key, char* out, size_t cap)
+{
+    wchar_t p[CAP], json[CAP];
+    wide(project && project[0] ? project : ".", p, CAP);
+    size_t n = wcslen(p);
+    if (n > 5 && !_wcsicmp(p + n - 5, L".json")) wcscpy(json, p); else in_dir(p, L"project.json", json);
+    FILE* f = _wfopen(json, L"rb");
+    char* t = f ? calloc(1, 1u << 20) : NULL;
+    out[0] = 0;
+    if (t) fread(t, 1, (1u << 20) - 1, f);
+    if (f) fclose(f);
+    bool ok = t && sg_json_value(t, key, out, (uint32_t)cap) > 0;
+    free(t);
+    return ok;
+}
+
+void sv_open(const char* project, bool headless)
 {
     wchar_t own[CAP], *w = NULL;
     char folder[128];
@@ -132,7 +159,7 @@ void sv_open(sg_game* game, const char* project, bool headless)
     wcscpy(g_dir, own);
     if (GetEnvironmentVariableW(L"SGPU_SAVE_DIR", g_dir, CAP) > 0) return;
     wcscpy(g_dir, own);
-    if (headless || sg_game_project_value(game, "sgpu.save.folder", folder, sizeof folder) <= 0 || !folder[0]) return;
+    if (headless || !value(project, "sgpu.save.folder", folder, sizeof folder) || !folder[0]) return;
     if (!plain(folder)) { printf("sgpu: \"sgpu.save.folder\" is no plain folder name: the saves stay beside the project\n"); return; }
     if (FAILED(SHGetKnownFolderPath(&k_local, 0, NULL, &w)) || !w) return;
     wchar_t name[128];
@@ -159,7 +186,7 @@ void sv_load(sg_game* game)
         char text[256];
         wchar_t name[32];
         slot_name(slot, name);
-        if (!get(name, text, sizeof text)) continue;
+        if (!sv_read(name, text, sizeof text)) continue;
         unsigned word[3];
         float number[4];
         if (sscanf(text, "%u %u %u %f %f %f %f", &word[0], &word[1], &word[2], &number[0], &number[1], &number[2], &number[3]) != 7) {
@@ -195,7 +222,7 @@ void sv_name(sg_game* game, const sg_event* e)
         name[k] = 0;
         put(L"name.txt", name);
     } else {
-        if (!get(L"name.txt", name, sizeof name)) return;
+        if (!sv_read(L"name.txt", name, sizeof name)) return;
         name[strcspn(name, "\r\n")] = 0;
     }
     if (e || name[0]) sg_net_set_name(game, name);

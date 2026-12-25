@@ -779,6 +779,7 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
         free(lib);
         return sg_fail(SG_ERROR, "can't load %s", lib_path);
     }
+    sg_cache_note(lib_path);
     *out = lib;
     return SG_OK;
 #endif

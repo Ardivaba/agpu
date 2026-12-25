@@ -55,6 +55,7 @@
 #include "sgpu.h"
 #include "feedback.h"
 #include "saves.h"
+#include "share.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -1198,12 +1199,22 @@ static int run(options* o)
         return 1;
     }
     sg_game_desc gd = { .size = sizeof gd };
-    if (!o->headless) { dpi_aware(); splash_show(o->project); }
+    if (!o->headless) dpi_aware();
+    sv_open(o->project, o->headless);
+    if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
+load:
+    if (!o->headless) splash_show(o->project);
     snprintf(g_project_arg, sizeof g_project_arg, "%s", o->project);
     sg_result r = sg_game_load_ex(a->ctx, o->project, &gd, o->assets_root[0] ? o->assets_root : NULL, &a->game);
     splash_close();
     a->soft_wanted = getenv("SGPU_SOFT_CURSOR") != NULL;
     if (a->game && a->soft_wanted && o->headless) sg_input_set_soft_cursor(a->game, 1);   /* tests: the drawn pointer without a window */
+    if (r != SG_OK && sh_load_failed()) {                       /* what a host gave doesn't start here: the version before */
+        sg_game_destroy(a->game);
+        a->game = NULL;
+        o->join[0] = 0;
+        goto load;
+    }
     if (r != SG_OK) {
         const char* d = a->game ? sg_game_diagnostics(a->game) : "";
         outf(1, "sgpu: couldn't load %s (%d)\n%s\n", o->project, r, d && d[0] ? d : sg_last_error());
@@ -1228,7 +1239,6 @@ static int run(options* o)
         }
     }
 
-    sv_open(a->game, o->project, o->headless);
     sv_load(a->game);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
@@ -1386,6 +1396,7 @@ static int run(options* o)
                 events_total += n;
             }
             fb_frame();
+            if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
         fb_stop();
@@ -1533,6 +1544,7 @@ static int run(options* o)
                 events_total += n;
             }
             fb_frame();
+            if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
         fb_stop();
@@ -1559,6 +1571,7 @@ static int run(options* o)
         HANDLE watch = CreateThread(NULL, 0, exit_watch, NULL, 0, NULL);
         if (watch) CloseHandle(watch);
     }
+    sh_close(a->game);
     sg_view_destroy(a->view);
     sg_game_destroy(a->game);
     if (a->hwnd) DestroyWindow(a->hwnd);

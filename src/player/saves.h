@@ -3,10 +3,15 @@
 #define SGPU_PLAYER_SAVES_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include "sgpu.h"
 
-/* Decides the folder (once, after the project was loaded) and takes over what lies beside this copy of the game. */
-void sv_open(sg_game* game, const char* project, bool headless);
+/* Decides the folder (once, before the project is loaded) and takes over what lies beside this copy of the game. */
+void sv_open(const char* project, bool headless);
+/* Other files of the player beside the saves. */
+bool sv_path(const wchar_t* name, wchar_t* out, int cap);
+bool sv_read(const wchar_t* name, char* out, size_t cap);
+bool sv_write(const wchar_t* name, const void* bytes, size_t n);
 /* The game emitted 1100..1107: what its save slot holds from now on. */
 void sv_event(const sg_event* e);
 /* Puts the saves into the component project.json "sgpu.save" names, before the first tick. */

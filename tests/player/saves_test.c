@@ -12,6 +12,7 @@ int32_t sg_game_project_value(sg_game* g, const char* key, char* out, uint32_t c
     snprintf(out, cap, "%s", v);
     return (int32_t)strlen(v);
 }
+int32_t sg_json_value(const char* json, const char* key, char* out, uint32_t cap) { return strcmp(json, "{}") ? 0 : sg_game_project_value(NULL, key, out, cap); }
 sg_result sg_game_initialize_component_value(sg_game* g, uint32_t e, const char* type, uint32_t n, const char* field, const char* value)
 {
     (void)g; (void)n;
@@ -24,8 +25,8 @@ const char* sg_last_error(void) { return ""; }
 
 static int bad;
 static void is(const char* what, const char* got, const char* want) { int ok = !strcmp(got, want); bad += !ok; printf("%s %s%s%s%s%s\n", ok ? "ok  " : "BAD ", what, ok ? "" : ": got \"", ok ? "" : got, ok ? "" : "\", want \"", ok ? "" : want); }
-static void lay(const char* dir, const char* name, const char* text) { char p[700]; snprintf(p, sizeof p, "%s\\.sgpu", dir); CreateDirectoryA(dir, NULL); CreateDirectoryA(p, NULL); snprintf(p, sizeof p, "%s\\.sgpu\\%s", dir, name); FILE* f = fopen(p, "wb"); fputs(text, f); fclose(f); }
-static const char* starts(const char* project, bool headless) { g_seen[0] = 0; g_name[0] = 0; sv_open(NULL, project, headless); sv_load(NULL); sv_name(NULL, NULL); return g_seen; }
+static void lay(const char* dir, const char* name, const char* text) { char p[700]; snprintf(p, sizeof p, "%s\\.sgpu", dir); CreateDirectoryA(dir, NULL); CreateDirectoryA(p, NULL); snprintf(p, sizeof p, "%s\\project.json", dir); { FILE* j = fopen(p, "wb"); fputs("{}", j); fclose(j); } snprintf(p, sizeof p, "%s\\.sgpu\\%s", dir, name); FILE* f = fopen(p, "wb"); fputs(text, f); fclose(f); }
+static const char* starts(const char* project, bool headless) { g_seen[0] = 0; g_name[0] = 0; sv_open(project, headless); sv_load(NULL); sv_name(NULL, NULL); return g_seen; }
 static int has(const char* dir, const char* name) { char p[700]; snprintf(p, sizeof p, "%s\\%s", dir, name); return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
 static void gone(const char* dir) { char c[800]; snprintf(c, sizeof c, "rmdir /s /q \"%s\" 2>nul", dir); system(c); }
 
@@ -40,7 +41,7 @@ int main(void)
     sg_event e = { .type = 1100, .a = 7, .b = 8, .c = 9, .x = 0.5f };
     sg_event n = { .type = 1112, .a = 'A' | 'r' << 8 | 'd' << 16 | 0xF5u << 24 };
     SetEnvironmentVariableA("SGPU_SAVE_DIR", NULL);
-    CreateDirectoryA(a, NULL); lay(b, "save0.txt", "1 2 3 0 0 0 0\n"); lay(b, "save2.txt", "5 0 0 0 0 0 0\n"); lay(b, "name.txt", "Bo\n"); lay(c, "save0.txt", "99 0 0 0 0 0 0\n"); lay(c, "save1.txt", "4 0 0 0 0 0 0\n");
+    lay(a, "x.txt", ""); lay(b, "save0.txt", "1 2 3 0 0 0 0\n"); lay(b, "save2.txt", "5 0 0 0 0 0 0\n"); lay(b, "name.txt", "Bo\n"); lay(c, "save0.txt", "99 0 0 0 0 0 0\n"); lay(c, "save1.txt", "4 0 0 0 0 0 0\n");
 
     is("no folder asked for: beside the project", starts(b, false), "Save0A=1 Save0B=2 Save0C=3 Save2A=5 ");
     g_folder = folder;

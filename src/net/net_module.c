@@ -19,6 +19,7 @@
  *     u32 bytes, data, padded to 16 bytes. Module sections are produced/consumed by the module's snapshot hooks.
  */
 #include "net/net.h"
+#include "net/net_udp.h"
 #include "net/rollback_module.h"
 #include "net/net_config.h"
 #include "game/module.h"
@@ -66,6 +67,7 @@ typedef struct net_ring {
     uint32_t  len;
 } net_ring;
 
+uint64_t comp_sources_hash(const char* code_dir);                                       /* comp_gsharp.c */
 const char* net_session_name(sg_game* game, int ask);                                    /* net_session.c */
 /* a message of the host application, waiting for sg_net_app_recv */
 typedef struct app_msg { struct app_msg* next; uint32_t from, len; uint8_t bytes[]; } app_msg;
@@ -78,7 +80,8 @@ typedef struct net_state {
     sg_game*  game;
     sg_netc*  net;
     int       role;                 /* 0 offline, SG_NETC_ROLE_* */
-    uint64_t  content_hash;
+    uint64_t  content_hash;         /* 0 = not known yet (net_content_hash) */
+    sg_net_foreign_fn foreign; void* foreign_user;     /* the player's file service (sg_net_set_foreign) */
     uint16_t  default_port;
     double    rate_hz;              /* snapshots per second */
     double    snap_acc;
@@ -708,15 +711,77 @@ static const sg_netc_callbacks g_callbacks = {
 
 /* ------------------------------------------------------------------ module */
 
+/* What makes two copies of a game the same one: project.json, the scene it starts in and all game code (Code/). Only those
+   can play together. Kept until a session begins or the code was reloaded. */
+uint64_t net_content_hash(sg_game* game)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (s && s->content_hash) return s->content_hash;
+    const cJSON* project = sg_game_project(game);
+    char* text = project ? cJSON_PrintUnformatted(project) : NULL;
+    uint64_t h = text ? sg_hash64(text, strlen(text), 0x5347504eull) : 0;
+    free(text);
+    char path[1200], scene[512];
+    const char* dir = sg_game_project_dir(game);
+    if (dir && dir[0]) {
+        if (sg_game_project_value(game, "sgpu.scene", scene, sizeof scene) > 0 && scene[0]) {
+            size_t n = 0;
+            sg_path_join(path, sizeof path, dir, scene);
+            char* bytes = sg_read_file(path, &n);
+            if (bytes) h = sg_hash64(bytes, n, h);
+            free(bytes);
+        }
+        sg_path_join(path, sizeof path, dir, "Code");
+        uint64_t code = comp_sources_hash(path);
+        h = sg_hash64(&code, sizeof code, h);
+    }
+    if (!h) h = 1;
+    if (s) s->content_hash = h;
+    return h;
+}
+
+/* the game's code was reloaded (comp_module.c): a host lets in who has the same */
+void net_content_changed(sg_game* game)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s) return;
+    s->content_hash = 0;
+    if (s->net) sg_netc_set_content_hash(s->net, net_content_hash(game));
+}
+
+static void foreign_datagram(void* user, const sg_net_addr* from, const void* bytes, uint32_t len)
+{
+    net_state* s = (net_state*)user;
+    uint32_t ip = 0;
+    uint16_t port = 0;
+    if (s->foreign && sg_net_addr_ipv4(from, &ip, &port)) s->foreign(s->foreign_user, ip, port, bytes, len);
+}
+
+SG_API sg_result sg_net_set_foreign(sg_game* game, sg_net_foreign_fn fn, void* user)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s) return sg_fail(SG_ERROR, "net: module not active for this game");
+    s->foreign = fn;
+    s->foreign_user = user;
+    if (s->net) sg_netc_set_foreign(s->net, fn ? foreign_datagram : NULL, s);
+    return SG_OK;
+}
+
+SG_API sg_result sg_net_foreign_send(sg_game* game, uint32_t ip, uint16_t port, const void* bytes, uint32_t len)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (!s || !s->net || !bytes) return SG_ERROR;
+    sg_net_addr to;
+    if (!sg_net_addr_from_ipv4(ip, port, &to)) return SG_ERROR;
+    return sg_netc_foreign_send(s->net, &to, bytes, len) < 0 ? SG_ERROR : SG_OK;
+}
+
 static sg_result net_create(sg_game* game, const cJSON* project, void** state)
 {
     net_state* s = (net_state*)calloc(1, sizeof *s);
     if (!s) return sg_fail(SG_ERROR, "net: out of memory");
     s->game = game;
     parse_project(s, project);
-    char* text = cJSON_PrintUnformatted(project);
-    s->content_hash = text ? sg_hash64(text, strlen(text), 0x5347504eull) : 0;
-    free(text);
     *state = s;
     return SG_OK;
 }
@@ -927,7 +992,8 @@ static sg_netc_config make_config(net_state* s, uint16_t port)
     s->net_words = nc.mode == SG_NET_MODE_ROLLBACK ? 0 : sg_components_net_input_words(s->game);
     if (s->net_words > 224) s->net_words = 224;   /* the record stays within net.c's input size */
     c.input_size = NETM_INPUT + 4 * s->net_words;
-    c.content_hash = s->content_hash;
+    s->content_hash = 0;                      /* (a session begins: what the files say now) */
+    c.content_hash = net_content_hash(s->game);
     c.name = net_session_name(s->game, 1);
     c.platform = net_session_platform(s->game);
     return c;
@@ -948,6 +1014,7 @@ static sg_result hook_host(sg_game* game, uint16_t port)
     if (!c.name) c.name = "host";
     if (sg_netc_host(&c, &s->net) != SG_OK) return sg_fail(SG_ERROR_IO, "%s", sg_netc_last_error());
     s->role = SG_NETC_ROLE_HOST;
+    if (s->foreign) sg_netc_set_foreign(s->net, foreign_datagram, s);
     apply_sim_env(s);
     if (rbm_active(game)) rbm_session_start(game, s->net, SG_NETC_ROLE_HOST, 0);
     s->snap_acc = 1e9;   /* first snapshot right away */
