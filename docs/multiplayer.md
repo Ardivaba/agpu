@@ -346,6 +346,9 @@ Each pair of peers takes the best path, never the lowest common denominator:
   forward. Needs `steam_api64.dll` next to `sgpu.dll` (put Valve's into `.toolchain/steam/`; build.mjs and package.mjs
   copy it), Steam running, and two different accounts. Without any of that the other transports carry on.
   `SGPU_NET_STEAM=0` turns it off (tests). Test: `node tests/net/steam-test.mjs` (a stand-in for the dll).
+* **A player's name**: `--name`, else what the player typed (the game sends it with `sgEmit( 1112, ... )`, 24 letters, four each
+  in a b c, three each in x y z w; the player program keeps it in `<project>/.sgpu/name.txt`), else the name on Steam when Steam is
+  on for the game and runs, else "host" / "player".
 
 **C API** (`sgpu.h`, "multiplayer sessions on every platform"):
 

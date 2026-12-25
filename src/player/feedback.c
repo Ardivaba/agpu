@@ -13,7 +13,9 @@
  *                   an empty one hides it
  *   1144 picture    a = 1 wanted, 0 not
  *   1145 closed
- * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field.
+ *   1146 thrown away: our text and picture of this pause go, also out of the file
+ * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field, key 242 is down while there is
+ * something in ours.
  *
  * The fields are windows of their own over the game's (Windows' edit control: any keyboard layout, caret, selection,
  * clipboard). Every machine sends its text and picture to the host (sg_net_app_send), which sends all texts to all and
@@ -98,6 +100,7 @@ static struct {
     wchar_t  face[64];
     bool     filling;
     uint32_t key_up[2];                /* frames until keys 240, 241 are let go */
+    bool     filled;                   /* key 242 is down */
     /* headless */
     const char* script;
     uint32_t script_frame;
@@ -379,7 +382,7 @@ static pause* book(uint32_t number)
 static void name_of(uint32_t slot, char* out, size_t cap)
 {
     sg_net_player_info i = { .size = sizeof i };
-    if (sg_net_player_info_get(fb.game, slot, &i) == SG_OK && i.connected && i.name[0]) { snprintf(out, cap, "%s", i.name); return; }
+    if (sg_net_player_info_get(fb.game, slot, &i) == SG_OK && i.name[0]) { snprintf(out, cap, "%s", i.name); return; }
     if (!out[0]) snprintf(out, cap, "Player %u", slot + 1);
 }
 
@@ -734,6 +737,13 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         fb.flags[e->a] = e->b;
     }
     else if (e->type == 1144u) { if (fb.want != (e->a != 0)) { fb.want = e->a != 0; fb.changed = true; } }
+    else if (e->type == 1146u && fb.open) {
+        fb.mine[0] = 0;
+        if (fb.slot < SLOTS) { fb.texts[fb.slot][0] = 0; show_text(fb.slot); }
+        fb.changed = true; fb.send_at = 0;
+        pass_on();
+        for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0;
+    }
     else if (e->type == 1145u && fb.open) {
         if (fb.hwnd) read_mine();
         fb.changed = true; fb.send_at = 0;
@@ -776,6 +786,8 @@ void fb_frame(void)
     for (int k = 0; k < 2; k++) if (fb.key_up[k] && --fb.key_up[k] == 0) sg_input_key(fb.game, 240u + (uint32_t)k, 0);
     receive();
     run_script();
+    bool filled = fb.open && !blank(fb.mine);
+    if (filled != fb.filled) { fb.filled = filled; sg_input_key(fb.game, 242u, filled); }
     pass_on();
     place_fields();
     double t = now_s();

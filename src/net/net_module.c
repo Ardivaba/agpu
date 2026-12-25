@@ -66,6 +66,7 @@ typedef struct net_ring {
     uint32_t  len;
 } net_ring;
 
+const char* net_session_name(sg_game* game, int ask);                                    /* net_session.c */
 /* a message of the host application, waiting for sg_net_app_recv */
 typedef struct app_msg { struct app_msg* next; uint32_t from, len; uint8_t bytes[]; } app_msg;
 #define APP_MAGIC 0x50414753u   /* "SGAP" */
@@ -927,8 +928,7 @@ static sg_netc_config make_config(net_state* s, uint16_t port)
     if (s->net_words > 224) s->net_words = 224;   /* the record stays within net.c's input size */
     c.input_size = NETM_INPUT + 4 * s->net_words;
     c.content_hash = s->content_hash;
-    const char* name = sg_game_net_name(s->game);
-    c.name = name && name[0] ? name : NULL;
+    c.name = net_session_name(s->game, 1);
     c.platform = net_session_platform(s->game);
     return c;
 }

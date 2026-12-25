@@ -1185,6 +1185,40 @@ static void load_saves(app* a, const char* project)
     }
 }
 
+/* The player's name on the network, kept in <project>/.sgpu/name.txt. e: sgEmit( 1112, letters 0..23, 0 ends it: 4 each in a b c, 3 each in x y z w ),
+   a new one, or an empty one for none (then Steam's counts); NULL: the kept one is read */
+static void player_name(sg_game* game, const char* project, const sg_event* e)
+{
+    char path[1100], name[80] = "";
+    save_path(project, 0, e != NULL, path, sizeof path);
+    strcpy(path + strlen(path) - strlen("save0.txt"), "name.txt");
+    if (e) {
+        uint8_t raw[24];
+        const uint32_t u[3] = { e->a, e->b, e->c };
+        const float f[4] = { e->x, e->y, e->z, e->w };
+        for (int i = 0; i < 12; i++) raw[i] = (uint8_t)(u[i / 4] >> (8 * (i % 4)));
+        for (int i = 0; i < 12; i++) raw[12 + i] = (uint8_t)((uint32_t)f[i / 3] >> (8 * (i % 3)));
+        size_t k = 0;
+        for (int i = 0; i < 24 && raw[i]; i++) {       /* Latin-1 to UTF-8 */
+            if (raw[i] < 32) continue;
+            if (raw[i] < 128) name[k++] = (char)raw[i];
+            else { name[k++] = (char)(0xC0 | raw[i] >> 6); name[k++] = (char)(0x80 | (raw[i] & 63)); }
+        }
+        while (k && name[k - 1] == ' ') k--;
+        name[k] = 0;
+        FILE* w = fopen(path, "wb");
+        if (w) { fputs(name, w); fclose(w); }
+    } else {
+        FILE* r = fopen(path, "rb");
+        if (!r) return;
+        size_t n = fread(name, 1, sizeof name - 1, r);
+        fclose(r);
+        name[n] = 0;
+        name[strcspn(name, "\r\n")] = 0;
+    }
+    if (e || name[0]) sg_net_set_name(game, name);
+}
+
 static void save_event(const char* project, const sg_event* e)
 {
     char path[1100];
@@ -1284,6 +1318,7 @@ static int run(options* o)
 
     load_saves(a, o->project);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
+    else player_name(a->game, o->project, NULL);         /* what the player typed once (event 1112) */
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {
         outf(1, "sgpu: --host: %s\n", sg_last_error());
         sg_game_destroy(a->game);
@@ -1579,6 +1614,7 @@ static int run(options* o)
                     if (evs[i].type >= 1100u && evs[i].type < 1108u) save_event(o->project, &evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
+                    else if (evs[i].type == 1112u && !o->name[0]) player_name(a->game, o->project, &evs[i]);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;

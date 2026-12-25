@@ -14,6 +14,8 @@
 
 /* Steam is there and signed in (tries to start the API, at most every 5 s). */
 int  sg_net_steam_open(uint32_t app_id);
+/* The name this player has on Steam, UTF-8; NULL while Steam isn't open. */
+const char* sg_net_steam_name(void);
 /* Its callbacks: once per frame while open. */
 void sg_net_steam_poll(void);
 void sg_net_steam_transport(sg_net_transport* t);

@@ -57,6 +57,7 @@ typedef char size_friend_game[sizeof(friend_game) == 24 ? 1 : -1];
     X(void*, get_messages, "SteamAPI_SteamNetworkingMessages_SteamAPI_v002", (void)) \
     X(void*, get_utils, "SteamAPI_SteamNetworkingUtils_SteamAPI_v004", (void)) \
     X(uint64_t, my_id, "SteamAPI_ISteamUser_GetSteamID", (void* self)) \
+    X(const char*, my_name, "SteamAPI_ISteamFriends_GetPersonaName", (void* self)) \
     X(int32_t, friend_count, "SteamAPI_ISteamFriends_GetFriendCount", (void* self, int32_t flags)) \
     X(uint64_t, friend_at, "SteamAPI_ISteamFriends_GetFriendByIndex", (void* self, int32_t i, int32_t flags)) \
     X(const char*, friend_name, "SteamAPI_ISteamFriends_GetFriendPersonaName", (void* self, uint64_t who)) \
@@ -181,6 +182,12 @@ int sg_net_steam_open(uint32_t app_id)
     S.relay_init(S.utils);
     sg_log(NULL, SG_LOG_INFO, "net: Steam is on (app %u)", app_id);
     return 1;
+}
+
+const char* sg_net_steam_name(void)
+{
+    const char* n = S.on ? S.my_name(S.friends) : NULL;
+    return n && n[0] ? n : NULL;
 }
 
 /* ------------------------------------------------------------------ rooms as lobbies */
@@ -439,6 +446,7 @@ void sg_net_steam_transport(sg_net_transport* t)
 #else   /* no Steam here */
 
 int  sg_net_steam_open(uint32_t app_id) { (void)app_id; return 0; }
+const char* sg_net_steam_name(void) { return NULL; }
 void sg_net_steam_poll(void) {}
 void sg_net_steam_transport(sg_net_transport* t) { memset(t, 0, sizeof *t); }
 void sg_net_steam_addr(uint64_t id, sg_net_addr* a) { (void)id; memset(a, 0, sizeof *a); }

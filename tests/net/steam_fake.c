@@ -113,6 +113,7 @@ API uint64_t SteamAPI_ISteamMatchmaking_GetLobbyByIndex(void* s, int32_t i) { (v
 /* friends: everybody else who has a lobby open */
 API int32_t SteamAPI_ISteamFriends_GetFriendCount(void* s, int32_t f) { (void)s; (void)f; uint64_t l[8]; int n = open_lobbies(l, 8), k = 0; for (int i = 0; i < n; i++) k += l[i] != my_lobby; return k; }
 API uint64_t SteamAPI_ISteamFriends_GetFriendByIndex(void* s, int32_t at, int32_t f) { (void)f; uint64_t l[8]; int n = open_lobbies(l, 8); for (int i = 0; i < n; i++) if (l[i] != my_lobby && at-- == 0) return strtoull(SteamAPI_ISteamMatchmaking_GetLobbyData(s, l[i], "agpu_host"), NULL, 10); return 0; }
+API const char* SteamAPI_ISteamFriends_GetPersonaName(void* s) { (void)s; return "Fake Ada"; }
 API const char* SteamAPI_ISteamFriends_GetFriendPersonaName(void* s, uint64_t w) { (void)s; (void)w; return "a friend"; }
 API bool SteamAPI_ISteamFriends_GetFriendGamePlayed(void* s, uint64_t w, void* out) { (void)s; struct { uint64_t g; uint32_t ip; uint16_t a, b; uint64_t l; } g = { 480, 0, 0, 0, 9000 + w % 1000 }; memcpy(out, &g, sizeof g); return w != 0; }
 

@@ -1155,6 +1155,22 @@ SG_API sg_result sg_net_get_info(sg_game* game, sg_net_info* out)
     return SG_OK;
 }
 
+/* what this player is called: the name that was set (--name, sg_net_set_name), else the one on Steam. NULL: neither.
+   ask: Steam may be started for it (a session begins) */
+const char* net_session_name(sg_game* game, int ask)
+{
+    const char* n = game ? sg_game_net_name(game) : NULL;
+    if (n && n[0]) return n;
+#if !defined(SGPU_WEB)
+    sess* s = get(game);
+    if (s && s->cfg.steam_app) {
+        if (ask) sg_net_steam_open(s->cfg.steam_app);
+        return sg_net_steam_name();
+    }
+#endif
+    return NULL;
+}
+
 SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out)
 {
     if (!out) return sg_fail(SG_ERROR_INVALID_ARG, "net: out is NULL");
@@ -1177,6 +1193,8 @@ SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_pla
         if (host ? (slot && sg_netc_peer_stats(n, slot, &st) == SG_OK) : (slot == 0 && sg_netc_peer_stats(n, 0, &st) == SG_OK)) p.rtt_ms = st.rtt_ms;
         snprintf(p.name, sizeof p.name, "%s", name);
     }
+    /* offline: nobody is connected, but this player has a name */
+    if (!n && slot == 0) { const char* mine = net_session_name(game, 0); if (mine) snprintf(p.name, sizeof p.name, "%s", mine); }
     rbm_replay_player_info(game, slot, &p);   /* a rollback replay: the recorded session's roster */
     memcpy(out, &p, size);
     return SG_OK;
