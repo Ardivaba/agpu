@@ -1135,6 +1135,39 @@ static void dpi_aware(void)
     else SetProcessDPIAware();
 }
 
+/* The whole screen or a window, while it runs (a game's settings: event 1114, a = 1 the whole screen, 0 a window) and kept in
+   window.txt with the saves: --fullscreen and --width only count until somebody has chosen. The game sees it by key 247, which
+   is down while it is the whole screen. */
+static void whole_screen(app* a, bool on, bool keep)
+{
+    MONITORINFO m = { sizeof m };
+    if (!a->hwnd || !GetMonitorInfoW(MonitorFromWindow(a->hwnd, MONITOR_DEFAULTTONEAREST), &m)) return;
+    bool is = !(GetWindowLongPtrW(a->hwnd, GWL_STYLE) & WS_CAPTION);
+    if (is != on) {
+        static WINDOWPLACEMENT was = { sizeof was };
+        static bool known;
+        if (on) {
+            known = GetWindowPlacement(a->hwnd, &was) != 0;
+            SetWindowLongPtrW(a->hwnd, GWL_STYLE, (LONG_PTR)(WS_POPUP | WS_VISIBLE));
+            SetWindowPos(a->hwnd, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
+        } else {
+            SetWindowLongPtrW(a->hwnd, GWL_STYLE, (LONG_PTR)(WS_OVERLAPPEDWINDOW | WS_VISIBLE));
+            if (known) { SetWindowPlacement(a->hwnd, &was); SetWindowPos(a->hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOOWNERZORDER); }
+            else {
+                /* it began on the whole screen: a window of 16:9, three quarters as high as there is room, in the middle */
+                int room_w = m.rcWork.right - m.rcWork.left, room_h = m.rcWork.bottom - m.rcWork.top, h = room_h * 3 / 4, w = h * 16 / 9;
+                if (w > room_w * 9 / 10) { w = room_w * 9 / 10; h = w * 9 / 16; }
+                RECT r = { 0, 0, w, h };
+                AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+                w = r.right - r.left; h = r.bottom - r.top;
+                SetWindowPos(a->hwnd, HWND_TOP, m.rcWork.left + (room_w - w) / 2, m.rcWork.top + (room_h - h) / 2, w, h, SWP_FRAMECHANGED | SWP_NOOWNERZORDER);
+            }
+        }
+    }
+    if (a->game) signal_set(a->game, 247u, on);
+    if (keep) sv_write(L"window.txt", on ? "whole screen\n" : "window\n", on ? 13 : 7);
+}
+
 static HWND create_window(const options* o)
 {
     WNDCLASSEXW wc = { sizeof wc };
@@ -1456,7 +1489,10 @@ load:
         char lock[16];
         sg_game_project_value(a->game, "sgpu.pointerLock", lock, sizeof lock);   /* "pointerLock": false: a game played with the cursor */
         a->allow_lock = !o->no_lock && strcmp(lock, "false") != 0;
+        char chosen[32];                                     /* in the game's settings, some time before */
+        if (sv_read(L"window.txt", chosen, sizeof chosen)) o->fullscreen = !strncmp(chosen, "whole", 5);
         a->hwnd = create_window(o);
+        signal_set(a->game, 247u, o->fullscreen);
         set_title(a->hwnd, sg_game_name(a->game));
         ShowWindow(a->hwnd, SW_SHOW);
         RECT rc;
@@ -1572,6 +1608,7 @@ load:
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
+                    else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;
