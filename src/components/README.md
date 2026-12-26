@@ -84,10 +84,11 @@ void OnFixedUpdate() { Position = Home + vec3(0.0, 0.0, 1.0) * Height * abs(sin(
 
 * **How it runs** (`comp_cpu.c`): the component's code, the same GLSL a GPU component is, is compiled as C++ against
   `shaders/components/sgpu_cpu.hpp` (GLSL's vectors with operators and swizzles, the built-ins, the rotation helpers,
-  time and keys) into one library per project, `<cache>/cpu/<hash>/game.dylib`, next to its source `game.cpp`. The
+  time and keys) into one library per project, `<cache>/cpu/<hash>/game.dylib` (`game.dll` on Windows), next to its source `game.cpp`. The
   hash covers the source, the header and the flags; a published game ships the folder and needs no compiler. The source
   is prepared, not translated: float literals get an `f`, `inout T x` / `out T x` become `T& x`, `#include` lines go.
-  Compiler: `c++` on the PATH, or `$SGPU_CXX`. macOS only so far.
+  Compiler: `$SGPU_CXX`, else on Windows the toolchain's zig (`zig c++`, for any x86-64 CPU), elsewhere `c++` on the PATH.
+  On Windows the first build on a machine also builds zig's C++ library (cached per user).
 * **Fields are shared with the GPU.** A CPU component's record has the std430 layout every component has, so the CPU
   code reads and writes the bytes the GPU reads: after its calls the records are copied into the type's GPU instance
   buffer (inside the command buffer), and GPU components use `T_Get_Field(i)` / GPU# member access as for any type. The
