@@ -29,6 +29,14 @@ The talk with whoever keeps the tasks stands at the right of the columns, with h
 
 Both go by `time` into one list, the newest at the bottom, at most 200 of each. The host looks for new ones once a second, also in the middle of the game: then their first sentence stands at the left edge for nine seconds.
 
+**What's new**: whoever brings the updates writes them down, the newest first, at most 60:
+
+    changelog.json:  { "changes": [ { "id": "r-16", "time": "2026-12-26 23:38:00", "version": "16", "how": "running|restart", "items": [ "...", "..." ] } ] }
+
+A button over the columns opens the list for everybody, like any other page. Each player's own PC remembers the newest one they have seen
+(`news.txt` beside the saves): what is newer has a mark, and the button a dot. When something comes in, or a player starts anew after it did, its first
+line stands at the left edge of the game for nine seconds. A guest gets the list from the host when it joins. No file, or nothing in it: no button.
+
 `answers.json`, by the game:
 
     { "answers": [ { "task": "t1", "round": 1, "player": "...", "verdict": "good|change", "text": "...", "picture": "file or null", "time": "..." } ] }
