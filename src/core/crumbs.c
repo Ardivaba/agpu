@@ -219,7 +219,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL crumb_present(VkQueue q, const VkPresentIn
 uint32_t sg_crumbs_extensions(bool (*has)(const char*, void*), void* who, const char** out, bool* fault)
 {
     uint32_t n = 0;
-    *fault = has(VK_EXT_DEVICE_FAULT_EXTENSION_NAME, who);
+    const char* off = getenv("SGPU_CRUMBS");
+    *fault = !(off && off[0] == '0') && has(VK_EXT_DEVICE_FAULT_EXTENSION_NAME, who);      /* (0: nothing of this is asked of the driver) */
     if (*fault) out[n++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
     C.fault = *fault;
     C.nv = has(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME, who);
