@@ -417,6 +417,9 @@ static DWORD WINAPI pf_worker(void* arg)
         pf_run(j);
         AcquireSRWLockExclusive(&g_pf_lock);
         g_pf_running--;
+        /* pf_run woke the waiters while this worker still counted as running: whoever looked in between
+           (sg_compile_async_wait) went back to sleep and has to be woken once more, or it sleeps forever */
+        if (!g_pf_count && !g_pf_running) WakeAllConditionVariable(&g_pf_done_cv);
     }
 }
 
