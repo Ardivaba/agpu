@@ -59,6 +59,15 @@ const cases = {
     r = await guest(d, { ...more(bat), SGPU_UPDATED: `${now - 400000} ${now - 500000}` }); is("long ago: again", started(r), r.out);
     r = await guest(d, { PEER_MORE: bat }); await new Promise(x => setTimeout(x, 1500)); is("and really: it ran, and this program ended", fs.existsSync(path.join(T, "another program", "ran.txt")) && !/JOIN|ALONE/.test(r.out), r.out); h.kill();
   },
+  async "another program while they play"() {
+    // the guest is in the game, the host is started anew with another build and the same files: the updater, although nothing is new
+    const d = copies("another program while they play"), bat = path.join(T, "another program while they play", "Update me.bat"); fs.writeFileSync(bat, "@echo off\r\n"); fs.writeFileSync(d.word = path.join(T, "another program while they play", "word"), "");
+    let h = await host(d); await guest(d); const p = spawn(exe, ["guest", d.g, "127.0.0.1:" + d.port, "45", "--updater", bat], { env: { ...process.env, SGPU_SHARE: "1", SGPU_SAVE_DIR: d.s, PEER_WORD: d.word, SGPU_SHARE_DRY: "1" } });
+    let o = ""; p.stdout.on("data", x => o += x); const ended = new Promise(r => p.on("close", r)), wait = ms => new Promise(r => setTimeout(r, ms));
+    await wait(6000); is("the same program: nothing happens", !/would start/.test(o) && p.exitCode === null, o); h.kill(); await wait(1500);
+    const again = spawn(exe, ["host", d.h, String(d.port), "40"], { env: { ...process.env, SGPU_SHARE: "1", SGPU_SAVE_DIR: d.hs, PEER_ENGINE: "77" } }), t0 = Date.now();
+    await Promise.race([ended, wait(35000)]); is("the host is back with another one: the updater, after " + Math.round((Date.now() - t0) / 1000) + " s", /would start: .*Update me\.bat/.test(o) && /ANEW/.test(o), o); again.kill(); p.kill();
+  },
   async "a signed list"() {
     const d = copies("a signed list"), list = path.join(T, "a signed list", "list.txt"), run = (what, saves) => new Promise(r => { const p = spawn(exe, [what, d.g, list], { env: { ...process.env, SGPU_SAVE_DIR: saves } }); let o = ""; p.stdout.on("data", x => o += x); p.on("close", code => r({ code, out: o })); });
     fs.writeFileSync(list, "a list\n"); is("no signature: wrong", (await run("verify", d.s)).code === 1); is("signed", (await run("sign", d.hs)).code === 0 && fs.existsSync(list + ".sig"));

@@ -1086,7 +1086,7 @@ static int greet(fetch* f, double patience)
     for (;;) {
         double t = now_s();
         if (!f->quiet && closed()) return -2;
-        if (t - t0 > (waited > 0 ? 40.0 : patience)) return 0;
+        if (t - t0 > (waited > 0 && !f->quiet ? 40.0 : patience)) return 0;
         if (t - last > 0.25) { last = t; sendto(f->s, (const char*)m, sizeof m, 0, (struct sockaddr*)&f->to, sizeof f->to); }
         if (!(n = hear(f, b, sizeof b, 0.05)) || memcmp(b + 8, nonce, 16)) continue;
         if (b[4] == K_NONE) return 2;
@@ -1711,12 +1711,17 @@ static DWORD WINAPI guest_thread(void* unused)
     say("[info] files: changes of %s come over while we play\n", f.who);
     int big = 1 << 20;
     setsockopt(f.s, SOL_SOCKET, SO_RCVBUF, (const char*)&big, sizeof big);
-    f.next = f.quiet = true;
+    f.quiet = true;
     f.cap = 600e3;                       /* (they are playing on the same line) */
     f.rtt = 0.1;
+    /* "Anything new?" is answered with no more than a no, and that says nothing about who answers: the host may have been started anew meanwhile, with another
+       program. So at first, and every fifteen seconds, the whole greeting: its list, its program, its signature */
+    double whole = -1e9;
     while (!G.stop) {
         f.state = (int)G.state; f.tag = G.tag;
+        f.next = now_s() - whole < 15.0;
         int r = greet(&f, 1.5);
+        if (r == 1 && !f.next && f.engine == (uint64_t)SGPU_ENGINE_STAMP && trusted(&f, false)) { whole = now_s(); continue; }
         if (r == 1) {
             uint32_t tag = r32(f.id);
             if (f.engine != (uint64_t)SGPU_ENGINE_STAMP && trusted(&f, false)) { snprintf(G.newer, sizeof G.newer, "%s", f.host[0] ? f.host : f.who); InterlockedExchange(&G.outdated, 1); }
@@ -1755,7 +1760,8 @@ static void guest_stop(bool wait)
 static void guest_frame(sg_game* game, const sg_net_info* i, double t)
 {
     bool on = i->state == SG_NET_STATE_CONNECTED;
-    if (!on) guest_stop(false);
+    if (!on) G.refused = false;          /* (whoever comes back may be another one) */
+    if (!on || (G.thread && G.stop)) guest_stop(false);
     else if (!G.thread && !G.refused && t - G.tried > 2.0 && i->address[0]) {
         G.tried = t;
         if (g_workshop) { G.refused = true; say("[info] files: this copy is worked on: the host's changes don't come over\n"); return; }
