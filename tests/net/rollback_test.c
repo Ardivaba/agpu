@@ -9,6 +9,9 @@
  *   3. late join: a client joining mid-game synchronises from a correction
  *   4. a seat leaving: its seat stops at one tick on every peer
  *
+ * And with --join: many joins into a running game over a link where a reliable message can come late (it was lost and sent
+ * again), and a guest whose machine stands still now and then. The simulation is bit-identical, so not one hash may differ.
+ *
  * Simulated time only (no sleeping): runs in well under a second.
  */
 #include "rollback.h"
@@ -42,6 +45,8 @@ static packet* g_q; static int g_qn, g_qcap;
 static double g_now;
 static double g_latency = 40, g_jitter = 20, g_loss = 0.1;
 static int g_snapshot_bytes;
+static double g_rel_loss, g_snapshot_ms;            /* --join: reliable messages that have to be sent again; what a snapshot takes on the line */
+static double g_rel_at[8][8];                        /* they arrive in order */
 
 static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, uint32_t len)
 {
@@ -49,7 +54,14 @@ static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, ui
     if (g_qn == g_qcap) { g_qcap = g_qcap ? g_qcap * 2 : 256; g_q = realloc(g_q, sizeof *g_q * g_qcap); }
     packet* p = &g_q[g_qn++];
     double j = kind == 0 ? (rnd() % 1000) / 1000.0 * g_jitter : 0;
-    p->at = g_now + g_latency + j; p->from = from; p->to = to; p->kind = kind; p->tick = tick; p->len = len;
+    p->at = g_now + g_latency + j;
+    if (kind == 2) p->at += g_snapshot_ms;
+    if (kind == 1) {
+        while ((rnd() % 1000) < (uint32_t)(g_rel_loss * 1000)) p->at += 2 * g_latency + 30;
+        if (p->at < g_rel_at[from][to]) p->at = g_rel_at[from][to];
+        g_rel_at[from][to] = p->at;
+    }
+    p->from = from; p->to = to; p->kind = kind; p->tick = tick; p->len = len;
     p->data = malloc(len ? len : 1);
     memcpy(p->data, b, len);
     if (kind == 2) g_snapshot_bytes += len;
@@ -68,6 +80,7 @@ typedef struct peer {
     struct { uint64_t tick; uint32_t gen; uint64_t hash; int frame; } hq[256];
     int        hqn;
     int        frame;
+    double     asleep;           /* this machine stands still until then (a busy PC) */
     int32_t*   corr; uint64_t corr_tick; int has_corr;
     uint64_t   rollbacks_seen;
 } peer;
@@ -126,6 +139,7 @@ static int32_t local_input(peer* p, uint64_t frame) { return (int32_t)(((frame /
 static void peer_frame(peer* p, double dt)
 {
     if (!p->on) return;
+    if (g_now < p->asleep) { p->acc += dt; return; }
     p->frame++;
     /* hashes "read back" two frames late */
     int w = 0;
@@ -170,8 +184,8 @@ static void deliver(void)
     int w = 0;
     for (int i = 0; i < g_qn; i++) {
         packet* q = &g_q[i];
-        if (q->at > g_now) { g_q[w++] = *q; continue; }
         peer* p = &g_peers[q->to];
+        if (q->at > g_now || g_now < p->asleep) { g_q[w++] = *q; continue; }
         if (p->on) {
             uint32_t from = p->id == 0 ? (uint32_t)q->from : 0;
             if (q->kind == 0) rb_receive(p->rb, from, q->data, q->len);
@@ -232,6 +246,44 @@ static int compare(int c, uint64_t* at)
     return -1;
 }
 
+/* --join: joins into a running game, each with another run of luck on the line */
+static int joining(int sleepy)
+{
+    int runs = 2000, bad = 0, differ = 0, unsynced = 0;
+    uint64_t mism = 0, corr = 0, stalls = 0, checks = 0;
+    g_latency = 35; g_jitter = 16; g_loss = 0.03; g_rel_loss = 0.05;
+    for (int run = 0; run < runs; run++) {
+        rng_state = 1000003u * (uint32_t)(run + 1);
+        g_now = 0; g_snapshot_ms = 40 + (double)(run % 8) * 60;
+        memset(g_rel_at, 0, sizeof g_rel_at);
+        for (int i = 0; i < g_qn; i++) free(g_q[i].data);
+        g_qn = 0;
+        for (int i = 0; i < PEERS; i++) g_peers[i].on = 0;
+        peer_start(0, 0);
+        run_ms(1500);
+        peer_start(1, 0);
+        for (int i = 0; i < 40; i++) {
+            if (sleepy && i > 10 && i % 7 == 0) g_peers[1].asleep = g_now + 100 + (double)(rnd() % 250);
+            run_ms(100);
+        }
+        run_ms(1500);
+        rb_stats s;
+        rb_stats_get(g_peers[1].rb, &s);
+        uint64_t at;
+        if (compare(1, &at) != 1) differ++;
+        if (!s.synchronized) unsynced++;
+        if (s.hash_mismatches) bad++;
+        mism += s.hash_mismatches; corr += s.corrections; stalls += s.stalls; checks += s.hash_checks;
+        rb_destroy(g_peers[0].rb); rb_destroy(g_peers[1].rb);
+    }
+    printf("joining%s: %d runs, %d with a mismatch (%llu in all), corrections %.2f a run, stalls %.1f, checks %.0f\n", sleepy ? " with a guest that stands still now and then" : "",
+           runs, bad, (unsigned long long)mism, (double)corr / runs, (double)stalls / runs, (double)checks / runs);
+    CHECK(bad == 0, "%d of %d runs had a mismatch, though every machine computes the same", bad, runs);
+    CHECK(differ == 0 && unsynced == 0, "%d runs ended with another state, %d never synchronised", differ, unsynced);
+    CHECK(checks / (uint64_t)runs > (sleepy ? 100u : 200u), "only %.0f hashes compared a run", (double)checks / runs);
+    return g_fail;
+}
+
 /* --raw: a game without a [NetInput] struct sends the 128-byte key record, and six of them fill a datagram. Four players
    on a round trip of about nine ticks: more is always unacknowledged than one datagram holds, and the host relays three
    seats to each client. Everybody has to keep up all the same: no seat starves behind another one. */
@@ -267,6 +319,12 @@ static int raw_records(void)
 int main(int argc, char** argv)
 {
     if (argc > 1 && strcmp(argv[1], "--raw") == 0) return raw_records();
+    if (argc > 1 && strcmp(argv[1], "--join") == 0) {
+        joining(0);
+        joining(1);
+        printf(g_fail ? "rollback core (joining): %d FAILED\n" : "rollback core (joining): ok\n", g_fail);
+        return g_fail ? 1 : 0;
+    }
     int big = argc > 1 && strcmp(argv[1], "--big") == 0;
     if (big) IN_BYTES = 3000;
     printf("rollback core: host + clients, %.0f+-%.0f ms one way, %.0f%% datagram loss\n", g_latency, g_jitter / 2, g_loss * 100);

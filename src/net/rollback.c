@@ -44,6 +44,7 @@ typedef struct rb_seat {
     uint64_t* used_tick;
     uint32_t* used_flags;
     uint64_t  host_ack;           /* client: the host has our (local) inputs below this tick */
+    uint16_t  forced;             /* host: FORCED messages sent to this seat's owner */
     uint64_t* ack;                /* host: ack[c] = client c has this seat's inputs below this tick */
     uint32_t  ack_cap;
     rb_reasm  re[RB_REASM];       /* big inputs: pieces received so far */
@@ -84,6 +85,8 @@ struct rb_session {
     uint64_t     corr_pending;    /* client: a correction arrived for this tick (RB_NONE: none) */
     uint64_t     corr_applied;    /* client: newest applied */
     int          mismatch_open;   /* client: a mismatch is waiting for a correction */
+    int          roster_known;    /* client: the host has said who sits where */
+    uint16_t     forced_told, forced_heard;   /* client: FORCED messages the host had sent when it made its newest hashes, and those that have come */
     double       corr_req_ms;
     uint64_t     last_corr_tick;  /* host: last correction recorded */
     uint64_t     conf_seen; uint32_t conf_still;   /* client: the confirmed tick last frame, frames it hasn't moved while stalled */
@@ -312,10 +315,11 @@ uint64_t rb_host_seat_join(rb_session* s, uint32_t slot)
     e->join = t;
     e->leave = RB_NEVER;
     e->next = t;
+    e->forced = 0;
     for (uint64_t i = 0; i < s->hist; i++) e->in_tick[i] = e->used_tick[i] = RB_NEVER;
     for (uint32_t c = 0; c < s->seat_cap; c++) { uint64_t* a = seat_ack(s, &s->seats[c], slot); if (a) *a = 0; }
+    send_roster(s, (int32_t)slot, 0, 0);   /* first: the newcomer begins with the first roster it gets, and that has to be the whole one */
     send_roster(s, -1, 1, slot);
-    send_roster(s, (int32_t)slot, 0, 0);
     s->corr_due = 1;   /* the new client starts from a correction */
     return t;
 }
@@ -442,14 +446,18 @@ static void send_hashes(rb_session* s)
 {
     if (!s->sent_n || !s->hash_dirty) return;
     uint8_t p[4 + RB_HASH_SEND * 12];
-    p[0] = PK_HASHES; p[1] = (uint8_t)s->sent_n; p[2] = p[3] = 0;
+    p[0] = PK_HASHES; p[1] = (uint8_t)s->sent_n;
     for (uint32_t i = 0; i < s->sent_n; i++) {
         put32(p + 4 + i * 12, (uint32_t)s->sent_hash[i]);
         put32(p + 8 + i * 12, (uint32_t)s->sent_hash_v[i]);
         put32(p + 12 + i * 12, (uint32_t)(s->sent_hash_v[i] >> 32));
     }
     for (uint32_t c = 0; c < s->seat_cap; c++)
-        if (s->seats[c].present && s->seats[c].leave == RB_NEVER && !is_local(s, c) && s->cb.send) s->cb.send(s->cb.user, c, p, 4 + s->sent_n * 12);
+        if (s->seats[c].present && s->seats[c].leave == RB_NEVER && !is_local(s, c) && s->cb.send) {
+            /* these hashes were made with the inputs the host has forced on this seat so far; its owner may not have heard of all of them yet */
+            put16(p + 2, s->seats[c].forced);
+            s->cb.send(s->cb.user, c, p, 4 + s->sent_n * 12);
+        }
     s->hash_dirty = 0;
 }
 
@@ -561,6 +569,7 @@ void rb_receive(rb_session* s, uint32_t slot, const void* bytes, uint32_t len)
         if (s->cfg.role == RB_ROLE_CLIENT) {
             uint32_t n = p[1];
             if (4 + n * 12 > len) return;
+            if ((int16_t)(uint16_t)(get16(p + 2) - s->forced_told) > 0) s->forced_told = (uint16_t)get16(p + 2);
             for (uint32_t i = 0; i < n; i++) {
                 uint64_t t = ext_tick(near, get32(p + 4 + i * 12));
                 uint64_t h = (uint64_t)get32(p + 8 + i * 12) | ((uint64_t)get32(p + 12 + i * 12) << 32);
@@ -584,6 +593,7 @@ void rb_receive_reliable(rb_session* s, uint32_t slot, const void* bytes, uint32
         if (s->cfg.role != RB_ROLE_CLIENT) return;
         uint32_t n = get16(p + 2);
         if (4 + n * 20 > len) return;
+        s->roster_known = 1;
         for (uint32_t i = 0; i < n; i++) {
             const uint8_t* q = p + 4 + i * 20;
             uint32_t seat = get16(q);
@@ -618,6 +628,7 @@ void rb_receive_reliable(rb_session* s, uint32_t slot, const void* bytes, uint32
         uint64_t first = get64(p + 4);
         if (14 + (uint64_t)n * b > len) return;
         rb_seat* e = seat_get(s, seat);
+        if (is_local(s, seat)) s->forced_heard++;
         for (uint32_t i = 0; e && i < n; i++) store_input(s, e, first + i, p + 14 + (size_t)i * b, 1);
         break;
     }
@@ -639,6 +650,9 @@ static void settle(rb_session* s)
     /* (pos: a re-simulation spread over frames hasn't redone [pos, frontier) yet: those hashes are the old timeline's) */
     uint64_t limit = u64min(u64min(conf, u64min(s->frontier, s->pos)), s->rewind_req);
     if (s->settle_next + s->hist / 2 < s->frontier) s->settle_next = s->frontier - s->hist / 2;   /* hashes that never came */
+    /* The host has closed ticks of ours whose inputs came too late, and its word on them (reliable, so perhaps sent again) is still
+       on its way, while its hashes (datagrams) are here already. Until then our own inputs stand in those ticks: nothing to compare. */
+    if (s->cfg.role == RB_ROLE_CLIENT && (int16_t)(uint16_t)(s->forced_told - s->forced_heard) > 0) return;
     while (s->settle_next < limit) {
         uint64_t t = s->settle_next, k = t & (s->hist - 1);
         if (!hash_valid(s, t)) {
@@ -733,7 +747,7 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
                 if (!p) break;
                 p[0] = PK_FORCED; p[1] = 0; put16(p + 2, i); put64(p + 4, first + o); put16(p + 12, k);
                 for (uint32_t j = 0; j < k; j++) { uint64_t t = first + o + j; memcpy(p + 14 + (size_t)j * b, e->in + (t & (s->hist - 1)) * b, b); }
-                if (s->cb.send_reliable) s->cb.send_reliable(s->cb.user, (int32_t)i, p, 14 + k * (uint32_t)b);
+                if (s->cb.send_reliable) { s->cb.send_reliable(s->cb.user, (int32_t)i, p, 14 + k * (uint32_t)b); e->forced++; }
             }
         }
     }
@@ -751,7 +765,8 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
             if (s->cb.send_reliable) s->cb.send_reliable(s->cb.user, 0, q, sizeof q);
             s->corr_req_ms = now_ms;
         }
-        if (s->corr_pending != RB_NONE) {
+        /* (not before the roster: a state without knowing who is there would go on with nobody in it) */
+        if (s->corr_pending != RB_NONE && s->roster_known) {
             uint64_t c = s->corr_pending;
             s->corr_pending = RB_NONE;
             if (!s->synchronized || c + 4ull * window + 120 < s->frontier || c > s->frontier) {
