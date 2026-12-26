@@ -682,6 +682,9 @@ static const cJSON* physics_entry(const cJSON* project)
     const cJSON* sg = cJSON_GetObjectItemCaseSensitive(project, "sgpu");
     if (!sg) return NULL;
     const cJSON* ph = cJSON_GetObjectItemCaseSensitive(sg, "physics");
+    /* "physics": false: a game without any. A scene with characters would get a world for their ragdolls otherwise. (Its
+       narrow phase alone wants 13.8 KB of scratch a lane: 1.6 GB of video memory on a card of 114,688 lanes, for good.) */
+    if (cJSON_IsFalse(ph)) return NULL;
     if (ph) return ph;
     return cJSON_GetObjectItemCaseSensitive(sg, "scene");   /* scenes carry bodies */
 }
