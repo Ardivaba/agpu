@@ -533,6 +533,32 @@ sealed partial class FuncEmitter
 	string TextLiteral( string s, IOperation at )
 	{
 		U.UseInclude( "sgpu_ui.glsl" );
+		var bytes = TextBytes( s, at );
+		var vecs = new List<string>();
+		for ( int w = 0; w < 8; w++ ) vecs.Add( TextWords( bytes, w * 16 ) );
+		return $"SgText({bytes.Count}u, uvec4[8]({string.Join( ", ", vecs )}))";
+	}
+
+	/// <summary>16 characters from <paramref name="from"/> on as four words (0 past the end).</summary>
+	static string TextWords( List<byte> bytes, int from )
+	{
+		var u = new string[4];
+		for ( int k = 0; k < 4; k++ )
+		{
+			uint word = 0;
+			for ( int b = 0; b < 4; b++ )
+			{
+				int at = from + k * 4 + b;
+				if ( at < bytes.Count ) word |= (uint)bytes[at] << (b * 8);
+			}
+			u[k] = word == 0 ? "0u" : "0x" + word.ToString( "x", CultureInfo.InvariantCulture ) + "u";
+		}
+		return u.All( x => x == "0u" ) ? "uvec4(0u)" : $"uvec4({string.Join( ", ", u )})";
+	}
+
+	/// <summary>A string as the bytes GPU# text stores.</summary>
+	List<byte> TextBytes( string s, IOperation at )
+	{
 		var bytes = new List<byte>();
 		for ( int i = 0; i < s.Length; i++ )
 		{
@@ -547,28 +573,93 @@ sealed partial class FuncEmitter
 			}
 		}
 		if ( bytes.Count > 128 ) { Error( at, $"text of {bytes.Count} characters: GPU# strings hold up to 128 (split it)" ); bytes.RemoveRange( 128, bytes.Count - 128 ); }
-		var vecs = new List<string>();
-		for ( int w = 0; w < 8; w++ )
+		return bytes;
+	}
+
+	// ---- joined texts
+	// Every sgTextCat gives back a text of 132 bytes, and an array that is indexed by a variable lives in the driver's
+	// scratch memory: a screen that joins a hundred pieces had 18 KB of it a lane, and a driver that sets that aside for
+	// every lane of the card at once (AMD: times 114,688) took 2 GB for it. So a joined text is written into ONE place, a
+	// shared variable, and every piece is appended there. A function has a place for each depth its joined texts are
+	// nested in; as GLSL knows no recursion no two texts are ever written into the same place at the same time.
+	// ( p_0(), p_L(5u, uvec4(..)), p_I(x, 1, 0u), p ) is still an expression, evaluated from left to right.
+
+	static readonly bool InPlaceOff = Environment.GetEnvironmentVariable( "GSC_TEXT_IN_PLACE" ) == "0";
+	int _textDepth;
+
+	/// <summary>One piece: L a literal, I an integer (digits, separator), X a fixed-point number (decimals, separator), A any text.</summary>
+	readonly record struct TextPart( char Kind, string Text, int Digits = 0, string Separator = "0u" );
+
+	bool TextInPlace => !InPlaceOff && F is not null && !U.Type.IsCpuComponent() && !U.Type.IsMixedComponent();
+
+	/// <summary>The pieces of a text that is joined from others, in order (nested + and $"..." are taken apart).</summary>
+	void TextParts( IOperation op, string fmt, IOperation at, List<TextPart> parts )
+	{
+		while ( op is IConversionOperation c && (c.Type?.SpecialType == SpecialType.System_Object || c.Type?.SpecialType == SpecialType.System_String && c.Operand.Type?.SpecialType == SpecialType.System_String) ) op = c.Operand;
+		if ( op.Type?.SpecialType == SpecialType.System_String && op.ConstantValue is { HasValue: true, Value: string s } ) { parts.Add( new TextPart( 'L', s ) ); return; }
+		if ( op is IInterpolatedStringOperation iso )
 		{
-			var u = new string[4];
-			for ( int k = 0; k < 4; k++ )
+			foreach ( var part in iso.Parts )
 			{
-				uint word = 0;
-				for ( int b = 0; b < 4; b++ )
+				if ( part is IInterpolatedStringTextOperation tx ) parts.Add( new TextPart( 'L', tx.Text.ConstantValue.Value as string ?? "" ) );
+				else if ( part is IInterpolationOperation ip )
 				{
-					int at2 = w * 16 + k * 4 + b;
-					if ( at2 < bytes.Count ) word |= (uint)bytes[at2] << (b * 8);
+					var f = ip.FormatString?.ConstantValue.Value as string;
+					if ( ip.Alignment?.ConstantValue.Value is int al && al > 0 ) parts.Add( new TextPart( 'A', $"sgTextPadLeft({Formatted( ip.Expression, f, ip )}, {al}, 32u)" ) );
+					else TextParts( ip.Expression, f, ip, parts );
 				}
-				u[k] = word == 0 ? "0u" : "0x" + word.ToString( "x", CultureInfo.InvariantCulture ) + "u";
+				else Error( part, "this part of an interpolated string isn't supported" );
 			}
-			vecs.Add( u.All( x => x == "0u" ) ? "uvec4(0u)" : $"uvec4({string.Join( ", ", u )})" );
+			return;
 		}
-		return $"SgText({bytes.Count}u, uvec4[8]({string.Join( ", ", vecs )}))";
+		if ( op is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null } b && b.Type?.SpecialType == SpecialType.System_String )
+		{
+			TextParts( b.LeftOperand, null, b, parts );
+			TextParts( b.RightOperand, null, b, parts );
+			return;
+		}
+		var kind = op.Type?.SpecialType;
+		char form = string.IsNullOrEmpty( fmt ) ? '\0' : char.ToUpperInvariant( fmt[0] );
+		if ( kind == SpecialType.System_Int32 && form is '\0' or 'D' && kind == SpecialType.System_Int32 ) { parts.Add( new TextPart( 'I', Expr( op ), form == 'D' ? FormatDigits( fmt, 1 ) : 1 ) ); return; }
+		if ( kind == SpecialType.System_Int32 && form == 'N' && FormatDigits( fmt, 0 ) == 0 ) { parts.Add( new TextPart( 'I', Expr( op ), 1, "44u" ) ); return; }
+		if ( kind == SpecialType.System_Single && form is 'F' or 'N' && kind == SpecialType.System_Single ) { parts.Add( new TextPart( 'X', Expr( op ), FormatDigits( fmt, 2 ), form == 'N' ? "44u" : "0u" ) ); return; }
+		parts.Add( new TextPart( 'A', Formatted( op, fmt, at ) ) );
+	}
+
+	/// <summary>The pieces written into this function's place for the depth, one after the other. <paramref name="first"/>: a text variable the pieces are added to.</summary>
+	string TextJoined( IOperation at, Action<List<TextPart>> pieces, string first = null )
+	{
+		U.UseInclude( "sgpu_ui.glsl" );
+		int depth = _textDepth++;
+		var parts = new List<TextPart>();
+		pieces( parts );
+		_textDepth--;
+		var p = U.TextPlace( F, depth );
+		F.Calls.Add( Unit.HelperKey( p ) );
+		var sb = new StringBuilder( "(" ).Append( first is null ? $"{p}_0()" : $"{p}_B({first})" );
+		for ( int i = 0; i < parts.Count; i++ )
+		{
+			var part = parts[i];
+			switch ( part.Kind )
+			{
+				case 'L':
+					var text = part.Text;
+					while ( i + 1 < parts.Count && parts[i + 1].Kind == 'L' ) text += parts[++i].Text;
+					var bytes = TextBytes( text, at );
+					for ( int k = 0; k < bytes.Count; k += 16 ) sb.Append( $", {p}_L({Math.Min( 16, bytes.Count - k )}u, {TextWords( bytes, k )})" );
+					break;
+				case 'I': sb.Append( $", {p}_I({part.Text}, {part.Digits}, {part.Separator})" ); break;
+				case 'X': sb.Append( $", {p}_X({part.Text}, {part.Digits}, {part.Separator})" ); break;
+				default: sb.Append( $", {p}_A({part.Text})" ); break;
+			}
+		}
+		return sb.Append( ", " ).Append( p ).Append( ')' ).ToString();
 	}
 
 	/// <summary>$"..." as a chain of sgTextCat: literal parts, formatted holes ({x}, {x:F1}, {n:D3}, {v:N0}, {f:P0}, {x,5}).</summary>
 	string Interpolated( IInterpolatedStringOperation s )
 	{
+		if ( TextInPlace && s.Parts.Length > 1 ) return TextJoined( s, parts => TextParts( s, null, s, parts ) );
 		string acc = null;
 		foreach ( var part in s.Parts )
 		{
@@ -662,6 +753,7 @@ sealed partial class FuncEmitter
 			case "Equals" when args.Count == 1 && inv.Instance is not null: return $"sgTextEquals({Self()}, {Formatted( args[0], null, inv )})";
 			case "IsNullOrEmpty" when args.Count == 1: return $"({P( Expr( args[0] ) )}.len == 0u)";
 			case "Concat" when args.Count >= 2:
+				if ( TextInPlace ) return TextJoined( inv, parts => { foreach ( var a in args ) TextParts( a, null, inv, parts ); } );
 				var acc = Formatted( args[0], null, inv );
 				for ( int i = 1; i < args.Count; i++ ) acc = $"sgTextCat({acc}, {Formatted( args[i], null, inv )})";
 				return acc;
@@ -735,6 +827,7 @@ sealed partial class FuncEmitter
 		{
 			switch ( b.OperatorKind )
 			{
+				case BinaryOperatorKind.Add when TextInPlace: return TextJoined( b, parts => TextParts( b, null, b, parts ) );
 				case BinaryOperatorKind.Add: return $"sgTextCat({Formatted( b.LeftOperand, null, b )}, {Formatted( b.RightOperand, null, b )})";
 				case BinaryOperatorKind.Equals: return $"sgTextEquals({Formatted( b.LeftOperand, null, b )}, {Formatted( b.RightOperand, null, b )})";
 				case BinaryOperatorKind.NotEquals: return $"!sgTextEquals({Formatted( b.LeftOperand, null, b )}, {Formatted( b.RightOperand, null, b )})";
@@ -986,7 +1079,7 @@ sealed partial class FuncEmitter
 		{
 			var st = Target( c.Target );
 			if ( c.OperatorKind != BinaryOperatorKind.Add || st.Kind != TargetKind.Lvalue ) { Error( c, "only += on a local string or struct member is supported" ); return "0"; }
-			var cat = $"{st.Text} = sgTextCat({st.Text}, {Formatted( c.Value, null, c )})";
+			var cat = TextInPlace ? $"{st.Text} = {TextJoined( c, parts => TextParts( c.Value, null, c, parts ), st.Text )}" : $"{st.Text} = sgTextCat({st.Text}, {Formatted( c.Value, null, c )})";
 			return statement ? cat : P( cat );
 		}
 		var t = Target( c.Target );
