@@ -56,6 +56,7 @@
 #include "feedback.h"
 #include "saves.h"
 #include "board.h"
+#include "cursors.h"
 #include "pointers.h"
 #include "share.h"
 #include "signals.h"
@@ -1124,7 +1125,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT) { SetCursor(a->locked ? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW)); return TRUE; }
+        if (LOWORD(lp) == HTCLIENT) { SetCursor(a->locked ? NULL : cu_now(hwnd)); return TRUE; }
         break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -1353,6 +1354,7 @@ load:
             if (!glog) outf(1, "sgpu: can't write --gpu-times %s\n", o->gpu_times);
         }
         fb_init(a->game, NULL, o->project);
+        cu_init(a->game, o->project);
         double game_clock = 0;     /* seconds of game time fed to sg_game_update */
         double prev_start = 0;     /* wall time the previous frame started */
         bool behind_warned = false;
@@ -1459,6 +1461,7 @@ load:
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1113u) sh_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
+                    if (t == 1118u) cu_event(&evs[i]);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
                 }
                 events_total += n;
@@ -1466,6 +1469,7 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            cu_frame(NULL);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
@@ -1510,6 +1514,7 @@ load:
             return 1;
         }
         fb_init(a->game, a->hwnd, o->project);
+        cu_init(a->game, o->project);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1615,6 +1620,7 @@ load:
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
                     else if (evs[i].type == 1117u) bd_event(&evs[i], a->view, a->width, a->height);
+                    else if (evs[i].type == 1118u) cu_event(&evs[i]);
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
@@ -1623,6 +1629,7 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            cu_frame(a->hwnd);
             bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
@@ -1639,10 +1646,10 @@ load:
     uint32_t verrors = sg_context_validation_error_count(a->ctx);
     outf(0, "SGPU_RESULT {\"device\":\"%s\",\"frames\":%llu,\"ticks\":%llu,\"time\":%.4f,\"events\":%llu,"
             "\"sound_events\":%u,\"log_events\":%u,\"user_events\":%u,\"sound_frames\":%llu,\"gpu_ms\":%.4f,"
-            "\"validation_errors\":%u,\"ui_modal\":%d,\"ok\":%s}\n",
+            "\"validation_errors\":%u,\"ui_modal\":%d,\"cursor\":%d,\"ok\":%s}\n",
          sg_context_device_name(a->ctx), (unsigned long long)st.frame, (unsigned long long)st.tick, st.time,
          (unsigned long long)events_total, event_counts[1], event_counts[2], event_counts[3],
-         (unsigned long long)st.sound_frames, st.gpu_ms, verrors, (int)sg_game_ui_modal(a->game), r == SG_OK ? "true" : "false");
+         (unsigned long long)st.sound_frames, st.gpu_ms, verrors, (int)sg_game_ui_modal(a->game), cu_shown(), r == SG_OK ? "true" : "false");
 
     /* A window that was closed is gone at once, whatever is still being torn down behind it: kernels compiling on
        their threads are waited for, and a driver in the middle of a pipeline can take minutes. */

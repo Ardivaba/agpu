@@ -191,7 +191,8 @@ static int32_t json_value(const cJSON* o, const char* dotted_path, char* out, ui
         if (n == 0 || n >= sizeof key) return 0;
         memcpy(key, p, n);
         key[n] = 0;
-        o = cJSON_IsObject(o) ? cJSON_GetObjectItemCaseSensitive(o, key) : NULL;
+        /* (a number in the path is a place in a list) */
+        o = cJSON_IsObject(o) ? cJSON_GetObjectItemCaseSensitive(o, key) : cJSON_IsArray(o) && key[0] >= '0' && key[0] <= '9' ? cJSON_GetArrayItem(o, atoi(key)) : NULL;
         p += n + (dot ? 1 : 0);
     }
     if (cJSON_IsString(o)) snprintf(out, cap, "%s", o->valuestring);

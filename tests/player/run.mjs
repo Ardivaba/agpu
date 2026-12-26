@@ -8,7 +8,7 @@ const zig = path.join(root, ".toolchain", "zig", "zig.exe");
 let failed = 0;
 for (const name of fs.readdirSync(path.join(root, "tests/player")).filter(f => f.endsWith("_test.c"))) {
   const exe = path.join(root, "build", name.replace(".c", ".exe"));
-  const c = spawnSync(zig, ["cc", "-std=c11", "-Iinclude", "-Isrc", "-O1", "-Wno-inconsistent-dllimport", "tests/player/" + name, "-o", exe, "-lole32", "-lshell32", "-lws2_32", "-lbcrypt"], { cwd: root, encoding: "utf8" });
+  const c = spawnSync(zig, ["cc", "-std=c11", "-Iinclude", "-Isrc", "-O1", "-Wno-inconsistent-dllimport", "tests/player/" + name, "-o", exe, "-lole32", "-lshell32", "-lws2_32", "-lbcrypt", "-lgdi32", "-luser32"], { cwd: root, encoding: "utf8" });
   if (c.status) { console.error(c.stderr); failed++; continue; }
   const r = spawnSync(exe, process.argv.slice(2), { cwd: root, encoding: "utf8" });
   process.stdout.write(r.stdout); if (r.status) { failed++; console.error(name + " failed: " + r.status + r.stderr); }

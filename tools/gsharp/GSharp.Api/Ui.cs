@@ -153,6 +153,9 @@ namespace Sandbox.Gpu
 		[Glsl( "sgUiFullScreen()" )] public static Rect FullScreen => default;
 		[Glsl( "sgUiMouse()" )] public static Vector2 MousePosition => default;
 		[Glsl( "sgUiMouseOver({0})" )] public static bool IsMouseOver( Rect rect ) => false;
+		/// <summary>The mouse pointer for this frame: its place in project.json's "cursors", -1 the arrow. The last call of a frame counts, and without one it is the arrow. The system draws it,
+		/// so it is never behind the mouse; a change may be a frame or two late.</summary>
+		[Glsl( "sgEmit(1118u, uint({0}), 0u, 0u, vec4(0.0))" )] public static void Cursor( int number ) { }
 		/// <summary>Notches the mouse wheel turned this frame (positive away from the user).</summary>
 		[Glsl( "sgUiWheel()" )] public static float Wheel => 0;
 		/// <summary>The game holds the pointer (it is locked: the panel pointer is the screen centre). Escape gives it back.</summary>
