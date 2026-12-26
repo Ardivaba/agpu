@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "camera": { "position": [0, 2, 6], "target": [0, 0.5, 0], "fov": 55 },
+  "meshes": [ { "name": "cube", "primitive": "box", "size": [0.5, 0.5, 0.5] } ],
+  "entities": [ { "id": 1, "name": "Counter", "position": [0, 0.5, 0], "mesh": "cube", "components": [ { "type": "Counter" } ] } ]
+}

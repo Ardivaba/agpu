@@ -1,0 +1,12 @@
+{
+  "info": { "name": "Late Check", "description": "tests/net: a component that integrates every seat's arrow keys, played by two players of whom one's programs come late (rollback.mjs --engine)." },
+  "sgpu": {
+    "tickRate": 60,
+    "players": 4,
+    "scene": "scene.json",
+    "components": "Code",
+    "events": { "capacity": 64 },
+    "net": { "mode": "rollback", "inputDelay": 1, "rollbackWindow": 12, "correction": "mismatch" }
+  },
+  "renderpass": []
+}

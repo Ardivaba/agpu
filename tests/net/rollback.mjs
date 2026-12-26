@@ -42,8 +42,8 @@ if (process.argv.includes("--engine")) {
   const clientIn = keys([[10, 39, 1], [70, 39, 0], [90, 39, 1], [95, 39, 0], [160, 37, 1], [260, 37, 0], [270, 39, 1], [330, 39, 0]]);
   const port = String(27600 + Math.floor(Math.random() * 300));
   const common = ["--headless", "--realtime", "--width", "64", "--height", "64"];
-  const run = (args, extra, most = 30000) => new Promise((resolve) => {
-    const p = spawn(player, [project, ...common, ...args], { env: { ...env, ...extra } });
+  const run = (args, extra, most = 30000, what = project) => new Promise((resolve) => {
+    const p = spawn(player, [what, ...common, ...args], { env: { ...env, ...extra } });
     let out = "";
     p.stdout.on("data", (d) => out += d);
     p.stderr.on("data", (d) => out += d);
@@ -55,11 +55,12 @@ if (process.argv.includes("--engine")) {
   await new Promise((r) => setTimeout(r, 1000));
   const client = run(["--frames", "360", "--join", "127.0.0.1:" + port, "--input", clientIn], { SGPU_ROLLBACK_PERTURB: "200:1:777" });
   // a guest and a host whose programs come late (a driver that takes minutes), beside the first pair
+  const counting = path.join(HERE, "late_project"), tools = ["--tools", path.join(ROOT, ".toolchain")];
   const late = (n, held, frames) => {
     const slow = { SGPU_PROGRESSIVE: "1", SGPU_PROGRESSIVE_HOLD_MS: String(held.ms) }, at = String(+port + n);
-    const first = run(["--frames", String(frames.host), "--host", at, "--input", hostIn], held.who === "host" ? slow : {}, 90000);
+    const first = run(["--frames", String(frames.host), "--host", at, "--input", hostIn, ...tools], held.who === "host" ? slow : {}, 90000, counting);
     const second = new Promise((r) => setTimeout(r, 1000)).then(() =>
-      run(["--frames", String(frames.guest), "--join", "127.0.0.1:" + at, "--input", clientIn], held.who === "guest" ? slow : {}, 90000));
+      run(["--frames", String(frames.guest), "--join", "127.0.0.1:" + at, "--input", clientIn, ...tools], held.who === "guest" ? slow : {}, 90000, counting));
     return Promise.all([first, second]);
   };
   const lateGuest = late(300, { who: "guest", ms: 34000 }, { host: 2760, guest: 2460 });   // (30 s was once the longest it waited)
