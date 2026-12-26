@@ -2279,7 +2279,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 }
 
 /* ---- the line at the edge of the game: something new has come */
-static struct { HWND w; char name[60], text[220]; const wchar_t* foot; double at; int px; } L = { .foot = L"F7 to read" };
+static struct { HWND w; char name[60], text[220]; const wchar_t* foot; double at, secs; int px; } L = { .foot = L"F7 to read", .secs = 9 };
 static LRESULT CALLBACK edge_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (m != WM_PAINT) return m == WM_ERASEBKGND ? 1 : DefWindowProcW(h, m, w, l);
@@ -2297,7 +2297,7 @@ static LRESULT CALLBACK edge_proc(HWND h, UINT m, WPARAM w, LPARAM l)
     snprintf(s, sizeof s, "%s: %s", L.name, L.text);
     MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 300);
     t[299] = 0;
-    RECT r = { L.px * 3 / 4, L.px / 3, c.right - L.px / 2, c.bottom - L.px * 5 / 4 };
+    RECT r = { L.px * 3 / 4, L.px / 3, c.right - L.px / 2, c.bottom - (L.foot[0] ? L.px * 5 / 4 : L.px / 4) };
     SetTextColor(dc, INK);
     DrawTextW(dc, t, -1, &r, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
     SelectObject(dc, g);
@@ -2318,19 +2318,20 @@ static void first_words(const char* p)
     if (whole) n++; else if (n == 150) while (n && ((uint8_t)p[n] & 0xC0) == 0x80) n--;
     snprintf(L.text, sizeof L.text, "%.*s%s", (int)n, p, n >= 150 && !whole ? "..." : "");
 }
-static void line_at_the_edge(const said* s)
+static void show_line(const char* name, const wchar_t* foot, double secs)
 {
-    first_words(s->text);
-    L.foot = L"F7 to read";
-    snprintf(L.name, sizeof L.name, "%s", s->from);
+    snprintf(L.name, sizeof L.name, "%s", name);
     if (L.name[0] >= 'a' && L.name[0] <= 'z') L.name[0] -= 32;
+    L.foot = foot; L.secs = secs;
     L.at = now_s();
     if (L.w) InvalidateRect(L.w, NULL, FALSE);
 }
+static void line_at_the_edge(const said* s) { first_words(s->text); show_line(s->from, L"F7 to read", 9); }
+void bd_line(const char* name, const char* words, const wchar_t* foot, double secs) { first_words(words); show_line(name, foot, secs); }
 /* something new has come in, while one played or with a restart: once the game is there, and not over another line */
 static void line_of_changes(bool board)
 {
-    if (!B.tells || !B.changes || (L.at && now_s() - L.at < 10) || sg_game_loading(B.game, NULL, NULL)) return;
+    if (!B.tells || !B.changes || (L.at && now_s() - L.at < L.secs + 1) || sg_game_loading(B.game, NULL, NULL)) return;
     B.tells = false;
     snprintf(B.said_of, sizeof B.said_of, "%s", B.c[0].id);
     if (board) return;                  /* (the button there says it) */
@@ -2341,15 +2342,14 @@ static void line_of_changes(bool board)
     first_words(one);
     size_t n = strlen(L.text);
     if (items > 1) snprintf(L.text + n, sizeof L.text - n, "  (and %d more)", items - 1);
-    if (B.c[0].restart && B.c[0].version[0]) snprintf(L.name, sizeof L.name, "New in version %s", B.c[0].version); else snprintf(L.name, sizeof L.name, "New");
-    L.foot = L"F7: What's new";
-    L.at = now_s();
-    if (L.w) InvalidateRect(L.w, NULL, FALSE);
+    char name[60] = "New";
+    if (B.c[0].restart && B.c[0].version[0]) snprintf(name, sizeof name, "New in version %s", B.c[0].version);
+    show_line(name, L"F7: What's new", 9);
 }
 /* at the left edge, over a third of the way up, nine seconds; clicks go through it */
 static void edge_frame(HWND owner, bool board)
 {
-    bool on = L.at && now_s() - L.at < 9 && !board && owner && !IsIconic(owner);
+    bool on = L.at && now_s() - L.at < L.secs && !board && owner && !IsIconic(owner);
     if (!on) { if (L.w && IsWindowVisible(L.w)) ShowWindow(L.w, SW_HIDE); if (board) L.at = 0; return; }
     RECT c;
     POINT at = { 0, 0 };
@@ -2365,7 +2365,7 @@ static void edge_frame(HWND owner, bool board)
     }
     int px = c.bottom * 21 / 1080, w = c.bottom * 460 / 1080, h;
     if (px < 13) px = 13;
-    h = px * 9 / 2;
+    h = L.foot[0] ? px * 9 / 2 : px * 7 / 2;
     if (L.px != px) { L.px = px; InvalidateRect(L.w, NULL, FALSE); }
     SetWindowPos(L.w, NULL, at.x + c.bottom * 24 / 1080, at.y + c.bottom * 58 / 100, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
 }

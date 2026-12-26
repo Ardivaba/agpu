@@ -27,6 +27,9 @@ itself and draws it; `src/player/feedback.c` has the text fields, the network an
 A player who writes the same words once more within a quarter of an hour (forty letters or more) means the same note: the file has it once, under the
 first one's `id`, with the picture of the later one and `"again"`, the time of it.
 
+Whoever wrote something reads for four seconds at the left edge of the game that it is in the file: "Saved: " and its first words. A guest is told by the
+host, once the file is written.
+
 **Key 242** is down while there is something in this player's own field: a game can tell who has begun to write.
 
 `Cinderdeep/Code/Note.gs` is an example.

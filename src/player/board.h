@@ -4,6 +4,8 @@
 #include <windows.h>
 #include "sgpu.h"
 #define BD_MESSAGE 0xD0
+/* a line at the left edge of the game for so many seconds: `name`: the first words of `words`; foot: what stands under it, L"" nothing. Not while the board is open */
+void bd_line(const char* name, const char* words, const wchar_t* foot, double secs);
 void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height);       /* 1117 */
 void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len);
 void bd_frame(sg_game* game, HWND hwnd);

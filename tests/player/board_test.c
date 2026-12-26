@@ -192,6 +192,13 @@ int main(int argc, char** argv)
     check(B.changes == 60 && !strcmp(L.name, "New in version 42") && strstr(L.text, "All bosses have a rule of their own") && strstr(L.text, "(and 2 more)"), "an update with a restart: its version, and how many more");
     line_picture(dir, "line-restart");
 
+    bd_line("Saved", "a camera that shows the whole map and does not follow the player, only in the larger ones it moves a little so that nobody sees what is outside of it, and one can go back to the old one", L"", 1.0);
+    run(0.3, false);
+    check(IsWindowVisible(L.w) && !strcmp(L.name, "Saved") && strlen(L.text) < 160 && strstr(L.text, "..."), "a line of somebody else's: its first words");
+    line_picture(dir, "line-saved");
+    run(1.0, false);
+    check(!IsWindowVisible(L.w), "for as long as they said");
+
     /* the long list: it scrolls to its end and not further */
     g_pause = 3;
     run(0.2, true);

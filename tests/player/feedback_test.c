@@ -17,6 +17,8 @@ sg_result sg_net_get_info(sg_game* g, sg_net_info* o) { (void)g; o->role = g_rol
 sg_result sg_net_player_info_get(sg_game* g, uint32_t s, sg_net_player_info* o) { (void)g; if (s > 1) return SG_ERROR; o->connected = 1; snprintf(o->name, sizeof o->name, "%s", s ? "Bo" : "Ada"); return SG_OK; }
 sg_result sg_view_read_pixels(sg_view* v, void* p, size_t n) { (void)v; memset(p, 120, n); return SG_OK; }
 bool bd_picture(uint8_t* p, uint32_t w, uint32_t h) { (void)p; (void)w; (void)h; return false; }
+static int g_lines; static char g_line[300];
+void bd_line(const char* name, const char* words, const wchar_t* foot, double secs) { (void)foot; (void)secs; g_lines++; snprintf(g_line, sizeof g_line, "%s: %s", name, words); }
 void bd_where(char* o, size_t n) { (void)n; o[0] = 0; }
 void signal_set(sg_game* g, uint32_t k, bool on) { (void)g; (void)k; (void)on; }
 
@@ -68,10 +70,14 @@ int main(void)
     check(in_file("the first words") == 0, "nothing is in the file while the window is open");
     close_it(); run(0.2);
     check(in_file("the first words") == 1, "closed: the note is there once");
+    check(g_lines == 1 && !strcmp(g_line, "Saved: the first words"), "and who wrote it reads that it is saved");
     open_it(2, false); shown(s, sizeof s);
     check(!s[0] && !fb.mine[0] && !fb.texts[0][0], "the next window begins empty");
     run(1.3); close_it(); run(0.3);
     check(in_file("the first words") == 1, "and nothing written in it leaves nothing");
+    check(g_lines == 1, "nor says anything");
+    open_it(3, false); type("thrown away again"); tell(1146u, 1, 0, 0, 0, 0, 0, 0); close_it(); run(0.3);
+    check(g_lines == 1 && !in_file("thrown away again"), "what was thrown away isn't saved, and nobody says so");
 
     /* the course of the evening: an update goes in while the window is open, so the game tells the same pause again; then the game goes on, and F6 at once */
     open_it(6, false); type("a camera of its own");
@@ -97,6 +103,9 @@ int main(void)
     close_it();
     fb_message(1, m, 8 + (uint32_t)strlen(words)); run(0.3);
     check(in_file(words) == 1, "a guest's note: once");
+    int five = 0;
+    for (int i = 0; i < g_outs; i++) five += g_out[i].m[0] == 5 && g_out[i].m[1] == 1 && g_out[i].m[4] == 10;
+    check(five == 1, "and the guest is told that it is in the file, once");
     open_it(11, false);
     fb_message(1, m, 8 + (uint32_t)strlen(words)); run(0.3); shown(s, sizeof s);
     check(!fb.texts[1][0], "what comes late from the last pause isn't in this one");
@@ -125,8 +134,14 @@ int main(void)
     g_role = 2; g_slot = 1; g_outs = 0;
     fb_init((sg_game*)1, g_owner, ".");
     open_it(20, false); type("from the guest"); run(1.2); close_it();
+    g_lines = 0;
+    uint8_t saved[8] = { 5, 1, 0, 0, 20, 0, 0, 0 };
+    fb_message(0, saved, 8);
+    check(g_lines == 1 && !strcmp(g_line, "Saved: from the guest"), "the guest reads it when the host says so");
     open_it(21, false); shown(s, sizeof s);
     check(!s[0], "a guest's next window begins empty");
+    fb_message(0, saved, 8);
+    check(g_lines == 1, "not over the next window");
     run(1.3); close_it();
     int with = 0, wrong = 0;
     for (int i = 0; i < g_outs; i++) if (g_out[i].m[0] == 1) { bool has = g_out[i].len > 8 && !memcmp(g_out[i].m + 8, "from the guest", 14); with += has && g_out[i].m[4] == 20; wrong += g_out[i].m[4] == 21 && g_out[i].len > 8; }

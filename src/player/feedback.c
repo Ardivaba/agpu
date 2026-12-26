@@ -80,6 +80,7 @@ typedef struct pause {
     entry    who[SLOTS];
     bool     dirty;
     bool     held;                     /* the window is still open: not into the file yet */
+    bool     told[SLOTS];              /* this player has read that theirs is in the file */
     bool     thrown;                   /* everybody's went: nothing more is taken for it */
     double   write_at, begun;
 } pause;
@@ -336,6 +337,18 @@ static bool same_note(const pause* a, const pause* b, int w)
 static bool said_before(uint32_t n, int w) { for (uint32_t k = 0; k < n; k++) if (same_note(fb.pauses[k], fb.pauses[n], w)) return true; return false; }
 static const pause* said_again(uint32_t n, int w) { const pause* last = NULL; for (uint32_t k = n + 1; k < fb.pause_count; k++) if (same_note(fb.pauses[n], fb.pauses[k], w)) last = fb.pauses[k]; return last; }
 
+/* whoever wrote something reads that it has arrived: without that two of them wrote their notes a second time */
+#define SAVED_FOR 4.0
+static void tell_saved(pause* p)
+{
+    for (uint32_t s = 0; s < SLOTS; s++) {
+        if (p->told[s] || blank(p->who[s].text) || p->thrown) continue;
+        p->told[s] = true;
+        if (s == fb.slot) { if (fb.hwnd) bd_line("Saved", p->who[s].text, L"", SAVED_FOR); }
+        else { uint8_t m[8] = { 5, (uint8_t)s, 0, 0, (uint8_t)p->number, (uint8_t)(p->number >> 8), (uint8_t)(p->number >> 16), (uint8_t)(p->number >> 24) }; sg_net_app_send(fb.game, (int32_t)s, m, sizeof m); }
+    }
+}
+
 static bool write_pauses(void)
 {
     /* pictures first, so that no entry names one that isn't there */
@@ -417,7 +430,7 @@ static bool write_pauses(void)
     blob_str(&out, "\n]\n");
     bool ok = write_file(path, out.data, out.len);
     blob_free(&out);
-    if (ok) for (uint32_t n = 0; n < fb.pause_count; n++) if (!fb.pauses[n]->held) fb.pauses[n]->dirty = false;
+    if (ok) for (uint32_t n = 0; n < fb.pause_count; n++) if (!fb.pauses[n]->held) { fb.pauses[n]->dirty = false; tell_saved(fb.pauses[n]); }
     return ok;
 }
 
@@ -488,7 +501,7 @@ static uint32_t player_count(void)
 }
 
 /* ------------------------------------------------------------------ over the network
- * type (1 text, 2 picture for the note, 3 a small picture for the others, 4 the large one, which is the note's too), slot, wants a picture (2: the others' too), 0, number of the pause (little endian), then the text or the JPEG */
+ * type (5 from the host: yours is in the file; 1 text, 2 picture for the note, 3 a small picture for the others, 4 the large one, which is the note's too), slot, wants a picture (2: the others' too), 0, number of the pause (little endian), then the text or the JPEG */
 
 static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, const void* data, size_t len)
 {
@@ -547,6 +560,7 @@ void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
                 free(on);
                 return;
             }
+            if (m[0] == 5) { if (role(NULL) == 2 && number == fb.number && !fb.open && fb.hwnd && !blank(fb.mine)) bd_line("Saved", fb.mine, L"", SAVED_FOR); return; }
             if (role(NULL) == 1) {
                 /* the host knows who it is from: what the message says about that doesn't count */
                 pause* p = from && from < SLOTS ? book(number) : NULL;
