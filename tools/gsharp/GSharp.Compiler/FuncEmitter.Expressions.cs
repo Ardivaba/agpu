@@ -45,7 +45,7 @@ sealed partial class FuncEmitter
 			case IDefaultValueOperation d: return DefaultOf( d.Type, d );
 			case IArrayElementReferenceOperation ae:
 				if ( ae.Indices.Length != 1 ) { Error( ae, "only one-dimensional arrays are supported" ); return "0"; }
-				return RemoteElement( ae ) ?? StringTableElement( ae ) ?? $"{P( Expr( ae.ArrayReference ) )}[{CheckedIndex( ae )}]";
+				return RemoteElement( ae ) ?? StringTableElement( ae ) ?? Element( P( Expr( ae.ArrayReference ) ), ae );
 			case IArrayCreationOperation ac: return ArrayCreation( ac );
 			case IDeclarationExpressionOperation de: return DeclarationExpression( de );
 			case IIsTypeOperation it: return (it.IsNegated ? "!" : "") + P( TypeTest( Expr( it.ValueOperand ), it.TypeOperand, it ) );
@@ -301,8 +301,18 @@ sealed partial class FuncEmitter
 	/// <summary>
 	/// The index of an element of this component's array field, clamped to the array (min(uint(i), n - 1)): an index past
 	/// the end reads and writes the last element instead of the neighbouring fields (GPU memory has no bounds checks).
-	/// A constant index out of range is a compile error. Other arrays (locals, struct members) are indexed as written.
+	/// A constant index out of range is a compile error. Every other array (a static readonly table, a local, a struct's) is
+	/// clamped by its own length in the same way (Element): what lies behind a table is anything on one graphics card and a lost
+	/// device on another.
 	/// </summary>
+	string Element( string array, IArrayElementReferenceOperation ae )
+	{
+		var index = CheckedIndex( ae );
+		// (already limited, or known; and only what can be named twice without being worked out twice)
+		if ( ae.Indices[0].ConstantValue.HasValue || index.StartsWith( "min(uint(" ) || !array.All( c => char.IsLetterOrDigit( c ) || c is '_' or '.' ) ) return $"{array}[{index}]";
+		return $"{array}[min(uint({index}), uint({array}.length()) - 1u)]";
+	}
+
 	string CheckedIndex( IArrayElementReferenceOperation ae )
 	{
 		var idx = ae.Indices[0];
@@ -961,7 +971,7 @@ sealed partial class FuncEmitter
 			case IArrayElementReferenceOperation ae:
 				var arr = Target( ae.ArrayReference );
 				if ( arr.Kind != TargetKind.Lvalue ) { Error( t, "can't assign an element of this array" ); return (TargetKind.Invalid, "0", null); }
-				return (TargetKind.Lvalue, $"{arr.Text}[{CheckedIndex( ae )}]", null);
+				return (TargetKind.Lvalue, Element( arr.Text, ae ), null);
 			case IFieldReferenceOperation f: return MemberTarget( f.Field, f.Instance, t );
 			case IPropertyReferenceOperation p: return MemberTarget( p.Property, p.Instance, t );
 			case IInstanceReferenceOperation when _structSelf: return (TargetKind.Lvalue, "self", null);

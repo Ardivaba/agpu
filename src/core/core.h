@@ -167,6 +167,12 @@ int      sg_autotune_decision(sg_context* ctx, uint64_t key);       /* 1 = -O, 0
 void     sg_autotune_store(sg_context* ctx, uint64_t key, uint64_t portable, bool use_opt, const char* label,
                            const sg_autotune_stats* plain, const sg_autotune_stats* opt);
 bool     sg_autotune_read(sg_context* ctx, VkPipeline pipeline, bool graphics, uint32_t local_size, sg_autotune_stats* out);
+/* crumbs.c: which program was the card at when it was lost (SGPU_CRUMBS=1) */
+struct sg_context;
+void     sg_crumb_buffer(uint64_t address, uint64_t size, bool gone);
+void     sg_crumbs_install(struct sg_context* ctx);
+void     sg_crumbs_end(void);
+uint32_t sg_crumbs_extensions(bool (*has)(const char*, void*), void* who, const char** out, bool* fault);
 const char* sg_shader_stats_current_label(void);   /* this thread's pipeline label (name (variant)) or "" */
 
 /* ------------------------------------------------------------ errors */

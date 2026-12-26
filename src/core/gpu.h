@@ -44,6 +44,8 @@ void sg_log(sg_context* ctx, int level, const char* fmt, ...);
 sg_result sg_fail(sg_result code, const char* fmt, ...);   /* sets sg_last_error, returns code */
 #define SG_VK(call) do { VkResult _r = (call); if (_r != VK_SUCCESS) return sg_fail(SG_ERROR, "%s failed: %d (%s:%d)", #call, (int)_r, __FILE__, __LINE__); } while (0)
 
+void sg_crumb_name(VkPipeline p, const char* name);   /* crumbs.c */
+
 /* ------------------------------------------------------------ buffers */
 typedef enum sg_mem_kind {
     SG_MEM_GPU = 0,      /* device local */
