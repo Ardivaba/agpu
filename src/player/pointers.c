@@ -2,7 +2,7 @@
  *
  * The game says at least once a second which shared page is open:
  *   sgEmit( 1115, page )            page 1..255, the same number for the same page everywhere; 0 or silence: none
- *   sgEmit( 1116, slot, 0, 0, rgb ) a player's colour
+ *   sgEmit( 1116, slot, done, 0, rgb ) a player's colour; done 1: they are done with this page, and their pointer says so
  * Every machine sends where its pointer is, fifteen times a second while it moves, over the game's connection (sg_net_app_send);
  * the host passes it on. Not through the simulation: nothing there depends on it. A place is told in units of which the
  * view is 1080 high, counted from its middle, so on pages laid out from the middle everybody points at the same thing whatever
@@ -24,6 +24,7 @@ static struct {
     int      x, y;                      /* what we sent last */
     bool     away, test, round;
     uint32_t color[SLOTS];
+    bool     done[SLOTS];
     struct { uint32_t page; float x, y, sx, sy; double heard; HWND w; char name[32]; uint32_t color; int high, wide; } p[SLOTS];
 } P;
 
@@ -37,6 +38,7 @@ void pt_event(const sg_event* e)
         uint32_t v = 0;
         for (int i = 0; i < 3; i++) v = v << 8 | (uint32_t)((c[i] < 0 ? 0 : c[i] > 1 ? 1 : c[i]) * 255.0f + 0.5f);
         P.color[e->a] = v | 0xFF000000u;
+        P.done[e->a] = e->b == 1u;
     }
 }
 
@@ -183,7 +185,8 @@ void pt_frame(sg_game* game, HWND hwnd)
         any = true;
         sg_net_player_info n = { .size = sizeof n };
         char name[32] = "";
-        if (P.test && k == 1) snprintf(name, sizeof name, "Bo"); else if (sg_net_player_info_get(game, (uint32_t)k, &n) == SG_OK) snprintf(name, sizeof name, "%s", n.name);
+        if (P.test && k == 1) snprintf(name, sizeof name, "Bo"); else if (sg_net_player_info_get(game, (uint32_t)k, &n) == SG_OK) snprintf(name, sizeof name, "%.20s", n.name);
+        if (P.done[k] || (board > 0 && bd_done((uint32_t)k))) strcat(name, " \xE2\x9C\x93");      /* (a tick) */
         uint32_t color = P.color[k] ? P.color[k] : 0xFFE0E0E0u;
         int px = (int)(26.0f * unit + 0.5f);
         if (px < 14) px = 14;

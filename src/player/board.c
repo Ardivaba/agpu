@@ -73,6 +73,7 @@ static struct {
     sg_game* game;
     HWND     owner, w, edit;
     WNDPROC  edit_proc;
+    uint32_t guess;
     uint32_t pause, waiting, pressed;   /* (bits, one a player: whom the game still waits for, who has closed it) */
     bool     done, shown, offer;        /* offer: the host may close it for all */
     double   done_at, pulsed;
@@ -1504,11 +1505,15 @@ static void paint(HWND h, HDC to)
     SetBkMode(dc, TRANSPARENT);
     B.areas = 0;
     fill(dc, c, RGB(0, 0, 0));
-    cut(dc, box(U(20), U(20), U(1880), U(1040)), U(18), GROUND, EDGE, U(3));
+    /* somebody is done: the whole frame takes their colour (one's own when it is oneself who waits), so that nobody has to look for it */
+    uint32_t seat = 0, first = 0, others;
+    role(&seat);
+    others = gone_on();
+    while (others && !(others >> first & 1u)) first++;
+    bool calls = others && !B.done, waits_for = B.done && (B.waiting & ~(1u << seat));
+    cut(dc, box(U(20), U(20), U(1880), U(1040)), U(18), GROUND, calls ? of_seat(first) : waits_for ? of_seat(seat) : EDGE, U(calls ? 8 : waits_for ? 5 : 3));
     cut(dc, box(U(27), U(27), U(1866), U(1026)), U(16), NONE, RGB(58, 46, 30), 1);
     char own[40], s[700] = "";
-    uint32_t seat = 0;
-    role(&seat);
     me(own, sizeof own, seat);
     search();
     bool asked = B.ask >= 0 && B.ask < B.questions, task_open = B.open >= 0 && B.open < B.tasks;
@@ -1565,9 +1570,9 @@ static void paint(HWND h, HDC to)
         char name[40];
         me(name, sizeof name, k);
         if (!many++) ink = of_seat(k);
-        snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", many > 1 ? ", " : B.done ? "Waiting for " : "", name);
+        snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", many > 1 ? ", " : B.done ? "You are done. Waiting for " : "", name);
     }
-    if (many && !B.done) snprintf(s + strlen(s), sizeof s - strlen(s), many > 1 ? " want to go on" : " wants to go on");
+    if (many && !B.done) snprintf(s + strlen(s), sizeof s - strlen(s), many > 1 ? " are done. F7 or Close: go on" : " is done. F7 or Close: go on");
     for (uint32_t k = 0; !s[0] && k < 8; k++) if (k != seat && B.writes[k] && now_s() - B.writes[k] < 5) {
         char name[40];
         const char* w = B.live[k].text;
@@ -1578,7 +1583,13 @@ static void paint(HWND h, HDC to)
         snprintf(s, sizeof s, "%s is writing%s%s%s", name, n ? ": " : "...", cut_off ? "..." : "", w);
         for (char* p = s; *p; p++) if (*p == '\n') *p = ' ';
     }
-    if (s[0]) say(dc, many ? BOLD21 : TEXT20, ink, box(left, U(48), right - left, U(38)), s, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    if (s[0] && many) {
+        /* a plate beside the button: in the colour of who calls, dark letters on it; for who waits only its edge */
+        int l = wide_of(dc, BOLD22, s) + U(44), most = right - U(1062);
+        RECT p = box(right - (l < most ? l : most), U(44), l < most ? l : most, U(46));
+        cut(dc, p, U(8), calls ? of_seat(first) : GROUND, of_seat(calls ? first : seat), U(3));
+        say(dc, BOLD22, calls ? RGB(12, 18, 26) : INK, box(p.left + U(14), p.top, p.right - p.left - U(28), U(46)), s, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    } else if (s[0]) say(dc, TEXT20, ink, box(left, U(48), right - left, U(38)), s, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     for (uint32_t k = 0, n = 0; k < 8; k++) for (int i = B.areas - 1; B.over[k] && i >= 0; i--) if (1 + B.area[i].what * 1000 + B.area[i].n == B.over[k]) {
         RECT r = B.area[i].r;
         InflateRect(&r, U(3) + (int)n * U(4), U(3) + (int)n * U(4));
@@ -2058,6 +2069,12 @@ void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
     }
     bool done = e->b != 0;
     uint32_t pressed = e->x > 0 && e->x < 256 ? (uint32_t)e->x : 0;
+    /* (a game that doesn't say who has closed it: whoever is there and isn't waited for) */
+    for (uint32_t k = 0; !pressed && k < 8 && e->a; k++) {
+        sg_net_player_info i = { .size = sizeof i };
+        if (sg_net_player_info_get(B.game, k, &i) == SG_OK && i.connected && !(e->c >> k & 1u)) B.guess |= 1u << k; else B.guess &= ~(1u << k);
+    }
+    if (!pressed) pressed = B.guess;
     if (done != B.done || e->c != B.waiting || pressed != B.pressed) {
         if (done != B.done) { B.done_at = now_s(); B.offer = false; }
         B.done = done; B.waiting = e->c; B.pressed = pressed;
@@ -2240,6 +2257,8 @@ void bd_frame(sg_game* game, HWND hwnd)
     if (B.done && B.waiting && !B.offer && t - B.done_at > 5 && role(NULL) == 1) { B.offer = true; InvalidateRect(B.w, NULL, FALSE); }
     if (!B.done && gone_on() && t - B.pulsed > 0.04) { B.pulsed = t; pulse(); }
 }
+
+bool bd_done(uint32_t slot) { return B.shown && slot < 32 && (B.pressed >> slot & 1u); }
 
 /* over the board everybody points at the same thing: how many pixels 1/1080 of it are, 0 while it isn't there */
 float bd_unit(void) { return B.shown ? (float)B.px / 1080.0f : 0; }
