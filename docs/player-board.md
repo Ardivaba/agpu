@@ -13,7 +13,7 @@ They lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SG
     { "tasks": [ { "id": "t1", "title": "...", "text": "...", "who": "who asked", "chat": "who makes it",
                    "priority": "low|normal|high", "state": "progress|review|done", "round": 1, "note": "id in feedback.json, or null" } ] }
 
-`note` brings the picture of that entry into the task ("Before"); `after`, the name of a picture in the same folder, shows how it looks now beside it ("Now"). A click makes either large, and there one changes places with the other. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
+`time` ("2026-12-26 15:20:11") may say when it began. `note` brings the picture of that entry into the task ("Before"); `after`, the name of a picture in the same folder, shows how it looks now beside it ("Now"). A click makes either large, and there one changes places with the other. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
 
 **All look at one page.** Whoever opens a task, a question or a picture, goes back, scrolls or picks whose tasks are shown does it for everybody; the host puts the clicks in order, the last one counts, and
 who comes later lands on the page the others are on. The others' pointers are over it with their names. One's own is only what one answers and writes; it can be read live by the others while it is written, and it is
@@ -22,7 +22,7 @@ still there when somebody else has turned the page in the meantime. In review, w
 `"people"` in `board.json`, beside `"tasks"`, says who a `who` is: `{ "ada": { "name": "Ada", "players": ["Ada92"] } }`. Their tasks get their colour in the game, and a row over the columns shows only theirs. Without it
 the names stand there as they are in `who`.
 
-The talk with whoever keeps the tasks is a page of its own (the button "Taskmaster", with how many nobody has seen yet):
+The talk with whoever keeps the tasks stands at the right of the columns, with how many nobody has seen yet:
 
     chat.json, by them:      { "messages": [ { "id": "m1", "from": "taskmaster", "text": "...", "time": "2026-12-26 15:20:11" } ] }
     said.json, by the game:  { "said": [ { "id", "player", "text", "time" } ], "seen": "id of their last message that was on a screen" }
@@ -36,14 +36,16 @@ Both go by `time` into one list, the newest at the bottom, at most 200 of each. 
 One answer for each player and round: whoever thinks again replaces their own. **When a task goes back into review after changes, raise `round`**: the
 old answers stay and are shown as such, and everybody can answer anew. A file that can't be read is kept as `answers unreadable <time>.json`.
 
-A task in review that somebody found good in this round, and nobody wants changed, stands under "Finished" at once, without waiting for `board.json`.
+A task in review is finished when **everybody who is in the game** has found it good in this round and nobody wants it changed; alone one's own word is enough. Then it stands under "Finished" at once, without waiting for
+`board.json`, and in `answers.json`: `"finished": [ { "task": "t1", "round": 1 } ]`. Who joins later turns nothing back, and until then everybody can change their word or take it back. (A file without that list is from the time when
+one word was enough: what was finished then stays so.)
 
-`questions.json`, by whoever keeps the tasks: what the players shall decide. While any is open, a row over the columns shows the first three (those one hasn't answered first) and a way to all of them:
+`questions.json`, by whoever keeps the tasks: what the players shall decide. They are the first column; a question is a task that waits for an answer, and its page is the same one:
 
     { "questions": [ { "id": "q1", "title": "...", "text": "...", "options": [ { "id": "a", "text": "...", "more": "a line about it" } ], "best": "a or null",
                        "picture": "file or null", "state": "open|closed", "decided": "what came of it, or null" } ] }
 
-At most 60 questions of up to 6 options. `best` is marked "suggested". A closed one goes under "Decided" on the page with all of them.
+At most 60 questions of up to 6 options. `best` is marked "suggested". A closed one goes under "Decided" at the end of the column. `who` (as in a task) gives it its colour and puts it under that person's filter.
 
 `replies.json`, by the game:
 
@@ -69,3 +71,8 @@ an older program writes `answers.json` anew and would lose a list in there. What
 
 Guests need no files: the host sends the tasks, the answers and the pictures asked for (`sg_net_app_send`, first byte 0xD0).
 The player's picture rate moved from F7 to F9.
+
+## How it looks
+
+Measured in 1/1080 of the view's height, the same on every screen (16 to 9, as large as fits). Fonts come from the project: `"sgpu": { "feedback": { "font", "face", "boldFont", "boldFace", "headFont", "headFace" } }`; without them everything
+is in the system's font. A picture of it without a game: a small program that includes `board.c` and calls `paint()`.

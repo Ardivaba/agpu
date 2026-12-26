@@ -12,7 +12,7 @@
  *   said.json     by the game: { "said": [ { "id", "player", "text", "time" } ], "seen": the id of the last message that was on a screen }
  * A task in review is finished when everybody who is in the game at that moment has found it good and nobody wants it changed: then it stands in the third
  * column at once, before board.json says so, and in answers.json under "finished": [ { "task", "round" } ]. Who comes in later turns nothing back. Alone one's
- * own word is enough. Good once more takes one's own good back, as long as it isn't finished.
+ * own word is enough, and can be changed and taken back as long as it isn't finished.
  * One answer for each player and round of a task; whoever thinks again replaces their own. A task that comes back into review
  * after changes has the next round: the old answers stay on record, but both can answer anew.
  *
@@ -47,24 +47,24 @@
 #define ANSWERS 1200
 enum { PROGRESS, REVIEW, DONE };
 enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE, M_AFTER, M_REPLY, M_ASKQ, M_QPICTURE, M_PAGE, M_WRITES, M_CHAT, M_NEWS, M_SAY };
-typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200]; int state, prio, round, person; } task;
+typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200], time[24]; int state, prio, round, person; } task;
 #define PEOPLE 8
 typedef struct person { char key[40], name[40], players[4][40]; int called; } person;
 #define QUESTIONS 60
 #define REPLIES 400
 #define OPTIONS 6
-typedef struct question { char id[48], title[160], text[1600], picture[200], best[48], decided[600]; bool closed; int options; struct { char id[48], text[200], more[400]; } o[OPTIONS]; } question;
+typedef struct question { char id[48], title[160], text[1600], picture[200], best[48], decided[600], who[40]; bool closed; int options; struct { char id[48], text[200], more[400]; } o[OPTIONS]; } question;
 typedef struct reply { char question[48], player[40], option[48], text[1200], time[32]; } reply;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
-/* the page all look at. kind: 0 the columns, or with `list` all questions, 1 the task id, 2 the question id (from there back to the list if `list`), 3 the talk.
-   scroll: the three columns in tasks, all questions in questions, a question in lines of 32/1080, the talk too, but from its end */
+/* the page all look at. kind: 0 the columns and the talk, 1 the task id, 2 the question id (from there back to the list if `list`),    scroll: the four columns in cards, an opened page in lines of 32/1080, the talk too, but from its end. closed: with the questions that are decided. (list: from before) */
 typedef struct page { uint32_t pause; int kind, list, closed, large, scroll[6]; char id[48], who[40]; } page;       /* who: only this person's tasks, "" everybody's */
 #define TALK 400
 typedef struct said { char id[48], from[40], text[2400], time[32]; bool game; } said;      /* game: a player's */
 #define DRAFTS 24
+enum { CAPS34, CAPS22, CAPS20, BOLD40, BOLD22, BOLD21, BOLD19, TEXT24, TEXT21, TEXT20, TEXT17, FONTS_ };
 typedef struct draft { char of[52], option[48]; wchar_t text[1200]; bool open, sent; double used; } draft;     /* what was picked and written and not sent, for a task or a question ("?id"); open: the field was there when the page was turned; sent: on its way */
-typedef struct area { RECT r; int what, n; } area;           /* what: 1 a card, 2 close, 3 back to the columns, 4 good, 5 needs changes, 6 send, 7 with a picture, 10 a picture large (n: 0 before, 1 now), 11 small again;
-                                                              20 a question, 21 all questions, 22 back from there, 23 an option, 24 words, 25 send both, 26 the closed ones, 27 the next question, 30 whose tasks, 40 the talk, 41 write there, 42 send it */
+typedef struct area { RECT r; int what, n; } area;           /* what: 1 a task, 2 close, 3 back, 7 with a picture, 8 take off, 9 take all off, 10 a picture large (n: 0 before, 1 now), 11 small again, 12 the other one,
+                                                              20 a question, 23 an answer, 24 the field, 25 send, 26 the decided ones, 27 the next one, 30 whose, 41 write to the taskmaster */
 
 static struct {
     sg_game* game;
@@ -87,7 +87,9 @@ static struct {
     bool     list, closed;              /* the page with all questions; with those that are decided */
     char     item[52];                  /* what is open here: a task's id, "?" and a question's, or nothing */
     int      limit[6], wheel;           /* how far each of the six can go up, in pixels */
-    bool     talk;                      /* the talk with whoever keeps the tasks is open */
+    bool     in_talk;                   /* the field stands under the talk, not on an opened page */
+    double   talk_since;                /* the talk is on the screen since */
+    RECT     edit_at;                   /* where the field belongs */
     said*    s; int saids;
     char     seen[48];                  /* the last of their messages that was on a screen */
     FILETIME talked;                    /* when chat.json was written */
@@ -109,7 +111,7 @@ static struct {
     IPicture* picture[2];               /* of the open task: how it was (its note's), how it is now (its "after") */
     int      large;                     /* 1 + which of them fills the board, 0 none */
     int      px;                        /* 1080ths of the view */
-    HFONT    font[4];
+    HFONT    font[FONTS_];
     bool     stuck;                     /* answers.json can neither be read nor put aside: nothing is written */
     char     why[200];                  /* what is wrong with the file */
 } B = { .open = -1, .ask = -1 };
@@ -207,7 +209,7 @@ static void take_tasks(const cJSON* list)
         const cJSON* r = cJSON_GetObjectItemCaseSensitive(o, "round");
         memset(t, 0, sizeof *t);
         text_of(o, "id", t->id, sizeof t->id); text_of(o, "title", t->title, sizeof t->title); text_of(o, "text", t->text, sizeof t->text); text_of(o, "who", t->who, sizeof t->who);
-        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note); text_of(o, "after", t->after, sizeof t->after);
+        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note); text_of(o, "after", t->after, sizeof t->after); text_of(o, "time", t->time, sizeof t->time);
         text_of(o, "state", v, sizeof v); t->state = one_of(v, STATE, 3, PROGRESS);
         text_of(o, "priority", v, sizeof v); t->prio = one_of(v, PRIO, 3, 1);
         t->round = cJSON_IsNumber(r) ? r->valueint : 1;
@@ -250,7 +252,7 @@ static void take_questions(const cJSON* list)
         char v[16];
         memset(q, 0, sizeof *q);
         text_of(o, "id", q->id, sizeof q->id); text_of(o, "title", q->title, sizeof q->title); text_of(o, "text", q->text, sizeof q->text); text_of(o, "picture", q->picture, sizeof q->picture);
-        text_of(o, "best", q->best, sizeof q->best); text_of(o, "decided", q->decided, sizeof q->decided); text_of(o, "state", v, sizeof v);
+        text_of(o, "best", q->best, sizeof q->best); text_of(o, "who", q->who, sizeof q->who); text_of(o, "decided", q->decided, sizeof q->decided); text_of(o, "state", v, sizeof v);
         q->closed = !strcmp(v, "closed");
         cJSON_ArrayForEach(k, cJSON_GetObjectItemCaseSensitive(o, "options")) {
             if (q->options == OPTIONS) break;
@@ -297,7 +299,7 @@ static cJSON* questions_json(void)
     for (int i = 0; i < B.questions; i++) {
         const question* q = &B.q[i];
         cJSON* o = cJSON_CreateObject(), *k = cJSON_CreateArray();
-        cJSON_AddStringToObject(o, "id", q->id); cJSON_AddStringToObject(o, "title", q->title); cJSON_AddStringToObject(o, "text", q->text); cJSON_AddStringToObject(o, "best", q->best);
+        cJSON_AddStringToObject(o, "id", q->id); cJSON_AddStringToObject(o, "title", q->title); cJSON_AddStringToObject(o, "text", q->text); cJSON_AddStringToObject(o, "best", q->best); cJSON_AddStringToObject(o, "who", q->who);
         cJSON_AddStringToObject(o, "decided", q->decided); cJSON_AddStringToObject(o, "state", q->closed ? "closed" : "open"); cJSON_AddStringToObject(o, "picture", q->picture);
         for (int n = 0; n < q->options; n++) {
             cJSON* e = cJSON_CreateObject();
@@ -364,6 +366,7 @@ static void finish(const task* t)
    order, so it doesn't go by one's own answers) */
 static bool answered(const task* t) { return to_change(t); }
 static int rank(const task* t) { if (to_change(t)) return 2; for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) return 0; return 1; }
+static bool of_them(const char* who) { return !B.page.who[0] || !who[0] || !_stricmp(who, B.page.who); }
 static bool theirs(const task* t) { return !B.page.who[0] || (t->person >= 0 && !_stricmp(B.who[t->person].key, B.page.who)); }
 /* the tasks of a column in the order they stand in: in review those that wait for a word come first; how many do */
 static int in_column(int k, int* order, int* waiting)
@@ -404,7 +407,7 @@ static void tell(int32_t to)
         const task* t = &B.t[i];
         cJSON* o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "id", t->id); cJSON_AddStringToObject(o, "title", t->title); cJSON_AddStringToObject(o, "text", t->text); cJSON_AddStringToObject(o, "who", t->who);
-        cJSON_AddStringToObject(o, "chat", t->chat); cJSON_AddStringToObject(o, "note", t->note); cJSON_AddStringToObject(o, "state", STATE[t->state]); cJSON_AddStringToObject(o, "priority", PRIO[t->prio]);
+        cJSON_AddStringToObject(o, "chat", t->chat); cJSON_AddStringToObject(o, "note", t->note); cJSON_AddStringToObject(o, "time", t->time); cJSON_AddStringToObject(o, "state", STATE[t->state]); cJSON_AddStringToObject(o, "priority", PRIO[t->prio]);
         cJSON_AddNumberToObject(o, "round", t->round);
         cJSON_AddItemToArray(list, o);
     }
@@ -650,8 +653,8 @@ static void load(void)
     settle();
 }
 
-/* host: somebody's word about a task */
-static void judge(const char* id, int round, uint32_t slot, bool good, const char* text, const uint8_t* shot, size_t shot_len)
+/* host: somebody's word about a task. verdict: 1 good, 0 needs changes, -1 they take theirs back */
+static void judge(const char* id, int round, uint32_t slot, int verdict, const char* text, const uint8_t* shot, size_t shot_len)
 {
     const task* t = NULL;
     for (int i = 0; i < B.tasks; i++) if (!strcmp(B.t[i].id, id)) t = &B.t[i];
@@ -665,8 +668,8 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
     if (finished(t)) return;            /* (the other's word came first, and that was the last one) */
     answer* a = NULL;
     for (int i = 0; i < B.answers; i++) if (!strcmp(B.a[i].task, id) && B.a[i].round == round && !strcmp(B.a[i].player, who)) a = &B.a[i];
-    if (a && a->good && good && missing(t, NULL, 0)) {
-        /* good once more, and somebody's word is still missing: taken back */
+    if (verdict < 0) {
+        if (!a) return;
         B.answers--;
         memmove(a, a + 1, (size_t)(&B.a[B.answers] - a) * sizeof *a);
         if (!save_words(L"answers.json", "answers", answers_json())) snprintf(B.why, sizeof B.why, "answers.json can't be written.");
@@ -679,7 +682,7 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
     GetLocalTime(&now);
     snprintf(a->task, sizeof a->task, "%s", id); snprintf(a->player, sizeof a->player, "%s", who); snprintf(a->text, sizeof a->text, "%s", text);
     snprintf(a->time, sizeof a->time, "%04d-%02d-%02d %02d:%02d:%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
-    a->round = round; a->good = good; a->picture[0] = 0;
+    a->round = round; a->good = verdict == 1; a->picture[0] = 0;
     if (shot && shot_len > 4 && shot[0] == 0xFF && shot[1] == 0xD8) {
         char name[160];
         wchar_t file[160];
@@ -822,6 +825,17 @@ static uint8_t* note_picture(const char* id, size_t* n)
     return out;
 }
 
+/* what one has said already: the option ("good" or "change" for a task) and the words; "" when nothing */
+static void said_there(const char* item, char option[48], char* text, size_t cap)
+{
+    char who[40];
+    uint32_t slot = 0;
+    option[0] = text[0] = 0;
+    role(&slot);
+    me(who, sizeof who, slot);
+    if (item[0] == '?') { const reply* p = word_of(item + 1, who); if (p) { snprintf(option, 48, "%s", p->option); snprintf(text, cap, "%s", p->text); } return; }
+    for (int i = 0; i < B.tasks; i++) if (!strcmp(B.t[i].id, item)) { const answer* a = answer_of(&B.t[i], who); if (a) { snprintf(option, 48, a->good ? "good" : "change"); snprintf(text, cap, "%s", a->text); } }
+}
 /* what one has written and not sent for a task or a question; make: with a new one, in a question with what one has said there already */
 static draft* draft_of(const char* item, bool make)
 {
@@ -833,16 +847,14 @@ static draft* draft_of(const char* item, bool make)
     memset(d, 0, sizeof *d);
     snprintf(d->of, sizeof d->of, "%s", item);
     d->used = now_s();
-    if (item[0] == '?') {
-        char who[40];
-        uint32_t slot = 0;
-        role(&slot);
-        me(who, sizeof who, slot);
-        const reply* own = word_of(item + 1, who);
+    if (item[0] != '#') {
+        char option[48];
+        static char text[2400];
         wchar_t w[1200];
         int k = 0;
-        if (own) snprintf(d->option, sizeof d->option, "%s", own->option);
-        if (own && MultiByteToWideChar(CP_UTF8, 0, own->text, -1, w, 1200)) for (wchar_t* p = w; *p && k < 1197; p++) { if (*p == L'\n') d->text[k++] = L'\r'; d->text[k++] = *p; }
+        said_there(item, option, text, sizeof text);
+        snprintf(d->option, sizeof d->option, "%s", option);
+        if (MultiByteToWideChar(CP_UTF8, 0, text, -1, w, 1200)) for (wchar_t* p = w; *p && k < 1197; p++) { if (*p == L'\n') d->text[k++] = L'\r'; d->text[k++] = *p; }
     }
     return d;
 }
@@ -863,15 +875,13 @@ static void plain(const wchar_t* w, char* out, size_t cap)
 static bool unsent(const char* item)
 {
     const draft* d = draft_of(item, false);
+    char option[48];
+    static char text[3600], there[2400];
     if (!d) return false;
-    if (item[0] != '?') return d->text[0] != 0;
-    char who[40], text[1200];
-    uint32_t slot = 0;
-    role(&slot);
-    me(who, sizeof who, slot);
-    const reply* own = word_of(item + 1, who);
+    if (item[0] == '#') return d->text[0] != 0;
+    said_there(item, option, there, sizeof there);
     plain(d->text, text, sizeof text);
-    return strcmp(d->option, own ? own->option : "") || strcmp(text, own ? own->text : "");
+    return strcmp(d->option, option) || strcmp(text, there);
 }
 
 /* ------------------------------------------------------------------ the window */
@@ -899,45 +909,45 @@ static int say_on(HDC dc, int font, COLORREF c, RECT r, const char* s)
     return q.right;
 }
 static void spot(RECT r, int what, int n) { if (B.areas < 96) { B.area[B.areas].r = r; B.area[B.areas].what = what; B.area[B.areas++].n = n; } }
+/* ---- how it looks. Everything is measured in U( n ), 1080 of them from top to bottom and 1920 across, for every screen; there is one card, one tag, one heading, one button and one page: a question
+   is a task that waits for an answer */
 #define INK RGB(232, 228, 210)
-#define DIM RGB(140, 150, 160)
+#define SOFT RGB(206, 206, 196)
+#define DIM RGB(150, 156, 158)
 #define GOLD RGB(232, 184, 92)
 #define GOOD RGB(120, 206, 140)
 #define TURN RGB(240, 150, 84)
+#define GROUND RGB(8, 17, 26)
+#define PALE RGB(12, 24, 35)
+#define CARD RGB(18, 33, 46)
+#define CARDHOT RGB(30, 50, 66)
+#define TAGS RGB(9, 19, 28)
+#define FIELD RGB(16, 28, 40)
+#define LINES RGB(74, 68, 56)
+#define EDGE RGB(150, 112, 58)
+#define NONE CLR_INVALID
 
-static void push_button(HDC dc, RECT r, int what, const char* s, bool main)
+/* a box with its corners cut */
+static void cut(HDC dc, RECT r, int c, COLORREF in, COLORREF edge, int thick)
 {
-    bool hot = B.hot == what * 1000;
-    fill(dc, r, main ? (hot ? RGB(250, 204, 112) : GOLD) : hot ? RGB(58, 76, 94) : RGB(34, 48, 62));
-    say(dc, 1, main ? RGB(16, 22, 30) : INK, r, s, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    spot(r, what, 0);
+    POINT p[8] = { { r.left + c, r.top }, { r.right - 1 - c, r.top }, { r.right - 1, r.top + c }, { r.right - 1, r.bottom - 1 - c }, { r.right - 1 - c, r.bottom - 1 }, { r.left + c, r.bottom - 1 }, { r.left, r.bottom - 1 - c }, { r.left, r.top + c } };
+    HPEN pen = edge == NONE ? (HPEN)GetStockObject(NULL_PEN) : CreatePen(PS_SOLID, thick < 1 ? 1 : thick, edge);
+    HGDIOBJ was = SelectObject(dc, pen), had = SelectObject(dc, GetStockObject(in == NONE ? NULL_BRUSH : DC_BRUSH));
+    if (in != NONE) SetDCBrushColor(dc, in);
+    Polygon(dc, p, 8);
+    SelectObject(dc, was); SelectObject(dc, had);
+    if (edge != NONE) DeleteObject(pen);
 }
-
-/* a picture as large as fits into a place, at its right upper corner, with a word over it; a click on it does `what` */
-static void draw_picture(HDC dc, int which, RECT at, const char* word, int what)
+static void line(HDC dc, int x0, int y0, int x1, int y1, COLORREF c) { RECT r = { x0, y0, x1 > x0 ? x1 : x0 + 1, y1 > y0 ? y1 : y0 + 1 }; fill(dc, r, c); }
+static int wide_of(HDC dc, int font, const char* s)
 {
-    OLE_XSIZE_HIMETRIC pw = 0;
-    OLE_YSIZE_HIMETRIC ph = 0;
-    IPicture_get_Width(B.picture[which], &pw); IPicture_get_Height(B.picture[which], &ph);
-    if (word) at.top += U(34);
-    int iw = at.right - at.left, ih = pw ? (int)((double)iw * ph / pw) : 0, room = at.bottom - at.top;
-    if (ih > room) { ih = room; iw = ph ? (int)((double)ih * pw / ph) : 0; }
-    if (iw <= 0 || ih <= 0) return;
-    int x = at.right - iw;
-    if (word) say(dc, 1, which ? GOOD : DIM, box(x, at.top - U(34), iw, U(30)), word, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    RECT f = box(x - U(2), at.top - U(2), iw + U(4), ih + U(4));
-    fill(dc, f, B.hot == what * 1000 + which ? GOLD : RGB(70, 60, 44));
-    SetStretchBltMode(dc, HALFTONE);
-    IPicture_Render(B.picture[which], dc, x, at.top, iw, ih, 0, ph, pw, -ph, NULL);
-    spot(f, what, which);
+    wchar_t t[400];
+    RECT q = { 0, 0, 0, 0 };
+    if (!MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 400)) return 0;
+    SelectObject(dc, B.font[font]);
+    DrawTextW(dc, t, -1, &q, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    return q.right;
 }
-
-/* how far a column or a long page has gone up here. (The page says how far it should; here there may be less of it.) */
-static const int STEP[6] = { 96, 96, 96, 86, 32, 32 };
-static bool is_large(void) { return B.large && B.picture[B.large - 1]; }
-static int gone_up(int k) { int v = B.page.scroll[k] * U(STEP[k]); return v < B.limit[k] ? v : B.limit[k]; }
-static void limit(int k, int most) { if (most < 0) most = 0; if (B.limit[k] != most) { int before = gone_up(k); B.limit[k] = most; if (gone_up(k) != before && B.w) InvalidateRect(B.w, NULL, FALSE); } }
-
 static int tall(HDC dc, int font, int wide, const char* s, int most)
 {
     wchar_t t[3600];
@@ -947,243 +957,427 @@ static int tall(HDC dc, int font, int wide, const char* s, int most)
     DrawTextW(dc, t, -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     return r.bottom < most ? r.bottom : most;
 }
-static void frame(HDC dc, RECT r, COLORREF edge, COLORREF in, int thick) { fill(dc, r, edge); InflateRect(&r, -thick, -thick); fill(dc, r, in); }
-/* who has said something about a question: "Ada, Bo" */
-static void voices(const question* q, char* out, size_t cap)
+static COLORREF half(COLORREF c) { return RGB(GetRValue(c) / 2, GetGValue(c) / 2, GetBValue(c) / 2); }
+
+/* the word in gold, how many in a tag, a line to the end of the column and a small diamond. note: a word at the end of the line that can be clicked (what), or NULL */
+static void heading(HDC dc, int x, int y, int w, const char* s, int n, const char* note, int what)
 {
-    out[0] = 0;
-    for (int i = 0; i < B.replies; i++) if (!strcmp(B.p[i].question, q->id)) snprintf(out + strlen(out), cap - strlen(out), "%s%s", out[0] ? ", " : "", B.p[i].player);
+    int l = say_on(dc, CAPS22, GOLD, box(x, y, w, U(32)), s), end = x + w;
+    if (n >= 0) {
+        char t[16];
+        snprintf(t, sizeof t, "%d", n);
+        int tw = wide_of(dc, BOLD19, t) + U(16);
+        if (tw < U(30)) tw = U(30);
+        RECT r = box(x + l + U(12), y + U(3), tw, U(24));
+        fill(dc, r, TAGS);
+        say(dc, BOLD19, INK, r, t, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        l += U(12) + tw;
+    }
+    if (note) {
+        int nw = wide_of(dc, TEXT17, note);
+        RECT r = box(end - nw, y, nw, U(30));
+        say(dc, TEXT17, what && B.hot == what * 1000 ? TURN : DIM, r, note, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        if (what) spot(r, what, 0);
+        end -= nw + U(12);
+    }
+    int my = y + U(16), d = U(5);
+    if (end - U(10) > x + l + U(14)) {
+        line(dc, x + l + U(14), my, end - U(10), my, LINES);
+        POINT p[4] = { { end - 2 * d, my }, { end - d, my - d }, { end, my }, { end - d, my + d } };
+        HGDIOBJ was = SelectObject(dc, GetStockObject(NULL_PEN)), had = SelectObject(dc, GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc, EDGE);
+        Polygon(dc, p, 4);
+        SelectObject(dc, was); SelectObject(dc, had);
+    }
 }
-/* what somebody else is just writing on the page that is open. How high it is */
-static int written(HDC dc, int x, int y, int wide)
+/* a small word on a dark ground; where the next one goes. Nothing, when it doesn't fit any more */
+static int tag(HDC dc, int x, int y, int end, const char* s, COLORREF c)
+{
+    int w = wide_of(dc, TEXT17, s) + U(16);
+    if (x + w > end) { w = end - x; if (w < U(60)) return end; }
+    RECT r = box(x, y, w, U(24));
+    fill(dc, r, TAGS);
+    InflateRect(&r, -U(8), 0);
+    say(dc, TEXT17, c, r, s, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    return x + w + U(6);
+}
+static void push_button(HDC dc, RECT r, int what, int n, const char* s, bool main)
+{
+    bool hot = B.hot == what * 1000 + n;
+    cut(dc, r, U(8), main ? (hot ? RGB(250, 204, 112) : GOLD) : hot ? CARDHOT : CARD, main ? GOLD : hot ? GOLD : EDGE, U(2));
+    say(dc, BOLD22, main ? RGB(16, 22, 30) : INK, r, s, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    spot(r, what, n);
+}
+/* a picture as large as fits into a place, from its left upper corner; a click on it does `what`. How high it is */
+static int draw_picture(HDC dc, int which, RECT at, int what)
+{
+    OLE_XSIZE_HIMETRIC pw = 0;
+    OLE_YSIZE_HIMETRIC ph = 0;
+    IPicture_get_Width(B.picture[which], &pw); IPicture_get_Height(B.picture[which], &ph);
+    int iw = at.right - at.left - U(4), ih = pw ? (int)((double)iw * ph / pw) : 0, room = at.bottom - at.top - U(4);
+    if (ih > room) { ih = room; iw = ph ? (int)((double)ih * pw / ph) : 0; }
+    if (iw <= 0 || ih <= 0) return 0;
+    RECT f = box(at.left, at.top, iw + U(4), ih + U(4));
+    fill(dc, f, B.hot == what * 1000 + which ? GOLD : LINES);
+    SetStretchBltMode(dc, HALFTONE);
+    IPicture_Render(B.picture[which], dc, at.left + U(2), at.top + U(2), iw, ih, 0, ph, pw, -ph, NULL);
+    spot(f, what, which);
+    return ih + U(4);
+}
+
+/* how far a column (in cards) or a long page (in pixels) has gone up here. The page says how far it should; here there may be less of it */
+static const int STEP[6] = { 0, 0, 0, 0, 32, 32 };
+static bool is_large(void) { return B.large && B.picture[B.large - 1]; }
+static int gone_up(int k) { int v = B.page.scroll[k] * (k < 4 ? 1 : U(STEP[k])); return v < B.limit[k] ? v : B.limit[k]; }
+static void limit(int k, int most) { if (most < 0) most = 0; if (B.limit[k] != most) { int before = gone_up(k); B.limit[k] = most; if (gone_up(k) != before && B.w) InvalidateRect(B.w, NULL, FALSE); } }
+
+/* what somebody else is just writing for `item`. How high it is; paint false: only measured */
+static int written(HDC dc, const char* item, int x, int y, int wide, bool paint_it)
 {
     uint32_t seat = 0;
     int begun = y;
     role(&seat);
     for (uint32_t s = 0; s < 8; s++) {
-        if (s == seat || !B.writes[s] || now_s() - B.writes[s] > 5 || strcmp(B.live[s].item, B.item) || !B.live[s].text[0]) continue;
+        if (s == seat || !B.writes[s] || now_s() - B.writes[s] > 5 || strcmp(B.live[s].item, item) || !B.live[s].text[0]) continue;
         char name[40];
-        static char line[3500];
+        static char l[3500];
         me(name, sizeof name, s);
-        snprintf(line, sizeof line, "%s is writing: %s", name, B.live[s].text);
-        int h = tall(dc, 0, wide, line, U(260));
-        say(dc, 0, GOLD, box(x, y, wide, h), line, DT_LEFT | DT_WORDBREAK);
-        y += h + U(8);
+        snprintf(l, sizeof l, "%s is writing: %s", name, B.live[s].text);
+        int h = tall(dc, TEXT20, wide, l, U(400));
+        if (paint_it) say(dc, TEXT20, GOLD, box(x, y, wide, h), l, DT_LEFT | DT_WORDBREAK);
+        y += h + U(10);
     }
     return y - begun;
 }
-static void question_card(HDC dc, RECT r, int n, const char* mine)
+
+/* ---- the columns */
+static COLORREF seat_color(const char* player)
 {
-    const question* q = &B.q[n];
-    char who[200], line[260];
-    voices(q, who, sizeof who);
-    bool said = word_of(q->id, mine) != NULL;
-    frame(dc, r, q->closed ? RGB(44, 58, 70) : said ? RGB(80, 100, 116) : GOLD, B.hot == 20000 + n ? RGB(44, 56, 62) : RGB(24, 34, 44), U(2));
-    say(dc, 1, INK, box(r.left + U(16), r.top + U(8), r.right - r.left - U(32), U(32)), q->title, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-    if (q->closed) snprintf(line, sizeof line, "Decided: %.200s", q->decided[0] ? q->decided : "-");
-    else snprintf(line, sizeof line, "%s%s%s", said ? "You have answered" : "Your word is missing", who[0] ? "   \xE2\x9C\x93 " : "", who);
-    int from = r.left + U(16);
-    char item[52];
-    snprintf(item, sizeof item, "?%.47s", q->id);
-    if (!q->closed && unsent(item)) from += say_on(dc, 0, TURN, box(from, r.top + U(40), r.right - from - U(16), U(28)), "not sent yet") + U(14);
-    say(dc, 0, q->closed ? DIM : said ? DIM : GOLD, box(from, r.top + U(40), r.right - from - U(16), U(28)), line, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+    for (uint32_t k = 0; k < 8; k++) { char name[40]; me(name, sizeof name, k); if (!strcmp(name, player)) { uint32_t c = pt_color(k); if (c) return RGB(c >> 16 & 255, c >> 8 & 255, c & 255); } }
+    for (int i = 0; i < B.people; i++) { if (!_stricmp(B.who[i].name, player)) return color_of(i); for (int k = 0; k < B.who[i].called; k++) if (!_stricmp(B.who[i].players[k], player)) return color_of(i); }
+    return GOOD;
 }
-/* the next open question one hasn't answered yet, after the one that is open; -1 none */
-static int next_question(const char* mine) { for (int k = 1; k < B.questions; k++) { int i = (B.ask + k) % B.questions; if (!B.q[i].closed && !word_of(B.q[i].id, mine)) return i; } return -1; }
-static void status(HDC dc, RECT r, bool rest, bool there, const char* else_);
-/* over the columns, only while something is asked: the first three, and a way to all of them. How high it is */
-static int question_strip(HDC dc, RECT c, int m, int top, const char* mine)
+/* who is in the game and hasn't answered a question */
+static int silent(const question* q, char* out, size_t cap)
 {
-    int open = open_questions(), shown = 0;
-    if (!open) return 0;
-    char head[80];
-    snprintf(head, sizeof head, "Open questions  %d", open);
-    say(dc, 2, GOLD, box(m + U(2), top - U(6), U(500), U(36)), head, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    RECT all = box(c.right - m - U(260), top - U(6), U(258), U(36));
-    say(dc, 0, B.hot == 21000 ? GOLD : DIM, all, "All questions \xE2\x86\x92", DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
-    spot(all, 21, 0);
-    int w = (c.right - 2 * m - 2 * U(22)) / 3;
-    /* (those one hasn't answered come first) */
+    int n = 0;
+    uint32_t mine = 0;
+    int r = role(&mine);
+    if (out) out[0] = 0;
+    for (uint32_t s = 0; s < 8; s++) {
+        sg_net_player_info p = { .size = sizeof p };
+        if (r ? sg_net_player_info_get(B.game, s, &p) != SG_OK || !p.connected : s != mine) continue;
+        char name[40];
+        me(name, sizeof name, s);
+        if (word_of(q->id, name)) continue;
+        if (out) snprintf(out + strlen(out), cap - strlen(out), "%s%s", n ? ", " : "", name);
+        n++;
+    }
+    return n;
+}
+/* the questions in their order, the same for everybody: what waits for somebody's answer, what everybody has answered, and what is decided (-1: the line that folds it away) */
+static int question_order(int* order, int* waiting)
+{
+    int n = 0, closed = 0;
+    *waiting = 0;
     for (int turn = 0; turn < 2; turn++)
-        for (int i = 0; i < B.questions && shown < 3; i++) {
-            if (B.q[i].closed || (word_of(B.q[i].id, mine) != NULL) != (turn == 1)) continue;
-            RECT r = box(m + shown++ * (w + U(22)), top + U(34), w, U(76));
-            question_card(dc, r, i, mine);
-            spot(r, 20, i);
-        }
-    return U(128);
-}
-/* whose tasks: all, or one person's, with how many of them wait for a word. How high the row is */
-static int people_row(HDC dc, int m, int top)
-{
-    int x = m;
-    if (B.people < 2) return 0;
-    for (int i = -1; i < B.people; i++) {
-        int waiting = 0, any = 0;
-        for (int k = 0; k < B.tasks; k++) if (i < 0 || B.t[k].person == i) { any++; waiting += column(&B.t[k]) == REVIEW && !answered(&B.t[k]); }
-        if (!any) continue;
-        bool on = i < 0 ? !B.page.who[0] : !_stricmp(B.page.who, B.who[i].key), hot = B.hot == 30001 + i;
-        char s[80];
-        if (waiting) snprintf(s, sizeof s, "%s  %d", i < 0 ? "All" : B.who[i].name, waiting); else snprintf(s, sizeof s, "%s", i < 0 ? "All" : B.who[i].name);
-        COLORREF c = i < 0 ? INK : color_of(i);
-        RECT r = box(x, top - U(4), U(200), U(42));
-        frame(dc, r, on ? c : hot ? RGB(120, 140, 156) : RGB(44, 58, 70), on ? RGB(34, 50, 64) : RGB(16, 28, 40), U(on ? 3 : 2));
-        say(dc, 1, on || hot ? c : i < 0 ? DIM : c, r, s, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        spot(r, 30, i + 1);
-        x += U(212);
-    }
-    say(dc, 0, DIM, box(x + U(8), top - U(4), U(500), U(42)), "the number: how many wait for a word", DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    return U(54);
-}
-static void question_list(HDC dc, RECT c, int m, int top, const char* mine)
-{
-    push_button(dc, box(m, top + U(8), U(150), U(40)), 22, "\xE2\x86\x90 All tasks", false);
-    B.asks_scroll = gone_up(3);
-    int closed = B.questions - open_questions(), y = top + U(66) - B.asks_scroll, end = c.bottom - m, begun = y;
-    HRGN clip = CreateRectRgn(0, top + U(60), c.right, end);
-    SelectClipRgn(dc, clip);
-    for (int part = 0; part < 2; part++) {
-        if (part == 1 && closed) {
-            char t[60];
-            RECT r = box(m, y, U(420), U(44));
-            snprintf(t, sizeof t, "%s  Decided  %d", B.closed ? "\xE2\x96\xBC" : "\xE2\x96\xB6", closed);
-            say(dc, 2, B.hot == 26000 ? GOLD : DIM, r, t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            if (r.top > top + U(40) && r.bottom < end) spot(r, 26, 0);
-            y += U(52);
-            if (!B.closed) break;
-        }
         for (int i = 0; i < B.questions; i++) {
-            if (B.q[i].closed != (part == 1)) continue;
-            RECT r = box(m, y, c.right - 2 * m, U(76));
-            y += U(86);
-            if (r.bottom < top + U(60) || r.top > end) continue;
-            question_card(dc, r, i, mine);
-            if (r.top < top + U(60)) r.top = top + U(60);
-            if (r.bottom > end) r.bottom = end;
-            spot(r, 20, i);
+            if (B.q[i].closed || !of_them(B.q[i].who) || (silent(&B.q[i], NULL, 0) == 0) != (turn == 1)) continue;
+            if (!turn) ++*waiting;
+            order[n++] = i;
         }
-    }
-    SelectClipRgn(dc, NULL);
-    DeleteObject(clip);
-    limit(3, y - begun - (end - top - U(66)));
+    for (int i = 0; i < B.questions; i++) closed += B.q[i].closed && of_them(B.q[i].who);
+    if (closed) { order[n++] = -1; if (B.closed) for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(B.q[i].who)) order[n++] = i; }
+    return n;
 }
-static void question_page(HDC dc, RECT c, int m, int top, const char* mine)
+static int column_order(int k, int* order, int* waiting) { return k == 0 ? question_order(order, waiting) : in_column(k - 1, order, waiting); }
+static int card_high(HDC dc, int w, const char* title) { return wide_of(dc, BOLD21, title) > w - U(36) ? U(122) : U(96); }
+
+static const char* when(const char* time);
+/* THE card: a task or a question */
+static void card(HDC dc, RECT r, int k, int n, const char* mine)
 {
-    const question* q = &B.q[B.ask];
-    const reply* own = word_of(q->id, mine);
-    const draft* mark = draft_of(B.item, false);      /* (what one has picked and not sent) */
-    const char* picked = mark ? mark->option : own ? own->option : "";
-    B.asks_scroll = gone_up(4);
-    int w = c.right - 2 * m, left = B.picture[0] ? w * 56 / 100 : w, wide = left - U(24), low = c.bottom - m, foot = q->closed ? 0 : B.writing ? U(300) : U(72), floor = low - foot, y = top + U(66) - B.asks_scroll, begun = y;
-    push_button(dc, box(m, top + U(8), U(150), U(40)), 22, "\xE2\x86\x90 Back", false);
-    if (B.picture[0]) draw_picture(dc, 0, box(m + left, top + U(68), w - left, low - top - U(68)), NULL, 10);
-    HRGN clip = CreateRectRgn(0, top + U(56), m + left, floor);
+    const task* t = k ? &B.t[n] : NULL;
+    const question* q = k ? NULL : &B.q[n];
+    const char* title = t ? t->title : q->title;
+    char item[52], who[200], s[260];
+    if (t) snprintf(item, sizeof item, "%.47s", t->id); else snprintf(item, sizeof item, "?%.47s", q->id);
+    const answer* a = t ? answer_of(t, mine) : NULL;
+    const reply* p = q ? word_of(q->id, mine) : NULL;
+    bool asks = q ? !q->closed : k == 2, waits = asks && !a && !p, pale = k == 3 || (q && q->closed) || (asks && !waits), hot = B.hot == (t ? 1000 : 20000) + n || (k == 3 && B.hot == 8000 + n);
+    int person = t ? t->person : person_of(q->who);
+    COLORREF c = person < 0 ? RGB(80, 100, 116) : color_of(person);
+    cut(dc, r, U(8), hot ? CARDHOT : pale ? PALE : CARD, waits || hot ? GOLD : LINES, U(waits || hot ? 2 : 1));
+    fill(dc, box(r.left + U(1), r.top + U(10), U(5), r.bottom - r.top - U(20)), pale ? half(c) : c);
+    say(dc, BOLD21, pale && !hot ? DIM : INK, box(r.left + U(18), r.top + U(12), r.right - r.left - U(34), r.bottom - r.top - U(50)), title, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL | DT_NOPREFIX);
+    int x = r.left + U(18), y = r.bottom - U(35), end = r.right - U(10);
+    if (k == 3) {
+        int l = wide_of(dc, TEXT17, "Remove") + U(8);
+        RECT off = box(end - l, y, l, U(24));
+        say(dc, TEXT17, B.hot == 8000 + n ? TURN : DIM, off, "Remove", DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        end -= l + U(8);
+    }
+    if (q) x = tag(dc, x, y, end, "Question", DIM);
+    if (person >= 0 && x < end) x = tag(dc, x, y, end, B.who[person].name, c);
+    if (t && t->prio == 2 && k < 3 && x < end) x = tag(dc, x, y, end, "High", TURN);
+    if (t && k == 1 && t->time[0] && x < end) x = tag(dc, x, y, end, when(t->time), DIM);
+    if (k == 3 && x < end) x = tag(dc, x, y, end, "Good", GOOD);
+    if (q && q->closed && x < end) { snprintf(s, sizeof s, "%.200s", q->decided[0] ? q->decided : "decided"); x = tag(dc, x, y, end, s, GOOD); }
+    if (asks && x < end) {
+        if (unsent(item)) x = tag(dc, x, y, end, "not sent yet", TURN);
+        else if (waits) x = tag(dc, x, y, end, "Your answer?", GOLD);
+        else if (a) x = tag(dc, x, y, end, a->good ? "You: good" : "You: changes", a->good ? GOOD : TURN);
+        else {
+            const char* what = p->text;
+            for (int i = 0; i < q->options; i++) if (!strcmp(q->o[i].id, p->option)) what = q->o[i].text;
+            snprintf(s, sizeof s, "You: %.40s", what);
+            x = tag(dc, x, y, end, s, GOOD);
+        }
+        /* what the others have said, or that they are waited for */
+        if (t) for (int i = 0; i < B.answers && x < end; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && strcmp(B.a[i].player, mine)) { snprintf(s, sizeof s, "%s: %s", B.a[i].player, B.a[i].good ? "good" : "changes"); x = tag(dc, x, y, end, s, B.a[i].good ? GOOD : TURN); }
+        if (!waits && x < end && (t ? !to_change(t) && missing(t, who, sizeof who) : silent(q, who, sizeof who))) { snprintf(s, sizeof s, "waiting for %s", who); tag(dc, x, y, end, s, DIM); }
+    }
+    spot(r, t ? 1 : 20, n);
+    if (k == 3) spot(box(r.right - U(90), y - U(6), U(90), U(36)), 8, n);
+}
+static void columns(HDC dc, const char* mine)
+{
+    static const char* const HEAD[4] = { "QUESTIONS", "IN PROGRESS", "REVIEW", "FINISHED" };
+    static int order[TASKS + QUESTIONS + 1];
+    int w = U(354), top = U(150), low = U(1030);
+    for (int k = 0; k < 4; k++) {
+        int x = U(52) + k * U(372), waiting, n = column_order(k, order, &waiting), high = 0, last = n, closed = B.questions - open_questions();
+        #define HIGH(i) (order[i] < 0 ? U(40) : card_high(dc, w, k ? B.t[order[i]].title : B.q[order[i]].title))
+        /* so far down that the last card is the lowest: no further */
+        while (last > 0 && high + HIGH(last - 1) <= low - top) high += HIGH(--last) + U(10);
+        limit(k, last);
+        int from = gone_up(k), y = top, i = from;
+        bool ask = B.sure && now_s() - B.sure < 5;
+        heading(dc, x, U(112), w, HEAD[k], k == 0 ? open_questions() : n, k == 3 && n ? ask ? "click again: remove all" : "Remove all" : NULL, k == 3 && n ? 9 : 0);
+        for (; i < n; i++) {
+            int h = HIGH(i);
+            if (y + h > (i + 1 < n ? low - U(34) : low)) break;
+            if (order[i] < 0) {
+                char s[60];
+                RECT r = box(x, y, w, U(30));
+                snprintf(s, sizeof s, "%s  Decided  %d", B.closed ? "\xE2\x96\xBC" : "\xE2\x96\xB6", closed);
+                say(dc, TEXT20, B.hot == 26000 ? GOLD : DIM, r, s, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                spot(r, 26, 0);
+            } else card(dc, box(x, y, w, h), k, order[i], mine);
+            y += h + U(10);
+        }
+        char s[60];
+        if (from) { snprintf(s, sizeof s, "%d above", from); int l = wide_of(dc, TEXT17, s); if (k < 3) { fill(dc, box(x + w - l - U(12), U(112), l + U(14), U(32)), GROUND); say(dc, TEXT17, DIM, box(x + w - l, U(112), l + U(2), U(30)), s, DT_RIGHT | DT_VCENTER | DT_SINGLELINE); } }
+        if (i < n) { snprintf(s, sizeof s, "%d more", n - i); say(dc, TEXT20, DIM, box(x, y + U(2), w, U(28)), s, DT_CENTER | DT_VCENTER | DT_SINGLELINE); }
+    }
+}
+
+/* a time as one says it: 15:20, and with the day when that wasn't today */
+static const char* when(const char* time)
+{
+    static char out[24];
+    SYSTEMTIME now;
+    char today[16];
+    if (strlen(time) < 16) return time;
+    GetLocalTime(&now);
+    snprintf(today, sizeof today, "%04d-%02d-%02d", now.wYear, now.wMonth, now.wDay);
+    if (strncmp(today, time, 10)) snprintf(out, sizeof out, "%.11s", time + 5); else snprintf(out, sizeof out, "%.5s", time + 11);
+    return out;
+}
+
+/* ---- the talk with whoever keeps the tasks: always there, at the right of the columns; the newest at the bottom, the field under it */
+static void talk_column(HDC dc)
+{
+    int x = U(1556), w = U(312), low = U(1024), field = U(B.in_talk ? 124 : 52), floor = low - field - U(14), from = U(150), y, all;
+    line(dc, U(1538), U(112), U(1538) + 1, U(1030), LINES);
+    heading(dc, x, U(112), w, "TALK", unseen() ? unseen() : -1, NULL, 0);
+    if (B.w && now_s() - B.talk_since > 3) see_talk();
+    HRGN clip = CreateRectRgn(x, from, x + w, floor);
     SelectClipRgn(dc, clip);
-    int h = tall(dc, 3, wide, q->title, U(140));
-    say(dc, 3, INK, box(m, y, wide, h), q->title, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
-    y += h + U(12);
-    if ((h = tall(dc, 2, wide, q->text, U(600))) > 0) { say(dc, 2, RGB(200, 204, 200), box(m, y, wide, h), q->text, DT_LEFT | DT_WORDBREAK); y += h + U(18); }
-    if (q->closed) {
-        char t[700];
-        snprintf(t, sizeof t, "Decided: %s", q->decided[0] ? q->decided : "-");
-        h = tall(dc, 1, wide, t, U(300));
-        say(dc, 1, GOLD, box(m, y, wide, h), t, DT_LEFT | DT_WORDBREAK);
-        y += h + U(18);
+    int up = gone_up(5), live = written(dc, "#talk", x, 0, w, false);
+    y = floor + up - live;
+    written(dc, "#talk", x, y, w, true);
+    all = live;
+    for (int i = B.saids - 1; i >= 0; i--) {
+        const said* s = &B.s[i];
+        int h = tall(dc, TEXT20, w, s->text, 1 << 20), high = h + U(26) + U(16);
+        y -= high; all += high;
+        if (y > floor || y + high < from) continue;
+        char name[44];
+        snprintf(name, sizeof name, "%s", s->from);
+        if (name[0] >= 'a' && name[0] <= 'z') name[0] -= 32;
+        say(dc, BOLD19, s->game ? seat_color(s->from) : GOLD, box(x, y, w - U(90), U(26)), name, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        say(dc, TEXT17, DIM, box(x, y + U(2), w, U(24)), when(s->time), DT_RIGHT | DT_SINGLELINE);
+        say(dc, TEXT20, INK, box(x, y + U(26), w, h), s->text, DT_LEFT | DT_WORDBREAK);
     }
-    for (int i = 0; i < q->options; i++) {
-        bool best = q->best[0] && !strcmp(q->best, q->o[i].id), taken = !strcmp(picked, q->o[i].id), hot = B.hot == 23000 + i && !q->closed;
-        int in = wide - U(70) - (best ? U(130) : 0), a = tall(dc, 1, in, q->o[i].text, U(100)), b = tall(dc, 0, wide - U(70), q->o[i].more, U(130));
-        RECT r = box(m, y, wide, a + b + U(26) + (b ? U(4) : 0));
-        frame(dc, r, taken ? GOLD : hot ? RGB(120, 140, 156) : RGB(52, 70, 86), taken ? RGB(48, 44, 32) : hot ? RGB(34, 50, 64) : RGB(22, 36, 48), U(taken ? 3 : 2));
-        if (taken) say(dc, 1, GOLD, box(r.left + U(18), r.top + U(12), U(30), U(32)), "\xE2\x9C\x93", DT_LEFT | DT_SINGLELINE);
-        say(dc, 1, INK, box(r.left + U(52), r.top + U(12), in, a), q->o[i].text, DT_LEFT | DT_WORDBREAK);
-        if (best) say(dc, 0, GOLD, box(r.right - U(146), r.top + U(14), U(130), U(26)), "suggested", DT_RIGHT | DT_SINGLELINE);
-        if (b) say(dc, 0, RGB(170, 180, 186), box(r.left + U(52), r.top + U(16) + a, wide - U(70), b), q->o[i].more, DT_LEFT | DT_WORDBREAK);
-        y = r.bottom + U(10);
-        if (!q->closed) { RECT seen = r; if (seen.top < top + U(56)) seen.top = top + U(56); if (seen.bottom > floor) seen.bottom = floor; if (seen.bottom > seen.top) spot(seen, 23, i); }
-    }
-    y += U(8);
-    for (int i = 0; i < B.replies; i++) {
-        const reply* p = &B.p[i];
-        if (strcmp(p->question, q->id)) continue;
-        const char* what = "";
-        for (int k = 0; k < q->options; k++) if (!strcmp(q->o[k].id, p->option)) what = q->o[k].text;
-        char line[1500];
-        snprintf(line, sizeof line, "%s: %s%s%s", p->player, what, what[0] && p->text[0] ? "  \xE2\x80\x94  " : "", p->text);
-        h = tall(dc, 0, wide, line, U(200));
-        say(dc, 0, !strcmp(p->player, mine) ? INK : GOOD, box(m, y, wide, h), line, DT_LEFT | DT_WORDBREAK);
-        y += h + U(8);
-    }
-    y += written(dc, m, y, wide);
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
-    int most = y - begun - (floor - top - U(66));
-    limit(4, most);
-    if (most > B.asks_scroll) say(dc, 0, DIM, box(m + left - U(300), top + U(12), U(280), U(32)), "more below: mouse wheel", DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
-    if (q->closed) return;
-    bool rest = unsent(B.item), words = mark && mark->text[0], back = own && mark && !mark->option[0] && !words && !B.writing;
-    int next = own && !rest && !B.writing ? next_question(mine) : -1, x = m;
-    if (B.writing) say(dc, 0, DIM, box(m, low - U(296), wide, U(28)), "In your own words (they go with the option you have picked, if any)", DT_LEFT | DT_SINGLELINE);
-    RECT main = box(x, low - U(56), U(250), U(56));
-    if (rest || B.writing) push_button(dc, main, 25, back ? "Take it back" : "Send answer", true);
-    else if (next >= 0) push_button(dc, main, 27, "Next question \xE2\x86\x92", true);
-    else if (!own) { fill(dc, main, RGB(24, 34, 44)); say(dc, 1, RGB(90, 100, 110), main, "Send answer", DT_CENTER | DT_VCENTER | DT_SINGLELINE); }
-    if (rest || B.writing || next >= 0 || !own) x += U(266);
-    if (!B.writing) { push_button(dc, box(x, low - U(56), U(250), U(56)), 24, own && !rest ? "Change answer" : words ? "Change words..." : "Add words...", false); x += U(266); }
-    push_button(dc, box(x, low - U(56), U(130), U(56)), 22, "\xE2\x86\x90 Back", false);
-    x += U(150);
-    status(dc, box(x, low - U(56), m + wide - x, U(56)), rest || B.writing, own != NULL, "Pick one, or write something");
+    if (!B.saids) say(dc, TEXT20, DIM, box(x, from, w, U(30)), "Nothing yet.", DT_LEFT | DT_SINGLELINE);
+    limit(5, all - (floor - from));
+    RECT r = box(x, low - field, w, field);
+    cut(dc, r, U(8), FIELD, B.in_talk || B.hot == 41000 ? GOLD : LINES, 1);
+    B.edit_at = box(r.left + U(12), r.top + U(8), w - U(24), field - U(16));
+    if (!B.in_talk) { say(dc, TEXT20, DIM, box(x + U(16), r.top, w - U(32), field), unsent("#talk") ? "Go on writing..." : "Write to the Taskmaster...", DT_LEFT | DT_VCENTER | DT_SINGLELINE); spot(r, 41, 0); }
+}
+
+/* ---- the page of a task or a question: the same one */
+
+/* the next one that waits for my answer in the same column; -1 none */
+static int next_one(const char* mine)
+{
+    static int order[TASKS + QUESTIONS + 1];
+    int waiting, k = B.ask >= 0 ? 0 : 2, own = B.ask >= 0 ? B.ask : B.open, n = column_order(k, order, &waiting), at = 0;
+    for (int i = 0; i < n; i++) if (order[i] == own) at = i;
+    for (int i = 1; i <= n; i++) {
+        int o = order[(at + i) % n];
+        if (o < 0 || o == own) continue;
+        if (k ? !answer_of(&B.t[o], mine) && B.t[o].state == REVIEW : !B.q[o].closed && !word_of(B.q[o].id, mine)) return o;
+    }
+    return -1;
 }
 /* what has become of one's answer, in a word beside the buttons */
-static void status(HDC dc, RECT r, bool rest, bool there, const char* else_)
+static void status(HDC dc, RECT r, bool rest, bool there, const char* waits)
 {
     const draft* d = draft_of(B.item, false);
     COLORREF c = DIM;
-    const char* s = else_;
-    if (B.why[0]) { c = TURN; s = B.why; } else if (d && d->sent) { c = TURN; s = "Sending it to the host..."; } else if (now_s() - B.arrived < 4) { c = GOOD; s = "Sent \xE2\x9C\x93"; } else if (rest) { c = TURN; s = "Not sent yet"; } else if (there) { c = GOOD; s = "Your answer is sent."; }
-    say(dc, 1, c, r, s, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    char s[300] = "Pick one, or write something";
+    if (B.why[0]) { c = TURN; snprintf(s, sizeof s, "%s", B.why); }
+    else if (d && d->sent) { c = TURN; snprintf(s, sizeof s, "Sending it to the host..."); }
+    else if (rest) { c = TURN; snprintf(s, sizeof s, "Not sent yet"); }
+    else if (there) { c = GOOD; snprintf(s, sizeof s, now_s() - B.arrived < 4 ? "Sent \xE2\x9C\x93" : waits[0] ? "Sent, waiting for %s" : "Sent", waits); }
+    say(dc, TEXT20, c, r, s, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
-
-/* the talk with whoever keeps the tasks: the newest at the bottom, the field under it */
-static void talk_page(HDC dc, RECT c, int m, int top)
+/* one entry under THE OTHERS: who, what, when, and their words in full. How high it is */
+static int entry_of(HDC dc, int x, int y, int w, const char* who, const char* what, COLORREF c, const char* time, const char* text, bool pale)
 {
-    int w = c.right - 2 * m, low = c.bottom - m, floor = low - (B.writing ? U(290) : U(76)), from = top + U(62), y = floor, wide = w - U(40), all = 0;
-    push_button(dc, box(m, top + U(8), U(150), U(40)), 22, "\xE2\x86\x90 Back", false);
-    say(dc, 2, DIM, box(m + U(170), top + U(8), w - U(180), U(40)), "What the taskmaster writes to you, and what you write back", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    see_talk();
-    fill(dc, box(m, from, w, floor - from), RGB(13, 25, 36));
-    HRGN clip = CreateRectRgn(m, from, m + w, floor);
+    COLORREF own = seat_color(who);
+    int h = tall(dc, TEXT21, w - U(18), text, 1 << 20), all = U(28) + (h ? h + U(4) : 0);
+    fill(dc, box(x, y + U(4), U(5), all - U(6)), pale ? half(own) : own);
+    int l = say_on(dc, BOLD21, pale ? DIM : own, box(x + U(18), y, U(300), U(28)), who);
+    say(dc, TEXT20, pale ? DIM : c, box(x + U(30) + l, y + U(1), w - l - U(130), U(28)), what, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+    say(dc, TEXT17, DIM, box(x, y + U(3), w, U(24)), when(time), DT_RIGHT | DT_SINGLELINE);
+    if (h) say(dc, TEXT21, pale ? DIM : INK, box(x + U(18), y + U(28), w - U(18), h), text, DT_LEFT | DT_WORDBREAK);
+    return all + U(14);
+}
+static void one_page(HDC dc, const char* mine)
+{
+    const task* t = B.open >= 0 ? &B.t[B.open] : NULL;
+    const question* q = t ? NULL : &B.q[B.ask];
+    const answer* a = t ? answer_of(t, mine) : NULL;
+    const reply* p = q ? word_of(q->id, mine) : NULL;
+    const draft* d = draft_of(B.item, false);
+    const char* picked = d ? d->option : a ? a->good ? "good" : "change" : p ? p->option : "";
+    static int order[TASKS + QUESTIONS + 1];
+    int k = q ? 0 : column(t) + 1, waiting, all = column_order(k, order, &waiting), nth = 0, x = U(52), w = B.picture[0] || B.picture[1] ? U(860) : U(1100), top = U(108), low = U(1024);
+    bool asks = q ? !q->closed : t->state == REVIEW && !finished(t), there = a || p, rest = unsent(B.item);
+    static const char* const HEAD[4] = { "QUESTIONS", "IN PROGRESS", "REVIEW", "FINISHED" };
+    char s[2600], who[200];
+    /* where one is */
+    push_button(dc, box(U(52), U(46), U(140), U(42)), 3, 0, "Back", false);
+    for (int i = 0, c = 0; i < all; i++) if (order[i] >= 0) { c++; if (order[i] == (q ? B.ask : B.open)) nth = c; }
+    int l = say_on(dc, CAPS20, DIM, box(U(214), U(52), U(400), U(32)), HEAD[k]);
+    if (nth) { snprintf(s, sizeof s, "%d of %d", nth, k ? all : open_questions() < nth ? B.questions : open_questions()); say(dc, TEXT20, DIM, box(U(214) + l + U(24), U(52), U(200), U(30)), s, DT_LEFT | DT_SINGLELINE); }
+    /* the left half, as long as it is */
+    HRGN clip = CreateRectRgn(0, top, x + w + U(6), low);
     SelectClipRgn(dc, clip);
-    int up = gone_up(5);
-    y = floor - U(10) + up;
-    y -= written(dc, m + U(20), 1 << 20, wide);
-    written(dc, m + U(20), y, wide);
-    all = floor - U(10) + up - y;
-    for (int i = B.saids - 1; i >= 0; i--) {
-        const said* s = &B.s[i];
-        int h = tall(dc, 2, wide, s->text, 1 << 20), high = h + U(30) + U(16);
-        y -= high; all += high;
-        if (y > floor || y + high < from) continue;
-        COLORREF who = GOLD;
-        if (s->game) {
-            uint32_t p = pt_color(0);
-            for (uint32_t k = 0; k < 8; k++) { char name[40]; me(name, sizeof name, k); if (!strcmp(name, s->from)) p = pt_color(k); }
-            who = p ? RGB(p >> 16 & 255, p >> 8 & 255, p & 255) : GOOD;
+    int up = gone_up(4), y = U(118) - up, h = tall(dc, BOLD40, w, q ? q->title : t->title, U(156));
+    say(dc, BOLD40, INK, box(x, y, w, h), q ? q->title : t->title, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+    y += h + U(10);
+    int person = t ? t->person : person_of(q->who), tx = x;
+    if (q) tx = tag(dc, tx, y, x + w, "Question", DIM);
+    if (person >= 0) tx = tag(dc, tx, y, x + w, B.who[person].name, color_of(person));
+    if (t && t->time[0]) tx = tag(dc, tx, y, x + w, when(t->time), DIM);
+    if (t && t->prio == 2) tx = tag(dc, tx, y, x + w, "High", TURN);
+    if (t && t->chat[0]) { snprintf(s, sizeof s, "made by %s", t->chat); tx = tag(dc, tx, y, x + w, s, DIM); }
+    if (asks && !there) tx = tag(dc, tx, y, x + w, "Your answer?", GOLD);
+    if (t && k == 3) tx = tag(dc, tx, y, x + w, "Finished", GOOD);
+    y += U(24) + U(20);
+    if ((h = tall(dc, TEXT24, w, q ? q->text : t->text, 1 << 20)) > 0) { say(dc, TEXT24, SOFT, box(x, y, w, h), q ? q->text : t->text, DT_LEFT | DT_WORDBREAK); y += h + U(18); }
+    if (q && q->closed) { snprintf(s, sizeof s, "Decided: %s", q->decided[0] ? q->decided : "-"); h = tall(dc, TEXT24, w, s, 1 << 20); say(dc, TEXT24, GOLD, box(x, y, w, h), s, DT_LEFT | DT_WORDBREAK); y += h + U(18); }
+    B.edit_at = box(0, 0, 0, 0);
+    if (asks || (q && q->options)) {
+        int n = q ? q->options : 2;
+        heading(dc, x, y, w, asks ? "YOUR ANSWER" : "THE ANSWERS", -1, NULL, 0);
+        y += U(44);
+        for (int i = 0; i < n; i++) {
+            const char* id = q ? q->o[i].id : i ? "change" : "good", *text = q ? q->o[i].text : i ? "Needs changes" : "Good", *more = q ? q->o[i].more : i ? "say what should be different in the field below" : "";
+            bool on = !strcmp(picked, id), hot = asks && B.hot == 23000 + i, best = q && q->best[0] && !strcmp(q->best, id);
+            int in = w - U(84) - (best ? U(110) : 0), th = tall(dc, on ? BOLD22 : TEXT24, in, text, U(140)), side = wide_of(dc, TEXT20, more), under = more[0] && (best || wide_of(dc, TEXT24, text) + side + U(130) > w) ? tall(dc, TEXT20, w - U(84), more, U(160)) : 0;
+            int high = th + under + U(36);
+            if (high < U(66)) high = U(66);
+            RECT r = box(x, y, w, high), seen, view = { x, top, x + w, low };
+            cut(dc, r, U(8), on ? RGB(44, 42, 32) : hot ? CARDHOT : CARD, on || hot ? GOLD : LINES, U(on ? 2 : 1));
+            int cx = x + U(34), cy = y + (under ? U(33) : high / 2), rad = U(11);
+            HPEN pen = CreatePen(PS_SOLID, U(2) > 1 ? U(2) : 1, on ? GOLD : DIM);
+            HGDIOBJ was = SelectObject(dc, pen), had = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            Ellipse(dc, cx - rad, cy - rad, cx + rad + 1, cy + rad + 1);
+            if (on) { SelectObject(dc, GetStockObject(DC_BRUSH)); SelectObject(dc, GetStockObject(NULL_PEN)); SetDCBrushColor(dc, GOLD); Ellipse(dc, cx - U(6), cy - U(6), cx + U(6) + 2, cy + U(6) + 2); }
+            SelectObject(dc, was); SelectObject(dc, had); DeleteObject(pen);
+            say(dc, on ? BOLD22 : TEXT24, INK, box(x + U(64), under ? y + U(18) : y + (high - th) / 2, in, th), text, DT_LEFT | DT_WORDBREAK);
+            if (best) say(dc, TEXT20, DIM, box(x, y + U(19), w - U(20), U(28)), "suggested", DT_RIGHT | DT_SINGLELINE);
+            if (under) say(dc, TEXT20, DIM, box(x + U(64), y + U(20) + th, w - U(84), under), more, DT_LEFT | DT_WORDBREAK);
+            else if (more[0]) say(dc, TEXT20, DIM, box(x, y, w - U(20), high), more, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            if (asks && IntersectRect(&seen, &r, &view)) spot(seen, 23, i);
+            y += high + U(10);
         }
-        int x = m + U(20) + say_on(dc, 1, who, box(m + U(20), y, U(500), U(30)), s->from) + U(14);
-        say(dc, 0, DIM, box(x, y + U(4), U(300), U(26)), strlen(s->time) >= 16 ? s->time + 5 : s->time, DT_LEFT | DT_SINGLELINE);
-        say(dc, 2, INK, box(m + U(20), y + U(30), wide, h), s->text, DT_LEFT | DT_WORDBREAK);
     }
-    if (!B.saids) say(dc, 2, DIM, box(m + U(20), from + U(20), wide, U(40)), "Nothing yet.", DT_LEFT | DT_SINGLELINE);
+    if (asks) {
+        y += U(6);
+        RECT r = box(x, y, w, U(130)), seen, view = { x, top, x + w, low };
+        bool own = B.writing && !B.in_talk;
+        cut(dc, r, U(8), FIELD, own || B.hot == 24000 ? GOLD : LINES, 1);
+        B.edit_at = box(x + U(14), y + U(10), w - U(28), U(110));
+        if (!own) {
+            const char* have = NULL;
+            static char mine_text[3700];
+            if (d) { plain(d->text, mine_text, sizeof mine_text); have = mine_text; } else have = a ? a->text : p ? p->text : "";
+            say(dc, TEXT21, have[0] ? INK : DIM, B.edit_at, have[0] ? have : "Say more, if you like...", DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+            if (IntersectRect(&seen, &r, &view)) spot(seen, 24, 0);
+        }
+        y += U(146);
+        int next = there && !rest && !own ? next_one(mine) : -1, bx = x;
+        bool nothing = d && !d->option[0] && !d->text[0] && !own;
+        RECT main = box(bx, y, U(240), U(52));
+        if (rest || own) push_button(dc, main, 25, 0, there && nothing ? "Take it back" : "Send answer", true);
+        else if (next >= 0) push_button(dc, main, 27, 0, q ? "Next question" : "Next task", true);
+        else { cut(dc, main, U(8), PALE, LINES, 1); say(dc, BOLD22, RGB(90, 100, 110), main, "Send answer", DT_CENTER | DT_VCENTER | DT_SINGLELINE); }
+        bx += U(256);
+        if (t) { push_button(dc, box(bx, y, U(174), U(52)), 7, 0, B.with_shot ? "Picture: yes" : "Picture: no", false); bx += U(190); }
+        who[0] = 0;
+        if (t) { if (!to_change(t)) missing(t, who, sizeof who); } else silent(q, who, sizeof who);
+        status(dc, box(bx, y, x + w - bx, U(52)), rest || own, there, who);
+        y += U(76);
+    }
+    /* what the others say, and what was said before the last changes */
+    int begun = y, live = written(dc, B.item, x, 0, w, false), some = 0;
+    y += U(42);
+    if (live) { written(dc, B.item, x, y, w, true); y += live; some++; }
+    if (q) for (int i = 0; i < B.replies; i++) {
+        const reply* e = &B.p[i];
+        if (strcmp(e->question, q->id) || (asks && !strcmp(e->player, mine))) continue;
+        const char* what = "";
+        for (int o = 0; o < q->options; o++) if (!strcmp(q->o[o].id, e->option)) what = q->o[o].text;
+        y += entry_of(dc, x, y, w, e->player, what, GOOD, e->time, e->text, false); some++;
+    }
+    if (t) for (int old = 0; old < 2; old++) for (int i = B.answers - 1; i >= 0; i--) {
+        const answer* e = &B.a[i];
+        if (strcmp(e->task, t->id) || (e->round != t->round) != (old == 1) || (asks && !old && !strcmp(e->player, mine))) continue;
+        snprintf(s, sizeof s, "%s%s", e->good ? "good" : "needs changes", old ? ", before the last changes" : "");
+        y += entry_of(dc, x, y, w, e->player, s, e->good ? GOOD : TURN, e->time, e->text, old == 1); some++;
+    }
+    if (some) heading(dc, x, begun, w, asks ? "THE OTHERS" : "WHAT WAS SAID", -1, NULL, 0); else y = begun;
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
-    limit(5, all - (floor - from - U(20)));
-    if (B.writing) {
-        say(dc, 0, DIM, box(m, low - U(288), w, U(24)), "Enter sends, Shift + Enter begins a new line", DT_LEFT | DT_SINGLELINE);
-        push_button(dc, box(m, low - U(56), U(210), U(56)), 42, "Send", true);
-        push_button(dc, box(m + U(226), low - U(56), U(130), U(56)), 22, "\xE2\x86\x90 Back", false);
-    } else push_button(dc, box(m, low - U(56), U(400), U(56)), 41, unsent(B.item) ? "Go on writing..." : "Write to the taskmaster...", true);
-    if (B.why[0]) say(dc, 0, TURN, box(m + U(420), low - U(56), w - U(420), U(56)), B.why, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    limit(4, y + up - low);
+    if (y > low) say(dc, TEXT17, DIM, box(x, low + U(4), w, U(22)), "more below: mouse wheel", DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    /* the pictures */
+    int two = B.picture[0] && B.picture[1], px = U(952), pw = U(916), py = U(122);
+    for (int i = 0; i < 2; i++) if (B.picture[i]) {
+        heading(dc, px, py, pw, t ? i ? "NOW" : "BEFORE" : "PICTURE", -1, NULL, 0);
+        int ph = draw_picture(dc, i, box(px, py + U(40), pw, two ? U(404) : U(850)), 10);
+        if (!two && ph < U(850)) say(dc, TEXT20, DIM, box(px, py + U(40) + ph + U(6), pw, U(28)), "click: large", DT_CENTER | DT_SINGLELINE);
+        py += U(462);
+    }
 }
 
 /* SGPU_BOARD_TRACE=1 (tests): what is shown and where one can click, a line whenever it changes */
@@ -1195,7 +1389,7 @@ static void trace(void)
     if (on < 0) { const char* e = getenv("SGPU_BOARD_TRACE"); on = e && e[0] == '1'; }
     if (!on) return;
     int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"areas\":[",
-                     B.talk ? 3 : B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL));
+                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing + B.in_talk, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL));
     for (int i = 0; i < B.areas && n < (int)sizeof s - 80; i++) n += snprintf(s + n, sizeof s - (size_t)n, "%s[%d,%d,%ld,%ld]", i ? "," : "", B.area[i].what, B.area[i].n, (B.area[i].r.left + B.area[i].r.right) / 2, (B.area[i].r.top + B.area[i].r.bottom) / 2);
     snprintf(s + n, sizeof s - (size_t)n, "]}");
     if (!strcmp(s, last)) return;
@@ -1213,236 +1407,118 @@ static void paint(HWND h, HDC to)
     HGDIOBJ was = SelectObject(dc, bm), font = SelectObject(dc, B.font[0]);
     SetBkMode(dc, TRANSPARENT);
     B.areas = 0;
-    fill(dc, c, RGB(104, 78, 44));
-    RECT in = c;
-    InflateRect(&in, -U(3), -U(3));
-    fill(dc, in, RGB(8, 17, 26));
-    int m = U(34), top = U(96);
-    say(dc, 3, GOLD, box(m, U(22), c.right - 2 * m, U(56)), "THE BOARD", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    push_button(dc, box(c.right - m - U(230), U(28), U(230), U(44)), 2, B.done ? "Look again" : "Close (F7)", !B.done);
-    {
-        int n = unseen();
-        char s[60];
-        if (n) snprintf(s, sizeof s, "Taskmaster  %d", n); else snprintf(s, sizeof s, "Taskmaster");
-        if (!B.talk) push_button(dc, box(c.right - m - U(480), U(28), U(236), U(44)), 40, s, n > 0);
-    }
-    if (B.done || B.waiting) {
-        char who[200] = "Waiting for ";
-        int n = 0;
-        uint32_t mine = 0;
-        role(&mine);
-        for (uint32_t s = 0; s < 8; s++) if (B.waiting >> s & 1 && s != mine) { char name[40]; me(name, sizeof name, s); snprintf(who + strlen(who), sizeof who - strlen(who), "%s%s", n++ ? ", " : "", name); }
-        if (n && B.done) say(dc, 0, DIM, box(m + U(820), U(70), c.right - 2 * m - U(820), U(26)), who, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
-    }
-    char own[40];
+    fill(dc, c, RGB(0, 0, 0));
+    cut(dc, box(U(20), U(20), U(1880), U(1040)), U(18), GROUND, EDGE, U(3));
+    cut(dc, box(U(27), U(27), U(1866), U(1026)), U(16), NONE, RGB(58, 46, 30), 1);
+    char own[40], s[700] = "";
     uint32_t seat = 0;
     role(&seat);
     me(own, sizeof own, seat);
-    /* somebody else is writing: what, live, as far as it goes on a line (its end). All of it stands on the page they are on */
-    for (uint32_t s = 0, line = 0; s < 8 && line < 2; s++) {
-        if (s == seat || !B.writes[s] || now_s() - B.writes[s] > 5) continue;
-        char name[40], says[400];
-        const char* w = B.live[s].text;
-        size_t n = strlen(w);
-        bool cut = n > 70;
-        if (cut) { w += n - 70; while (((uint8_t)*w & 0xC0) == 0x80) w++; }
-        me(name, sizeof name, s);
-        snprintf(says, sizeof says, "%s is writing%s%s%s", name, n ? ": " : "...", cut ? "..." : "", w);
-        for (char* p = says; *p; p++) if (*p == '\n') *p = ' ';
-        say(dc, 0, GOLD, box(m + U(250), U(34) + (int)line++ * U(24), U(980), U(26)), says, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
     bool asked = B.ask >= 0 && B.ask < B.questions, task_open = B.open >= 0 && B.open < B.tasks;
-    if (B.talk) talk_page(dc, c, m, top);
-    else if ((asked || task_open) && is_large()) {
+    int left = U(700);
+    push_button(dc, box(U(1700), U(46), U(170), U(42)), 2, 0, B.done ? "Look again" : "Close   F7", false);
+    if ((asked || task_open) && is_large()) {
         /* a picture as large as the board: the other one takes its place at a click, so that one sees what is different */
         int k = B.large - 1;
-        push_button(dc, box(m, top + U(8), U(150), U(40)), 11, "\xE2\x86\x90 Back", false);
-        if (B.picture[!k]) push_button(dc, box(m + U(170), top + U(8), U(330), U(40)), 12, k ? "Now  (show how it was)" : "Before  (show it now)", true);
-        draw_picture(dc, k, box(m, top + U(62), c.right - 2 * m, c.bottom - m - top - U(62)), NULL, 11);
-    } else if (asked) question_page(dc, c, m, top, own);
-    else if (B.list) question_list(dc, c, m, top, own);
-    else if (!task_open) {
-        /* what is asked, and three columns */
-        top += question_strip(dc, c, m, top, own);
-        top += people_row(dc, m, top);
-        static const char* const HEAD[3] = { "In progress", "In review", "Finished" };
-        int w = (c.right - 2 * m - 2 * U(22)) / 3;
-        for (int k = 0; k < 3; k++) {
-            static int order[TASKS];
-            int x = m + k * (w + U(22)), waiting, n = in_column(k, order, &waiting), high = U(86), end = c.bottom - m;
-            char head[80];
-            if (k == REVIEW && waiting != n) snprintf(head, sizeof head, "%s  %d, %d wait for a word", HEAD[k], n, waiting); else snprintf(head, sizeof head, "%s  %d", HEAD[k], n);
-            limit(k, n * (high + U(10)) - (end - top - U(50)));
-            int y = top + U(50) - gone_up(k);
-            fill(dc, box(x, top, w, end - top), RGB(13, 25, 36));
-            HRGN clip = CreateRectRgn(x, top + U(46), x + w, end);
-            SelectClipRgn(dc, clip);
-            for (int at = 0; at < n; at++) {
-                int i = order[at];
-                const task* t = &B.t[i];
-                bool pale = k == REVIEW && at >= waiting;
-                RECT r = box(x + U(10), y, w - U(20), high);
-                y += high + U(10);
-                if (r.bottom < top + U(46) || r.top > end) continue;
-                bool hot = B.hot == 1000 + i || (k == DONE && B.hot == 8000 + i);
-                fill(dc, r, hot ? RGB(36, 54, 70) : pale ? RGB(16, 29, 41) : RGB(22, 38, 52));
-                COLORREF own_color = color_of(t->person);
-                fill(dc, box(r.left, r.top, U(8), high), pale ? RGB(GetRValue(own_color) / 2, GetGValue(own_color) / 2, GetBValue(own_color) / 2) : own_color);
-                RECT seen, part = { x, top + U(46), x + w, end }, off = box(r.right - U(106), r.top + U(46), U(94), U(30));
-                if (k == DONE) {
-                    say(dc, 0, B.hot == 8000 + i ? TURN : DIM, off, "Remove", DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-                    if (IntersectRect(&seen, &off, &part)) spot(seen, 8, i);
-                }
-                say(dc, 1, pale ? DIM : INK, box(r.left + U(20), r.top + U(10), w - U(50), U(32)), t->title, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                char line[260];
-                snprintf(line, sizeof line, "%s%s%s", t->chat[0] ? "made by " : "", t->chat, t->prio == 2 ? t->chat[0] ? ", high priority" : "high priority" : "");
-                int wide = w - U(48) - (k == DONE ? U(100) : 0);
-                if (k == REVIEW) {
-                    int right = r.right - U(12);
-                    for (int a = B.answers - 1; a >= 0; a--) if (!strcmp(B.a[a].task, t->id) && B.a[a].round == t->round) {
-                        char v[64];
-                        snprintf(v, sizeof v, "%s %s", B.a[a].good ? "\xE2\x9C\x93" : "\xE2\x9C\x97", B.a[a].player);
-                        RECT q = { 0, 0, 0, 0 };
-                        say(dc, 0, 0, q, v, DT_CALCRECT | DT_SINGLELINE);
-                        wchar_t vw[64];
-                        MultiByteToWideChar(CP_UTF8, 0, v, -1, vw, 64);
-                        SelectObject(dc, B.font[0]);
-                        DrawTextW(dc, vw, -1, &q, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-                        say(dc, 0, B.a[a].good ? GOOD : TURN, box(right - q.right, r.top + U(48), q.right + U(4), U(28)), v, DT_LEFT | DT_SINGLELINE);
-                        right -= q.right + U(14);
-                    }
-                    wide = right - r.left - U(26);
-                }
-                int from = r.left + U(20), stop = from + wide;
-                if (unsent(t->id)) from += say_on(dc, 0, TURN, box(from, r.top + U(48), stop - from, U(28)), "not sent yet") + U(14);
-                if (t->person >= 0 && from < stop) from += say_on(dc, 0, pale ? DIM : own_color, box(from, r.top + U(48), stop - from, U(28)), B.who[t->person].name) + U(14);
-                if (from < stop) say(dc, 0, DIM, box(from, r.top + U(48), stop - from, U(28)), line, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                if (IntersectRect(&seen, &r, &part)) spot(seen, 1, i);
-            }
-            SelectClipRgn(dc, NULL);
-            DeleteObject(clip);
-            say(dc, 2, k == REVIEW ? GOLD : INK, box(x + U(16), top + U(6), w - U(32), U(38)), head, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-            if (k == DONE && n) {
-                bool ask = B.sure && now_s() - B.sure < 5;
-                RECT all = box(x + w - U(216), top + U(6), U(200), U(38));
-                say(dc, 0, ask || B.hot == 9000 ? TURN : DIM, all, ask ? "Click again: remove all" : "Remove all", DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
-                spot(all, 9, 0);
-            }
+        push_button(dc, box(U(52), U(46), U(140), U(42)), 11, 0, "Back", false);
+        if (B.picture[!k]) push_button(dc, box(U(208), U(46), U(330), U(42)), 12, 0, k ? "Now: show how it was" : "Before: show it now", true);
+        draw_picture(dc, k, box(U(52), U(110), U(1816), U(926)), 11);
+    } else if (asked || task_open) one_page(dc, own);
+    else {
+        say(dc, CAPS34, GOLD, box(U(52), U(42), U(300), U(50)), "THE BOARD", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        /* whose: everybody's, or one person's, with how many of theirs wait for a word */
+        int x = U(330);
+        for (int i = -1; B.people > 1 && i < B.people; i++) {
+            int waiting = 0, any = 0;
+            for (int k = 0; k < B.tasks; k++) if (i < 0 || B.t[k].person == i) { any++; waiting += column(&B.t[k]) == REVIEW && !answered(&B.t[k]); }
+            if (!any) continue;
+            bool on = i < 0 ? !B.page.who[0] : !_stricmp(B.page.who, B.who[i].key), hot = B.hot == 30001 + i;
+            if (waiting) snprintf(s, sizeof s, "%s  %d", i < 0 ? "Everybody" : B.who[i].name, waiting); else snprintf(s, sizeof s, "%s", i < 0 ? "Everybody" : B.who[i].name);
+            RECT r = box(x, U(48), wide_of(dc, TEXT21, s) + U(36), U(37));
+            cut(dc, r, U(7), on || hot ? CARDHOT : PALE, on ? GOLD : LINES, U(on ? 2 : 1));
+            say(dc, TEXT21, i < 0 ? INK : color_of(i), r, s, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            spot(r, 30, i + 1);
+            x = r.right + U(12);
         }
-        if (B.why[0] || !B.tasks) say(dc, 0, B.why[0] ? TURN : DIM, box(m, c.bottom - U(30), c.right - 2 * m, U(26)), B.why[0] ? B.why : "Asking the host for the tasks...", DT_LEFT | DT_SINGLELINE);
-    } else {
-        /* one task */
-        const task* t = &B.t[B.open];
-        uint32_t slot = 0;
-        int x = m, w = c.right - 2 * m, left = B.picture[0] || B.picture[1] ? w * 52 / 100 : w, y = top + U(8);
-        role(&slot);
-        push_button(dc, box(x, y, U(150), U(40)), 3, "\xE2\x86\x90 All tasks", false);
-        static const char* const NOW[3] = { "in progress", "in review: try it, then say how it is", "done" };
-        char line[400];
-        snprintf(line, sizeof line, "%s%s   %s%s", t->chat[0] ? "made by " : "", t->chat, NOW[t->state], t->prio == 2 ? "   high priority" : "");
-        int from = x + U(170);
-        if (t->person >= 0) from += say_on(dc, 1, color_of(t->person), box(from, y + U(4), U(300), U(36)), B.who[t->person].name) + U(18);
-        say(dc, 0, DIM, box(from, y, x + w - from, U(40)), line, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        y += U(60);
-        y += say(dc, 3, INK, box(x, y, left - U(20), U(140)), t->title, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS) + U(12);
-        y += say(dc, 2, RGB(200, 204, 200), box(x, y, left - U(20), U(230)), t->text, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS) + U(24);
-        if (B.picture[0] || B.picture[1]) {
-            /* with both one over the other, so that each is as wide as its column */
-            int room = c.bottom - m - (top + U(68)), both = B.picture[0] && B.picture[1];
-            for (int k = 0, n = 0; k < 2; k++) if (B.picture[k]) draw_picture(dc, k, box(x + left, top + U(68) + n++ * (room + U(16)) / 2, w - left, both ? (room - U(16)) / 2 : room), both || k ? (k ? "Now" : "Before") : NULL, 10);
-        }
-        char mine[40];
-        me(mine, sizeof mine, slot);
-        y += written(dc, x, y, left - U(20));
-        for (int i = B.answers - 1; i >= 0 && y < c.bottom - U(350); i--) {
-            const answer* a = &B.a[i];
-            if (strcmp(a->task, t->id)) continue;
-            snprintf(line, sizeof line, "%s %s: %s%s", a->good ? "\xE2\x9C\x93" : "\xE2\x9C\x97", a->player, a->good ? "good" : "needs changes", a->round != t->round ? "   (before the last changes)" : "");
-            say(dc, 1, a->round != t->round ? DIM : a->good ? GOOD : TURN, box(x, y, left - U(20), U(32)), line, DT_LEFT | DT_SINGLELINE);
-            y += U(32);
-            if (a->text[0]) y += say(dc, 0, INK, box(x + U(26), y, left - U(46), U(120)), a->text, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
-            y += U(10);
-        }
-        int low = c.bottom - m;
-        bool there = false;             /* (the host's list says whether it arrived) */
-        for (int i = 0; i < B.answers; i++) there |= !strcmp(B.a[i].task, t->id) && B.a[i].round == t->round && !strcmp(B.a[i].player, mine);
-        if (t->state == REVIEW && finished(t)) {
-            push_button(dc, box(x, low - U(56), U(130), U(56)), 3, "\xE2\x86\x90 Back", false);
-            say(dc, 1, GOOD, box(x + U(150), low - U(56), left - U(170), U(56)), "Finished \xE2\x9C\x93", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        } else if (t->state == REVIEW) {
-            bool rest = unsent(t->id);
-            const answer* own_word = answer_of(t, mine);
-            int at = x;
-            if (B.writing) {
-                say(dc, 0, DIM, box(x, low - U(296), left - U(20), U(28)), "What should be different?", DT_LEFT | DT_SINGLELINE);
-                push_button(dc, box(at, low - U(56), U(210), U(56)), 6, "Send answer", true); at += U(226);
-                push_button(dc, box(at, low - U(56), U(370), U(56)), 7, B.with_shot ? "With a picture of this moment: yes" : "With a picture of this moment: no", false); at += U(386);
-            } else {
-                /* (one's own good, and somebody's word is missing: it can still be taken back) */
-                bool said_good = own_word && own_word->good && missing(t, NULL, 0);
-                push_button(dc, box(at, low - U(56), U(210), U(56)), 4, said_good ? "Take good back" : "Good", !said_good); at += U(226);
-                push_button(dc, box(at, low - U(56), U(250), U(56)), 5, rest ? "Go on writing..." : "Needs changes...", false); at += U(266);
-            }
-            push_button(dc, box(at, low - U(56), U(130), U(56)), 3, "\xE2\x86\x90 Back", false); at += U(150);
-            status(dc, box(at, low - U(56), x + left - U(20) - at, U(56)), rest || B.writing, there, "");
-            /* over the buttons: whose word is still missing */
-            if (!B.writing) {
-                char who[200], word[400] = "";
-                int n = missing(t, who, sizeof who);
-                for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) snprintf(word + strlen(word), sizeof word - strlen(word), "%s%s: %s", word[0] ? ", " : "", B.a[i].player, B.a[i].good ? "good" : "needs changes");
-                if (word[0] && n) snprintf(word + strlen(word), sizeof word - strlen(word), "   \xE2\x80\x94   waiting for %s", who);
-                if (word[0]) say(dc, 1, to_change(t) ? TURN : GOLD, box(x, low - U(98), left - U(20), U(34)), word, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-            }
-        }
+        left = x + U(20);
+        columns(dc, own);
+        talk_column(dc);
+        if (B.why[0] || !B.tasks) say(dc, TEXT17, B.why[0] ? TURN : DIM, box(U(52), U(1033), U(1480), U(18)), B.why[0] ? B.why : "Asking the host for the tasks...", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     }
+    /* what the others do just now */
+    s[0] = 0;
+    if (B.done) for (uint32_t k = 0; k < 8; k++) if (B.waiting >> k & 1 && k != seat) { char name[40]; me(name, sizeof name, k); snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", s[0] ? ", " : "Waiting for ", name); }
+    for (uint32_t k = 0; !s[0] && k < 8; k++) if (k != seat && B.writes[k] && now_s() - B.writes[k] < 5) {
+        char name[40];
+        const char* w = B.live[k].text;
+        size_t n = strlen(w);
+        bool cut_off = n > 60;
+        if (cut_off) { w += n - 60; while (((uint8_t)*w & 0xC0) == 0x80) w++; }
+        me(name, sizeof name, k);
+        snprintf(s, sizeof s, "%s is writing%s%s%s", name, n ? ": " : "...", cut_off ? "..." : "", w);
+        for (char* p = s; *p; p++) if (*p == '\n') *p = ' ';
+    }
+    if (s[0]) say(dc, TEXT20, GOLD, box(left, U(48), U(1680) - left, U(38)), s, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     trace();
     BitBlt(to, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
     SelectObject(dc, font); SelectObject(dc, was);
     DeleteObject(bm); DeleteDC(dc);
+    /* the field goes with what it stands on, and isn't there when that has gone out of sight */
+    if (B.edit) {
+        RECT now, at = B.edit_at;
+        bool seen = at.right > at.left && (B.in_talk || (at.top >= U(108) && at.bottom <= U(1024)));
+        GetWindowRect(B.edit, &now);
+        MapWindowPoints(NULL, h, (POINT*)&now, 2);
+        if (seen && memcmp(&now, &at, sizeof now)) SetWindowPos(B.edit, NULL, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (seen != (IsWindowVisible(B.edit) != 0)) ShowWindow(B.edit, seen ? SW_SHOWNA : SW_HIDE);
+    }
 }
 
 static LRESULT CALLBACK edit_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (m == WM_KEYDOWN && (w == VK_ESCAPE || w == VK_F7)) return SendMessageW(GetParent(h), m, w, l);
     if (m == WM_KEYDOWN && w == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
-    if (B.talk && (m == WM_KEYDOWN || m == WM_CHAR) && w == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) { if (m == WM_KEYDOWN) PostMessageW(GetParent(h), WM_APP + 1, 0, 0); return 0; }      /* (Enter sends; with Shift a new line) */
+    if (B.in_talk && (m == WM_KEYDOWN || m == WM_CHAR) && w == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) { if (m == WM_KEYDOWN) PostMessageW(GetParent(h), WM_APP + 1, 0, 0); return 0; }      /* (Enter sends; with Shift a new line) */
     if (m == WM_CHAR && (w == 27 || w == 1 || w == 127)) return 0;
     return CallWindowProcW(B.edit_proc, h, m, w, l);
 }
 
 /* the field goes, what stands in it is kept. again: it comes back by itself with the page (somebody else turned it) */
+static const char* edit_item(void) { return B.in_talk ? "#talk" : B.item; }
 static void put_by(bool again)
 {
-    B.writing = false;
-    if (!B.edit) return;
-    draft* d = draft_of(B.item, true);
-    if (d) { GetWindowTextW(B.edit, d->text, 1200); d->open = again && d->text[0]; }
-    bool had = GetFocus() == B.edit;
-    DestroyWindow(B.edit);
-    B.edit = NULL;
-    if (had && B.w) SetFocus(B.w);
+    if (B.edit) {
+        draft* d = draft_of(edit_item(), true);
+        if (d) { GetWindowTextW(B.edit, d->text, 1200); d->open = again && d->text[0]; }
+        bool had = GetFocus() == B.edit;
+        DestroyWindow(B.edit);
+        B.edit = NULL;
+        if (had && B.w) SetFocus(B.w);
+    }
+    B.writing = B.in_talk = false;
 }
 
-static void write_field(bool on)
+/* the field, on the opened page or under the talk. Where it stands says the painting (edit_at) */
+static void write_field(bool talk)
 {
-    put_by(on);
-    draft* d = on && B.w ? draft_of(B.item, true) : NULL;
-    if (d) {
-        RECT c;
-        GetClientRect(B.w, &c);
-        int m = U(34), w = c.right - 2 * m;
-        B.writing = true;
-        d->open = false;
-        B.edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, m, c.bottom - m - U(262), (B.picture[0] || B.picture[1] ? w * 52 / 100 : w) - U(20), U(190), B.w, NULL, GetModuleHandleW(NULL), NULL);
-        if (B.edit) {
-            B.edit_proc = (WNDPROC)SetWindowLongPtrW(B.edit, GWLP_WNDPROC, (LONG_PTR)edit_proc);
-            SendMessageW(B.edit, WM_SETFONT, (WPARAM)B.font[2], FALSE); SendMessageW(B.edit, EM_SETLIMITTEXT, 1100, 0); SetWindowTextW(B.edit, d->text); SendMessageW(B.edit, EM_SETSEL, 1100, 1100);
-            /* (the keyboard is ours only while the game's window is in front) */
-            HWND front = GetForegroundWindow();
-            if (front == B.w || front == B.owner) SetFocus(B.edit);
-        }
+    put_by(false);
+    if (!B.w || (!talk && !B.item[0])) return;
+    B.in_talk = talk;
+    draft* d = draft_of(edit_item(), true);
+    if (!d) { B.in_talk = false; return; }
+    B.writing = true;
+    d->open = false;
+    B.edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 0, 0, U(300), U(100), B.w, NULL, GetModuleHandleW(NULL), NULL);
+    if (B.edit) {
+        B.edit_proc = (WNDPROC)SetWindowLongPtrW(B.edit, GWLP_WNDPROC, (LONG_PTR)edit_proc);
+        SendMessageW(B.edit, WM_SETFONT, (WPARAM)B.font[talk ? TEXT20 : TEXT21], FALSE); SendMessageW(B.edit, EM_SETLIMITTEXT, 1100, 0); SetWindowTextW(B.edit, d->text); SendMessageW(B.edit, EM_SETSEL, 1100, 1100);
+        InvalidateRect(B.w, NULL, FALSE);
+        UpdateWindow(B.w);              /* (now it has its place) */
+        /* (the keyboard is ours only while the game's window is in front) */
+        HWND front = GetForegroundWindow();
+        if (front == B.w || front == B.owner) SetFocus(B.edit);
     }
-    if (B.w) InvalidateRect(B.w, NULL, FALSE);
+    InvalidateRect(B.w, NULL, FALSE);
 }
 /* (an answer may only come through the host: the draft stays until its list has it) */
 static void sent(void)
@@ -1453,58 +1529,50 @@ static void sent(void)
     if (role(NULL) != 2 && !B.why[0]) B.arrived = now_s();
     if (B.w) { SetFocus(B.w); InvalidateRect(B.w, NULL, FALSE); }
 }
-/* one's word about a task: good, or what stands in the field */
-static void my_word(bool good)
-{
-    char text[2400] = "";
-    wchar_t w[1200] = L"";
-    if (B.open < 0 || B.open >= B.tasks) return;
-    const task* k = &B.t[B.open];
-    if (!good && B.edit) GetWindowTextW(B.edit, w, 1200);
-    plain(w, text, sizeof text);
-    bool shot = !good && B.with_shot && B.shot_len;
-    uint32_t slot = 0;
-    draft_of(B.item, true);
-    if (role(&slot) == 2) {
-        cJSON* j = cJSON_CreateObject();
-        cJSON_AddStringToObject(j, "task", k->id); cJSON_AddNumberToObject(j, "round", k->round); cJSON_AddBoolToObject(j, "good", good); cJSON_AddStringToObject(j, "text", text);
-        char* s = cJSON_PrintUnformatted(j);
-        /* (the picture first: the host puts the two together) */
-        if (shot) post(0, M_SHOT, k->id, strlen(k->id) + 1, B.shot, B.shot_len);
-        if (s) post(0, M_ANSWER, s, strlen(s) + 1, NULL, 0);
-        free(s);
-        cJSON_Delete(j);
-    } else { B.why[0] = 0; judge(k->id, k->round, slot, good, text, shot ? B.shot : NULL, shot ? B.shot_len : 0); }
-    sent();
-}
-
-/* an option is only marked (picked once more: not any more), "Send answer" sends it with the words */
+/* an answer is only marked (picked once more: not any more); "Send answer" sends it with the words */
 static void pick(int n)
 {
-    if (B.ask < 0 || B.ask >= B.questions || n < 0 || n >= B.q[B.ask].options) return;
-    draft* d = draft_of(B.item, true);
+    const char* id = NULL;
+    if (B.ask >= 0 && n >= 0 && n < B.q[B.ask].options) id = B.q[B.ask].o[n].id; else if (B.open >= 0 && n >= 0 && n < 2) id = n ? "change" : "good";
+    draft* d = id ? draft_of(B.item, true) : NULL;
     if (!d) return;
     d->sent = false;
-    if (!strcmp(d->option, B.q[B.ask].o[n].id)) d->option[0] = 0; else snprintf(d->option, sizeof d->option, "%s", B.q[B.ask].o[n].id);
+    if (!strcmp(d->option, id)) d->option[0] = 0; else snprintf(d->option, sizeof d->option, "%s", id);
 }
-static void my_reply(void)
+static void send_answer(void)
 {
-    if (B.ask < 0 || B.ask >= B.questions) return;
-    char id[48], text[1200] = "";
-    snprintf(id, sizeof id, "%s", B.q[B.ask].id);
-    draft* d = draft_of(B.item, true);
+    char id[48], text[2400] = "", option[48];
+    draft* d = B.ask >= 0 || B.open >= 0 ? draft_of(B.item, true) : NULL;
     uint32_t slot = 0;
     if (!d) return;
-    if (B.edit) GetWindowTextW(B.edit, d->text, 1200);
+    if (B.edit && !B.in_talk) GetWindowTextW(B.edit, d->text, 1200);
     plain(d->text, text, sizeof text);
-    if (role(&slot) == 2) {
-        cJSON* j = cJSON_CreateObject();
-        cJSON_AddStringToObject(j, "question", id); cJSON_AddStringToObject(j, "option", d->option); cJSON_AddStringToObject(j, "text", text);
-        char* s = cJSON_PrintUnformatted(j);
-        if (s) post(0, M_REPLY, s, strlen(s) + 1, NULL, 0);
-        free(s);
-        cJSON_Delete(j);
-    } else reply_to(id, slot, d->option, text);
+    bool guest = role(&slot) == 2;
+    /* (words about a task and nothing marked: something should be different) */
+    if (B.open >= 0 && !d->option[0] && text[0]) snprintf(d->option, sizeof d->option, "change");
+    snprintf(option, sizeof option, "%s", d->option);
+    cJSON* j = cJSON_CreateObject();
+    B.why[0] = 0;
+    if (B.open >= 0) {
+        const task* k = &B.t[B.open];
+        int round = k->round, verdict = !option[0] ? -1 : !strcmp(option, "good");
+        bool shot = verdict == 0 && B.with_shot && B.shot_len;
+        snprintf(id, sizeof id, "%s", k->id);
+        cJSON_AddStringToObject(j, "task", id); cJSON_AddNumberToObject(j, "round", round); cJSON_AddBoolToObject(j, "good", verdict == 1); cJSON_AddBoolToObject(j, "none", verdict < 0); cJSON_AddStringToObject(j, "text", text);
+        /* (the picture first: the host puts the two together) */
+        if (guest && shot) post(0, M_SHOT, id, strlen(id) + 1, B.shot, B.shot_len);
+        if (!guest) judge(id, round, slot, verdict, text, shot ? B.shot : NULL, shot ? B.shot_len : 0);
+    } else {
+        snprintf(id, sizeof id, "%s", B.q[B.ask].id);
+        text[1190] = 0;
+        for (int n = 1189; n > 1180 && ((uint8_t)text[n] & 0xC0) == 0x80 && strlen(text) == 1190; n--) text[n] = 0;
+        cJSON_AddStringToObject(j, "question", id); cJSON_AddStringToObject(j, "option", option); cJSON_AddStringToObject(j, "text", text);
+        if (!guest) reply_to(id, slot, option, text);
+    }
+    char* s = guest ? cJSON_PrintUnformatted(j) : NULL;
+    if (s) post(0, B.open >= 0 ? M_ANSWER : M_REPLY, s, strlen(s) + 1, NULL, 0);
+    free(s);
+    cJSON_Delete(j);
     sent();
 }
 /* what stands in the field goes to whoever keeps the tasks */
@@ -1513,31 +1581,26 @@ static void my_say(void)
     char text[2400] = "";
     wchar_t w[1200] = L"";
     uint32_t slot = 0;
-    if (!B.edit) return;
+    if (!B.edit || !B.in_talk) return;
     GetWindowTextW(B.edit, w, 1200);
     plain(w, text, sizeof text);
     if (!text[0]) return;
     if (role(&slot) == 2) post(0, M_SAY, text, strlen(text) + 1, NULL, 0); else take_say(slot, text);
     if (B.why[0]) return;
-    put_by(false);
-    draft* d = draft_of(B.item, false);
+    /* (the field stays: whoever talks says more than one thing) */
+    SetWindowTextW(B.edit, L"");
+    draft* d = draft_of("#talk", false);
     if (d) memset(d, 0, sizeof *d);
     if (B.page.scroll[5]) { page p = B.page; p.scroll[5] = 0; go(p); }
 }
 /* guest: the host's list came. What we sent is in it: the draft has done its work */
 static void come_back(void)
 {
-    char who[40];
-    uint32_t slot = 0;
-    role(&slot);
-    me(who, sizeof who, slot);
     for (int i = 0; B.drafts && i < DRAFTS; i++) {
         draft* d = &B.drafts[i];
-        bool there = false;
-        if (!d->of[0] || !d->sent) continue;
-        if (d->of[0] == '?') there = !unsent(d->of);
-        else for (int k = 0; k < B.tasks; k++) if (!strcmp(B.t[k].id, d->of)) for (int a = 0; a < B.answers; a++) there |= !strcmp(B.a[a].task, d->of) && B.a[a].round == B.t[k].round && !strcmp(B.a[a].player, who);
-        if (there) { memset(d, 0, sizeof *d); B.arrived = now_s(); }
+        if (!d->of[0] || !d->sent || unsent(d->of)) continue;
+        memset(d, 0, sizeof *d);
+        B.arrived = now_s();
     }
 }
 
@@ -1552,11 +1615,10 @@ static void settle(void)
     if (p->kind == 1) { for (int i = 0; i < B.tasks; i++) if (!strcmp(B.t[i].id, p->id)) B.open = i; }
     else if (p->kind == 2) { for (int i = 0; i < B.questions; i++) if (!strcmp(B.q[i].id, p->id)) B.ask = i; }
     if (B.open >= 0) snprintf(item, sizeof item, "%.47s", p->id); else if (B.ask >= 0) snprintf(item, sizeof item, "?%.47s", p->id);
-    B.talk = p->kind == 3;
-    if (B.talk) snprintf(item, sizeof item, "#talk");
-    B.list = p->list != 0; B.closed = p->closed != 0;
+    B.closed = p->closed != 0;
     if (strcmp(item, B.item)) {
         put_by(true);
+        if (!item[0]) B.talk_since = now_s();
         no_pictures();
         snprintf(B.item, sizeof B.item, "%s", item);
         B.sent = false; B.with_shot = true; B.limit[4] = 1 << 28;
@@ -1573,7 +1635,7 @@ static void settle(void)
     }
     B.large = item[0] ? p->large : 0;
     if (B.large) put_by(true);
-    else if (item[0] && !B.edit && B.w && B.shown) { const draft* d = draft_of(item, false); if (d && d->open) write_field(true); }
+    else if (!B.edit && B.w && B.shown) { const draft* d = draft_of(item[0] ? item : "#talk", false); if (d && d->open) write_field(!item[0]); }
     if (B.w) InvalidateRect(B.w, NULL, FALSE);
 }
 
@@ -1595,7 +1657,7 @@ static bool page_of(const char* s, page* p, uint32_t* by, uint32_t* no)
     if (!o) return false;
     const cJSON* pause = cJSON_GetObjectItemCaseSensitive(o, "pause"), *up = cJSON_GetObjectItemCaseSensitive(o, "scroll");
     p->pause = cJSON_IsNumber(pause) && pause->valuedouble > 0 ? (uint32_t)pause->valuedouble : 0;
-    p->kind = number(o, "kind", 3); p->list = number(o, "list", 1); p->closed = number(o, "closed", 1); p->large = number(o, "large", 2);
+    p->kind = number(o, "kind", 2); p->list = number(o, "list", 1); p->closed = number(o, "closed", 1); p->large = number(o, "large", 2);
     for (int i = 0; i < 6; i++) { const cJSON* v = cJSON_GetArrayItem(up, i); p->scroll[i] = cJSON_IsNumber(v) && v->valuedouble > 0 ? v->valuedouble < 5000 ? (int)v->valuedouble : 5000 : 0; }
     text_of(o, "id", p->id, sizeof p->id); text_of(o, "who", p->who, sizeof p->who);
     *by = (uint32_t)number(o, "by", 255); *no = (uint32_t)number(o, "no", 1 << 30);
@@ -1623,14 +1685,14 @@ static void go_large(int large) { page p = B.page; p.large = large; go(p); }
 static bool go_back(void)
 {
     page p = B.page;
-    if (is_large()) p.large = 0; else if (B.ask >= 0 || B.open >= 0 || B.talk) { p.kind = 0; p.large = 0; p.id[0] = 0; } else if (B.list) p.list = 0; else return false;
+    if (is_large()) p.large = 0; else if (B.ask >= 0 || B.open >= 0) { p.kind = 0; p.large = 0; p.id[0] = 0; } else return false;
     go(p);
     return true;
 }
 static void go_up(int k, int steps)
 {
     page p = B.page;
-    int step = U(STEP[k]), most = step > 0 ? (B.limit[k] + step - 1) / step : 0, from = p.scroll[k] < most ? p.scroll[k] : most, to = from + steps;
+    int step = k < 4 ? 1 : U(STEP[k]), most = step > 0 ? (B.limit[k] + step - 1) / step : 0, from = p.scroll[k] < most ? p.scroll[k] : most, to = from + steps;
     if (to > most) to = most;
     if (to < 0) to = 0;
     if (to == from) return;
@@ -1657,33 +1719,33 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         RECT c;
         ScreenToClient(h, &p);
         GetClientRect(h, &c);
-        int k = c.right ? p.x * 3 / c.right : 0, steps;
+        int k = p.x < U(52) ? 0 : (p.x - U(52)) / (U(372) > 0 ? U(372) : 1), steps;
         B.wheel += (short)HIWORD(w);
         steps = B.wheel / 120;
         B.wheel -= steps * 120;
         if (!steps || is_large()) return 0;
-        if (B.talk) go_up(5, 3 * steps); else if (B.ask >= 0) go_up(4, -3 * steps); else if (B.list) go_up(3, -steps); else if (B.open < 0 && k >= 0 && k < 3) go_up(k, -steps);
+        if (B.ask >= 0 || B.open >= 0) go_up(4, -3 * steps); else if (p.x >= U(1538)) go_up(5, 3 * steps); else if (k < 4) go_up(k, -steps);
         return 0;
     }
     case WM_LBUTTONUP:
-        for (int i = 0; i < B.areas; i++) {
+        for (int i = B.areas - 1; i >= 0; i--) {      /* (what was painted last lies on top) */
             if (!PtInRect(&B.area[i].r, p)) continue;
             int what = B.area[i].what, n = B.area[i].n;
             if (what == 9) { if (B.sure && now_s() - B.sure < 5) { B.sure = 0; remove_tasks(-1); } else B.sure = now_s(); InvalidateRect(h, NULL, FALSE); break; }
             B.sure = 0;
-            if (what == 8) remove_tasks(n); else if (what == 1) open_item(1, B.t[n].id); else if (what == 2) closing(); else if (what == 3 || what == 11 || what == 22) go_back(); else if (what == 4) my_word(true);
-            else if (what == 5 || what == 24) write_field(true); else if (what == 6) my_word(false); else if (what == 7) B.with_shot = !B.with_shot; else if (what == 10) go_large(1 + n); else if (what == 12) go_large(3 - B.large);
-            else if (what == 20) open_item(2, B.q[n].id); else if (what == 21) { page to = B.page; to.list = 1; to.scroll[3] = 0; go(to); } else if (what == 26) { page to = B.page; to.closed = !to.closed; go(to); }
-            else if (what == 23) pick(n); else if (what == 25) my_reply(); else if (what == 27) { char own[40]; uint32_t slot = 0; role(&slot); me(own, sizeof own, slot); n = next_question(own); if (n >= 0) open_item(2, B.q[n].id); }
-            else if (what == 40) { page to = B.page; to.kind = 3; to.large = 0; to.scroll[5] = 0; to.id[0] = 0; go(to); } else if (what == 41) write_field(true); else if (what == 42) my_say();
-            else if (what == 30) { page to = B.page; snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = 0; go(to); }
+            if (what == 8) remove_tasks(n); else if (what == 1) open_item(1, B.t[n].id); else if (what == 2) closing(); else if (what == 3 || what == 11) go_back();
+            else if (what == 7) B.with_shot = !B.with_shot; else if (what == 10) go_large(1 + n); else if (what == 12) go_large(3 - B.large);
+            else if (what == 20) open_item(2, B.q[n].id); else if (what == 26) { page to = B.page; to.closed = !to.closed; go(to); }
+            else if (what == 23) pick(n); else if (what == 24 || what == 41) write_field(what == 41); else if (what == 25) send_answer();
+            else if (what == 27) { char own[40]; uint32_t slot = 0; role(&slot); me(own, sizeof own, slot); bool q = B.ask >= 0; n = next_one(own); if (n >= 0) open_item(q ? 2 : 1, q ? B.q[n].id : B.t[n].id); }
+            else if (what == 30) { page to = B.page; snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = to.scroll[3] = 0; go(to); }
             InvalidateRect(h, NULL, FALSE);
             break;
         }
         return 0;
     case WM_KEYDOWN:
         if (l & (1 << 30)) return 0;
-        if (w == VK_ESCAPE && B.writing) write_field(false);
+        if (w == VK_ESCAPE && B.writing) { put_by(false); InvalidateRect(h, NULL, FALSE); }
         else if (w == VK_F7 || (w == VK_ESCAPE && !go_back())) closing();
         return 0;
     case WM_CLOSE: closing(); return 0;
@@ -1764,26 +1826,35 @@ static void edge_frame(HWND owner, bool board)
 static void place(HWND owner)
 {
     B.owner = owner;
+    static bool shaped;
     RECT c, now;
     POINT at = { 0, 0 };
     GetClientRect(owner, &c);
     ClientToScreen(owner, &at);
     if (c.bottom < 100) return;
     /* the same proportions on every screen, whatever its shape: 16 to 9, as large as fits */
-    int high = c.right * 9 / 16 < c.bottom ? c.right * 9 / 16 : c.bottom, h = high * 88 / 100, w = high * 167 / 100;
+    int high = c.right * 9 / 16 < c.bottom ? c.right * 9 / 16 : c.bottom, h = high, w = high * 16 / 9;
     int x = at.x + (c.right - w) / 2, y = at.y + (c.bottom - h) / 2;
     if (B.px != high) {
-        static const int size[4] = { 19, 24, 24, 38 }, weight[4] = { FW_NORMAL, FW_SEMIBOLD, FW_NORMAL, FW_SEMIBOLD };
+        static const struct { short size, kind; } FONT[FONTS_] = { { 34, 2 }, { 22, 2 }, { 20, 2 }, { 40, 1 }, { 22, 1 }, { 21, 1 }, { 19, 1 }, { 24, 0 }, { 21, 0 }, { 20, 0 }, { 17, 0 } };
         B.px = high;
-        for (int i = 0; i < 4; i++) { if (B.font[i]) DeleteObject(B.font[i]); int px = U(size[i]); B.font[i] = CreateFontW(-(px < 11 ? 11 : px), 0, 0, 0, weight[i], 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, i == 0 ? L"Segoe UI" : fb_face()); }
-        if (B.writing) write_field(true);
+        for (int i = 0; i < FONTS_; i++) { if (B.font[i]) DeleteObject(B.font[i]); int px = U(FONT[i].size); B.font[i] = CreateFontW(-(px < 9 ? 9 : px), 0, 0, 0, FONT[i].kind == 1 ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, fb_face_of(FONT[i].kind)); }
+        if (B.writing) write_field(B.in_talk);
         for (int i = 0; i < 6; i++) B.limit[i] = 1 << 28;
+        shaped = false;
     }
     if (!B.w) {
         static bool made;
         if (!made) { WNDCLASSW k = { .lpfnWndProc = proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuBoard", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) }; RegisterClassW(&k); made = true; }
         B.w = CreateWindowExW(WS_EX_TOOLWINDOW, L"SgpuBoard", L"Board", WS_POPUP | WS_CLIPCHILDREN, x, y, w, h, owner, NULL, GetModuleHandleW(NULL), NULL);
         if (!B.w) return;
+    }
+    if (!shaped) {
+        /* (its corners are cut, the game shows there) */
+        int x0 = U(20), y0 = U(20), x1 = U(1900) + 1, y1 = U(1060) + 1, k = U(18);
+        POINT p[8] = { { x0 + k, y0 }, { x1 - k, y0 }, { x1, y0 + k }, { x1, y1 - k }, { x1 - k, y1 }, { x0 + k, y1 }, { x0, y1 - k }, { x0, y0 + k } };
+        SetWindowRgn(B.w, CreatePolygonRgn(p, 8, WINDING), TRUE);
+        shaped = true;
     }
     GetWindowRect(B.w, &now);
     if (!B.shown || now.left != x || now.top != y || now.right - now.left != w || now.bottom - now.top != h) {
@@ -1936,7 +2007,8 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
         char id[48], text[2400];
         const cJSON* round = cJSON_GetObjectItemCaseSensitive(j, "round");
         text_of(j, "task", id, sizeof id); text_of(j, "text", text, sizeof text);
-        bool good = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "good")), with = shot[from].p && !strcmp(shot[from].task, id);
+        int good = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "none")) ? -1 : cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "good"));
+        bool with = shot[from].p && !strcmp(shot[from].task, id);
         judge(id, cJSON_IsNumber(round) ? round->valueint : 0, from, good, text, with ? shot[from].p : NULL, with ? shot[from].n : 0);
         free(shot[from].p);
         shot[from].p = NULL;
@@ -1951,18 +2023,18 @@ static void say_writing(void)
     static char text[sizeof B.own.text];
     text[0] = 0;
     if (B.writing && B.edit) { wchar_t w[1200] = L""; GetWindowTextW(B.edit, w, 1200); plain(w, text, sizeof text); }
-    bool news = B.writing != B.wrote || (B.writing && (strcmp(text, B.own.text) || strcmp(B.item, B.own.item)));
+    bool news = B.writing != B.wrote || (B.writing && (strcmp(text, B.own.text) || strcmp(edit_item(), B.own.item)));
     if (!news && (!B.writing || t - B.wrote_at < 2)) return;
     if (news && B.writing && B.wrote && t - B.wrote_at < 0.15) return;
     uint32_t slot = 0;
     int r = role(&slot);
     B.wrote = B.writing; B.wrote_at = t;
-    snprintf(B.own.item, sizeof B.own.item, "%s", B.item); memcpy(B.own.text, text, sizeof text);
+    snprintf(B.own.item, sizeof B.own.item, "%s", edit_item()); memcpy(B.own.text, text, sizeof text);
     if (!r) return;
     /* slot, whether, where, what */
     char m[2 + sizeof B.own.item + sizeof B.own.text];
     m[0] = (char)slot; m[1] = B.writing;
-    size_t n = 2 + (size_t)snprintf(m + 2, sizeof B.own.item, "%s", B.item) + 1;
+    size_t n = 2 + (size_t)snprintf(m + 2, sizeof B.own.item, "%s", edit_item()) + 1;
     n += (size_t)snprintf(m + n, sizeof B.own.text, "%s", text) + 1;
     post(r == 1 ? -1 : 0, M_WRITES, m, n, NULL, 0);
 }

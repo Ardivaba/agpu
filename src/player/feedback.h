@@ -27,6 +27,7 @@ char* fb_read(const wchar_t* name, size_t* n);                                  
 bool fb_write(const wchar_t* name, const void* bytes, size_t n);
 FILETIME fb_when(const wchar_t* name);                                          /* written last; 0: not there */
 const wchar_t* fb_face(void);
+const wchar_t* fb_face_of(int kind);                                    /* 0 the texts', 1 the bold one's (with FW_BOLD), 2 for headings */
 uint8_t* fb_shot(sg_view* view, uint32_t width, uint32_t height, size_t* n);    /* malloc'd */
 /* before the game goes: what isn't written yet */
 void fb_stop(void);

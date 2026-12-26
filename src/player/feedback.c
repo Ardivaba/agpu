@@ -26,7 +26,7 @@
  * It is replaced as a whole (a temporary file, flushed, then renamed over it), so no crash leaves half of one, and what
  * other sessions or an editor wrote stays: it is read before every write, and only entries with this session's ids change.
  *
- * project.json "sgpu.feedback": dir, font (a file of the project), face, color, back ("#rrggbb").
+ * project.json "sgpu.feedback": dir, font (a file of the project), face, color, back ("#rrggbb"); boldFont, boldFace, headFont, headFace (the board's).
  * SGPU_FEEDBACK_DIR: that folder instead of the Desktop (tests). SGPU_FEEDBACK_SCRIPT: "FRAME:text|FRAME:text", what a
  * headless player types, counted from the frame the window opened; \n is a line break.
  */
@@ -114,7 +114,7 @@ static struct {
     int      font_px;
     HBRUSH   back;
     COLORREF ink, paper;
-    wchar_t  face[64];
+    wchar_t  face[64], faces[2][64];   /* the text's; the bold one's, the headings' */
     bool     filling;
     uint32_t key_up[2];                /* frames until keys 240, 241 are let go */
     bool     filled;                   /* key 242 is down */
@@ -681,6 +681,7 @@ FILETIME fb_when(const wchar_t* name)
     return fb.dir[0] && GetFileAttributesExW(p, GetFileExInfoStandard, &a) ? a.ftLastWriteTime : none;
 }
 const wchar_t* fb_face(void) { return fb.face[0] ? fb.face : L"Segoe UI"; }
+const wchar_t* fb_face_of(int kind) { return kind && fb.faces[kind - 1][0] ? fb.faces[kind - 1] : fb_face(); }
 uint8_t* fb_shot(sg_view* view, uint32_t width, uint32_t height, size_t* n)
 {
     blob keep = fb.shot;
@@ -1125,6 +1126,13 @@ void fb_init(sg_game* game, HWND hwnd, const char* project_dir)
             wide(v, rel, 600);
             _snwprintf(path, 1700, L"%ls\\%ls", fb.project, rel); path[1699] = 0;
             if (AddFontResourceExW(path, FR_PRIVATE, NULL) && sg_game_project_value(game, "sgpu.feedback.face", v, sizeof v) && v[0]) wide(v, fb.face, 64);
+        }
+        static const char* const more[2][2] = { { "sgpu.feedback.boldFont", "sgpu.feedback.boldFace" }, { "sgpu.feedback.headFont", "sgpu.feedback.headFace" } };
+        for (int k = 0; k < 2; k++) if (sg_game_project_value(game, more[k][0], v, sizeof v) && v[0]) {
+            wchar_t rel[600], path[1700];
+            wide(v, rel, 600);
+            _snwprintf(path, 1700, L"%ls\\%ls", fb.project, rel); path[1699] = 0;
+            if (AddFontResourceExW(path, FR_PRIVATE, NULL) && sg_game_project_value(game, more[k][1], v, sizeof v) && v[0]) wide(v, fb.faces[k], 64);
         }
         WNDCLASSW c = { .lpfnWndProc = box_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuFeedback", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) };
         RegisterClassW(&c);
