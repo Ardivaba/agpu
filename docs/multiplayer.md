@@ -466,6 +466,20 @@ player):
 A player's saves: `"save": { "entity": 2, "type": "Profile", "folder": "My Game" }` keeps them in `%LOCALAPPDATA%\My Game`,
 the same for every copy of the game on the PC (`src/player/saves.c`); without `folder` they lie in the project's `.sgpu`.
 
+### A run that goes on after a new start
+
+`"save": { ..., "file": "run.sav", "every": 5, "version": 1, "resumed": "Sim.Away[4]", "only": [ "Sim" ], "local": false }` (`sg_game_save_enable`): the `[State]` of the types in `only` is written every
+`every` seconds, when it has changed, and once more when the game closes; the next start puts it back as soon as those types run. Neither the card nor the disk is waited for.
+
+- **What fits** is found by names: a new field keeps its default, a list that grew keeps its rows. For that write a list by rows as a product, `[State, Size( Seats * Things )]`: `gsc` passes the factors on.
+  What a number *means* nobody can check: when the ids in a table are given out anew, raise `version`, then the old file is put aside (`run.sav.old`).
+- **`resumed`** is a number the program sets to 1 once everything is back. The game then does what a new start needs: here it stands still until everybody who was in is there again.
+- **Seats**: the players' names are in the file. Who joins under a name that was there gets that seat, also without a new start; a stranger gets one that was nobody's, as long as there is one.
+- **Only at the host.** A machine that joined somebody else's game neither reads nor writes one. Two games open at once: the second keeps nothing.
+- `run.sav.before` is the state the last start began with: to look at when something went wrong.
+- Tests: `--save-dir DIR` (without a window nothing is kept otherwise), `--no-save`.
+- An update that needs a new start comes by itself in the camp (event 1113 a = 2), in a run when the host says so (a = 3).
+
 ## API reference
 
 **GPU# (`Network`, `Sandbox.Gpu`)**

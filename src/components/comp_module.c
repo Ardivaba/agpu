@@ -8232,7 +8232,7 @@ struct comp_save {
     bool            pending;
     save_part*      parts; uint32_t part_count;
 #ifdef _WIN32
-    HANDLE          writer;
+    HANDLE          writer, mine;                /* mine: only one program at a time keeps this file */
 #endif
 };
 
@@ -8622,6 +8622,7 @@ static void save_close(comp_state* st)
     if (s->applied && !save_guest(st) && save_capture(st)) { save_release(st, true); save_store(st, true); }
 #ifdef _WIN32
     if (s->writer) { WaitForSingleObject(s->writer, INFINITE); CloseHandle(s->writer); }
+    if (s->mine) { ReleaseMutex(s->mine); CloseHandle(s->mine); }
 #endif
     save_parts_free(s);
     sg_buffer_destroy(st->ctx, &s->buf);
@@ -8669,6 +8670,20 @@ SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir)
     cJSON_ArrayForEach(one, jget(c, "skip")) if (cJSON_IsString(one) && s->skip_count < 16) snprintf(s->skip[s->skip_count++], 64, "%s", one->valuestring);
     cJSON_ArrayForEach(one, jget(c, "only")) if (cJSON_IsString(one) && s->only_count < 16) snprintf(s->only[s->only_count++], 64, "%s", one->valuestring);
     cJSON_Delete(root);
+#ifdef _WIN32
+    /* A program that starts anew begins while the old one is still writing where it was: wait for it. When another one goes on using
+       the file (the game is open twice), this one neither reads nor writes it. */
+    wchar_t lock[64];
+    _snwprintf(lock, 64, L"Local\\sgpu-save-%016llx", (unsigned long long)sg_hash64(s->path, strlen(s->path), 0));
+    s->mine = CreateMutexW(NULL, FALSE, lock);
+    DWORD got = s->mine ? WaitForSingleObject(s->mine, 10000) : WAIT_OBJECT_0;
+    if (got != WAIT_OBJECT_0 && got != WAIT_ABANDONED) {
+        sg_log(st->ctx, SG_LOG_WARN, "save: %s is another running game's: nothing is kept in this one", s->path);
+        CloseHandle(s->mine);
+        free(s);
+        return SG_OK;
+    }
+#endif
     if (sg_file_exists(s->path)) {
         s->file = (uint8_t*)sg_read_file(s->path, &s->file_size);
         uint32_t was = 0;

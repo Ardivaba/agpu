@@ -1833,7 +1833,7 @@ static bool host_frame(sg_game* game, const sg_net_info* i, double t)
     signal_set(game, 244, all);
     signal_set(game, 245, H.next && H.anew);
     signal_set(game, 246, guests && code == SG_CODE_BROKEN);
-    if (all && (H.anew ? H.calm == 2 : H.calm >= 1 || H.at_once)) {
+    if (all && (H.anew ? H.calm == 2 || H.at_once : H.calm >= 1 || H.at_once)) {      /* (a new start in the middle of a run only when the host says so: it goes on afterwards, sg_game_save_enable) */
         word(game, H.anew ? 2 : 1, H.next->id);
         say("[info] files: everybody has the new version: %s\n", H.anew ? "all start anew" : "swapped");
         if (H.anew) { H.said_anew = t + 0.6; return false; }
