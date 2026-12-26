@@ -11,7 +11,7 @@ plays, where it is heard from, how loud and at what pitch; this module only turn
 | Event ring (`SG_EVENT_SOUND`) | `sg_audio_event(a, &ev)` | `a` sound index, `b` flags (`SG_AUDIO_FLAT`, `SG_AUDIO_WORLD`), `c` = `floatBitsToUint(pitch)`, `xyz` position, `w` volume |
 | Listener (`SG_AUDIO_EVENT_LISTENER` = 3) | `sg_audio_event` | `xyz` position, `a,b,c` = `floatBitsToUint(forward)`; used by `SG_AUDIO_WORLD` sounds |
 | Voice-slot loop (`SG_AUDIO_EVENT_LOOP` = 4) | `sg_audio_event` | as `SG_EVENT_SOUND`, `a` = sound \| slot << 20: a loop that follows its records and fades out once they stop |
-| Voice-slot stop (`SG_AUDIO_EVENT_STOP` = 5) | `sg_audio_event` | `a` slot, `w` fade seconds: stops the slot's loop and its `SG_AUDIO_SLOT` one-shot |
+| Voice-slot stop (`SG_AUDIO_EVENT_STOP` = 5) | `sg_audio_event` | `a` slot, `w` fade seconds: stops the slot's loop and its `SG_AUDIO_SLOT` one-shot; slot -1 (`SG_AUDIO_STOP_ALL`): everything that plays, slot or not |
 | Sound tab PCM | `sg_audio_stream_push(a, stereo, frames, rate)` (stream 0) | interleaved stereo float |
 | GPU components' OnAudio | `sg_audio_stream_push_ex(a, SG_AUDIO_STREAM_COMPONENTS, ...)` | interleaved stereo float, 48 kHz |
 

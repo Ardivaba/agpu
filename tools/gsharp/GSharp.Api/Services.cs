@@ -506,7 +506,8 @@ namespace Sandbox.Gpu
 		[Glsl( "sgSoundVoiceSbox({0}, {1}, {2}, {3}, {4}, {5})" )] public static void PlayVoice( int slot, int index, Vector3 worldPosition, float volume = 1f, float pitch = 1f, float range = 1600f ) { }
 		[Glsl( "sgSoundVoice2D({0}, {1}, {2}, {3})" )] public static void PlayVoice2D( int slot, int index, float volume = 1f, float pitch = 1f ) { }
 
-		/// <summary>Stops voice slot <paramref name="slot"/> (its loop and its one-shot), fading out over <paramref name="fade"/> seconds.</summary>
+		/// <summary>Stops voice slot <paramref name="slot"/> (its loop and its one-shot), fading out over <paramref name="fade"/> seconds. Slot -1: everything that plays, also
+		/// what has no slot; a loop that is still sent begins again.</summary>
 		[Glsl( "sgSoundStop({0}, {1})" )] public static void Stop( int slot, float fade = 0.1f ) { }
 
 		/// <summary>Voice slot <paramref name="slot"/>'s one-shot comes from <paramref name="worldPosition"/> now. Every positional

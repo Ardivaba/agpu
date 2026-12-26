@@ -77,6 +77,7 @@ enum {
 #define SG_AUDIO_EVENT_LOOP     4u
 /* Stop voice slot a (its loop and its SG_AUDIO_SLOT one-shot), fading over w seconds (0 = 0.05 s). */
 #define SG_AUDIO_EVENT_STOP     5u
+#define SG_AUDIO_STOP_ALL       0xFFFFFFFFu     /* (as the slot of a stop record: everything) */
 /* What stands between a source and the listener is heard, and what the room answers.
 
    Every positional sound record (SG_EVENT_SOUND, SG_AUDIO_EVENT_LOOP) says how its source reaches the listener: in b's

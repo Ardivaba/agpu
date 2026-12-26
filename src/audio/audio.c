@@ -1948,9 +1948,16 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
     uint32_t k = ev->a >> SG_AUDIO_SLOT_SHIFT;
     slot_voice* v = k < a->voice_count ? &a->voices[k] : NULL;
     if (ev->type == SG_AUDIO_EVENT_STOP) {
+        float fade = ev->w > 0 ? ev->w : 0.05f;
+        if (ev->a == SG_AUDIO_STOP_ALL) {
+            /* whatever plays, also what has no slot of its own. A loop that is still sent begins again with its next record */
+            for (uint32_t i = 0; i < a->voice_count; i++) { loop_stop(a, &a->voices[i], fade); a->voices[i].shot = -1; }
+            for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) if (a->shots[i].used && a->shots[i].free_at <= 0) shot_stop(a, &a->shots[i], fade);
+            for (uint32_t i = 0; i < SG_AUDIO_CHANNELS; i++) a->channel_shot[i] = -1;
+            return;
+        }
         if (ev->a >= a->voice_count) return;
         v = &a->voices[ev->a];
-        float fade = ev->w > 0 ? ev->w : 0.05f;
         loop_stop(a, v, fade);
         shot_voice* s = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)ev->a);
         if (s) shot_stop(a, s, fade);

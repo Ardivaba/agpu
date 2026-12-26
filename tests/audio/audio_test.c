@@ -96,6 +96,16 @@ int main(int argc, char** argv)
         sg_audio_event(a, &st);
         CHECK(!sg_audio_voice_looping(a, 5, NULL), "stop event stops the loop");
 
+        /* slot -1: a loop, a slot's one-shot and one without a slot, all of them end */
+        sg_event whole[4] = { { SG_AUDIO_EVENT_LOOP, 3u | (5u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_FLAT, pbits, 0, 0, 0, 1 }, { SG_EVENT_SOUND, 3u | (7u << SG_AUDIO_SLOT_SHIFT), SG_AUDIO_SLOT | SG_AUDIO_FLAT, pbits, 0, 0, 0, 1 },
+            { SG_EVENT_SOUND, 3u, SG_AUDIO_FLAT, pbits, 0, 0, 0, 1 }, { SG_AUDIO_EVENT_STOP, SG_AUDIO_STOP_ALL, 0, 0, 0, 0, 0, 0.05f } };
+        for (int i = 0; i < 3; i++) sg_audio_event(a, &whole[i]);
+        CHECK(sg_audio_active_voices(a) >= 3, "three play (%u)", sg_audio_active_voices(a));
+        sg_audio_event(a, &whole[3]);
+        CHECK(!sg_audio_voice_looping(a, 5, NULL), "stop all: the loop");
+        for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
+        CHECK(sg_audio_active_voices(a) == 0, "stop all: nothing plays (%u)", sg_audio_active_voices(a));
+
         /* a slot one-shot replaces the slot's last one, and stop cuts it */
         for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
         uint32_t v0 = sg_audio_active_voices(a);
