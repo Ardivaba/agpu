@@ -87,6 +87,10 @@ static struct {
     bool     want, changed, picture_sent;
     double   send_at, again_at;
     blob     shot;
+    uint8_t* seen;                     /* the same picture as Windows paints it: blue first, rows of a multiple of four */
+    int      seen_w, seen_h;
+    HWND     look;                     /* ...and where the game wants it shown */
+    float    look_at[4];
     char     texts[SLOTS][BYTES];      /* everybody's, as shown here */
     char     lines[LINES][LINE];
     pause*   pauses[PAUSES];
@@ -520,6 +524,7 @@ static void jpg_bytes(void* user, void* data, int size) { blob_add((blob*)user, 
 static void take_picture(sg_view* view, uint32_t w, uint32_t h)
 {
     fb.shot.len = 0;
+    free(fb.seen); fb.seen = NULL;
     if (!view || !w || !h) return;
     uint8_t* px = (uint8_t*)malloc((size_t)w * h * 4);
     if (!px) return;
@@ -537,6 +542,14 @@ static void take_picture(sg_view* view, uint32_t w, uint32_t h)
                             for (int c = 0; c < 3; c++) sum[c] += px[((size_t)b * w + a) * 4 + (size_t)c];
                     for (int c = 0; c < 3; c++) small[((size_t)y * ow + x) * 3 + (size_t)c] = (uint8_t)(sum[c] / n);
                 }
+            size_t row = ((size_t)ow * 3 + 3) & ~(size_t)3;
+            fb.seen = (uint8_t*)calloc(oh, row);
+            if (fb.seen) {
+                fb.seen_w = (int)ow; fb.seen_h = (int)oh;
+                for (uint32_t y = 0; y < oh; y++)
+                    for (uint32_t x = 0; x < ow; x++)
+                        for (int c = 0; c < 3; c++) fb.seen[y * row + (size_t)x * 3 + (size_t)c] = small[((size_t)y * ow + x) * 3 + (size_t)(2 - c)];
+            }
             for (int q = 88; q >= 40; q -= 16) {       /* (a message holds a megabyte) */
                 fb.shot.len = 0;
                 stbi_write_jpg_to_func(jpg_bytes, &fb.shot, (int)ow, (int)oh, 3, small, q);
@@ -632,6 +645,45 @@ static LRESULT CALLBACK box_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(h, msg, wp, lp);
 }
 
+/* the picture that goes along: small beside its switch, large when the game says so. Nothing in it can be clicked, the pointer goes through to the game */
+static LRESULT CALLBACK look_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_CLOSE) return 0;
+    if (msg != WM_PAINT) return DefWindowProcW(h, msg, wp, lp);
+    PAINTSTRUCT p;
+    RECT r;
+    HDC dc = BeginPaint(h, &p);
+    GetClientRect(h, &r);
+    if (fb.seen) {
+        BITMAPINFO b = { .bmiHeader = { .biSize = sizeof(BITMAPINFOHEADER), .biWidth = fb.seen_w, .biHeight = -fb.seen_h, .biPlanes = 1, .biBitCount = 24, .biCompression = BI_RGB } };
+        SetStretchBltMode(dc, HALFTONE);
+        SetBrushOrgEx(dc, 0, 0, NULL);
+        StretchDIBits(dc, 0, 0, r.right, r.bottom, 0, 0, fb.seen_w, fb.seen_h, fb.seen, &b, DIB_RGB_COLORS, SRCCOPY);
+    } else FillRect(dc, &r, fb.back);
+    EndPaint(h, &p);
+    return 0;
+}
+
+static void place_look(POINT at, RECT c)
+{
+    const float* r = fb.look_at;
+    int x = at.x + (int)(r[0] * (float)c.right), y = at.y + (int)(r[1] * (float)c.bottom), w = (int)(r[2] * (float)c.right), h = (int)(r[3] * (float)c.bottom);
+    if (w < 8 || h < 8 || !fb.seen) { if (fb.look) DestroyWindow(fb.look); fb.look = NULL; return; }
+    if (!fb.look) {
+        fb.look = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"SgpuFeedbackPicture", L"", WS_POPUP, x, y, w, h, fb.hwnd, NULL, GetModuleHandleW(NULL), NULL);
+        if (!fb.look) return;
+        SetLayeredWindowAttributes(fb.look, 0, 255, LWA_ALPHA);
+    }
+    RECT now;
+    GetWindowRect(fb.look, &now);
+    if (IsWindowVisible(fb.look) && now.left == x && now.top == y && now.right - now.left == w && now.bottom - now.top == h) return;
+    /* (over the text fields) */
+    SetWindowPos(fb.look, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    InvalidateRect(fb.look, NULL, FALSE);
+}
+
 static void show_text(uint32_t slot)
 {
     if (slot >= SLOTS || !fb.edit[slot]) return;
@@ -659,6 +711,9 @@ static void hide_fields(void)
         fb.box[s] = fb.edit[s] = NULL;
         memset(fb.rect[s], 0, sizeof fb.rect[s]);
     }
+    if (fb.look) DestroyWindow(fb.look);
+    fb.look = NULL;
+    memset(fb.look_at, 0, sizeof fb.look_at);
 }
 
 /* over the game's window, where the game drew their frames: they move along with it */
@@ -702,6 +757,7 @@ static void place_fields(void)
         /* (somebody else may have opened the window while this player is in another program: then the keyboard stays there) */
         if (fresh && (fb.flags[s] & 1) && GetForegroundWindow() == fb.hwnd) SetFocus(fb.edit[s]);
     }
+    place_look(at, c);
 }
 
 bool fb_key(UINT msg, WPARAM wp, LPARAM lp)
@@ -774,6 +830,7 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         fb.rect[e->a][0] = e->x; fb.rect[e->a][1] = e->y; fb.rect[e->a][2] = e->z; fb.rect[e->a][3] = e->w;
         fb.flags[e->a] = e->b;
     }
+    else if (e->type == 1148u) { fb.look_at[0] = e->x; fb.look_at[1] = e->y; fb.look_at[2] = e->z; fb.look_at[3] = e->w; }
     else if (e->type == 1144u) { if (fb.want != (e->a != 0)) { fb.want = e->a != 0; fb.changed = true; } }
     else if (e->type == 1146u && fb.open) {
         fb.mine[0] = 0;
@@ -939,6 +996,8 @@ void fb_init(sg_game* game, HWND hwnd, const char* project_dir)
             if (AddFontResourceExW(path, FR_PRIVATE, NULL) && sg_game_project_value(game, "sgpu.feedback.face", v, sizeof v) && v[0]) wide(v, fb.face, 64);
         }
         WNDCLASSW c = { .lpfnWndProc = box_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuFeedback", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) };
+        RegisterClassW(&c);
+        c.lpfnWndProc = look_proc; c.lpszClassName = L"SgpuFeedbackPicture";
         RegisterClassW(&c);
     }
     fb.on = true;

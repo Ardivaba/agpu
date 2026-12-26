@@ -18,7 +18,9 @@ itself and draws it; `src/player/feedback.c` has the text fields, the network an
 6. **Key 241** is pressed when F6 or Escape is pressed in the text field.
 7. `sgEmit( 1145 )` when the pause is over.
 8. `sgEmit( 1146 )` throws away what this player wrote in this pause and their picture, also out of the file (a Cancel button).
-9. `sgEmit( 1147, player, priority )`: 0 low, 1 normal, 2 high; the host's game tells it for everybody. In the file `"priority"`: `"low"`, `"normal"` or `"high"`.
+9. `sgEmit( 1148, 0, 0, 0, rectangle )`: where the picture itself is shown, in parts of the view (its height is the view's shape): a small one beside the switch, a large one while
+   the pointer is on it. It lies over the text fields, and the pointer goes through it to the game. An empty rectangle hides it.
+10. `sgEmit( 1147, player, priority )`: 0 low, 1 normal, 2 high; the host's game tells it for everybody. In the file `"priority"`: `"low"`, `"normal"` or `"high"`.
 
 **Key 242** is down while there is something in this player's own field: a game can tell who has begun to write.
 
