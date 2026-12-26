@@ -419,7 +419,7 @@ sealed class Unit
 	}
 
 	/// <summary>Fields per component type, base classes' included (the runtime's COMP_MAX_FIELDS).</summary>
-	public const int MaxFields = 256;
+	public const int MaxFields = 512;
 
 	void Warning( Location loc, string message ) => T.Warning( loc, message );
 

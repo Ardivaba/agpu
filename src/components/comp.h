@@ -10,7 +10,7 @@
 
 #define COMP_NAME_MAX   64
 #define COMP_MAX_ATTRS  12
-#define COMP_MAX_FIELDS 256    /* per type, a GPU# base class's fields included (gsc reports it at compile time too) */
+#define COMP_MAX_FIELDS 512    /* per type, a GPU# base class's fields included (gsc reports it at compile time too) */
 #define COMP_PREDICT_WORDS 4160   /* [Predicted] words tracked: the record's first 4160 32-bit words */
 #define COMP_MAX_VALUES 64     /* default value components (arrays of up to 16 vec4 / 4 mat4) */
 #define COMP_MAX_BIG_VALUES 16384   /* scalars of a [State] / [Local] array without a default (zero-initialised) */
