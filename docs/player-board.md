@@ -75,6 +75,11 @@ What lies under another player's pointer has an edge in that player's colour (11
 Guests need no files: the host sends the tasks, the answers and the pictures asked for (`sg_net_app_send`, first byte 0xD0).
 The player's picture rate moved from F7 to F9.
 
+## The search
+
+One just types while no field is open: every column, and the talk, shows only what fits, for everybody (it is part of the page they share). Every word has to be found somewhere in a thing: in its title, its text, the
+answers, the options, whose it is, who made it. Parts of words and typing errors are found too, the best first (`src/player/find.c`). Esc or the cross empties it. "Remove all" isn't there meanwhile.
+
 ## How it looks
 
 Measured in 1/1080 of the view's height, the same on every screen (16 to 9, as large as fits). Fonts come from the project: `"sgpu": { "feedback": { "font", "face", "boldFont", "boldFace", "headFont", "headFace" } }`; without them everything

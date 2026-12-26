@@ -40,6 +40,7 @@
 #include <string.h>
 #include "board.h"
 #include "feedback.h"
+#include "find.h"
 #include "pointers.h"
 #include <ole2.h>
 #include <olectl.h>
@@ -59,14 +60,14 @@ typedef struct question { char id[48], title[160], text[1600], picture[200], bes
 typedef struct reply { char question[48], player[40], option[48], text[1200], time[32]; } reply;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
 /* the page all look at. kind: 0 the columns and the talk, 1 the task id, 2 the question id (from there back to the list if `list`),    scroll: the four columns in cards, an opened page in lines of 32/1080, the talk too, but from its end. closed: with the questions that are decided. (list: from before) */
-typedef struct page { uint32_t pause; int kind, list, closed, large, scroll[6]; char id[48], who[40]; } page;       /* who: only this person's tasks, "" everybody's */
+typedef struct page { uint32_t pause; int kind, list, closed, large, scroll[6]; char id[48], who[40], find[64]; } page;       /* who: only this person's tasks, "" everybody's; find: only what fits this, typed on the columns */
 #define TALK 400
 typedef struct said { char id[48], from[40], text[2400], time[32]; bool game; } said;      /* game: a player's */
 #define DRAFTS 24
 enum { CAPS34, CAPS22, CAPS20, BOLD40, BOLD22, BOLD21, BOLD19, TEXT24, TEXT21, TEXT20, TEXT17, FONTS_ };
 typedef struct draft { char of[52], option[48]; wchar_t text[1200]; bool open, sent; double used; } draft;     /* what was picked and written and not sent, for a task or a question ("?id"); open: the field was there when the page was turned; sent: on its way */
 typedef struct area { RECT r; int what, n; } area;           /* what: 1 a task, 2 close, 3 back, 7 with a picture, 8 take off, 9 take all off, 10 a picture large (n: 0 before, 1 now), 11 small again, 12 the other one,
-                                                              20 a question, 23 an answer, 24 the field, 25 send, 26 the decided ones, 27 the next one, 30 whose, 41 write to the taskmaster */
+                                                              20 a question, 23 an answer, 24 the field, 25 send, 26 the decided ones, 27 the next one, 30 whose, 41 write to the taskmaster, 42 forget the search, 43 its field */
 
 static struct {
     sg_game* game;
@@ -75,6 +76,7 @@ static struct {
     uint32_t pause, waiting, pressed;   /* (bits, one a player: whom the game still waits for, who has closed it) */
     bool     done, shown, offer;        /* offer: the host may close it for all */
     double   done_at, pulsed;
+    int      hit_t[TASKS], hit_q[QUESTIONS], hit_s[TALK];     /* how well each fits the search (0: it isn't shown) */
     int      over[8];                   /* what the others point at: 1 + what * 1000 + n, 0 nothing */
     double   told, looked;
     FILETIME stamp, asked;              /* when board.json and questions.json were written */
@@ -372,6 +374,12 @@ static bool answered(const task* t) { return to_change(t); }
 static int rank(const task* t) { if (to_change(t)) return 2; for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) return 0; return 1; }
 static bool of_them(const char* who) { return !B.page.who[0] || !who[0] || !_stricmp(who, B.page.who); }
 static bool theirs(const task* t) { return !B.page.who[0] || (t->person >= 0 && !_stricmp(B.who[t->person].key, B.page.who)); }
+static bool searching(void) { return B.page.find[0] != 0; }
+/* the best first; what fits equally well stays in its order */
+static void best_first(int* order, int n, const int* hit)
+{
+    for (int i = 1; i < n; i++) { int o = order[i], j = i; for (; j > 0 && hit[order[j - 1]] < hit[o]; j--) order[j] = order[j - 1]; order[j] = o; }
+}
 /* the tasks of a column in the order they stand in: in review those that wait for a word come first; how many do */
 static int in_column(int k, int* order, int* waiting)
 {
@@ -379,10 +387,11 @@ static int in_column(int k, int* order, int* waiting)
     *waiting = 0;
     for (int turn = 0; turn < 3; turn++)
         for (int i = 0; i < B.tasks; i++) {
-            if (!theirs(&B.t[i]) || column(&B.t[i]) != k || (k == REVIEW ? rank(&B.t[i]) : 0) != turn) continue;
+            if (!theirs(&B.t[i]) || (searching() && !B.hit_t[i]) || column(&B.t[i]) != k || (k == REVIEW ? rank(&B.t[i]) : 0) != turn) continue;
             if (turn < 2) ++*waiting;
             order[n++] = i;
         }
+    if (searching()) best_first(order, n, B.hit_t);
     return n;
 }
 
@@ -1086,10 +1095,15 @@ static int question_order(int* order, int* waiting)
     *waiting = 0;
     for (int turn = 0; turn < 2; turn++)
         for (int i = 0; i < B.questions; i++) {
-            if (B.q[i].closed || !of_them(B.q[i].who) || (silent(&B.q[i], NULL, 0) == 0) != (turn == 1)) continue;
+            if (B.q[i].closed || !of_them(B.q[i].who) || (searching() && !B.hit_q[i]) || (silent(&B.q[i], NULL, 0) == 0) != (turn == 1)) continue;
             if (!turn) ++*waiting;
             order[n++] = i;
         }
+    if (searching()) {      /* (what is decided is found too, without unfolding it) */
+        for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(B.q[i].who) && B.hit_q[i]) order[n++] = i;
+        best_first(order, n, B.hit_q);
+        return n;
+    }
     for (int i = 0; i < B.questions; i++) closed += B.q[i].closed && of_them(B.q[i].who);
     if (closed) { order[n++] = -1; if (B.closed) for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(B.q[i].who)) order[n++] = i; }
     return n;
@@ -1144,6 +1158,27 @@ static void card(HDC dc, RECT r, int k, int n, const char* mine)
     spot(r, t ? 1 : 20, n);
     if (k == 3) spot(box(r.right - U(90), y - U(6), U(90), U(36)), 8, n);
 }
+/* what is written in a thing, all of it: its title first */
+static void search(void)
+{
+    const char* t[64];
+    if (!searching()) return;
+    for (int i = 0; i < B.tasks; i++) {
+        int n = 0;
+        t[n++] = B.t[i].title; t[n++] = B.t[i].text; t[n++] = B.t[i].chat; t[n++] = B.t[i].person >= 0 ? B.who[B.t[i].person].name : NULL;
+        for (int k = 0; k < B.answers && n < 64; k++) if (!strcmp(B.a[k].task, B.t[i].id)) t[n++] = B.a[k].text;
+        B.hit_t[i] = fd_fits(B.page.find, t, n);
+    }
+    for (int i = 0; i < B.questions; i++) {
+        int n = 0;
+        t[n++] = B.q[i].title; t[n++] = B.q[i].text; t[n++] = B.q[i].decided;
+        for (int k = 0; k < B.q[i].options; k++) { t[n++] = B.q[i].o[k].text; t[n++] = B.q[i].o[k].more; }
+        for (int k = 0; k < B.replies && n < 64; k++) if (!strcmp(B.p[k].question, B.q[i].id)) t[n++] = B.p[k].text;
+        B.hit_q[i] = fd_fits(B.page.find, t, n);
+    }
+    for (int i = 0; i < B.saids; i++) { t[0] = NULL; t[1] = B.s[i].text; t[2] = B.s[i].from; B.hit_s[i] = fd_fits(B.page.find, t, 3); }
+}
+
 static void columns(HDC dc, const char* mine)
 {
     static const char* const HEAD[4] = { "QUESTIONS", "IN PROGRESS", "REVIEW", "FINISHED" };
@@ -1157,7 +1192,7 @@ static void columns(HDC dc, const char* mine)
         limit(k, last);
         int from = gone_up(k), y = top, i = from;
         bool ask = B.sure && now_s() - B.sure < 5;
-        heading(dc, x, U(112), w, HEAD[k], k == 0 ? open_questions() : n, k == 3 && n ? ask ? "click again: remove all" : "Remove all" : NULL, k == 3 && n ? 9 : 0);
+        heading(dc, x, U(112), w, HEAD[k], k == 0 && !searching() ? open_questions() : n, k == 3 && n && !searching() ? ask ? "click again: remove all" : "Remove all" : NULL, k == 3 && n && !searching() ? 9 : 0);
         for (; i < n; i++) {
             int h = HIGH(i);
             if (y + h > (i + 1 < n ? low - U(34) : low)) break;
@@ -1204,6 +1239,7 @@ static void talk_column(HDC dc)
     all = live;
     for (int i = B.saids - 1; i >= 0; i--) {
         const said* s = &B.s[i];
+        if (searching() && !B.hit_s[i]) continue;
         int h = tall(dc, TEXT20, w, s->text, 1 << 20), high = h + U(26) + U(16);
         y -= high; all += high;
         if (y > floor || y + high < from) continue;
@@ -1216,7 +1252,7 @@ static void talk_column(HDC dc)
     }
     SelectClipRgn(dc, NULL);
     DeleteObject(clip);
-    if (!B.saids) say(dc, TEXT20, DIM, box(x, from, w, U(30)), "Nothing yet.", DT_LEFT | DT_SINGLELINE);
+    if (!B.saids || all == live) say(dc, TEXT20, DIM, box(x, from, w, U(30)), B.saids ? "Nothing here." : "Nothing yet.", DT_LEFT | DT_SINGLELINE);
     limit(5, all - (floor - from));
     RECT r = box(x, low - field, w, field);
     cut(dc, r, U(8), FIELD, B.in_talk || B.hot == 41000 ? GOLD : LINES, 1);
@@ -1392,8 +1428,8 @@ static void trace(void)
     char s[6000];
     if (on < 0) { const char* e = getenv("SGPU_BOARD_TRACE"); on = e && e[0] == '1'; }
     if (!on) return;
-    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"pressed\":%u,\"offer\":%d,\"over\":[%d,%d,%d,%d],\"areas\":[",
-                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing + B.in_talk, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL), B.pressed, B.offer, B.over[0], B.over[1], B.over[2], B.over[3]);
+    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"find\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"pressed\":%u,\"offer\":%d,\"over\":[%d,%d,%d,%d],\"areas\":[",
+                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, B.page.find, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing + B.in_talk, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL), B.pressed, B.offer, B.over[0], B.over[1], B.over[2], B.over[3]);
     for (int i = 0; i < B.areas && n < (int)sizeof s - 80; i++) n += snprintf(s + n, sizeof s - (size_t)n, "%s[%d,%d,%ld,%ld]", i ? "," : "", B.area[i].what, B.area[i].n, (B.area[i].r.left + B.area[i].r.right) / 2, (B.area[i].r.top + B.area[i].r.bottom) / 2);
     snprintf(s + n, sizeof s - (size_t)n, "]}");
     if (!strcmp(s, last)) return;
@@ -1474,6 +1510,7 @@ static void paint(HWND h, HDC to)
     uint32_t seat = 0;
     role(&seat);
     me(own, sizeof own, seat);
+    search();
     bool asked = B.ask >= 0 && B.ask < B.questions, task_open = B.open >= 0 && B.open < B.tasks;
     int left = U(700);
     int right = U(1680);
@@ -1502,6 +1539,18 @@ static void paint(HWND h, HDC to)
             spot(r, 30, i + 1);
             x = r.right + U(12);
         }
+        /* the search: one just types */
+        RECT f = box(x + U(8), U(48), U(330), U(37));
+        cut(dc, f, U(7), FIELD, searching() ? GOLD : LINES, U(searching() ? 2 : 1));
+        spot(f, 43, 0);
+        if (searching()) {
+            RECT gone = box(f.right - U(38), f.top, U(38), U(37));
+            snprintf(s, sizeof s, "%s|", B.page.find);
+            say(dc, TEXT21, INK, box(f.left + U(16), f.top, f.right - f.left - U(58), U(37)), s, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            say(dc, BOLD21, B.hot == 42000 ? GOLD : DIM, gone, "\xC3\x97", DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            spot(gone, 42, 0);
+        } else say(dc, TEXT20, DIM, box(f.left + U(16), f.top, f.right - f.left - U(24), U(37)), "Search: just type", DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        x = f.right + U(12);
         left = x + U(20);
         columns(dc, own);
         talk_column(dc);
@@ -1721,7 +1770,7 @@ static char* page_json(const page* p, uint32_t by, uint32_t no)
 {
     cJSON* o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "pause", p->pause); cJSON_AddNumberToObject(o, "kind", p->kind); cJSON_AddNumberToObject(o, "list", p->list); cJSON_AddNumberToObject(o, "closed", p->closed);
-    cJSON_AddNumberToObject(o, "large", p->large); cJSON_AddItemToObject(o, "scroll", cJSON_CreateIntArray(p->scroll, 6)); cJSON_AddStringToObject(o, "id", p->id); cJSON_AddStringToObject(o, "who", p->who);
+    cJSON_AddNumberToObject(o, "large", p->large); cJSON_AddItemToObject(o, "scroll", cJSON_CreateIntArray(p->scroll, 6)); cJSON_AddStringToObject(o, "find", p->find); cJSON_AddStringToObject(o, "id", p->id); cJSON_AddStringToObject(o, "who", p->who);
     cJSON_AddNumberToObject(o, "by", by); cJSON_AddNumberToObject(o, "no", no);
     char* s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
@@ -1737,7 +1786,7 @@ static bool page_of(const char* s, page* p, uint32_t* by, uint32_t* no)
     p->pause = cJSON_IsNumber(pause) && pause->valuedouble > 0 ? (uint32_t)pause->valuedouble : 0;
     p->kind = number(o, "kind", 2); p->list = number(o, "list", 1); p->closed = number(o, "closed", 1); p->large = number(o, "large", 2);
     for (int i = 0; i < 6; i++) { const cJSON* v = cJSON_GetArrayItem(up, i); p->scroll[i] = cJSON_IsNumber(v) && v->valuedouble > 0 ? v->valuedouble < 5000 ? (int)v->valuedouble : 5000 : 0; }
-    text_of(o, "id", p->id, sizeof p->id); text_of(o, "who", p->who, sizeof p->who);
+    text_of(o, "id", p->id, sizeof p->id); text_of(o, "who", p->who, sizeof p->who); text_of(o, "find", p->find, sizeof p->find);
     *by = (uint32_t)number(o, "by", 255); *no = (uint32_t)number(o, "no", 1 << 30);
     cJSON_Delete(o);
     return true;
@@ -1776,6 +1825,37 @@ static void go_up(int k, int steps)
     if (to == from) return;
     p.scroll[k] = to;
     go(p);
+}
+
+/* the search changes: everybody sees it, and every column begins at its top */
+static void look_for(const char* s)
+{
+    page p = B.page;
+    snprintf(p.find, sizeof p.find, "%s", s);
+    for (int i = 0; i < 6; i++) if (i != 4) p.scroll[i] = 0;
+    go(p);
+}
+static bool on_columns(void) { return !B.writing && B.ask < 0 && B.open < 0; }
+/* a letter typed while no field is open */
+static bool typed(wchar_t c)
+{
+    char s[80], add[8];
+    snprintf(s, sizeof s, "%s", B.page.find);
+    size_t n = strlen(s);
+    if (!on_columns()) return false;
+    if (c == 8) {
+        if (!n) return true;
+        do n--; while (n && ((uint8_t)s[n] & 0xC0) == 0x80);
+        s[n] = 0;
+    } else {
+        if (c < 32 || c == 127 || (c >= 0xD800 && c < 0xE000) || (c == L' ' && (!n || s[n - 1] == ' '))) return true;
+        int k = WideCharToMultiByte(CP_UTF8, 0, &c, 1, add, 7, NULL, NULL);
+        add[k > 0 ? k : 0] = 0;
+        if (n + (size_t)k >= sizeof B.page.find) return true;
+        strcat(s, add);
+    }
+    look_for(s);
+    return true;
 }
 
 static void for_all(void) { sg_input_key(B.game, 240u, 1); sg_input_key(B.game, 240u, 0); }
@@ -1817,6 +1897,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
             else if (what == 20) open_item(2, B.q[n].id); else if (what == 26) { page to = B.page; to.closed = !to.closed; go(to); }
             else if (what == 23) pick(n); else if (what == 24 || what == 41) write_field(what == 41); else if (what == 25) send_answer();
             else if (what == 27) { char own[40]; uint32_t slot = 0; role(&slot); me(own, sizeof own, slot); bool q = B.ask >= 0; n = next_one(own); if (n >= 0) open_item(q ? 2 : 1, q ? B.q[n].id : B.t[n].id); }
+            else if (what == 42) look_for("");
             else if (what == 30) { page to = B.page; snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = to.scroll[3] = 0; go(to); }
             InvalidateRect(h, NULL, FALSE);
             break;
@@ -1825,8 +1906,10 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_KEYDOWN:
         if (l & (1 << 30)) return 0;
         if (w == VK_ESCAPE && B.writing) { put_by(false); InvalidateRect(h, NULL, FALSE); }
+        else if (w == VK_ESCAPE && on_columns() && searching()) look_for("");
         else if (w == VK_F7 || (w == VK_ESCAPE && !go_back())) closing();
         return 0;
+    case WM_CHAR: if (typed((wchar_t)w)) return 0; break;
     case WM_CLOSE: closing(); return 0;
     case WM_APP + 1: my_say(); InvalidateRect(h, NULL, FALSE); return 0;
     }
