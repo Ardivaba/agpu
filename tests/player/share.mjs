@@ -45,6 +45,14 @@ const is = (what, ok, more = "") => { if (!ok) bad++; console.log((ok ? "ok   " 
 const equal = d => { const h = walk(d.h), g = walk(d.g), wrong = []; for (const k in h) { const goes = !/secret|save0|key.txt|used.txt|bbbb|game.cpp/.test(k); if (goes && g[k] !== h[k]) wrong.push("differs: " + k); if (!goes && k in g && k !== ".sgpu/save0.txt") wrong.push("came too: " + k); } if ("Code/Old.gs" in g) wrong.push("still there: Code/Old.gs"); return wrong; };
 const untouched = (d, was) => JSON.stringify(mine(walk(d.g))) === JSON.stringify(mine(was));
 const cases = {
+  async "early"() {
+    // everybody starts anew, and the guest is up before the host's old program is gone: it mustn't take the old files, nor stay alone when that program goes
+    const os = await import("node:os"), d = copies("early"), old = await host(d); await guest(d); const was = walk(d.g); let done = false;
+    const p = guest(d, { SGPU_SHARE_ANEW: String(Math.floor(os.uptime() * 1000)), SGPU_SHARE_WANT: "12345678" }).then(r => { done = true; return r; });
+    await new Promise(r => setTimeout(r, 2500)); is("started anew before the host's old program is gone: the guest waits", !done && untouched(d, was));
+    old.kill(); put(d.h, "Code/Sim.gs", "sim of the next version"); await new Promise(r => setTimeout(r, 3000)); port = d.port - 1; const next = await host(d), r = await p;
+    is("and gets the next version from the new one", d.port === port && r.out.includes("JOIN") && fs.readFileSync(path.join(d.g, "Code/Sim.gs"), "utf8") === "sim of the next version", r.out); next.kill();
+  },
   async "yes"() {
     const d = copies("yes"), was = walk(d.g), h = await host(d); let r = await guest(d);
     is("a guest with another version gets the host's and joins", r.out.includes("JOIN") && !equal(d).length, r.out + equal(d));

@@ -504,6 +504,7 @@ static struct {
     bool     at_once;                   /* the host pressed it */
     int      guests;
     double   said_anew;                 /* the word was given: this program starts anew a moment later */
+    uint32_t anew_tag;                  /* a guest: the list the host will have then */
     struct { uint32_t ip, tag; uint16_t port; int state; double heard; } peer[8];
     book* volatile made;                /* the thread's: a new one */
     HANDLE   thread;
@@ -693,6 +694,7 @@ static void on_datagram(void* user, uint32_t ip, uint16_t port, const void* byte
     uint8_t out[PIECE + 64];
     (void)user;
     if (len < 8 || r32(p) != MAGIC || p[5] != 1 || !near_by(ip)) return;
+    if (H.said_anew > 0) return;                               /* on the way out: who asks now wants the program that comes after this one */
     if (p[4] == K_HELLO && len >= HELLO_SIZE) {
         const uint8_t* nonce = p + 8;
         bool next = p[6] == 1;
@@ -1440,6 +1442,28 @@ static bool configure(const char* project, bool workshop, bool headless)
     return g_on = g_folders[0] || g_files[0];
 }
 
+/* the start before was a new one because it was turned away: not again and again */
+static bool just_did(void) { const char* v = getenv("SGPU_SHARE_ANEW"); return v && GetTickCount64() - strtoull(v, NULL, 10) < 120000; }
+
+/* The first word with the host. When everybody starts anew, a guest may be up before the host's old program is gone: that one would give the files of before and
+ * then cut the line. So a guest waits for the list that was announced, or for any at all once the host was silent for a moment (its old program is gone). */
+static int greet_anew(fetch* f)
+{
+    const char* v = getenv("SGPU_SHARE_WANT");
+    uint32_t want = v ? (uint32_t)strtoul(v, NULL, 16) : 0;
+    double t0 = now_s();
+    bool gone = false;
+    if (!want || !just_did()) return greet(f, 6.0);
+    say("[info] files: waiting for the host's new start\n");
+    for (;;) {
+        show("The host starts anew", -1, "Both of you get the new version. This goes on by itself as soon as the host is back.");
+        int r = greet(f, 1.5);
+        if (r == 0) gone = true;
+        if (r < 0 || (r == 1 && (gone || r32(f->id) == want)) || now_s() - t0 > 100.0) return r;
+        if (r) Sleep(300);
+    }
+}
+
 bool sh_before_load(const char* project, const char* join, bool workshop, bool headless)
 {
     if (!configure(project, workshop, headless)) return true;
@@ -1471,7 +1495,7 @@ bool sh_before_load(const char* project, const char* join, bool workshop, bool h
     setsockopt(f.s, SOL_SOCKET, SO_RCVBUF, (const char*)&big, sizeof big);
     f.rate = 1.5e6;
     show("Asking the host", -1, "Looking for %s...", f.who);
-    int r = greet(&f, 6.0);
+    int r = greet_anew(&f);
     if (r == 1) { f.rate = 1.5e6; ok = bring(&f, H.game_name); }
     else if (r == -1) {
         say("[warn] files: the answer of %s isn't signed rightly\n", f.who);
@@ -1514,6 +1538,8 @@ static bool start_anew(const char* join, int port)
     else _snwprintf(line + at, 32000 - at, L" --host %d", port);
     _snwprintf(a, 128, L"%llu", (unsigned long long)GetTickCount64());
     SetEnvironmentVariableW(L"SGPU_SHARE_ANEW", a);
+    _snwprintf(a, 128, L"%08x", H.anew_tag);
+    SetEnvironmentVariableW(L"SGPU_SHARE_WANT", join && H.anew_tag ? a : NULL);
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
     if (getenv("SGPU_SHARE_DRY")) { say("[info] files: would start: %ls\n", line); free(line); return true; }      /* (tests) */
@@ -1523,9 +1549,6 @@ static bool start_anew(const char* join, int port)
     if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     return ok;
 }
-
-/* the start before was a new one because it was turned away: not again and again */
-static bool just_did(void) { const char* v = getenv("SGPU_SHARE_ANEW"); return v && GetTickCount64() - strtoull(v, NULL, 10) < 120000; }
 
 /* ---- a guest while they play: its thread */
 
@@ -1727,7 +1750,7 @@ void sh_message(uint32_t from, const uint8_t* m, uint32_t len)
         InterlockedExchange(&G.state, S_NOTHING);
         aside("before/", "untested", p);
         DeleteFileW(p);
-    } else if (m[1] == 2 && !G.refused) { say("[info] files: the host starts anew, so do we\n"); H.said_anew = now_s(); }
+    } else if (m[1] == 2 && !G.refused) { say("[info] files: the host starts anew, so do we\n"); H.anew_tag = r32(m + 4); H.said_anew = now_s(); }
 }
 
 void sh_event(const sg_event* e)
