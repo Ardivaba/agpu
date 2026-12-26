@@ -892,13 +892,9 @@ static sg_result parse_text(const char* text, const char* name, const char* rel,
             /* [Attr...] type Name ([N])? (= default)? ; */
             size_t start = sc.i;
             int line = sc.line;
-            if (f->field_count >= COMP_MAX_FIELDS) {
-                diagf(diag, rel, line, "error", "too many fields (max %d per component type, a GPU# base class's fields included)", COMP_MAX_FIELDS);
-                errors++;
-                break;
-            }
+            /* (one place more than there may be fields: the head of a method is read into the place after the last one, too) */
             if (f->field_count >= field_cap) {
-                uint32_t ncap = field_cap * 2 > COMP_MAX_FIELDS ? COMP_MAX_FIELDS : field_cap * 2;
+                uint32_t ncap = field_cap * 2 > COMP_MAX_FIELDS ? COMP_MAX_FIELDS + 1 : field_cap * 2;
                 comp_field* nf = realloc(f->fields, (size_t)ncap * sizeof *nf);
                 if (!nf) return sg_fail(SG_ERROR, "out of memory");
                 memset(nf + field_cap, 0, (size_t)(ncap - field_cap) * sizeof *nf);
@@ -926,6 +922,11 @@ static sg_result parse_text(const char* text, const char* name, const char* rel,
                 sc.line = attr_line;
                 stmt_start = true;
                 continue;
+            }
+            if (f->field_count >= COMP_MAX_FIELDS) {
+                diagf(diag, rel, line, "error", "too many fields (max %d per component type, a GPU# base class's fields included)", COMP_MAX_FIELDS);
+                errors++;
+                break;
             }
             if (sc.i < sc.len && sc.s[sc.i] == '[') {
                 sc.i++;
