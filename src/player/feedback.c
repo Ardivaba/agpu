@@ -11,15 +11,17 @@
  *   1142 report is complete, a = lines
  *   1143 field      a = slot, b = 1 ours | 2 can't be written in, xyzw = its rectangle in parts of the view (from the top left);
  *                   an empty one hides it
- *   1144 picture    a = 1 wanted, 0 not
+ *   1144 picture    a = 1 wanted, 0 not; b = 1: the other players' pictures of this moment go along too
  *   1145 closed: only now the notes of this pause go into the file
  *   1146 thrown away: a = 0 our text and picture of this pause go, 1 everybody's (the host's game says it; then 1145)
  *   1147 how much it matters: a player, b 0 low, 1 normal, 2 high (the host's game tells it for everybody)
+ *   1148 our picture is shown here: xyzw = the rectangle as in 1143, an empty one hides it
+ *   1149 the picture of another player (a = slot) of the same moment: likewise, "... is coming" until it is there
  * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field, key 242 is down while there is
  * something in ours.
  *
  * The fields are windows of their own over the game's (Windows' edit control: any keyboard layout, caret, selection,
- * clipboard). Every machine sends its text and picture to the host (sg_net_app_send), which sends all texts to all and
+ * clipboard). Every machine's picture goes to all when the window opens, a small one first; its text and picture to the host (sg_net_app_send), which sends all texts to all and
  * keeps <Desktop>\<Game> feedback\feedback.json: one entry a player and pause, written when the window closes everywhere: a note that nobody has finished never gets there.
  * It is replaced as a whole (a temporary file, flushed, then renamed over it), so no crash leaves half of one, and what
  * other sessions or an editor wrote stays: it is read before every write, and only entries with this session's ids change.
@@ -28,10 +30,12 @@
  * SGPU_FEEDBACK_DIR: that folder instead of the Desktop (tests). SGPU_FEEDBACK_SCRIPT: "FRAME:text|FRAME:text", what a
  * headless player types, counted from the frame the window opened; \n is a line break.
  */
+#define COBJMACROS
 #include "feedback.h"
 #include "signals.h"
 
 #include <shlobj.h>
+#include <olectl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +55,7 @@
 #define LINES     128
 #define LINE      160
 #define PICTURE   1600                 /* pixels wide at most */
+#define SMALL     480                  /* the one that goes ahead */
 
 typedef struct blob { uint8_t* data; size_t len, cap; } blob;
 
@@ -60,6 +65,7 @@ typedef struct entry {
     char  file[200];                   /* the picture's, "" = none yet */
     blob  picture;
     bool  want;                        /* a picture */
+    bool  also;                        /* and the others' */
     int   weight;                      /* -1 low, 0 normal, 1 high */
 } entry;
 
@@ -86,13 +92,15 @@ static struct {
     char     version[160];
     /* our own text, and what the host last got of it */
     char     mine[BYTES];
-    bool     want, changed, picture_sent;
-    double   send_at, again_at;
+    bool     want, also, changed;
+    int      picture_sent;             /* 1: the small one, 2: both */
+    double   send_at, again_at, opened;
     blob     shot;
     uint8_t* seen;                     /* the same picture as Windows paints it: blue first, rows of a multiple of four */
     int      seen_w, seen_h;
-    HWND     look;                     /* ...and where the game wants it shown */
-    float    look_at[4];
+    HWND     look[1 + SLOTS];          /* ...and where the game wants it shown (0); 1 + slot: another player's */
+    float    look_at[1 + SLOTS][4];
+    struct { uint32_t number; int size; IPicture* picture; blob jpg; } theirs[SLOTS];     /* of which pause; size 1 the small one, 2 the large one */
     char     texts[SLOTS][BYTES];      /* everybody's, as shown here */
     char     lines[LINES][LINE];
     pause*   pauses[PAUSES];
@@ -303,6 +311,16 @@ static void json_lines(blob* b, const pause* p, int who, const char* indent)
     }
 }
 
+/* Nobody wrote a word, but the report has lines "tuned ...": numbers somebody has changed in the game and wants to pass on. That is a note too, the first player's */
+static bool only_tuned(const pause* p, int w)
+{
+    bool any = false;
+    if (w || p->thrown) return false;
+    for (int k = 0; k < SLOTS; k++) if (!blank(p->who[k].text)) return false;
+    for (uint32_t i = 0; i < p->line_count; i++) any |= !strncmp(p->lines[i], "tuned ", 6);
+    return any;
+}
+
 static bool write_pauses(void)
 {
     /* pictures first, so that no entry names one that isn't there */
@@ -313,7 +331,9 @@ static bool write_pauses(void)
         for (int w = 0; w < SLOTS; w++) {
             entry* e = &p->who[w];
             wchar_t path[1300], file[200];
-            bool keep = e->want && e->picture.len && !blank(e->text);
+            bool asked = false;                 /* (somebody else wants it along with theirs) */
+            for (int o = 0; o < SLOTS; o++) asked |= o != w && p->who[o].also && !blank(p->who[o].text);
+            bool keep = e->picture.len && ((e->want && !blank(e->text)) || asked);
             if (keep && !e->file[0]) {
                 char name[64];
                 int k = 0;
@@ -352,14 +372,21 @@ static bool write_pauses(void)
         pause* p = fb.pauses[n];
         for (int w = 0; w < SLOTS && !p->held; w++) {
             entry* e = &p->who[w];
-            if (blank(e->text)) continue;
+            bool tuned = only_tuned(p, w);
+            if (blank(e->text) && !tuned) continue;
             char t[200];
             blob_str(&out, count++ ? ",\n" : "");
             snprintf(t, sizeof t, "  {\n    \"id\": \"%s-%u-%d\",\n    \"time\": \"%s\",\n    \"player\": ", fb.session, p->number, w + 1, p->time); blob_str(&out, t);
             json_text(&out, e->name[0] ? e->name : "Player");
-            blob_str(&out, ",\n    \"feedback\": "); json_text(&out, e->text);
+            blob_str(&out, ",\n    \"feedback\": "); json_text(&out, tuned ? "(no words, only the numbers that were tuned)" : e->text);
             blob_str(&out, e->weight < 0 ? ",\n    \"priority\": \"low\"" : e->weight > 0 ? ",\n    \"priority\": \"high\"" : ",\n    \"priority\": \"normal\"");
-            blob_str(&out, ",\n    \"picture\": "); if (e->file[0]) json_text(&out, e->file); else blob_str(&out, "null");
+            blob_str(&out, ",\n    \"picture\": "); if (e->file[0] && e->want) json_text(&out, e->file); else blob_str(&out, "null");
+            if (e->also) {
+                bool some = false;
+                blob_str(&out, ",\n    \"others\": [");
+                for (int o = 0; o < SLOTS; o++) if (o != w && p->who[o].file[0]) { blob_str(&out, some ? ", " : ""); json_text(&out, p->who[o].file); some = true; }
+                blob_str(&out, "]");
+            }
             snprintf(t, sizeof t, ",\n    \"players\": %u,\n    \"version\": ", p->players); blob_str(&out, t);
             json_text(&out, fb.version);
             blob_str(&out, ",\n    \"game\": {"); json_lines(&out, p, -1, "      "); blob_str(&out, "\n    }");
@@ -439,7 +466,7 @@ static uint32_t player_count(void)
 }
 
 /* ------------------------------------------------------------------ over the network
- * type (1 text, 2 picture), slot, wants a picture, 0, number of the pause (little endian), then the text or the JPEG */
+ * type (1 text, 2 picture for the note, 3 a small picture for the others, 4 the large one, which is the note's too), slot, wants a picture (2: the others' too), 0, number of the pause (little endian), then the text or the JPEG */
 
 static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, const void* data, size_t len)
 {
@@ -454,12 +481,49 @@ static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, cons
 
 static void show_text(uint32_t slot);
 
+/* another player's picture of a pause (ours may not have opened yet) */
+static void take_theirs(uint32_t slot, uint32_t number, int size, const uint8_t* jpg, size_t len)
+{
+    if (slot >= SLOTS || len < 4 || jpg[0] != 0xFF || jpg[1] != 0xD8 || (fb.theirs[slot].number == number && fb.theirs[slot].size > size)) return;
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, len);
+    IStream* s = NULL;
+    if (fb.theirs[slot].picture) IPicture_Release(fb.theirs[slot].picture);
+    fb.theirs[slot].picture = NULL;
+    fb.theirs[slot].number = number; fb.theirs[slot].size = size;
+    fb.theirs[slot].jpg.len = 0;
+    if (size == 2) blob_add(&fb.theirs[slot].jpg, jpg, len);
+    if (!g) return;
+    memcpy(GlobalLock(g), jpg, len);
+    GlobalUnlock(g);
+    if (CreateStreamOnHGlobal(g, TRUE, &s) == S_OK) { OleLoadPicture(s, (LONG)len, FALSE, &IID_IPicture, (void**)&fb.theirs[slot].picture); IStream_Release(s); }
+    if (fb.look[1 + slot]) InvalidateRect(fb.look[1 + slot], NULL, FALSE);
+}
+
 void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
 {
     if (!fb.on) return;
     {
         if (len >= 8) {
             uint32_t number = m[4] | (uint32_t)m[5] << 8 | (uint32_t)m[6] << 16 | (uint32_t)m[7] << 24;
+            if (m[0] == 3 || m[0] == 4) {
+                bool host = role(NULL) == 1;
+                uint32_t whose = host ? from : m[1];
+                if (whose >= SLOTS || len < 12) return;
+                take_theirs(whose, number, m[0] - 2, m + 8, len - 8);
+                if (!host) return;
+                pause* p = m[0] == 4 && whose ? book(number) : NULL;
+                if (p) { entry* e = &p->who[whose]; e->picture.len = 0; blob_add(&e->picture, m + 8, len - 8); touch(p, whose); }
+                /* on to the other guests */
+                uint8_t* on = NULL;
+                for (uint32_t s = 1; s < SLOTS; s++) {
+                    sg_net_player_info i = { .size = sizeof i };
+                    if (s == whose || sg_net_player_info_get(fb.game, s, &i) != SG_OK || !i.connected) continue;
+                    if (!on && (on = (uint8_t*)malloc(len))) { memcpy(on, m, len); on[1] = (uint8_t)whose; }
+                    if (on) sg_net_app_send(fb.game, (int32_t)s, on, len);
+                }
+                free(on);
+                return;
+            }
             if (role(NULL) == 1) {
                 /* the host knows who it is from: what the message says about that doesn't count */
                 pause* p = from && from < SLOTS ? book(number) : NULL;
@@ -468,11 +532,11 @@ void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
                     char text[BYTES];
                     if (m[0] == 1) {
                         take_text(text, m + 8, len - 8);
-                        bool want = m[2] != 0;
-                        if (strcmp(text, e->text) || want != e->want) {
+                        bool want = m[2] & 1, also = m[2] & 2;
+                        if (strcmp(text, e->text) || want != e->want || also != e->also) {
                             bool type = strcmp(text, e->text) != 0;
                             snprintf(e->text, sizeof e->text, "%s", text);
-                            e->want = want;
+                            e->want = want; e->also = also;
                             touch(p, from);
                             if (type && number == fb.number) { snprintf(fb.texts[from], BYTES, "%s", text); show_text(from); fb.send_at = 0; fb.changed = true; }
                         }
@@ -503,16 +567,15 @@ static void pass_on(void)
     fb.send_at = t + 0.15;
     fb.again_at = t + 1.0;
     if (r == 2) {
-        send_part(0, 1, (uint8_t)fb.slot, fb.want, fb.mine, strlen(fb.mine));
-        if (fb.want && !fb.picture_sent && fb.shot.len) { fb.picture_sent = true; send_part(0, 2, (uint8_t)fb.slot, 1, fb.shot.data, fb.shot.len); }
+        send_part(0, 1, (uint8_t)fb.slot, (uint8_t)(fb.want | fb.also << 1), fb.mine, strlen(fb.mine));
         return;
     }
     pause* p = book(fb.number);
     if (p && fb.slot < SLOTS) {
         entry* e = &p->who[fb.slot];
-        if (changed && (strcmp(e->text, fb.mine) || e->want != fb.want)) {
+        if (changed && (strcmp(e->text, fb.mine) || e->want != fb.want || e->also != fb.also)) {
             snprintf(e->text, sizeof e->text, "%s", fb.mine);
-            e->want = fb.want;
+            e->want = fb.want; e->also = fb.also;
             touch(p, fb.slot);
         }
     }
@@ -523,6 +586,31 @@ static void pass_on(void)
 /* ------------------------------------------------------------------ the picture */
 
 static void jpg_bytes(void* user, void* data, int size) { blob_add((blob*)user, data, (size_t)size); }
+
+/* our picture to everybody: the small one as soon as the window is open, the large one right behind it */
+static void send_pictures(void)
+{
+    int r = role(NULL);
+    if (!fb.open || fb.picture_sent == 2 || fb.slot >= SLOTS || !r || !fb.shot.len || !fb.seen) return;
+    int32_t to = r == 1 ? -1 : 0;
+    if (!fb.picture_sent) {
+        int w = fb.seen_w < SMALL ? fb.seen_w : SMALL, h = fb.seen_h * w / fb.seen_w;
+        size_t row = ((size_t)fb.seen_w * 3 + 3) & ~(size_t)3;
+        uint8_t* px = (uint8_t*)malloc((size_t)w * (size_t)(h ? h : 1) * 3);
+        blob small = { 0 };
+        for (int y = 0; px && y < h; y++)
+            for (int x = 0; x < w; x++) {
+                /* (2 by 2 of what it covers: enough at this size) */
+                int x0 = x * fb.seen_w / w, y0 = y * fb.seen_h / h, x1 = (2 * x + 1) * fb.seen_w / (2 * w), y1 = (2 * y + 1) * fb.seen_h / (2 * h);
+                for (int c = 0; c < 3; c++) px[(y * w + x) * 3 + c] = (uint8_t)((fb.seen[(size_t)y0 * row + (size_t)x0 * 3 + (size_t)(2 - c)] + fb.seen[(size_t)y0 * row + (size_t)x1 * 3 + (size_t)(2 - c)] + fb.seen[(size_t)y1 * row + (size_t)x0 * 3 + (size_t)(2 - c)] + fb.seen[(size_t)y1 * row + (size_t)x1 * 3 + (size_t)(2 - c)] + 2) / 4);
+            }
+        if (px && h) stbi_write_jpg_to_func(jpg_bytes, &small, w, h, 3, px, 72);
+        free(px);
+        if (small.len) send_part(to, 3, (uint8_t)fb.slot, 0, small.data, small.len);
+        blob_free(&small);
+        fb.picture_sent = 1;
+    } else if (now_s() - fb.opened > 0.3) { fb.picture_sent = 2; send_part(to, 4, (uint8_t)fb.slot, 0, fb.shot.data, fb.shot.len); }
+}
 
 static void take_picture(sg_view* view, uint32_t w, uint32_t h)
 {
@@ -659,32 +747,65 @@ static LRESULT CALLBACK look_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     RECT r;
     HDC dc = BeginPaint(h, &p);
     GetClientRect(h, &r);
-    if (fb.seen) {
+    int k = (int)GetWindowLongPtrW(h, GWLP_USERDATA);
+    IPicture* other = k > 0 && fb.theirs[k - 1].number == fb.number ? fb.theirs[k - 1].picture : NULL;
+    if (!k && fb.seen) {
         BITMAPINFO b = { .bmiHeader = { .biSize = sizeof(BITMAPINFOHEADER), .biWidth = fb.seen_w, .biHeight = -fb.seen_h, .biPlanes = 1, .biBitCount = 24, .biCompression = BI_RGB } };
         SetStretchBltMode(dc, HALFTONE);
         SetBrushOrgEx(dc, 0, 0, NULL);
         StretchDIBits(dc, 0, 0, r.right, r.bottom, 0, 0, fb.seen_w, fb.seen_h, fb.seen, &b, DIB_RGB_COLORS, SRCCOPY);
-    } else FillRect(dc, &r, fb.back);
+    } else {
+        FillRect(dc, &r, fb.back);
+        OLE_XSIZE_HIMETRIC pw = 0;
+        OLE_YSIZE_HIMETRIC ph = 0;
+        if (other) { IPicture_get_Width(other, &pw); IPicture_get_Height(other, &ph); }
+        if (pw > 0 && ph > 0) {
+            /* (their window may have another shape: all of it, in the middle) */
+            int w = r.right, v = (int)((double)w * ph / pw);
+            if (v > r.bottom) { v = r.bottom; w = (int)((double)v * pw / ph); }
+            SetStretchBltMode(dc, HALFTONE);
+            IPicture_Render(other, dc, (r.right - w) / 2, (r.bottom - v) / 2, w, v, 0, ph, pw, -ph, NULL);
+        } else if (k > 0 && fb.font) {
+            char name[64] = "", s[160];
+            wchar_t line[160];
+            RECT q = r, need = r;
+            name_of((uint32_t)k - 1, name, sizeof name);
+            snprintf(s, sizeof s, now_s() - fb.opened < 20 ? "%s's picture is coming..." : "No picture from %s", name);
+            wide(s, line, 160);
+            HFONT f = CreateFontW(-(r.bottom / 6 > 22 ? 22 : r.bottom / 6 < 10 ? 10 : r.bottom / 6), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+            HGDIOBJ was = SelectObject(dc, f);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, fb.ink);
+            InflateRect(&q, -4, 0);
+            need = q;
+            DrawTextW(dc, line, -1, &need, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_CENTER);
+            q.top = (r.bottom - (need.bottom - need.top)) / 2;
+            DrawTextW(dc, line, -1, &q, DT_WORDBREAK | DT_NOPREFIX | DT_CENTER);
+            SelectObject(dc, was);
+            DeleteObject(f);
+        }
+    }
     EndPaint(h, &p);
     return 0;
 }
 
-static void place_look(POINT at, RECT c)
+static void place_look(int k, POINT at, RECT c)
 {
-    const float* r = fb.look_at;
+    const float* r = fb.look_at[k];
     int x = at.x + (int)(r[0] * (float)c.right), y = at.y + (int)(r[1] * (float)c.bottom), w = (int)(r[2] * (float)c.right), h = (int)(r[3] * (float)c.bottom);
-    if (w < 8 || h < 8 || !fb.seen) { if (fb.look) DestroyWindow(fb.look); fb.look = NULL; return; }
-    if (!fb.look) {
-        fb.look = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"SgpuFeedbackPicture", L"", WS_POPUP, x, y, w, h, fb.hwnd, NULL, GetModuleHandleW(NULL), NULL);
-        if (!fb.look) return;
-        SetLayeredWindowAttributes(fb.look, 0, 255, LWA_ALPHA);
+    if (w < 8 || h < 8 || (!k && !fb.seen) || k == 1 + (int)fb.slot) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; return; }
+    if (!fb.look[k]) {
+        fb.look[k] = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"SgpuFeedbackPicture", L"", WS_POPUP, x, y, w, h, fb.hwnd, NULL, GetModuleHandleW(NULL), NULL);
+        if (!fb.look[k]) return;
+        SetWindowLongPtrW(fb.look[k], GWLP_USERDATA, k);
+        SetLayeredWindowAttributes(fb.look[k], 0, 255, LWA_ALPHA);
     }
     RECT now;
-    GetWindowRect(fb.look, &now);
-    if (IsWindowVisible(fb.look) && now.left == x && now.top == y && now.right - now.left == w && now.bottom - now.top == h) return;
+    GetWindowRect(fb.look[k], &now);
+    if (IsWindowVisible(fb.look[k]) && now.left == x && now.top == y && now.right - now.left == w && now.bottom - now.top == h) return;
     /* (over the text fields) */
-    SetWindowPos(fb.look, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
-    InvalidateRect(fb.look, NULL, FALSE);
+    SetWindowPos(fb.look[k], HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    InvalidateRect(fb.look[k], NULL, FALSE);
 }
 
 static void show_text(uint32_t slot)
@@ -714,8 +835,7 @@ static void hide_fields(void)
         fb.box[s] = fb.edit[s] = NULL;
         memset(fb.rect[s], 0, sizeof fb.rect[s]);
     }
-    if (fb.look) DestroyWindow(fb.look);
-    fb.look = NULL;
+    for (int k = 0; k <= SLOTS; k++) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; }
     memset(fb.look_at, 0, sizeof fb.look_at);
 }
 
@@ -760,7 +880,7 @@ static void place_fields(void)
         /* (somebody else may have opened the window while this player is in another program: then the keyboard stays there) */
         if (fresh && (fb.flags[s] & 1) && GetForegroundWindow() == fb.hwnd) SetFocus(fb.edit[s]);
     }
-    place_look(at, c);
+    for (int k = 0; k <= SLOTS; k++) place_look(k, at, c);
 }
 
 bool fb_key(UINT msg, WPARAM wp, LPARAM lp)
@@ -795,7 +915,9 @@ static void open_window(const sg_event* e, sg_view* view, uint32_t w, uint32_t h
     fb.mine[0] = 0;
     memset(fb.texts, 0, sizeof fb.texts);
     memset(fb.lines, 0, sizeof fb.lines);
-    fb.picture_sent = false;
+    fb.picture_sent = 0;
+    fb.also = false;
+    fb.opened = now_s();
     fb.script_frame = 0;
     take_picture(view, w, h);           /* always: the switch may be turned on later */
     if (role(NULL) != 2) {
@@ -804,6 +926,8 @@ static void open_window(const sg_event* e, sg_view* view, uint32_t w, uint32_t h
             p->players = player_count();
             for (uint32_t s = 0; s < SLOTS; s++) name_of(s, p->who[s].name, sizeof p->who[s].name);
             if (fb.slot < SLOTS) { entry* me = &p->who[fb.slot]; me->want = fb.want; me->picture.len = 0; blob_add(&me->picture, fb.shot.data ? fb.shot.data : (const uint8_t*)"", fb.shot.len); }
+            /* (a guest whose window was faster than ours) */
+            for (uint32_t s = 0; s < SLOTS; s++) if (s != fb.slot && fb.theirs[s].number == fb.number && fb.theirs[s].jpg.len) { p->who[s].picture.len = 0; blob_add(&p->who[s].picture, fb.theirs[s].jpg.data, fb.theirs[s].jpg.len); }
         }
     }
     say("[info] feedback: open (%u), picture %u bytes\n", fb.number, (unsigned)fb.shot.len);
@@ -827,14 +951,14 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         if (!p) return;
         memcpy(p->lines, fb.lines, sizeof p->lines);
         p->line_count = e->a < LINES ? e->a : LINES;
-        for (int w = 0; w < SLOTS; w++) if (!blank(p->who[w].text)) { touch(p, (uint32_t)w); break; }
+        for (int w = 0; w < SLOTS; w++) if (!blank(p->who[w].text) || only_tuned(p, w)) { touch(p, (uint32_t)w); break; }
     }
     else if (e->type == 1143u && e->a < SLOTS) {
         fb.rect[e->a][0] = e->x; fb.rect[e->a][1] = e->y; fb.rect[e->a][2] = e->z; fb.rect[e->a][3] = e->w;
         fb.flags[e->a] = e->b;
     }
-    else if (e->type == 1148u) { fb.look_at[0] = e->x; fb.look_at[1] = e->y; fb.look_at[2] = e->z; fb.look_at[3] = e->w; }
-    else if (e->type == 1144u) { if (fb.want != (e->a != 0)) { fb.want = e->a != 0; fb.changed = true; } }
+    else if (e->type == 1148u || (e->type == 1149u && e->a < SLOTS)) { float* r = fb.look_at[e->type == 1148u ? 0 : 1 + e->a]; r[0] = e->x; r[1] = e->y; r[2] = e->z; r[3] = e->w; }
+    else if (e->type == 1144u) { if (fb.want != (e->a != 0) || fb.also != (e->b != 0)) { fb.want = e->a != 0; fb.also = e->b != 0; fb.changed = true; } }
     else if (e->type == 1146u && fb.open) {
         pause* p = role(NULL) != 2 ? book(fb.number) : NULL;
         fb.mine[0] = 0;
@@ -894,6 +1018,7 @@ void fb_frame(void)
     bool filled = fb.open && !blank(fb.mine);
     if (filled != fb.filled) { fb.filled = filled; signal_set(fb.game, 242u, filled); }
     pass_on();
+    send_pictures();
     place_fields();
     double t = now_s();
     for (uint32_t n = 0; n < fb.pause_count; n++) {

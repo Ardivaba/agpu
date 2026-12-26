@@ -10,7 +10,9 @@
  * And a talk with whoever keeps the tasks:
  *   chat.json     by them: { "messages": [ { "id", "from", "text", "time": "2026-12-26 15:20:11" } ] }, the newest last
  *   said.json     by the game: { "said": [ { "id", "player", "text", "time" } ], "seen": the id of the last message that was on a screen }
- * A task in review that somebody found good, and nobody wants changed in this round, stands in the third column at once, before board.json says so.
+ * A task in review is finished when everybody who is in the game at that moment has found it good and nobody wants it changed: then it stands in the third
+ * column at once, before board.json says so, and in answers.json under "finished": [ { "task", "round" } ]. Who comes in later turns nothing back. Alone one's
+ * own word is enough. Good once more takes one's own good back, as long as it isn't finished.
  * One answer for each player and round of a task; whoever thinks again replaces their own. A task that comes back into review
  * after changes has the next round: the old answers stay on record, but both can answer anew.
  *
@@ -76,6 +78,8 @@ static struct {
     person   who[PEOPLE]; int people;
     double   arrived;                   /* our answer reached the host: "Sent" for a moment */
     answer*  a; int answers;
+    struct { char task[48]; int round; } fin[TASKS]; int fins;       /* what the game has counted as finished */
+    bool     fins_known;
     question* q; int questions;
     reply*   p; int replies;
     page     page;                      /* what everybody sees; the next lines are read off it (settle) */
@@ -306,27 +310,70 @@ static cJSON* questions_json(void)
     return list;
 }
 
-/* the column a task stands in: found good by somebody and by nobody bad, it is finished, though board.json may not know yet */
-static int column(const task* t)
+/* the column a task stands in: finished for the game, though board.json may not know yet */
+static bool finished(const task* t) { for (int i = 0; i < B.fins; i++) if (B.fin[i].round == t->round && !strcmp(B.fin[i].task, t->id)) return true; return false; }
+static int column(const task* t) { return t->state != REVIEW ? t->state : finished(t) ? DONE : REVIEW; }
+static const answer* answer_of(const task* t, const char* who) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && !strcmp(B.a[i].player, who)) return &B.a[i]; return NULL; }
+/* who is in the game and hasn't said anything about it: "Ada, Bo"; how many. (Alone: only oneself) */
+static int missing(const task* t, char* out, size_t cap)
 {
-    int good = 0;
-    if (t->state != REVIEW) return t->state;
-    for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) { if (!B.a[i].good) return REVIEW; good++; }
-    return good ? DONE : REVIEW;
+    int n = 0;
+    if (out) out[0] = 0;
+    uint32_t mine = 0;
+    int r = role(&mine);
+    for (uint32_t s = 0; s < 8; s++) {
+        sg_net_player_info p = { .size = sizeof p };
+        if (r ? sg_net_player_info_get(B.game, s, &p) != SG_OK || !p.connected : s != mine) continue;
+        char name[40];
+        me(name, sizeof name, s);
+        if (answer_of(t, name)) continue;
+        if (out) snprintf(out + strlen(out), cap - strlen(out), "%s%s", n ? ", " : "", name);
+        n++;
+    }
+    return n;
+}
+/* does somebody want it changed? */
+static bool to_change(const task* t) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && !B.a[i].good) return true; return false; }
+static void take_finished(const cJSON* list)
+{
+    const cJSON* o;
+    B.fins = 0;
+    cJSON_ArrayForEach(o, list) {
+        const cJSON* r = cJSON_GetObjectItemCaseSensitive(o, "round");
+        if (B.fins == TASKS) break;
+        text_of(o, "task", B.fin[B.fins].task, sizeof B.fin[0].task);
+        B.fin[B.fins].round = cJSON_IsNumber(r) ? r->valueint : 1;
+        if (B.fin[B.fins].task[0]) B.fins++;
+    }
+}
+static cJSON* finished_json(void)
+{
+    cJSON* list = cJSON_CreateArray();
+    for (int i = 0; i < B.fins; i++) { cJSON* o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "task", B.fin[i].task); cJSON_AddNumberToObject(o, "round", B.fin[i].round); cJSON_AddItemToArray(list, o); }
+    return list;
+}
+static void finish(const task* t)
+{
+    if (finished(t)) return;
+    if (B.fins == TASKS) { memmove(&B.fin[0], &B.fin[1], (TASKS - 1) * sizeof B.fin[0]); B.fins--; }
+    snprintf(B.fin[B.fins].task, sizeof B.fin[0].task, "%s", t->id);
+    B.fin[B.fins++].round = t->round;
 }
 
-/* does it still wait for a word? (Somebody's in this round is one. The order goes by this and not by one's own answers, or everybody would see another one) */
-static bool answered(const task* t) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) return true; return false; }
+/* the order in review: what waits only for the others' word, what nobody has said anything about, and at the end, paler, what somebody wants changed. (Everybody has to see the same
+   order, so it doesn't go by one's own answers) */
+static bool answered(const task* t) { return to_change(t); }
+static int rank(const task* t) { if (to_change(t)) return 2; for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) return 0; return 1; }
 static bool theirs(const task* t) { return !B.page.who[0] || (t->person >= 0 && !_stricmp(B.who[t->person].key, B.page.who)); }
 /* the tasks of a column in the order they stand in: in review those that wait for a word come first; how many do */
 static int in_column(int k, int* order, int* waiting)
 {
     int n = 0;
     *waiting = 0;
-    for (int turn = 0; turn < 2; turn++)
+    for (int turn = 0; turn < 3; turn++)
         for (int i = 0; i < B.tasks; i++) {
-            if (!theirs(&B.t[i]) || column(&B.t[i]) != k || (k == REVIEW && answered(&B.t[i])) != (turn == 1)) continue;
-            if (!turn) ++*waiting;
+            if (!theirs(&B.t[i]) || column(&B.t[i]) != k || (k == REVIEW ? rank(&B.t[i]) : 0) != turn) continue;
+            if (turn < 2) ++*waiting;
             order[n++] = i;
         }
     return n;
@@ -363,6 +410,7 @@ static void tell(int32_t to)
     }
     cJSON_AddItemToObject(all, "people", people_json());
     cJSON_AddItemToObject(all, "answers", answers_json());
+    cJSON_AddItemToObject(all, "finished", finished_json());
     cJSON_AddItemToObject(all, "questions", questions_json());
     cJSON_AddItemToObject(all, "replies", replies_json());
     char* s = cJSON_PrintUnformatted(all);
@@ -405,7 +453,18 @@ static bool load_words(const wchar_t* name, const char* key, void (*take)(const 
     free(s);
     return !stuck;
 }
-static void load_answers(void) { B.stuck = !load_words(L"answers.json", "answers", take_answers); }
+static void load_answers(void)
+{
+    B.stuck = !load_words(L"answers.json", "answers", take_answers);
+    size_t n = 0;
+    char* s = fb_read(L"answers.json", &n);
+    cJSON* j = s ? cJSON_Parse(n >= 3 && !memcmp(s, "\xEF\xBB\xBF", 3) ? s + 3 : s) : NULL;
+    const cJSON* list = cJSON_GetObjectItemCaseSensitive(j, "finished");
+    B.fins_known = cJSON_IsArray(list) || !B.answers;
+    take_finished(list);
+    cJSON_Delete(j);
+    free(s);
+}
 static void load_replies(void) { B.mute = !load_words(L"replies.json", "replies", take_replies); }
 /* a file with a list of ours in it: whatever else is in it stays */
 static bool save_words(const wchar_t* name, const char* key, cJSON* list)
@@ -581,6 +640,11 @@ static void load(void)
     cJSON_Delete(asked);
     cJSON* j = read_json(L"board.json", "board.json");
     if (j) { take_people(cJSON_GetObjectItemCaseSensitive(j, "people")); take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks")); }
+    if (j && !B.fins_known && !B.stuck) {
+        /* from the time when one word was enough: what was finished then stays so */
+        for (int i = 0; i < B.tasks; i++) if (B.t[i].state == REVIEW && rank(&B.t[i]) == 0) finish(&B.t[i]);
+        B.fins_known = save_words(L"answers.json", "finished", finished_json());
+    }
     else if (!B.why[0]) snprintf(B.why, sizeof B.why, "There are no tasks yet (board.json in the feedback folder).");
     cJSON_Delete(j);
     settle();
@@ -598,8 +662,18 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
     me(who, sizeof who, slot);
     load_answers();                     /* (another copy of the game may have written since) */
     if (B.stuck) { snprintf(B.why, sizeof B.why, "answers.json can't be read, so nothing was saved."); return; }
+    if (finished(t)) return;            /* (the other's word came first, and that was the last one) */
     answer* a = NULL;
     for (int i = 0; i < B.answers; i++) if (!strcmp(B.a[i].task, id) && B.a[i].round == round && !strcmp(B.a[i].player, who)) a = &B.a[i];
+    if (a && a->good && good && missing(t, NULL, 0)) {
+        /* good once more, and somebody's word is still missing: taken back */
+        B.answers--;
+        memmove(a, a + 1, (size_t)(&B.a[B.answers] - a) * sizeof *a);
+        if (!save_words(L"answers.json", "answers", answers_json())) snprintf(B.why, sizeof B.why, "answers.json can't be written.");
+        tell(-1);
+        if (B.w) InvalidateRect(B.w, NULL, FALSE);
+        return;
+    }
     if (!a) { if (B.answers == ANSWERS) return; a = &B.a[B.answers++]; memset(a, 0, sizeof *a); }
     SYSTEMTIME now;
     GetLocalTime(&now);
@@ -614,6 +688,7 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
         if (fb_write(file, shot, shot_len)) snprintf(a->picture, sizeof a->picture, "%s", name);
     }
     if (!save_words(L"answers.json", "answers", answers_json())) snprintf(B.why, sizeof B.why, "answers.json can't be written.");
+    if (!to_change(t) && !missing(t, NULL, 0)) { finish(t); if (!save_words(L"answers.json", "finished", finished_json())) snprintf(B.why, sizeof B.why, "answers.json can't be written."); }
     tell(-1);
     if (B.w) InvalidateRect(B.w, NULL, FALSE);
 }
@@ -1279,7 +1354,7 @@ static void paint(HWND h, HDC to)
         char mine[40];
         me(mine, sizeof mine, slot);
         y += written(dc, x, y, left - U(20));
-        for (int i = B.answers - 1; i >= 0 && y < c.bottom - U(330); i--) {
+        for (int i = B.answers - 1; i >= 0 && y < c.bottom - U(350); i--) {
             const answer* a = &B.a[i];
             if (strcmp(a->task, t->id)) continue;
             snprintf(line, sizeof line, "%s %s: %s%s", a->good ? "\xE2\x9C\x93" : "\xE2\x9C\x97", a->player, a->good ? "good" : "needs changes", a->round != t->round ? "   (before the last changes)" : "");
@@ -1291,19 +1366,33 @@ static void paint(HWND h, HDC to)
         int low = c.bottom - m;
         bool there = false;             /* (the host's list says whether it arrived) */
         for (int i = 0; i < B.answers; i++) there |= !strcmp(B.a[i].task, t->id) && B.a[i].round == t->round && !strcmp(B.a[i].player, mine);
-        if (t->state == REVIEW) {
+        if (t->state == REVIEW && finished(t)) {
+            push_button(dc, box(x, low - U(56), U(130), U(56)), 3, "\xE2\x86\x90 Back", false);
+            say(dc, 1, GOOD, box(x + U(150), low - U(56), left - U(170), U(56)), "Finished \xE2\x9C\x93", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        } else if (t->state == REVIEW) {
             bool rest = unsent(t->id);
+            const answer* own_word = answer_of(t, mine);
             int at = x;
             if (B.writing) {
                 say(dc, 0, DIM, box(x, low - U(296), left - U(20), U(28)), "What should be different?", DT_LEFT | DT_SINGLELINE);
                 push_button(dc, box(at, low - U(56), U(210), U(56)), 6, "Send answer", true); at += U(226);
                 push_button(dc, box(at, low - U(56), U(370), U(56)), 7, B.with_shot ? "With a picture of this moment: yes" : "With a picture of this moment: no", false); at += U(386);
             } else {
-                push_button(dc, box(at, low - U(56), U(210), U(56)), 4, "Good", true); at += U(226);
+                /* (one's own good, and somebody's word is missing: it can still be taken back) */
+                bool said_good = own_word && own_word->good && missing(t, NULL, 0);
+                push_button(dc, box(at, low - U(56), U(210), U(56)), 4, said_good ? "Take good back" : "Good", !said_good); at += U(226);
                 push_button(dc, box(at, low - U(56), U(250), U(56)), 5, rest ? "Go on writing..." : "Needs changes...", false); at += U(266);
             }
             push_button(dc, box(at, low - U(56), U(130), U(56)), 3, "\xE2\x86\x90 Back", false); at += U(150);
             status(dc, box(at, low - U(56), x + left - U(20) - at, U(56)), rest || B.writing, there, "");
+            /* over the buttons: whose word is still missing */
+            if (!B.writing) {
+                char who[200], word[400] = "";
+                int n = missing(t, who, sizeof who);
+                for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) snprintf(word + strlen(word), sizeof word - strlen(word), "%s%s: %s", word[0] ? ", " : "", B.a[i].player, B.a[i].good ? "good" : "needs changes");
+                if (word[0] && n) snprintf(word + strlen(word), sizeof word - strlen(word), "   \xE2\x80\x94   waiting for %s", who);
+                if (word[0]) say(dc, 1, to_change(t) ? TURN : GOLD, box(x, low - U(98), left - U(20), U(34)), word, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+            }
         }
     }
     trace();
@@ -1749,7 +1838,7 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
     uint32_t n = len - 4;
     if (r == 2 && m[1] == M_ALL && !s[n - 1]) {
         cJSON* j = cJSON_Parse(s);
-        if (j) { take_answers(cJSON_GetObjectItemCaseSensitive(j, "answers")); take_people(cJSON_GetObjectItemCaseSensitive(j, "people")); take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks")); take_replies(cJSON_GetObjectItemCaseSensitive(j, "replies")); take_questions(cJSON_GetObjectItemCaseSensitive(j, "questions")); if (!B.tasks) snprintf(B.why, sizeof B.why, "The host has no tasks yet."); }
+        if (j) { take_answers(cJSON_GetObjectItemCaseSensitive(j, "answers")); take_finished(cJSON_GetObjectItemCaseSensitive(j, "finished")); take_people(cJSON_GetObjectItemCaseSensitive(j, "people")); take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks")); take_replies(cJSON_GetObjectItemCaseSensitive(j, "replies")); take_questions(cJSON_GetObjectItemCaseSensitive(j, "questions")); if (!B.tasks) snprintf(B.why, sizeof B.why, "The host has no tasks yet."); }
         cJSON_Delete(j);
         come_back();
         settle();

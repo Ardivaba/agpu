@@ -14,12 +14,14 @@ itself and draws it; `src/player/feedback.c` has the text fields, the network an
    `sgEmit( 1142, lines )` when it is complete. The host's counts.
 4. While the window is up, for every player `sgEmit( 1143, slot, flags, 0, rectangle )`: where the text field goes, in parts of the view from the
    top left. Flags: 1 this player's own, 2 locked. An empty rectangle hides it. Once every few frames is enough.
-5. `sgEmit( 1144, 1 or 0 )` when the player wants a picture or not.
+5. `sgEmit( 1144, 1 or 0, others )` when the player wants a picture or not; others = 1: the other players' of the same moment go along too (`"others"` in the file).
 6. **Key 241** is pressed when F6 or Escape is pressed in the text field.
 7. `sgEmit( 1145 )` when the pause is over.
 8. `sgEmit( 1146, 0 )` throws away what this player wrote in this pause and their picture (a Cancel button), `sgEmit( 1146, 1 )` what everybody did: on every machine, before the 1145.
 9. `sgEmit( 1148, 0, 0, 0, rectangle )`: where the picture itself is shown, in parts of the view (its height is the view's shape): a small one beside the switch, a large one while
    the pointer is on it. It lies over the text fields, and the pointer goes through it to the game. An empty rectangle hides it.
+    `sgEmit( 1149, slot, 0, 0, rectangle )`: the same for another player's picture of that moment. Every machine sends its own to all when the window opens, a small one first; until it is there
+   the rectangle says so.
 10. `sgEmit( 1147, player, priority )`: 0 low, 1 normal, 2 high; the host's game tells it for everybody. In the file `"priority"`: `"low"`, `"normal"` or `"high"`.
 
 **Key 242** is down while there is something in this player's own field: a game can tell who has begun to write.
