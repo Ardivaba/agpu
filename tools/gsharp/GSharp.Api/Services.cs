@@ -16,6 +16,8 @@ namespace Sandbox
 		[Glsl( "iTickAlpha" )] public static float TickAlpha => 0;
 		[Glsl( "iTick" )] public static int Tick => 0;
 		[Glsl( "iFrame" )] public static int Frame => 0;
+		/// <summary>This PC's clock: minutes since 1 January 2020, local time. For screens and saves only: every machine has its own.</summary>
+		[Include( "sgpu_date.glsl" ), Glsl( "sgMinutes()" )] public static int Minutes => 0;
 	}
 
 	/// <summary>
