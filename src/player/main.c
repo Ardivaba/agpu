@@ -1345,13 +1345,13 @@ load:
     }
 
     sv_load(a->game);
-    /* a run that goes on where it was: not for a guest, whose game is the host's */
-    if (!o->no_save && !o->join[0] && (!o->headless || o->save_dir[0])) {
+    /* a run that goes on where it was: not for a guest, whose game is the host's; what is the player's own is there for a guest, too */
+    if (!o->no_save && (!o->headless || o->save_dir[0])) {
         wchar_t w[1100];
         char where[2200] = "";
         if (o->save_dir[0]) snprintf(where, sizeof where, "%s", o->save_dir);
         else if (sv_path(L"", w, 1100)) WideCharToMultiByte(CP_UTF8, 0, w, -1, where, sizeof where, NULL, NULL);
-        if (where[0] && sg_game_save_enable(a->game, where) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
+        if (where[0] && (o->join[0] ? sg_game_save_own(a->game, where) : sg_game_save_enable(a->game, where)) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
     }
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
@@ -1478,7 +1478,7 @@ load:
                     else if (!actions[i].motion && !actions[i].point && a->save_key && actions[i].key == a->save_key) {
                         if (actions[i].down) recorder_stop(a, true);
                     }
-                    else if (!actions[i].motion && !actions[i].point && (actions[i].key == VK_F8 || actions[i].key == VK_F9)) {
+                    else if (!a->no_window_keys && !actions[i].motion && !actions[i].point && (actions[i].key == VK_F8 || actions[i].key == VK_F9)) {
                         if (actions[i].down) player_debug_key(a, actions[i].key);   /* the player's debug keys (scripted F8 / F9: 119 / 120) */
                     }
                     else if (a->restart_key && actions[i].key == a->restart_key && !actions[i].motion && !actions[i].point) { if (actions[i].down) sg_game_reset(a->game); }

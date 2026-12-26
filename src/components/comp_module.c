@@ -364,7 +364,9 @@ typedef struct comp_state {
     uint32_t      canon[64];         /* this batch: binding -> the first binding of the same buffer (+1, 0 = unbound) */
     /* sg_game_anim_debug_request / _poll: one copy in flight on its own command buffer, never waited for. The buffer
        holds the debug record (ANIM_DBG_WORDS words), the instance row (64 B), then the model-space joints (64 B each) */
-    struct comp_save* save;            /* sg_game_save_enable: the game kept over restarts */
+    struct comp_save* save;            /* sg_game_save_enable: the game kept over restarts (the one of saves[] that is being worked on) */
+    bool          save_shut;           /* another running game has these files */
+    struct comp_save* saves[1 + 4];    /* [0] the run, then the player's own files ("own") */
     sg_buffer       adbg_buf;
     VkCommandBuffer adbg_cmd;
     uint64_t        adbg_value;
@@ -5666,6 +5668,7 @@ static void comp_destroy(sg_game* game, void* state);
 static bool values_release(comp_state* st, bool wait);
 static bool anim_debug_release(comp_state* st);
 static void save_begin_frame(comp_state* st);
+static void save_reset(comp_state* st);
 static void save_update(comp_state* st, double dt);
 static void save_close(comp_state* st);
 static sg_result comp_start(comp_state* st, const st_project* proj, void** state);
@@ -5838,6 +5841,7 @@ static void comp_reset(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     (void)game;
     comp_state* st = state;
+    save_reset(st);      /* (what is the player's own outlasts it) */
     /* back to the scene's values: fresh instances, OnStart again */
     for (uint32_t t = 0; t < st->type_count; t++) {
         retire(st, &st->types[t].buf, NULL);
@@ -8240,6 +8244,8 @@ struct comp_save {
     uint32_t        skip_count, only_count, version, frames, resumed_at;
     double          every, acc;
     uint8_t*        file; size_t file_size;      /* read at enable, until it is put back */
+    bool            own;                         /* the player's, not the game's: kept on a machine that joined, too, and through a reset */
+    uint8_t*        kept; size_t kept_size;      /* own: what the file holds */
     bool            applied, local, guest;       /* guest: as of the last frame (at the end the network is gone before this module is) */
     sg_buffer       buf;
     VkCommandBuffer cmd;
@@ -8270,6 +8276,7 @@ static bool save_type(const struct comp_save* s, const comp_rt* rt)
 /* somebody else's game: it is the host's to keep */
 static bool save_guest(const comp_state* st)
 {
+    if (st->save && st->save->own) return false;
     sg_net_info i = { .size = sizeof i };
     return sg_net_get_info(st->game, &i) == SG_OK && i.role == 2;
 }
@@ -8398,7 +8405,7 @@ static void save_store(comp_state* st, bool last)
     vkInvalidateMappedMemoryRanges(st->ctx->device, 1, &range);
     save_out o = { 0 };
     uint32_t seats = 0;
-    while (sg_netc_expected(seats + 1)) seats++;
+    while (!s->own && sg_netc_expected(seats + 1)) seats++;
     out_bytes(&o, "SGSV", 4);
     out_u32(&o, 2); out_u32(&o, s->version); out_u32(&o, s->part_count); out_u32(&o, seats);
     for (uint32_t k = 1; k <= seats; k++) out_str(&o, sg_netc_expected(k));
@@ -8432,6 +8439,12 @@ static void save_store(comp_state* st, bool last)
     uint64_t now = o.bad ? 0 : sg_hash64(o.data, o.size, 0);
     if (o.bad || now == s->last) { free(o.data); return; }
     s->last = now;
+    if (s->own) {
+        free(s->kept);
+        s->kept = malloc(o.size);
+        s->kept_size = s->kept ? o.size : 0;
+        if (s->kept) memcpy(s->kept, o.data, o.size);
+    }
 #ifdef _WIN32
     save_job* j = last ? NULL : malloc(sizeof *j);
     if (j) {
@@ -8609,7 +8622,7 @@ static bool save_ready(comp_state* st)
 }
 
 /* start of a frame: put back what was kept */
-static void save_begin_frame(comp_state* st)
+static void save_begin_frame_one(comp_state* st)
 {
     struct comp_save* s = st->save;
     if (!s || s->applied || sg_game_is_editing(st->game)) return;
@@ -8617,7 +8630,7 @@ static void save_begin_frame(comp_state* st)
     if (++s->frames >= 2) save_apply(st);
 }
 
-static void save_update(comp_state* st, double dt)
+static void save_update_one(comp_state* st, double dt)
 {
     struct comp_save* s = st->save;
     if (!s || sg_game_is_editing(st->game)) return;
@@ -8630,7 +8643,7 @@ static void save_update(comp_state* st, double dt)
     if (!s->guest && !save_capture(st)) sg_log(st->ctx, SG_LOG_WARN, "save: nothing could be copied");
 }
 
-static void save_close(comp_state* st)
+static void save_close_one(comp_state* st)
 {
     struct comp_save* s = st->save;
     if (!s) return;
@@ -8644,29 +8657,44 @@ static void save_close(comp_state* st)
     save_parts_free(s);
     sg_buffer_destroy(st->ctx, &s->buf);
     free(s->file);
+    free(s->kept);
     free(s);
     st->save = NULL;
 }
 
-SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir)
+#define SAVES (sizeof ((comp_state*)0)->saves / sizeof *((comp_state*)0)->saves)
+static void save_begin_frame(comp_state* st) { for (uint32_t k = 0; k < SAVES; k++) if ((st->save = st->saves[k])) save_begin_frame_one(st); }
+static void save_update(comp_state* st, double dt) { for (uint32_t k = 0; k < SAVES; k++) if ((st->save = st->saves[k])) save_update_one(st, dt); }
+static void save_close(comp_state* st) { for (uint32_t k = 0; k < SAVES; k++) if ((st->save = st->saves[k])) { save_close_one(st); st->saves[k] = NULL; } }
+
+/* the scene goes back to its beginning: the player's own is written down once more, and put back when the types run again */
+static void save_reset(comp_state* st)
 {
-    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "save_enable: game is NULL");
-    comp_state* st = sg_game_module_state(game, "components");
-    const st_project* proj = sg_game_st_project(game);
-    if (!st || !proj || st->save) return SG_OK;
-    char pj[1200];
-    sg_path_join(pj, sizeof pj, sg_game_project_dir(game), "project.json");
-    char* text = sg_read_file(pj, NULL);
-    cJSON* root = text ? cJSON_Parse(text) : NULL;
-    free(text);
-    const cJSON* c = jget(jget(root, "sgpu"), "save");
+    for (uint32_t k = 0; k < SAVES; k++) {
+        struct comp_save* s = st->save = st->saves[k];
+        if (!s || !s->own || !s->applied) continue;
+        save_release(st, true);
+        if (save_capture(st)) { save_release(st, true); save_store(st, true); }
+        s->pending = false;
+        s->file = s->kept; s->file_size = s->kept_size;
+        if (!s->file && sg_file_exists(s->path)) s->file = (uint8_t*)sg_read_file(s->path, &s->file_size);
+        if (s->file && !save_sound(s)) { free(s->file); s->file = NULL; }
+        s->kept = NULL; s->kept_size = 0;
+        s->last = 0;
+        s->applied = false;
+        s->frames = 0;
+    }
+}
+
+/* one file of project.json's "save" (own: one of its "own") into saves[at] */
+static sg_result save_open(comp_state* st, const cJSON* c, const char* where, uint32_t at)
+{
     const cJSON* file = jget(c, "file");
-    if (!cJSON_IsObject(c) || !cJSON_IsString(file) || !file->valuestring[0] || strpbrk(file->valuestring, "/\\:")) { cJSON_Delete(root); return SG_OK; }
+    if (!cJSON_IsObject(c) || !cJSON_IsString(file) || !file->valuestring[0] || strpbrk(file->valuestring, "/\\:") || st->saves[at]) return SG_OK;
+    if (!where) return sg_fail(SG_ERROR_IO, "save_enable: no folder to keep the game in");
     struct comp_save* s = calloc(1, sizeof *s);
-    if (!s) { cJSON_Delete(root); return sg_fail(SG_ERROR, "out of memory"); }
-    const char* env = getenv("SGPU_SAVE_DIR");
-    const char* where = dir && dir[0] ? dir : env && env[0] ? env : NULL;
-    if (!where) { free(s); cJSON_Delete(root); return sg_fail(SG_ERROR_IO, "save_enable: no folder to keep the game in"); }
+    if (!s) return sg_fail(SG_ERROR, "out of memory");
+    s->own = at > 0;
     sg_path_join(s->path, sizeof s->path, where, file->valuestring);
     const cJSON* every = jget(c, "every");
     const cJSON* version = jget(c, "version");
@@ -8686,18 +8714,18 @@ SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir)
     const cJSON* one;
     cJSON_ArrayForEach(one, jget(c, "skip")) if (cJSON_IsString(one) && s->skip_count < 16) snprintf(s->skip[s->skip_count++], 64, "%s", one->valuestring);
     cJSON_ArrayForEach(one, jget(c, "only")) if (cJSON_IsString(one) && s->only_count < 16) snprintf(s->only[s->only_count++], 64, "%s", one->valuestring);
-    cJSON_Delete(root);
 #ifdef _WIN32
     /* A program that starts anew begins while the old one is still writing where it was: wait for it. When another one goes on using
        the file (the game is open twice), this one neither reads nor writes it. */
     wchar_t lock[64];
     _snwprintf(lock, 64, L"Local\\sgpu-save-%016llx", (unsigned long long)sg_hash64(s->path, strlen(s->path), 0));
     s->mine = CreateMutexW(NULL, FALSE, lock);
-    DWORD got = s->mine ? WaitForSingleObject(s->mine, 10000) : WAIT_OBJECT_0;
+    DWORD got = s->mine ? WaitForSingleObject(s->mine, st->save_shut ? 0 : 10000) : WAIT_OBJECT_0;
     if (got != WAIT_OBJECT_0 && got != WAIT_ABANDONED) {
         sg_log(st->ctx, SG_LOG_WARN, "save: %s is another running game's: nothing is kept in this one", s->path);
         CloseHandle(s->mine);
         free(s);
+        st->save_shut = true;     /* (one wait is enough: that game has its other files as well) */
         return SG_OK;
     }
 #endif
@@ -8714,6 +8742,34 @@ SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir)
             s->file = NULL;
         }
     }
-    st->save = s;
+    st->saves[at] = s;
     return SG_OK;
 }
+
+static sg_result save_enable(sg_game* game, const char* dir, bool run)
+{
+    if (!game) return sg_fail(SG_ERROR_INVALID_ARG, "save_enable: game is NULL");
+    comp_state* st = sg_game_module_state(game, "components");
+    const st_project* proj = sg_game_st_project(game);
+    if (!st || !proj) return SG_OK;
+    char pj[1200];
+    sg_path_join(pj, sizeof pj, sg_game_project_dir(game), "project.json");
+    char* text = sg_read_file(pj, NULL);
+    cJSON* root = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    const cJSON *c = jget(jget(root, "sgpu"), "save"), *own;
+    const char* env = getenv("SGPU_SAVE_DIR");
+    const char* where = dir && dir[0] ? dir : env && env[0] ? env : NULL;
+    sg_result r = run ? save_open(st, c, where, 0) : SG_OK;
+    uint32_t at = 1;
+    cJSON_ArrayForEach(own, jget(c, "own")) {
+        /* (without "only" it would keep the whole game) */
+        if (at >= SAVES || !cJSON_GetArraySize(jget(own, "only"))) continue;
+        sg_result o = save_open(st, own, where, at++);
+        if (r == SG_OK) r = o;
+    }
+    cJSON_Delete(root);
+    return r;
+}
+SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir) { return save_enable(game, dir, true); }
+SG_API sg_result sg_game_save_own(sg_game* game, const char* dir) { return save_enable(game, dir, false); }

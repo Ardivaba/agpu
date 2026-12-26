@@ -478,6 +478,10 @@ the same for every copy of the game on the PC (`src/player/saves.c`); without `f
 - **Only at the host.** A machine that joined somebody else's game neither reads nor writes one. Two games open at once: the second keeps nothing.
 - `run.sav.before` is the state the last start began with: to look at when something went wrong.
 - Tests: `--save-dir DIR` (without a window nothing is kept otherwise), `--no-save`.
+- **What is the player's own**, not the run's: `"own": [ { "file": "builds.sav", "only": [ "Builds" ], "every": 1, "version": 1 } ]` inside
+  `"save"`, up to four files. A component with `[Local]` fields named there is written a second after it has changed, on a guest's
+  machine as well, and is back a few frames after its programs run, on every start and after a reset of the scene. The game does nothing
+  for it. A missing or damaged file leaves the fields as they begin (a damaged one is put aside as `builds.sav.old`).
 - An update that needs a new start comes by itself in the camp (event 1113 a = 2), in a run when the host says so (a = 3).
 
 ## API reference

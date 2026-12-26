@@ -1000,6 +1000,11 @@ SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t enti
    joined somebody else's game nothing is read or written. A file of another "version" is moved aside to <file>.old; the one a start
    began with stays as <file>.before. dir NULL: SGPU_SAVE_DIR. SG_OK also when the project names no file (does nothing). */
 SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
+/* "save": { ..., "own": [ { "file": "builds.sav", "only": ["Builds"], "every": 1, "version": 1 } ] }: up to four files of their own that
+   belong to the player of this machine and not to the run. The same rules, but they are read and written on a machine that joined
+   somebody else's game as well, hold no names of players, and outlast a reset of the scene. sg_game_save_enable opens them with the
+   run's; this opens only them (for a machine that starts as a guest). */
+SG_API sg_result sg_game_save_own(sg_game* game, const char* dir);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
 /* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,
