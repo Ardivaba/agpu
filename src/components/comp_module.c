@@ -8225,7 +8225,7 @@ struct comp_save {
     uint32_t        skip_count, only_count, version, frames, resumed_at;
     double          every, acc;
     uint8_t*        file; size_t file_size;      /* read at enable, until it is put back */
-    bool            applied, local;
+    bool            applied, local, guest;       /* guest: as of the last frame (at the end the network is gone before this module is) */
     sg_buffer       buf;
     VkCommandBuffer cmd;
     uint64_t        value, last;                 /* last: what the file holds (a hash), so that nothing is written twice */
@@ -8605,12 +8605,14 @@ static void save_begin_frame(comp_state* st)
 static void save_update(comp_state* st, double dt)
 {
     struct comp_save* s = st->save;
-    if (!s || !s->applied || sg_game_is_editing(st->game)) return;
+    if (!s || sg_game_is_editing(st->game)) return;
+    s->guest = save_guest(st);
+    if (!s->applied) return;
     if (s->pending && save_release(st, false)) save_store(st, false);
     s->acc += dt;
     if (s->acc < s->every || s->pending) return;
     s->acc = 0;
-    if (!save_guest(st) && !save_capture(st)) sg_log(st->ctx, SG_LOG_WARN, "save: nothing could be copied");
+    if (!s->guest && !save_capture(st)) sg_log(st->ctx, SG_LOG_WARN, "save: nothing could be copied");
 }
 
 static void save_close(comp_state* st)
@@ -8619,7 +8621,7 @@ static void save_close(comp_state* st)
     if (!s) return;
     save_release(st, true);
     /* (not before what was there has been put back: a game closed while it loads must not lose it) */
-    if (s->applied && !save_guest(st) && save_capture(st)) { save_release(st, true); save_store(st, true); }
+    if (s->applied && !s->guest && save_capture(st)) { save_release(st, true); save_store(st, true); }
 #ifdef _WIN32
     if (s->writer) { WaitForSingleObject(s->writer, INFINITE); CloseHandle(s->writer); }
     if (s->mine) { ReleaseMutex(s->mine); CloseHandle(s->mine); }
