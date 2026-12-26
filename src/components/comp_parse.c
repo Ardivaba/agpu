@@ -340,6 +340,7 @@ static bool parse_attrs(scan* sc, comp_field* fld, const char* rel, sg_str* diag
         }
         if (strcmp(a.name, "Owner") == 0) fld->owner = true;
         if (strcmp(a.name, "Cpu") == 0) fld->cpu_owned = true;
+        if (strcmp(a.name, "Shape") == 0) fld->dim_count = 0;
         if (strcmp(a.name, "Predicted") == 0) {
             fld->predicted = true;
             /* Predicted(Tolerance = 50) or Predicted(50) */
@@ -350,6 +351,7 @@ static bool parse_attrs(scan* sc, comp_field* fld, const char* rel, sg_str* diag
                 if (!a.is_string[k]) fld->tolerance = (float)atof(v);
             }
         }
+        if (strcmp(a.name, "Shape") == 0) for (int k = 0; k < a.argc; k++) fld->dims[fld->dim_count++] = (uint32_t)strtoul(a.args[k], NULL, 10);
         if (strcmp(a.name, "Property") == 0) fld->property = true;
         else if (strcmp(a.name, "State") == 0) fld->state = true;
         else if (strcmp(a.name, "Local") == 0) fld->local = true;
@@ -363,7 +365,7 @@ static bool parse_attrs(scan* sc, comp_field* fld, const char* rel, sg_str* diag
         else if (strcmp(a.name, "SyncRate") == 0) fld->sync_rate = a.argc ? (float)atof(a.args[0]) : 0.0f;
         else {
             static const char* known[] = { "Range", "Step", "Color", "Title", "Group", "Description", "Hide", "ReadOnly", "Order", "Owner", "Predicted", "Cpu",
-                                           "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel", "Options",
+                                           "Shape", "Filter", "Wrap", "Message", "Rpc", "Draw", "Kernel", "Options",
                                            "Interpolate", "FromOwner", "Reliable", "NetHash", "SyncRate" };
             bool ok = false;
             for (size_t k = 0; k < sizeof known / sizeof known[0]; k++) if (strcmp(known[k], a.name) == 0) ok = true;

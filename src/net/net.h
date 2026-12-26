@@ -188,6 +188,10 @@ sg_result sg_netc_kick(sg_netc* net, uint32_t slot);
 int32_t   sg_netc_role(const sg_netc* net);
 int32_t   sg_netc_state(const sg_netc* net);
 uint32_t  sg_netc_local_slot(const sg_netc* net);
+/* The host keeps a seat for whoever sat in it: the name a player last had in `slot` (1..), or one a stored game was left with. NULL past the
+   last seat that was ever taken, "" nobody's. One table a process. */
+void        sg_netc_expect(uint32_t slot, const char* name);
+const char* sg_netc_expected(uint32_t slot);
 uint16_t  sg_netc_port(const sg_netc* net);          /* bound local UDP port */
 /* 1 if slot is occupied; optionally returns generation and name (SG_NETC_NAME_MAX bytes). */
 int32_t   sg_netc_player(const sg_netc* net, uint32_t slot, uint32_t* generation, char* name);

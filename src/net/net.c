@@ -1416,6 +1416,28 @@ static netc_peer* host_find(sg_netc* n, uint32_t tp, const sg_net_addr* addr)
     return NULL;
 }
 
+static char g_seat[SG_NETC_MAX_PLAYERS][SG_NETC_NAME_MAX];
+static uint32_t g_seats;               /* the highest one that was ever taken */
+void sg_netc_expect(uint32_t slot, const char* name)
+{
+    if (!slot || slot >= SG_NETC_MAX_PLAYERS) return;
+    snprintf(g_seat[slot], sizeof g_seat[slot], "%s", name ? name : "");
+    if (slot > g_seats) g_seats = slot;
+}
+const char* sg_netc_expected(uint32_t slot) { return slot && slot <= g_seats ? g_seat[slot] : NULL; }
+
+/* their own seat again, else one that is nobody's, else any */
+static uint32_t free_seat(const sg_netc* n, const char* name)
+{
+    for (int how = 0; how < 3; how++)
+        for (uint32_t s = 1; s < n->cap; s++) {
+            if (n->peers[s].active) continue;
+            const char* was = s < SG_NETC_MAX_PLAYERS ? g_seat[s] : "";
+            if (how == 0 ? name[0] && !strcmp(was, name) : how == 1 ? !was[0] : 1) return s;
+        }
+    return 0;
+}
+
 /* HELLO: u32 nonce · u64 content_hash · u16 input_size · u8 name_len · name · u8 platform */
 static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_t version, rbuf* r)
 {
@@ -1436,8 +1458,11 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
     }
     if (hash != n->cfg.content_hash) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_CONTENT); return; }
     if (isz != n->cfg.input_size) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_INPUT); return; }
-    uint32_t slot = 0;
-    for (uint32_t s = 1; s < n->cap; s++) if (!n->peers[s].active) { slot = s; break; }
+    char name[SG_NETC_NAME_MAX];
+    if (nl >= sizeof name) nl = (uint32_t)sizeof name - 1;
+    memcpy(name, nm, nl);
+    name[nl] = 0;
+    uint32_t slot = free_seat(n, name);
     if (!slot) { NDBG("host: full"); send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_FULL); return; }
 
     netc_peer* p = &n->peers[slot];
@@ -1451,9 +1476,8 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
     p->slot = slot;
     if (++n->slot_gen[slot] == 0) n->slot_gen[slot] = 1;
     p->generation = n->slot_gen[slot];
-    if (nl >= SG_NETC_NAME_MAX) nl = SG_NETC_NAME_MAX - 1;
-    memcpy(p->name, nm, nl);
-    p->name[nl] = 0;
+    snprintf(p->name, sizeof p->name, "%s", name);
+    sg_netc_expect(slot, name);
     roster_set(n, slot, p->generation, p->name, platform);
     send_welcome(n, p);
 

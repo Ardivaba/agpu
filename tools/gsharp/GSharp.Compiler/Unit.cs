@@ -501,9 +501,31 @@ sealed class Unit
 		return 0;
 	}
 
+	/// <summary>[Size( Seats * Things )]: the factors, so that a stored game finds its rows again when one of them has grown (comp_module.c save_rows).</summary>
+	string ShapeOf( FieldInfo f )
+	{
+		if ( f.ArrayLength <= 0 || f.Symbol.Attr( "Size" )?.ApplicationSyntaxReference?.GetSyntax() is not AttributeSyntax a ) return null;
+		var e = a.ArgumentList?.Arguments.FirstOrDefault()?.Expression;
+		if ( e is null ) return null;
+		var model = T.Model( e.SyntaxTree );
+		var parts = new List<long>();
+		bool Split( ExpressionSyntax x )
+		{
+			while ( x is ParenthesizedExpressionSyntax p ) x = p.Expression;
+			if ( x is BinaryExpressionSyntax b && b.IsKind( SyntaxKind.MultiplyExpression ) ) return Split( b.Left ) && Split( b.Right );
+			var v = model.GetConstantValue( x );
+			if ( !v.HasValue || v.Value is not int n || n <= 0 ) return false;
+			parts.Add( n );
+			return true;
+		}
+		if ( !Split( e ) || parts.Count < 2 || parts.Count > 4 || parts.Aggregate( 1L, ( x, y ) => x * y ) != f.ArrayLength ) return null;
+		return $"Shape({string.Join( ", ", parts )})";
+	}
+
 	void FieldAttributes( ISymbol m, FieldInfo f, ITypeSymbol type )
 	{
 		f.Attrs.Add( f.Kind.ToString() );
+		if ( f.Kind == FieldKind.State && ShapeOf( f ) is string shape ) f.Attrs.Add( shape );
 		foreach ( var a in m.GetAttributes() )
 		{
 			var n = a.AttributeClass?.Name ?? "";

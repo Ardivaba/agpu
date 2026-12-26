@@ -372,6 +372,8 @@ typedef struct options {
     int64_t  suspend_at, suspend_frames;
     bool     baked;
     char     data_dir[1024];
+    char     save_dir[1024];        /* --save-dir: where a run is kept (sg_game_save_enable) and its progress; without a window only with it */
+    bool     no_save;
     float    frame_rate;
     uint32_t width, height, frames;
     double   dt;
@@ -395,6 +397,7 @@ static void usage(void)
             "                   [--assets-root DIR] [--tools DIR] [--cache DIR] [--no-pointer-lock] [--vsync]\n"
             "                   [--host [port]] [--join host[:port]] [--name NAME] [--realtime] [--pace SECONDS] [--catch-up]\n"
             "                   [--audio-capture out.wav]   (render the audio mix into a WAV, paced by --dt, instead of playing it)\n"
+            "                   [--save-dir DIR | --no-save]   (where a game that keeps itself does; headless only with --save-dir)\n"
             "                   [--event-log FILE]   (headless: every GPU event as a text line: frame type a b c x y z w)\n"
             "                   [--gpu-times FILE]   (headless: per frame, the GPU ms of the newest finished frame and the frame's wall ms)\n"
             "                   [--set-component ENTITY:TYPE:FIELD=JSON]   (headless: initialize a property/state before ticking; repeatable)\n"
@@ -471,6 +474,8 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--data-dir")) { NEED(); snprintf(o->data_dir, sizeof o->data_dir, "%s", next); }
         else if (!strcmp(a, "--frame-rate")) { NEED(); o->frame_rate = (float)atof(next); }
         else if (!strcmp(a, "--headless")) o->headless = true;
+        else if (!strcmp(a, "--save-dir")) { NEED(); snprintf(o->save_dir, sizeof o->save_dir, "%s", next); }
+        else if (!strcmp(a, "--no-save")) o->no_save = true;
         else if (!strcmp(a, "--touch")) o->touch = true;
         else if (!strcmp(a, "--fullscreen")) o->fullscreen = true;
         else if (!strcmp(a, "--no-pointer-lock")) o->no_lock = true;
@@ -1306,6 +1311,14 @@ load:
     }
 
     sv_load(a->game);
+    /* a run that goes on where it was: not for a guest, whose game is the host's */
+    if (!o->no_save && !o->join[0] && (!o->headless || o->save_dir[0])) {
+        wchar_t w[1100];
+        char where[2200] = "";
+        if (o->save_dir[0]) snprintf(where, sizeof where, "%s", o->save_dir);
+        else if (sv_path(L"", w, 1100)) WideCharToMultiByte(CP_UTF8, 0, w, -1, where, sizeof where, NULL, NULL);
+        if (where[0] && sg_game_save_enable(a->game, where) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
+    }
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {

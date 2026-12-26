@@ -989,6 +989,17 @@ SG_API sg_result sg_game_set_component_property(sg_game* game, uint32_t entity_i
    frame fail; later game resets retain their usual scene/default initialization behavior. */
 SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t entity_id, const char* type, uint32_t ordinal,
                                                     const char* field, const char* json_value);
+/* A game that is still there when it is started again. Project: "sgpu": { "save": { "file": "run.sav", "every": 5, "version": 1,
+   "resumed": "Game.Resumed", "only": ["Game"], "skip": ["Ears"], "local": false } }. After sg_game_save_enable the [State] fields (and
+   the [Local] ones, unless "local" is false) of every component instance, or of the types in "only", are written to dir/file every
+   `every` seconds without waiting for the GPU or the disk, when they have changed, and once more when the game is destroyed; a file
+   that is already there is put back in the first frames, after OnStart, matched by entity, type, field name and type (of a type with
+   one instance: that one). A new field keeps its default. An array that grew keeps its beginning; one written as [Size( Rows * Things )]
+   finds every row again. "resumed" names an int [State] field ("Game.Resumed", or one element of an array: "Game.Flags[7]") that is
+   then set to 1. The players' names go along: whoever joins under a name that was there gets that seat again. On a machine that
+   joined somebody else's game nothing is read or written. A file of another "version" is moved aside to <file>.old; the one a start
+   began with stays as <file>.before. dir NULL: SGPU_SAVE_DIR. SG_OK also when the project names no file (does nothing). */
+SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
 /* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,

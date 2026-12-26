@@ -53,6 +53,7 @@ typedef struct comp_field {
     char  name[COMP_NAME_MAX];
     const comp_type_info* type;
     uint32_t array_len;          /* 0 = not an array */
+    uint32_t dims[4], dim_count; /* [Shape( 4, 24 )]: the factors its length was written as (GPU# [Size( Seats * Things )]), for what is put back into it */
     bool  property, state;
     comp_attr attrs[COMP_MAX_ATTRS];
     int   attr_count;
