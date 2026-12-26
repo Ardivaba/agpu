@@ -36,6 +36,10 @@ SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e) { return S
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f) { return SgText(n, uvec4[8](a, b, c, d, e, f, uvec4(0u), uvec4(0u))); }
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f, uvec4 g) { return SgText(n, uvec4[8](a, b, c, d, e, f, g, uvec4(0u))); }
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f, uvec4 g, uvec4 h) { return SgText(n, uvec4[8](a, b, c, d, e, f, g, h)); }
+/* An array that is indexed by a variable lives in the driver's scratch memory, a text parameter in every place its
+   function is called from. So what reads a text character by character puts it here first: one array a program. (Copying
+   a whole text needs no scratch.) Only for a loop that calls nothing with a text of its own. */
+SgText _sgTextRead;
 SgText sgTextEmpty() { return sgTextLit(0u, uvec4(0u)); }
 
 uint sgTextAt(SgText t, uint i) { return i < t.len ? (t.c[i >> 4u][(i >> 2u) & 3u] >> ((i & 3u) * 8u)) & 0xFFu : 0u; }
@@ -838,7 +842,8 @@ float sgUiTextWidth(SgText t, int font, float size)
     uint f = uint(clamp(font, 0, int(max(fonts, 1u)) - 1));
     uint base = sg_ui[SG_UI_OFF_GLYPH] + f * 256u * 8u;
     float w = 0.0;
-    for (uint i = 0u; i < t.len; i++) w += uintBitsToFloat(sg_ui[base + sgTextAt(t, i) * 8u + 6u]);
+    _sgTextRead = t;
+    for (uint i = 0u; i < t.len; i++) w += uintBitsToFloat(sg_ui[base + ((_sgTextRead.c[(i >> 4u) & 7u][(i >> 2u) & 3u] >> ((i & 3u) * 8u)) & 0xFFu) * 8u + 6u]);
     return w * size;
 }
 vec2 sgUiMeasure(SgText t, SgUiStyle s)
@@ -905,7 +910,8 @@ void sgUiTextRun_(vec4 r, SgText t, SgUiStyle s, bool shadow)
     sg_ui[at + 15u] = floatBitsToUint(s.lineHeight);
     sg_ui[at + 16u] = _sgUi.panel;
     sg_ui[at + 17u] = n;
-    for (uint w = 0u; w < 32u; w++) sg_ui[at + 18u + w] = t.c[w >> 2u][w & 3u];
+    _sgTextRead = t;
+    for (uint w = 0u; w < 32u; w++) sg_ui[at + 18u + w] = _sgTextRead.c[w >> 2u][w & 3u];
     /* outline width and shadow blur in the distance field's units: the field falls 0.5 over the font's spread (the
        font record's word 4, in ems) */
     uint fr = sg_ui[SG_UI_OFF_GLYPH] + sg_ui[at + 2u] * 256u * 8u;
