@@ -20,6 +20,6 @@ void sv_load(sg_game* game);
 void sv_name(sg_game* game, const sg_event* e);
 /* whether this PC's game was open for others when it was last seen: then the next start opens it again. sv_hosting: now and then while it runs */
 bool sv_hosted(void);
-void sv_hosting(sg_game* game);
+void sv_hosting(bool open);
 
 #endif

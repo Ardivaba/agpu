@@ -238,16 +238,10 @@ bool sv_hosted(void)
     return there(p);
 }
 
-void sv_hosting(sg_game* game)
+void sv_hosting(bool now)
 {
-    static ULONGLONG at;
     static bool was;
-    ULONGLONG t = GetTickCount64();
-    if (t - at < 1000 || !g_dir[0]) return;
-    at = t;
-    sg_net_info i = { .size = sizeof i };
-    bool now = sg_net_get_info(game, &i) == SG_OK && i.role == 1;
-    if (now == was) return;
+    if (now == was || !g_dir[0]) return;
     was = now;
     if (now) put(HOSTING, "open for others\n");
     else { wchar_t p[CAP]; in_dir(g_dir, HOSTING, p); DeleteFileW(p); }

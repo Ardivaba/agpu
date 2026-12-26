@@ -1687,7 +1687,7 @@ load:
             cu_frame(a->hwnd);
             bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
-            sv_hosting(a->game);
+            { sg_net_info i = { .size = sizeof i }; sv_hosting(sg_net_get_info(a->game, &i) == SG_OK && i.role == 1); }
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
