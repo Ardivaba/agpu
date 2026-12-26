@@ -81,7 +81,7 @@ typedef struct pause {
     bool     dirty;
     bool     held;                     /* the window is still open: not into the file yet */
     bool     thrown;                   /* everybody's went: nothing more is taken for it */
-    double   write_at;
+    double   write_at, begun;
 } pause;
 
 static struct {
@@ -324,6 +324,18 @@ static bool only_tuned(const pause* p, int w)
     return any;
 }
 
+/* A player who writes the same words once more, a little later, means the same note: they weren't sure whether it had arrived, or wanted a
+   picture with it. The first one stays, tasks point at it; it takes the picture, and says when it was said again. (Short words may well be meant twice: "still too easy") */
+#define SAME_FOR 900.0
+#define SAME_FROM 40
+static bool same_note(const pause* a, const pause* b, int w)
+{
+    const char* s = b->who[w].text;
+    return !b->held && !a->held && b->begun - a->begun < SAME_FOR && strlen(s) >= SAME_FROM && !strcmp(a->who[w].text, s) && !strcmp(a->who[w].name, b->who[w].name);
+}
+static bool said_before(uint32_t n, int w) { for (uint32_t k = 0; k < n; k++) if (same_note(fb.pauses[k], fb.pauses[n], w)) return true; return false; }
+static const pause* said_again(uint32_t n, int w) { const pause* last = NULL; for (uint32_t k = n + 1; k < fb.pause_count; k++) if (same_note(fb.pauses[n], fb.pauses[k], w)) last = fb.pauses[k]; return last; }
+
 static bool write_pauses(void)
 {
     /* pictures first, so that no entry names one that isn't there */
@@ -377,13 +389,17 @@ static bool write_pauses(void)
             entry* e = &p->who[w];
             bool tuned = only_tuned(p, w);
             if (blank(e->text) && !tuned) continue;
+            if (!tuned && said_before(n, w)) continue;
+            const pause* later = tuned ? NULL : said_again(n, w);
+            const char* file = e->file[0] && e->want ? e->file : later && later->who[w].want ? later->who[w].file : "";
             char t[200];
             blob_str(&out, count++ ? ",\n" : "");
             snprintf(t, sizeof t, "  {\n    \"id\": \"%s-%u-%d\",\n    \"time\": \"%s\",\n    \"player\": ", fb.session, p->number, w + 1, p->time); blob_str(&out, t);
             json_text(&out, e->name[0] ? e->name : "Player");
             blob_str(&out, ",\n    \"feedback\": "); json_text(&out, tuned ? "(no words, only the numbers that were tuned)" : e->text);
             blob_str(&out, e->weight < 0 ? ",\n    \"priority\": \"low\"" : e->weight > 0 ? ",\n    \"priority\": \"high\"" : ",\n    \"priority\": \"normal\"");
-            blob_str(&out, ",\n    \"picture\": "); if (e->file[0] && e->want) json_text(&out, e->file); else blob_str(&out, "null");
+            if (later) { snprintf(t, sizeof t, ",\n    \"again\": \"%s\"", later->time); blob_str(&out, t); }
+            blob_str(&out, ",\n    \"picture\": "); if (file[0]) json_text(&out, file); else blob_str(&out, "null");
             if (e->also) {
                 bool some = false;
                 blob_str(&out, ",\n    \"others\": [");
@@ -446,6 +462,7 @@ static pause* begin(uint32_t number)
     GetLocalTime(&t);
     p->number = number;
     p->held = true;
+    p->begun = now_s();
     snprintf(p->time, sizeof p->time, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     snprintf(p->stamp, sizeof p->stamp, "%04d-%02d-%02d %02d-%02d-%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     for (int w = 0; w < SLOTS; w++) p->who[w].want = true;

@@ -24,6 +24,9 @@ itself and draws it; `src/player/feedback.c` has the text fields, the network an
    the rectangle says so.
 10. `sgEmit( 1147, player, priority )`: 0 low, 1 normal, 2 high; the host's game tells it for everybody. In the file `"priority"`: `"low"`, `"normal"` or `"high"`.
 
+A player who writes the same words once more within a quarter of an hour (forty letters or more) means the same note: the file has it once, under the
+first one's `id`, with the picture of the later one and `"again"`, the time of it.
+
 **Key 242** is down while there is something in this player's own field: a game can tell who has begun to write.
 
 `Cinderdeep/Code/Note.gs` is an example.
