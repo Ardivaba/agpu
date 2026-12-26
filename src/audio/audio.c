@@ -1176,6 +1176,8 @@ static int shot_alloc(sg_audio* a, float loud)
     return victim;
 }
 
+/* SGPU_AUDIO_TRACE=1: every loop as it begins, and as it is dropped because nothing refreshed it */
+static int loop_trace(void) { static int on = -1; if (on < 0) { const char* e = getenv("SGPU_AUDIO_TRACE"); on = e && e[0] == '1'; } return on == 1; }
 static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z, float range, float volume, float pitch, int slot,
                      float through, float cut, float send, const sg_event* ev)
 {
@@ -1274,6 +1276,7 @@ static void loop_follow(sg_audio* a, slot_voice* v, int sound, sound_def* def, i
             ma_sound_set_fade_in_milliseconds(&v->loop, 0.0f, 1.0f, 100);
             if (v->shape && !spatial) ma_node_attach_output_bus((ma_node*)&v->loop, 0, &v->shape->base, 0);
             v->loop_active = 1;
+            if (loop_trace()) fprintf(stderr, "[audio] t %.3f loop begins: voice %d\n", a->now, (int)(v - a->voices));
             v->loop_sound = sound;
             v->loop_base_volume = def->volume;
             v->loop_sp = -1;
@@ -1301,6 +1304,9 @@ static void loop_follow(sg_audio* a, slot_voice* v, int sound, sound_def* def, i
         ma_sound_set_pitch(&v->loop, def->pitch * (pitch > 0 ? pitch : 1.0f));
     }
 }
+
+/* how many updates without a record a loop is given (SGPU_AUDIO_LOOP_UPDATES: tests) */
+static int loop_updates(void) { static int n = 0; if (!n) { const char* e = getenv("SGPU_AUDIO_LOOP_UPDATES"); n = e && atoi(e) > 0 ? atoi(e) : SG_AUDIO_LOOP_UPDATES; } return n; }
 
 static void loop_stop(sg_audio* a, slot_voice* v, float fade)
 {
@@ -2128,7 +2134,10 @@ void sg_audio_update(sg_audio* a, double dt)
        still refreshed: it would begin from its start again, which is heard) */
     for (uint32_t k = 0; k < a->voice_count; k++) {
         slot_voice* v = &a->voices[k];
-        if (v->loop_active && !a->paused && ++v->idle >= SG_AUDIO_LOOP_UPDATES && a->now - v->seen >= SG_AUDIO_LOOP_TIMEOUT) loop_stop(a, v, 0.2f);
+        if (v->loop_active && !a->paused && ++v->idle >= loop_updates() && a->now - v->seen >= SG_AUDIO_LOOP_TIMEOUT) {
+            if (loop_trace()) fprintf(stderr, "[audio] t %.3f loop dropped: voice %u, %d updates and %.0f ms without a record\n", a->now, k, v->idle, (a->now - v->seen) * 1000.0);
+            loop_stop(a, v, 0.2f);
+        }
         if (v->loop_fading && a->now >= v->fading_until) { loop_unspatial(a, v); ma_sound_uninit(&v->loop); v->loop_fading = 0; }
         if (v->shot >= 0 && (!a->shots[v->shot].used || a->shots[v->shot].slot != SG_AUDIO_SLOT_SHOT + (int)k)) v->shot = -1;
         if (v->shape) {

@@ -13,6 +13,8 @@
  * A task in review is finished when everybody who is in the game at that moment has found it good and nobody wants it changed: then it stands in the third
  * column at once, before board.json says so, and in answers.json under "finished": [ { "task", "round" } ]. Who comes in later turns nothing back. Alone one's
  * own word is enough, and can be changed and taken back as long as it isn't finished.
+ * "review" in a task or a question names who decides it: a key of "people", or "both" (as when it isn't there). Then their word alone finishes it or sends it back, and it
+ * waits when they aren't in the game; whoever else says something is heard, but it neither holds it up nor finishes it.
  * One answer for each player and round of a task; whoever thinks again replaces their own. A task that comes back into review
  * after changes has the next round: the old answers stay on record, but both can answer anew.
  *
@@ -50,13 +52,13 @@
 #define ANSWERS 1200
 enum { PROGRESS, REVIEW, DONE };
 enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE, M_AFTER, M_REPLY, M_ASKQ, M_QPICTURE, M_PAGE, M_WRITES, M_CHAT, M_NEWS, M_SAY };
-typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200], time[24]; int state, prio, round, person; } task;
+typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200], time[24], review[40]; int state, prio, round, person; } task;
 #define PEOPLE 8
 typedef struct person { char key[40], name[40], players[4][40]; int called; } person;
 #define QUESTIONS 60
 #define REPLIES 400
 #define OPTIONS 6
-typedef struct question { char id[48], title[160], text[1600], picture[200], best[48], decided[600], who[40]; bool closed; int options; struct { char id[48], text[200], more[400]; } o[OPTIONS]; } question;
+typedef struct question { char id[48], title[160], text[1600], picture[200], best[48], decided[600], who[40], review[40]; bool closed; int options; struct { char id[48], text[200], more[400]; } o[OPTIONS]; } question;
 typedef struct reply { char question[48], player[40], option[48], text[1200], time[32]; } reply;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
 /* the page all look at. kind: 0 the columns and the talk, 1 the task id, 2 the question id (from there back to the list if `list`),    scroll: the four columns in cards, an opened page in lines of 32/1080, the talk too, but from its end. closed: with the questions that are decided. (list: from before) */
@@ -219,7 +221,7 @@ static void take_tasks(const cJSON* list)
         const cJSON* r = cJSON_GetObjectItemCaseSensitive(o, "round");
         memset(t, 0, sizeof *t);
         text_of(o, "id", t->id, sizeof t->id); text_of(o, "title", t->title, sizeof t->title); text_of(o, "text", t->text, sizeof t->text); text_of(o, "who", t->who, sizeof t->who);
-        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note); text_of(o, "after", t->after, sizeof t->after); text_of(o, "time", t->time, sizeof t->time);
+        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note); text_of(o, "after", t->after, sizeof t->after); text_of(o, "time", t->time, sizeof t->time); text_of(o, "review", t->review, sizeof t->review);
         text_of(o, "state", v, sizeof v); t->state = one_of(v, STATE, 3, PROGRESS);
         text_of(o, "priority", v, sizeof v); t->prio = one_of(v, PRIO, 3, 1);
         t->round = cJSON_IsNumber(r) ? r->valueint : 1;
@@ -262,7 +264,7 @@ static void take_questions(const cJSON* list)
         char v[16];
         memset(q, 0, sizeof *q);
         text_of(o, "id", q->id, sizeof q->id); text_of(o, "title", q->title, sizeof q->title); text_of(o, "text", q->text, sizeof q->text); text_of(o, "picture", q->picture, sizeof q->picture);
-        text_of(o, "best", q->best, sizeof q->best); text_of(o, "who", q->who, sizeof q->who); text_of(o, "decided", q->decided, sizeof q->decided); text_of(o, "state", v, sizeof v);
+        text_of(o, "best", q->best, sizeof q->best); text_of(o, "who", q->who, sizeof q->who); text_of(o, "review", q->review, sizeof q->review); text_of(o, "decided", q->decided, sizeof q->decided); text_of(o, "state", v, sizeof v);
         q->closed = !strcmp(v, "closed");
         cJSON_ArrayForEach(k, cJSON_GetObjectItemCaseSensitive(o, "options")) {
             if (q->options == OPTIONS) break;
@@ -309,7 +311,7 @@ static cJSON* questions_json(void)
     for (int i = 0; i < B.questions; i++) {
         const question* q = &B.q[i];
         cJSON* o = cJSON_CreateObject(), *k = cJSON_CreateArray();
-        cJSON_AddStringToObject(o, "id", q->id); cJSON_AddStringToObject(o, "title", q->title); cJSON_AddStringToObject(o, "text", q->text); cJSON_AddStringToObject(o, "best", q->best); cJSON_AddStringToObject(o, "who", q->who);
+        cJSON_AddStringToObject(o, "id", q->id); cJSON_AddStringToObject(o, "title", q->title); cJSON_AddStringToObject(o, "text", q->text); cJSON_AddStringToObject(o, "best", q->best); cJSON_AddStringToObject(o, "who", q->who); cJSON_AddStringToObject(o, "review", q->review);
         cJSON_AddStringToObject(o, "decided", q->decided); cJSON_AddStringToObject(o, "state", q->closed ? "closed" : "open"); cJSON_AddStringToObject(o, "picture", q->picture);
         for (int n = 0; n < q->options; n++) {
             cJSON* e = cJSON_CreateObject();
@@ -326,11 +328,24 @@ static cJSON* questions_json(void)
 static bool finished(const task* t) { for (int i = 0; i < B.fins; i++) if (B.fin[i].round == t->round && !strcmp(B.fin[i].task, t->id)) return true; return false; }
 static int column(const task* t) { return t->state != REVIEW ? t->state : finished(t) ? DONE : REVIEW; }
 static const answer* answer_of(const task* t, const char* who) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && !strcmp(B.a[i].player, who)) return &B.a[i]; return NULL; }
+/* who decides: a person, or -1 everybody */
+static int decides(const char* review) { return review[0] && _stricmp(review, "both") ? person_of(review) : -1; }
+static int person_called(const char* player)
+{
+    for (int i = 0; i < B.people; i++) { if (!_stricmp(B.who[i].name, player)) return i; for (int k = 0; k < B.who[i].called; k++) if (!_stricmp(B.who[i].players[k], player)) return i; }
+    return -1;
+}
+static bool counts(const char* review, const char* player) { int d = decides(review); return d < 0 || person_called(player) == d; }
+/* the answer of whoever decides alone, if it is there */
+static const answer* verdict_of(const task* t) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && counts(t->review, B.a[i].player)) return &B.a[i]; return NULL; }
+static const reply* decision_of(const question* q) { for (int i = 0; i < B.replies; i++) if (!strcmp(B.p[i].question, q->id) && counts(q->review, B.p[i].player)) return &B.p[i]; return NULL; }
 /* who is in the game and hasn't said anything about it: "Ada, Bo"; how many. (Alone: only oneself) */
 static int missing(const task* t, char* out, size_t cap)
 {
-    int n = 0;
+    int n = 0, one = decides(t->review);
     if (out) out[0] = 0;
+    /* (one decides, whether they are in the game or not) */
+    if (one >= 0) { if (verdict_of(t)) return 0; if (out) snprintf(out, cap, "%s", B.who[one].name); return 1; }
     uint32_t mine = 0;
     int r = role(&mine);
     for (uint32_t s = 0; s < 8; s++) {
@@ -345,7 +360,7 @@ static int missing(const task* t, char* out, size_t cap)
     return n;
 }
 /* does somebody want it changed? */
-static bool to_change(const task* t) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && !B.a[i].good) return true; return false; }
+static bool to_change(const task* t) { for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && !B.a[i].good && counts(t->review, B.a[i].player)) return true; return false; }
 static void take_finished(const cJSON* list)
 {
     const cJSON* o;
@@ -376,8 +391,23 @@ static void finish(const task* t)
    order, so it doesn't go by one's own answers) */
 static bool answered(const task* t) { return to_change(t); }
 static int rank(const task* t) { if (to_change(t)) return 2; for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) return 0; return 1; }
-static bool of_them(const char* who) { return !B.page.who[0] || !who[0] || !_stricmp(who, B.page.who); }
-static bool theirs(const task* t) { return !B.page.who[0] || (t->person >= 0 && !_stricmp(B.who[t->person].key, B.page.who)); }
+static bool waits_for(const task* t, int person)
+{
+    int d = decides(t->review);
+    if (column(t) != REVIEW || to_change(t) || (d >= 0 && d != person)) return false;
+    for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && person_called(B.a[i].player) == person) return false;
+    return true;
+}
+static bool asks_for(const question* q, int person)
+{
+    int d = decides(q->review);
+    if (q->closed || (d >= 0 && d != person)) return false;
+    for (int i = 0; i < B.replies; i++) if (!strcmp(B.p[i].question, q->id) && person_called(B.p[i].player) == person) return false;
+    return true;
+}
+static int whose_turn(void) { return B.page.who[0] == '@' ? person_of(B.page.who + 1) : -1; }
+static bool of_them(const question* q) { return whose_turn() >= 0 ? asks_for(q, whose_turn()) : !B.page.who[0] || !q->who[0] || !_stricmp(q->who, B.page.who); }
+static bool theirs(const task* t) { return whose_turn() >= 0 ? waits_for(t, whose_turn()) : !B.page.who[0] || (t->person >= 0 && !_stricmp(B.who[t->person].key, B.page.who)); }
 static bool searching(void) { return B.page.find[0] != 0; }
 /* the best first; what fits equally well stays in its order */
 static void best_first(int* order, int n, const int* hit)
@@ -424,7 +454,7 @@ static void tell(int32_t to)
         const task* t = &B.t[i];
         cJSON* o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "id", t->id); cJSON_AddStringToObject(o, "title", t->title); cJSON_AddStringToObject(o, "text", t->text); cJSON_AddStringToObject(o, "who", t->who);
-        cJSON_AddStringToObject(o, "chat", t->chat); cJSON_AddStringToObject(o, "note", t->note); cJSON_AddStringToObject(o, "time", t->time); cJSON_AddStringToObject(o, "state", STATE[t->state]); cJSON_AddStringToObject(o, "priority", PRIO[t->prio]);
+        cJSON_AddStringToObject(o, "chat", t->chat); cJSON_AddStringToObject(o, "note", t->note); cJSON_AddStringToObject(o, "time", t->time); cJSON_AddStringToObject(o, "review", t->review); cJSON_AddStringToObject(o, "state", STATE[t->state]); cJSON_AddStringToObject(o, "priority", PRIO[t->prio]);
         cJSON_AddNumberToObject(o, "round", t->round);
         cJSON_AddItemToArray(list, o);
     }
@@ -1093,10 +1123,11 @@ static COLORREF seat_color(const char* player)
 /* who is in the game and hasn't answered a question */
 static int silent(const question* q, char* out, size_t cap)
 {
-    int n = 0;
+    int n = 0, one = decides(q->review);
     uint32_t mine = 0;
     int r = role(&mine);
     if (out) out[0] = 0;
+    if (one >= 0) { if (decision_of(q)) return 0; if (out) snprintf(out, cap, "%s", B.who[one].name); return 1; }
     for (uint32_t s = 0; s < 8; s++) {
         sg_net_player_info p = { .size = sizeof p };
         if (r ? sg_net_player_info_get(B.game, s, &p) != SG_OK || !p.connected : s != mine) continue;
@@ -1115,17 +1146,17 @@ static int question_order(int* order, int* waiting)
     *waiting = 0;
     for (int turn = 0; turn < 2; turn++)
         for (int i = 0; i < B.questions; i++) {
-            if (B.q[i].closed || !of_them(B.q[i].who) || (searching() && !B.hit_q[i]) || (silent(&B.q[i], NULL, 0) == 0) != (turn == 1)) continue;
+            if (B.q[i].closed || !of_them(&B.q[i]) || (searching() && !B.hit_q[i]) || (silent(&B.q[i], NULL, 0) == 0) != (turn == 1)) continue;
             if (!turn) ++*waiting;
             order[n++] = i;
         }
     if (searching()) {      /* (what is decided is found too, without unfolding it) */
-        for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(B.q[i].who) && B.hit_q[i]) order[n++] = i;
+        for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(&B.q[i]) && B.hit_q[i]) order[n++] = i;
         best_first(order, n, B.hit_q);
         return n;
     }
-    for (int i = 0; i < B.questions; i++) closed += B.q[i].closed && of_them(B.q[i].who);
-    if (closed) { order[n++] = -1; if (B.closed) for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(B.q[i].who)) order[n++] = i; }
+    for (int i = 0; i < B.questions; i++) closed += B.q[i].closed && of_them(&B.q[i]);
+    if (closed) { order[n++] = -1; if (B.closed) for (int i = 0; i < B.questions; i++) if (B.q[i].closed && of_them(&B.q[i])) order[n++] = i; }
     return n;
 }
 static int column_order(int k, int* order, int* waiting) { return k == 0 ? question_order(order, waiting) : in_column(k - 1, order, waiting); }
@@ -1133,6 +1164,7 @@ static int card_high(HDC dc, int w, const char* title) { return wide_of(dc, BOLD
 
 static const char* when(const char* time);
 /* THE card: a task or a question */
+static bool missing_any(const task* t, const question* q) { return t ? !to_change(t) && missing(t, NULL, 0) : silent(q, NULL, 0); }
 static void card(HDC dc, RECT r, int k, int n, const char* mine)
 {
     const task* t = k ? &B.t[n] : NULL;
@@ -1142,7 +1174,9 @@ static void card(HDC dc, RECT r, int k, int n, const char* mine)
     if (t) snprintf(item, sizeof item, "%.47s", t->id); else snprintf(item, sizeof item, "?%.47s", q->id);
     const answer* a = t ? answer_of(t, mine) : NULL;
     const reply* p = q ? word_of(q->id, mine) : NULL;
-    bool asks = q ? !q->closed : k == 2, waits = asks && !a && !p, pale = k == 3 || (q && q->closed) || (asks && !waits), hot = B.hot == (t ? 1000 : 20000) + n || (k == 3 && B.hot == 8000 + n);
+    const char* review = t ? t->review : q->review;
+    int judge = decides(review);
+    bool asks = q ? !q->closed : k == 2, mine_counts = counts(review, mine), waits = asks && !a && !p && mine_counts && !(t && to_change(t)), said = asks && (a || p), pale = k == 3 || (q && q->closed) || (asks && !waits && (said || !missing_any(t, q))), hot = B.hot == (t ? 1000 : 20000) + n || (k == 3 && B.hot == 8000 + n);
     int person = t ? t->person : person_of(q->who);
     COLORREF c = person < 0 ? RGB(80, 100, 116) : color_of(person);
     cut(dc, r, U(8), hot ? CARDHOT : pale ? PALE : CARD, waits || hot ? GOLD : LINES, U(waits || hot ? 2 : 1));
@@ -1163,7 +1197,8 @@ static void card(HDC dc, RECT r, int k, int n, const char* mine)
     if (q && q->closed && x < end) { snprintf(s, sizeof s, "%.200s", q->decided[0] ? q->decided : "decided"); x = tag(dc, x, y, end, s, GOOD); }
     if (asks && x < end) {
         if (unsent(item)) x = tag(dc, x, y, end, "not sent yet", TURN);
-        else if (waits) x = tag(dc, x, y, end, "Your answer?", GOLD);
+        else if (waits) x = tag(dc, x, y, end, judge >= 0 ? "You decide" : B.people > 1 ? "Both decide" : "Your answer?", GOLD);
+        else if (!a && !p) { if (judge >= 0) { snprintf(s, sizeof s, "%s decides", B.who[judge].name); x = tag(dc, x, y, end, s, color_of(judge)); } else x = tag(dc, x, y, end, "Both decide", DIM); }
         else if (a) x = tag(dc, x, y, end, a->good ? "You: good" : "You: changes", a->good ? GOOD : TURN);
         else {
             const char* what = p->text;
@@ -1173,7 +1208,7 @@ static void card(HDC dc, RECT r, int k, int n, const char* mine)
         }
         /* what the others have said, or that they are waited for */
         if (t) for (int i = 0; i < B.answers && x < end; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id) && strcmp(B.a[i].player, mine)) { snprintf(s, sizeof s, "%s: %s", B.a[i].player, B.a[i].good ? "good" : "changes"); x = tag(dc, x, y, end, s, B.a[i].good ? GOOD : TURN); }
-        if (!waits && x < end && (t ? !to_change(t) && missing(t, who, sizeof who) : silent(q, who, sizeof who))) { snprintf(s, sizeof s, "waiting for %s", who); tag(dc, x, y, end, s, DIM); }
+        if (!waits && said && x < end && (t ? !to_change(t) && missing(t, who, sizeof who) : silent(q, who, sizeof who))) { snprintf(s, sizeof s, "waiting for %s", who); tag(dc, x, y, end, s, DIM); }
     }
     spot(r, t ? 1 : 20, n);
     if (k == 3) spot(box(r.right - U(90), y - U(6), U(90), U(36)), 8, n);
@@ -1347,6 +1382,10 @@ static void you_say(HDC dc, const task* t, const question* q)
     heading(dc, x, y, w, n == 2 ? "WHAT YOU TWO SAY" : "WHAT YOU SAY", -1, NULL, 0);
     y += U(46);
     say(dc, BOLD22, with < n ? DIM : differ ? TURN : GOOD, box(x, y, w, U(30)), with < n ? "Not everybody has picked yet" : differ ? "You differ" : "You agree", DT_LEFT | DT_SINGLELINE);
+    int judge = decides(q ? q->review : t->review);
+    char l0[80];
+    if (judge >= 0) snprintf(l0, sizeof l0, "%s decides", B.who[judge].name); else snprintf(l0, sizeof l0, "%s", "Both decide");
+    say(dc, BOLD22, judge >= 0 ? color_of(judge) : DIM, box(x, y, w, U(30)), l0, DT_RIGHT | DT_SINGLELINE);
     y += U(48);
     for (uint32_t k = 0; k < 8 && y < U(960); k++) {
         if (!there_is(k)) continue;
@@ -1380,7 +1419,7 @@ static int next_one(const char* mine)
     for (int i = 1; i <= n; i++) {
         int o = order[(at + i) % n];
         if (o < 0 || o == own) continue;
-        if (k ? !answer_of(&B.t[o], mine) && B.t[o].state == REVIEW : !B.q[o].closed && !word_of(B.q[o].id, mine)) return o;
+        if (k ? !answer_of(&B.t[o], mine) && B.t[o].state == REVIEW && counts(B.t[o].review, mine) : !B.q[o].closed && !word_of(B.q[o].id, mine) && counts(B.q[o].review, mine)) return o;
     }
     return -1;
 }
@@ -1438,7 +1477,12 @@ static void one_page(HDC dc, const char* mine)
     if (t && t->time[0]) tx = tag(dc, tx, y, x + w, when(t->time), DIM);
     if (t && t->prio == 2) tx = tag(dc, tx, y, x + w, "High", TURN);
     if (t && t->chat[0]) { snprintf(s, sizeof s, "made by %s", t->chat); tx = tag(dc, tx, y, x + w, s, DIM); }
-    if (asks && !there) tx = tag(dc, tx, y, x + w, "Your answer?", GOLD);
+    int judge = decides(q ? q->review : t->review);
+    bool mine_counts = counts(q ? q->review : t->review, mine);
+    if (asks) {
+        if (judge < 0) tx = tag(dc, tx, y, x + w, B.people > 1 ? "Both decide" : "Your answer?", there ? DIM : GOLD);
+        else { snprintf(s, sizeof s, mine_counts ? "You decide" : "%s decides", B.who[judge].name); tx = tag(dc, tx, y, x + w, s, mine_counts && !there ? GOLD : color_of(judge)); }
+    }
     if (t && k == 3) tx = tag(dc, tx, y, x + w, "Finished", GOOD);
     y += U(24) + U(20);
     if ((h = tall(dc, TEXT24, w, q ? q->text : t->text, 1 << 20)) > 0) { say(dc, TEXT24, SOFT, box(x, y, w, h), q ? q->text : t->text, DT_LEFT | DT_WORDBREAK); y += h + U(18); }
@@ -1446,7 +1490,7 @@ static void one_page(HDC dc, const char* mine)
     B.edit_at = box(0, 0, 0, 0);
     if (asks || (q && q->options)) {
         int n = q ? q->options : 2;
-        heading(dc, x, y, w, asks ? "YOUR ANSWER" : "THE ANSWERS", -1, NULL, 0);
+        heading(dc, x, y, w, !asks ? "THE ANSWERS" : mine_counts ? "YOUR ANSWER" : "WHAT YOU THINK", -1, NULL, 0);
         y += U(44);
         int first = y, tops[OPTIONS + 2] = { 0 };
         for (int i = 0; i < n; i++) {
@@ -1628,8 +1672,8 @@ static void paint_page(HWND h, HDC to, RECT c)
     role(&seat);
     others = gone_on();
     while (others && !(others >> first & 1u)) first++;
-    bool calls = others && !B.done, waits_for = B.done && (B.waiting & ~(1u << seat));
-    cut(dc, box(U(20), U(20), U(1880), U(1040)), U(18), GROUND, calls ? of_seat(first) : waits_for ? of_seat(seat) : EDGE, U(calls ? 8 : waits_for ? 5 : 3));
+    bool calls = others && !B.done, i_wait = B.done && (B.waiting & ~(1u << seat));
+    cut(dc, box(U(20), U(20), U(1880), U(1040)), U(18), GROUND, calls ? of_seat(first) : i_wait ? of_seat(seat) : EDGE, U(calls ? 8 : i_wait ? 5 : 3));
     cut(dc, box(U(27), U(27), U(1866), U(1026)), U(16), NONE, RGB(58, 46, 30), 1);
     char own[40], s[700] = "";
     me(own, sizeof own, seat);
@@ -1662,8 +1706,21 @@ static void paint_page(HWND h, HDC to, RECT c)
             spot(r, 30, i + 1);
             x = r.right + U(12);
         }
+        for (int i = 0; B.people > 1 && i < B.people && x < U(980); i++) {
+            int n = 0;
+            for (int k = 0; k < B.tasks; k++) n += waits_for(&B.t[k], i);
+            for (int k = 0; k < B.questions; k++) n += asks_for(&B.q[k], i);
+            if (!n && whose_turn() != i) continue;
+            bool on = whose_turn() == i;
+            snprintf(s, sizeof s, "Waits for %s  %d", B.who[i].name, n);
+            RECT r = box(x, U(48), wide_of(dc, TEXT21, s) + U(32), U(37));
+            cut(dc, r, U(7), on ? CARDHOT : PALE, on ? GOLD : LINES, U(on ? 2 : 1));
+            say(dc, TEXT21, color_of(i), r, s, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            spot(r, 30, 100 + i);
+            x = r.right + U(12);
+        }
         /* the search: one just types */
-        RECT f = box(x + U(8), U(48), U(330), U(37));
+        RECT f = box(x + U(8), U(48), U(250), U(37));
         cut(dc, f, U(7), FIELD, searching() ? GOLD : LINES, U(searching() ? 2 : 1));
         spot(f, 43, 0);
         if (searching()) {
@@ -1732,6 +1789,9 @@ static void paint(HWND h, HDC to)
         B.base = CreateCompatibleBitmap(to, c.right, c.bottom); B.base_w = c.right; B.base_h = c.bottom; B.fresh = false;
     }
     if (!B.base) return;
+    static int slow = -1;
+    if (slow < 0) { const char* e = getenv("SGPU_BOARD_SLOW"); slow = e ? atoi(e) : 0; }      /* (tests: what painting everything for every pointer cost, in ms) */
+    if (slow > 0) Sleep((DWORD)slow);
     if (!B.fresh) { B.fresh = true; paint_page(h, to, c); }
     HDC dc = CreateCompatibleDC(to), page = CreateCompatibleDC(to);
     HBITMAP bm = CreateCompatibleBitmap(to, c.right, c.bottom);
@@ -2052,7 +2112,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
             else if (what == 23) pick(n); else if (what == 24 || what == 41) write_field(what == 41); else if (what == 25) send_answer();
             else if (what == 27) { char own[40]; uint32_t slot = 0; role(&slot); me(own, sizeof own, slot); bool q = B.ask >= 0; n = next_one(own); if (n >= 0) open_item(q ? 2 : 1, q ? B.q[n].id : B.t[n].id); }
             else if (what == 42) look_for("");
-            else if (what == 30) { page to = B.page; snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = to.scroll[3] = 0; go(to); }
+            else if (what == 30) { page to = B.page; if (n >= 100) snprintf(to.who, sizeof to.who, "@%.38s", n - 100 < B.people ? B.who[n - 100].key : ""); else snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = to.scroll[3] = 0; go(to); }
             again();
             break;
         }
