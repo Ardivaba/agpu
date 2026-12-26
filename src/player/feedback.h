@@ -12,7 +12,7 @@
 /* hwnd NULL: no window (headless). Then it works only with SGPU_FEEDBACK_DIR set, and types what SGPU_FEEDBACK_SCRIPT says. */
 void fb_init(sg_game* game, HWND hwnd, const char* project_dir);
 /* GPU user events FB_EVENT_FIRST .. FB_EVENT_LAST */
-enum { FB_EVENT_FIRST = 1140, FB_EVENT_LAST = 1147 };
+enum { FB_EVENT_FIRST = 1140, FB_EVENT_LAST = 1148 };
 void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height);
 /* once a frame, after the events */
 /* A message of another player's feedback window (main.c reads them all). */
