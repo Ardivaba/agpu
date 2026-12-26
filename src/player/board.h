@@ -7,4 +7,5 @@
 void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height);       /* 1117 */
 void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len);
 void bd_frame(sg_game* game, HWND hwnd);
+float bd_unit(void);                                                                      /* pixels of 1/1080 of the board, 0 while it is not shown */
 #endif

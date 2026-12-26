@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pointers.h"
+#include "board.h"
 
 #define SLOTS 8
 static struct {
@@ -38,6 +39,8 @@ void pt_event(const sg_event* e)
         P.color[e->a] = v | 0xFF000000u;
     }
 }
+
+uint32_t pt_color(uint32_t slot) { return slot < SLOTS ? P.color[slot] : 0; }
 
 static void place(uint32_t slot, uint32_t page, int x, int y)
 {
@@ -139,7 +142,9 @@ void pt_frame(sg_game* game, HWND hwnd)
     float dt = (float)(t - before);
     before = t;
     if (!hwnd || !game) return;
-    uint32_t page = t - P.page_at < 1.0 ? P.page : 0;
+    /* (the board is a page all look at together, whatever the game says; it has its own size, the same proportions for everybody) */
+    float board = bd_unit();
+    uint32_t page = board > 0 ? 255u : t - P.page_at < 1.0 ? P.page : 0;
     if (!page && !P.sent_at) return;                               /* (nothing open and nothing shown: the usual case) */
     sg_net_info i = { .size = sizeof i };
     if (sg_net_get_info(game, &i) != SG_OK) return;
@@ -147,7 +152,7 @@ void pt_frame(sg_game* game, HWND hwnd)
     POINT at = { 0, 0 }, m;
     GetClientRect(hwnd, &c);
     ClientToScreen(hwnd, &at);
-    float unit = (float)c.bottom / 1080.0f;
+    float unit = board > 0 ? board : (float)c.bottom / 1080.0f;
     if (unit <= 0) return;
     /* ours */
     if (i.role && i.state == SG_NET_STATE_CONNECTED && (GetCursorPos(&m) || P.round)) {
