@@ -1321,6 +1321,9 @@ load:
     }
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
+    if (o->host_port < 0 && !o->join[0] && !o->headless && sv_hosted()) {
+        if (sg_net_host(a->game, 0) == SG_OK) outf(0, "[info] player: this game was open for others, so it is again\n"); else outf(1, "sgpu: opening the game again: %s\n", sg_last_error());
+    }
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {
         outf(1, "sgpu: --host: %s\n", sg_last_error());
         sg_game_destroy(a->game);
@@ -1650,6 +1653,7 @@ load:
             cu_frame(a->hwnd);
             bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
+            sv_hosting(a->game);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }

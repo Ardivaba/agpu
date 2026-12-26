@@ -18,5 +18,8 @@ void sv_event(const sg_event* e);
 void sv_load(sg_game* game);
 /* The player's name on the network. e: event 1112, a new one (or an empty one, for none); NULL: the kept one is read. */
 void sv_name(sg_game* game, const sg_event* e);
+/* whether this PC's game was open for others when it was last seen: then the next start opens it again. sv_hosting: now and then while it runs */
+bool sv_hosted(void);
+void sv_hosting(sg_game* game);
 
 #endif

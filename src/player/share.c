@@ -1567,6 +1567,28 @@ static int greet_anew(fetch* f)
     }
 }
 
+/* Nobody answers: the game there isn't open yet. Better to wait here and say so than to stand alone in a game that says nothing. The button goes on as before: into the
+ * game, which keeps trying by itself. */
+static int wait_for_host(fetch* f)
+{
+    if (g_headless) return 0;
+    say("[info] files: %s doesn't answer yet: waiting\n", f->who);
+    show("Waiting for the host", -1, "The game at %s isn't open for others yet.\n\nThis goes on by itself as soon as \"Host a game\" is pressed there.", f->who);
+    EnterCriticalSection(&W.lock);
+    wcscpy(W.yes, L"Don't wait");
+    W.no[0] = 0;
+    LeaveCriticalSection(&W.lock);
+    InterlockedExchange(&W.answer, 0);
+    InterlockedExchange(&W.asks, 1);
+    if (W.hwnd) InvalidateRect(W.hwnd, NULL, FALSE);
+    int r = 0;
+    while (W.hwnd && !W.answer && !r) { r = greet(f, 1.0); if (r == -2 || r == 2) r = 0; }
+    InterlockedExchange(&W.asks, 0);
+    InterlockedExchange(&W.answer, 0);
+    if (W.hwnd) InvalidateRect(W.hwnd, NULL, FALSE);
+    return r;
+}
+
 bool sh_before_load(const char* project, const char* join, bool workshop, bool headless)
 {
     if (!configure(project, workshop, headless)) return true;
@@ -1599,6 +1621,7 @@ bool sh_before_load(const char* project, const char* join, bool workshop, bool h
     f.rate = 1.5e6;
     show("Asking the host", -1, "Looking for %s...", f.who);
     int r = greet_anew(&f);
+    if (r == 0) r = wait_for_host(&f);
     if (r == 1) { f.rate = 1.5e6; ok = bring(&f, H.game_name); }
     else if (r == -1) {
         say("[warn] files: the answer of %s isn't signed rightly\n", f.who);

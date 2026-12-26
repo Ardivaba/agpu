@@ -4,7 +4,8 @@
  * save<slot>.txt, and put into the scene's properties before the first tick (sv_load):
  *   project.json "sgpu": { "save": { "entity": 2, "type": "Profile" } }: properties Save<slot>A, B, C (int) and
  *   Save<slot>X, Y, Z, W (float) of that component.
- * name.txt holds the name the player typed once (event 1112).
+ * name.txt holds the name the player typed once (event 1112). hosting.txt is there while this PC's game is open for others, and goes when the
+ * player closes the room: a game that is started anew (an update, a crash) is open again by itself, or nobody could come back into it.
  *
  * Where: beside the project (.sgpu/). With "folder": "My Game" in "sgpu.save" they are in the player's own Windows folder
  * instead, %LOCALAPPDATA%\My Game\, the same for every copy of the game on this PC: a new version in another folder goes
@@ -226,4 +227,28 @@ void sv_name(sg_game* game, const sg_event* e)
         name[strcspn(name, "\r\n")] = 0;
     }
     if (e || name[0]) sg_net_set_name(game, name);
+}
+
+static const wchar_t HOSTING[] = L"hosting.txt";
+bool sv_hosted(void)
+{
+    wchar_t p[CAP];
+    if (!g_dir[0]) return false;
+    in_dir(g_dir, HOSTING, p);
+    return there(p);
+}
+
+void sv_hosting(sg_game* game)
+{
+    static ULONGLONG at;
+    static bool was;
+    ULONGLONG t = GetTickCount64();
+    if (t - at < 1000 || !g_dir[0]) return;
+    at = t;
+    sg_net_info i = { .size = sizeof i };
+    bool now = sg_net_get_info(game, &i) == SG_OK && i.role == 1;
+    if (now == was) return;
+    was = now;
+    if (now) put(HOSTING, "open for others\n");
+    else { wchar_t p[CAP]; in_dir(g_dir, HOSTING, p); DeleteFileW(p); }
 }
