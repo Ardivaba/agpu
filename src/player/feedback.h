@@ -22,6 +22,12 @@ void fb_frame(void);
 bool fb_key(UINT msg, WPARAM wp, LPARAM lp);
 /* the game's window was clicked: the text field has the keyboard again */
 void fb_refocus(void);
+/* for the board beside it (board.c): files of the feedback folder, the game's font, a picture of the view (JPEG) */
+char* fb_read(const wchar_t* name, size_t* n);                                  /* malloc'd, a 0 behind it; NULL: not there */
+bool fb_write(const wchar_t* name, const void* bytes, size_t n);
+FILETIME fb_when(const wchar_t* name);                                          /* written last; 0: not there */
+const wchar_t* fb_face(void);
+uint8_t* fb_shot(sg_view* view, uint32_t width, uint32_t height, size_t* n);    /* malloc'd */
 /* before the game goes: what isn't written yet */
 void fb_stop(void);
 

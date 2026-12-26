@@ -1,0 +1,33 @@
+# The board of tasks
+
+`sgpu-player` (Windows) can show everybody in a game the same board: what is in progress, what waits for the players' word, what is done. A task
+in review is answered with "Good" or "Needs changes", a text and a picture of that moment. `src/player/board.c` draws it over the game's window: a
+game's texts are fixed when it is compiled, a board's aren't.
+
+## The files
+
+Both lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SGPU_FEEDBACK_DIR` for tests). Each has one writer only.
+
+`board.json`, by whoever keeps the tasks. It is read when the board opens and again whenever it changes while it is open:
+
+    { "tasks": [ { "id": "t1", "title": "...", "text": "...", "who": "who asked", "chat": "who makes it",
+                   "priority": "low|normal|high", "state": "progress|review|done", "round": 1, "note": "id in feedback.json, or null" } ] }
+
+`note` brings the picture of that entry into the task. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
+
+`answers.json`, by the game:
+
+    { "answers": [ { "task": "t1", "round": 1, "player": "...", "verdict": "good|change", "text": "...", "picture": "file or null", "time": "..." } ] }
+
+One answer for each player and round: whoever thinks again replaces their own. **When a task goes back into review after changes, raise `round`**: the
+old answers stay and are shown as such, and everybody can answer anew. A file that can't be read is kept as `answers unreadable <time>.json`.
+
+## What the game does
+
+1. Hold still on every machine, as for the feedback window.
+2. `sgEmit( 1117, number, closed, open )` at least once a second (six times is good): the number of the pause (another number: opened anew, and a
+   picture of the view is taken), 1 when this player has closed it, a bit for every seat that still has it open. 0 closes it for good, 8 s of silence too.
+3. **Key 241**: this player closes it, or looks again. When everybody has closed it, go on.
+
+Guests need no files: the host sends the tasks, the answers and the pictures asked for (`sg_net_app_send`, first byte 0xD0).
+The player's picture rate moved from F7 to F9.

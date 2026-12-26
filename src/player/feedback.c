@@ -550,6 +550,44 @@ static void take_picture(sg_view* view, uint32_t w, uint32_t h)
 
 /* ------------------------------------------------------------------ the text fields */
 
+static void in_folder(const wchar_t* name, wchar_t out[1300]) { _snwprintf(out, 1300, L"%ls\\%ls", fb.dir, name); out[1299] = 0; }
+char* fb_read(const wchar_t* name, size_t* n)
+{
+    wchar_t p[1300];
+    blob b = { 0 };
+    in_folder(name, p);
+    if (!fb.dir[0] || !read_file(p, &b)) { blob_free(&b); return NULL; }
+    *n = b.len;
+    return (char*)b.data;
+}
+bool fb_write(const wchar_t* name, const void* bytes, size_t n)
+{
+    wchar_t p[1300];
+    if (!fb.dir[0]) return false;
+    CreateDirectoryW(fb.dir, NULL);
+    in_folder(name, p);
+    return write_file(p, bytes, n);
+}
+FILETIME fb_when(const wchar_t* name)
+{
+    wchar_t p[1300];
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    FILETIME none = { 0, 0 };
+    in_folder(name, p);
+    return fb.dir[0] && GetFileAttributesExW(p, GetFileExInfoStandard, &a) ? a.ftLastWriteTime : none;
+}
+const wchar_t* fb_face(void) { return fb.face[0] ? fb.face : L"Segoe UI"; }
+uint8_t* fb_shot(sg_view* view, uint32_t width, uint32_t height, size_t* n)
+{
+    blob keep = fb.shot;
+    memset(&fb.shot, 0, sizeof fb.shot);
+    take_picture(view, width, height);
+    uint8_t* p = fb.shot.data;
+    *n = p ? fb.shot.len : 0;
+    fb.shot = keep;
+    return p;
+}
+
 static void press(int which) { sg_input_key(fb.game, 240u + (uint32_t)which, 1); fb.key_up[which] = 3; }
 
 static void read_mine(void)

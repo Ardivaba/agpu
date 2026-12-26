@@ -1,0 +1,10 @@
+/* board.h — the task board everybody looks at together (board.c, docs/player-board.md). */
+#ifndef SGPU_PLAYER_BOARD_H
+#define SGPU_PLAYER_BOARD_H
+#include <windows.h>
+#include "sgpu.h"
+#define BD_MESSAGE 0xD0
+void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height);       /* 1117 */
+void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len);
+void bd_frame(sg_game* game, HWND hwnd);
+#endif

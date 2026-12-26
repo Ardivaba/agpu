@@ -6,7 +6,7 @@
  *               [--assets-root DIR] [--tools DIR] [--cache DIR] [--no-pointer-lock]
  *               [--edit-at FRAME:TARGET=SOURCE ...] [--resize-at FRAME WxH ...] [--realtime | --pace SECONDS]
  *               [--record-dir DIR] [--record-start FRAME] [--record-stop FRAME] [--record-realtime]
- * Interactive diagnostics: F7 hides/shows the wall-time FPS counter; F8 cycles virtual-geometry visualizations.
+ * Interactive diagnostics: F9 hides/shows the wall-time FPS counter; F8 cycles virtual-geometry visualizations.
  *
  * Video recorder: P (project.json "sgpu.recorder.key") starts recording the window with its sound into
  * <Desktop>\<Project>_YYYY-MM-DD_HH-MM-SS.mp4 ("sgpu.recorder.dir" or --record-dir elsewhere), then pauses / resumes
@@ -55,6 +55,7 @@
 #include "sgpu.h"
 #include "feedback.h"
 #include "saves.h"
+#include "board.h"
 #include "pointers.h"
 #include "share.h"
 #include "signals.h"
@@ -274,6 +275,7 @@ static void messages(sg_game* game)
         if (!m) return;
         sg_net_app_recv(game, &from, m, len);
         if (m[0] == PT_MESSAGE) pt_message(game, from, m, len);
+        else if (m[0] == BD_MESSAGE) bd_message(game, from, m, len);
         else if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
         free(m);
     }
@@ -722,7 +724,7 @@ static const char* geometry_debug_name(uint32_t mode)
 
 static void player_debug_key(app* a, uint32_t key)
 {
-    if (key == VK_F7) a->fps_visible = !a->fps_visible;
+    if (key == VK_F9) a->fps_visible = !a->fps_visible;
     else {
         uint32_t mode = (a->geometry_debug + 1) % 4;
         if (sg_game_set_geometry_debug(a->game, mode) != SG_OK) {
@@ -748,7 +750,7 @@ static void update_debug_overlay(app* a)
     }
     size_t used = strlen(text);
     snprintf(text + used, sizeof text - used, "F8 Nanite: %s%s", geometry_debug_name(a->geometry_debug),
-        "   F7 hide");
+        "   F9 hide");
     used = strlen(text);
     if (a->geometry_debug == 2)
         snprintf(text + used, sizeof text - used, "\nBlue: fine   Warm colours: coarse");
@@ -1064,11 +1066,11 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         /* N (or Home): the scene again from its start, in this window (a recording goes on); not while a menu is up,
            where N is a letter to type */
         if (!a->ui_typing && !a->no_window_keys && (wp == VK_HOME || (a->restart_key && wp == a->restart_key && !a->ui_modal)) && !(lp & 0x40000000)) { a->restart = true; return 0; }
-        if (a->game && !a->no_window_keys && (wp == VK_F7 || wp == VK_F8) &&
+        if (a->game && !a->no_window_keys && (wp == VK_F8 || wp == VK_F9) &&
             !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) &&
-            (!(lp & (1 << 30)) || (a->debug_keys_down & (1u << (wp - VK_F7))))) {
+            (!(lp & (1 << 30)) || (a->debug_keys_down & (1u << (wp - VK_F8))))) {
             if (!(lp & (1 << 30))) player_debug_key(a, (uint32_t)wp);
-            a->debug_keys_down |= 1u << (wp - VK_F7);
+            a->debug_keys_down |= 1u << (wp - VK_F8);
             return 0;
         }
         if (a->game && !(lp & (1 << 30))) sg_input_key(a->game, js_key(wp, lp), 1);
@@ -1076,8 +1078,8 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_KEYUP: case WM_SYSKEYUP:
         if (fb_key(msg, wp, lp)) return 0;
         if (a->rec_key_down && wp == a->rec_key_down) { a->rec_key_down = 0; return 0; }
-        if ((wp == VK_F7 || wp == VK_F8) && (a->debug_keys_down & (1u << (wp - VK_F7)))) {
-            a->debug_keys_down &= ~(1u << (wp - VK_F7));
+        if ((wp == VK_F8 || wp == VK_F9) && (a->debug_keys_down & (1u << (wp - VK_F8)))) {
+            a->debug_keys_down &= ~(1u << (wp - VK_F8));
             return 0;
         }
         if (a->game) sg_input_key(a->game, js_key(wp, lp), 0);
@@ -1419,8 +1421,8 @@ load:
                     else if (!actions[i].motion && !actions[i].point && a->save_key && actions[i].key == a->save_key) {
                         if (actions[i].down) recorder_stop(a, true);
                     }
-                    else if (!actions[i].motion && !actions[i].point && (actions[i].key == VK_F7 || actions[i].key == VK_F8)) {
-                        if (actions[i].down) player_debug_key(a, actions[i].key);   /* the player's debug keys (scripted F7 / F8: 118 / 119) */
+                    else if (!actions[i].motion && !actions[i].point && (actions[i].key == VK_F8 || actions[i].key == VK_F9)) {
+                        if (actions[i].down) player_debug_key(a, actions[i].key);   /* the player's debug keys (scripted F8 / F9: 119 / 120) */
                     }
                     else if (a->restart_key && actions[i].key == a->restart_key && !actions[i].motion && !actions[i].point) { if (actions[i].down) sg_game_reset(a->game); }
                     else if (actions[i].motion) sg_input_mouse_delta(a->game, actions[i].dx, actions[i].dy);
@@ -1456,6 +1458,7 @@ load:
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1113u) sh_event(&evs[i]);
+                    if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
                 }
                 events_total += n;
@@ -1611,6 +1614,7 @@ load:
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
+                    else if (evs[i].type == 1117u) bd_event(&evs[i], a->view, a->width, a->height);
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
@@ -1619,6 +1623,7 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
