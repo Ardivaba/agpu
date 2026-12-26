@@ -66,7 +66,8 @@ static void ios_session(int active);   /* below: the AVAudioSession */
 #define SG_AUDIO_SLOT_SHOT   0x10000      /* shot_voice.slot of a voice-slot one-shot: SG_AUDIO_SLOT_SHOT + slot */
 #define SG_AUDIO_CHAN_SHOT   0x20000      /* shot_voice.slot of a channel one-shot: SG_AUDIO_CHAN_SHOT + channel */
 #define SG_AUDIO_CHAN_FADE   0.06f        /* a new one-shot on a channel fades the previous one out over this */
-#define SG_AUDIO_LOOP_TIMEOUT 0.1         /* a voice-slot loop without records for this long (and 2 updates) fades out */
+#define SG_AUDIO_LOOP_TIMEOUT 0.1         /* a voice-slot loop without records for this long fades out... */
+#define SG_AUDIO_LOOP_UPDATES 6           /* ...and for so many updates: at 60 a second the same, when frames are long it is given time */
 
 typedef struct sound_key { float x, y, in, out; } sound_key;
 
@@ -2123,10 +2124,11 @@ void sg_audio_update(sg_audio* a, double dt)
     for (uint32_t k = 0; k < a->slot_count; k++)
         if (a->slots[k].shot >= 0 && !a->shots[a->slots[k].shot].used) a->slots[k].shot = -1;
     /* voice slots: a loop whose records stopped fades out (time and update count: ticks at 60 Hz leave frames at
-       144 fps without a record, and one long frame shouldn't cut a loop that is still refreshed) */
+       144 fps without a record, and a few long frames in a row (a page that is laid out, a program that is swapped) shouldn't cut a loop that is
+       still refreshed: it would begin from its start again, which is heard) */
     for (uint32_t k = 0; k < a->voice_count; k++) {
         slot_voice* v = &a->voices[k];
-        if (v->loop_active && !a->paused && ++v->idle >= 2 && a->now - v->seen >= SG_AUDIO_LOOP_TIMEOUT) loop_stop(a, v, 0.2f);
+        if (v->loop_active && !a->paused && ++v->idle >= SG_AUDIO_LOOP_UPDATES && a->now - v->seen >= SG_AUDIO_LOOP_TIMEOUT) loop_stop(a, v, 0.2f);
         if (v->loop_fading && a->now >= v->fading_until) { loop_unspatial(a, v); ma_sound_uninit(&v->loop); v->loop_fading = 0; }
         if (v->shot >= 0 && (!a->shots[v->shot].used || a->shots[v->shot].slot != SG_AUDIO_SLOT_SHOT + (int)k)) v->shot = -1;
         if (v->shape) {

@@ -32,6 +32,7 @@
  */
 #define COBJMACROS
 #include "feedback.h"
+#include "board.h"
 #include "signals.h"
 
 #include <shlobj.h>
@@ -75,6 +76,7 @@ typedef struct pause {
     uint32_t players;
     char     lines[LINES][LINE];
     uint32_t line_count;
+    char     where[300];               /* what stood over the game: the board, and what of it */
     entry    who[SLOTS];
     bool     dirty;
     bool     held;                     /* the window is still open: not into the file yet */
@@ -390,7 +392,9 @@ static bool write_pauses(void)
             }
             snprintf(t, sizeof t, ",\n    \"players\": %u,\n    \"version\": ", p->players); blob_str(&out, t);
             json_text(&out, fb.version);
-            blob_str(&out, ",\n    \"game\": {"); json_lines(&out, p, -1, "      "); blob_str(&out, "\n    }");
+            blob_str(&out, ",\n    \"game\": {");
+            if (p->where[0]) { blob_str(&out, "\n      \"where\": "); json_text(&out, p->where); blob_str(&out, ","); }
+            json_lines(&out, p, -1, "      "); blob_str(&out, "\n    }");
             blob_str(&out, ",\n    \"me\": {"); json_lines(&out, p, w, "      "); blob_str(&out, "\n    }\n  }");
         }
     }
@@ -622,6 +626,7 @@ static void take_picture(sg_view* view, uint32_t w, uint32_t h)
     uint8_t* px = (uint8_t*)malloc((size_t)w * h * 4);
     if (!px) return;
     if (sg_view_read_pixels(view, px, (size_t)w * h * 4) == SG_OK) {
+        bd_picture(px, w, h);              /* (what lies over the game belongs to it) */
         uint32_t ow = w > PICTURE ? PICTURE : w, oh = (uint32_t)((uint64_t)h * ow / w);
         uint8_t* small = (uint8_t*)malloc((size_t)ow * (oh ? oh : 1) * 3);
         if (small && oh) {
@@ -943,6 +948,7 @@ static void open_window(const sg_event* e, sg_view* view, uint32_t w, uint32_t h
         pause* p = begin(fb.number);
         if (p) {
             p->players = player_count();
+            bd_where(p->where, sizeof p->where);
             for (uint32_t s = 0; s < SLOTS; s++) name_of(s, p->who[s].name, sizeof p->who[s].name);
             if (fb.slot < SLOTS) { entry* me = &p->who[fb.slot]; me->want = fb.want; me->picture.len = 0; blob_add(&me->picture, fb.shot.data ? fb.shot.data : (const uint8_t*)"", fb.shot.len); }
             /* (a guest whose window was faster than ours) */
