@@ -22,7 +22,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#if defined(_WIN32)
+#include <windows.h>
+#define COMP_CPU_SUPPORTED 1
+#elif !defined(__EMSCRIPTEN__)
 #include <dlfcn.h>
 #define COMP_CPU_SUPPORTED 1
 #else
@@ -30,7 +33,68 @@
 #endif
 
 #define CPU_VERSION "sgpu-cpu-1"
+#ifdef _WIN32
+/* the target is named, so zig builds for any x86-64 (without one it tunes for this machine's CPU, and the library ships
+   with the game); -s: no .pdb beside it */
+#define CPU_FLAGS   "-target x86_64-windows-gnu -std=c++20 -O2 -shared -s -w"
+#define CPU_LIB_EXT ".dll"
+#else
 #define CPU_FLAGS   "-std=c++20 -O2 -shared -fPIC -w"
+#define CPU_LIB_EXT ".dylib"
+#endif
+
+#if COMP_CPU_SUPPORTED
+/* the loader: dlopen and its kin, or Windows' */
+static void* cpu_lib_open(const char* path)
+{
+#ifdef _WIN32
+    /* a full path with backslashes: LoadLibrary searches the DLL folders for anything else */
+    wchar_t w[1300], full[1300];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1300)) return NULL;
+    DWORD n = GetFullPathNameW(w, 1300, full, NULL);
+    return n && n < 1300 ? (void*)LoadLibraryW(full) : NULL;
+#else
+    return dlopen(path, RTLD_NOW | RTLD_LOCAL);
+#endif
+}
+static void* cpu_lib_symbol(void* handle, const char* name)
+{
+#ifdef _WIN32
+    return (void*)(uintptr_t)GetProcAddress((HMODULE)handle, name);
+#else
+    return dlsym(handle, name);
+#endif
+}
+static void cpu_lib_close(void* handle)
+{
+#ifdef _WIN32
+    FreeLibrary((HMODULE)handle);
+#else
+    dlclose(handle);
+#endif
+}
+static void cpu_lib_error(char* out, size_t cap)
+{
+#ifdef _WIN32
+    snprintf(out, cap, "Windows error %lu", (unsigned long)GetLastError());
+#else
+    const char* e = dlerror();
+    snprintf(out, cap, "%s", e ? e : "unknown error");
+#endif
+}
+/* The start of the compiler's command line: $SGPU_CXX, else on Windows the toolchain's zig (what builds sgpu.dll), else
+   c++ on the PATH. */
+static void cpu_compiler(char* out, size_t cap)
+{
+    const char* cxx = getenv("SGPU_CXX");
+    if (cxx && cxx[0]) { snprintf(out, cap, "\"%s\"", cxx); return; }
+#ifdef _WIN32
+    char zig[1100];
+    if (sg_find_tool(sg_process_tool_dir(), "zig", zig, sizeof zig)) { snprintf(out, cap, "\"%s\" c++", zig); return; }
+#endif
+    snprintf(out, cap, "\"c++\"");
+}
+#endif
 
 typedef struct cpu_static_lib { uint64_t hash; const char* const* names; void* const* fns; uint32_t count; } cpu_static_lib;
 
@@ -513,7 +577,7 @@ void comp_cpu_free(comp_cpu_lib* lib)
 {
     if (!lib) return;
 #if COMP_CPU_SUPPORTED
-    if (lib->handle && !lib->linked) dlclose(lib->handle);
+    if (lib->handle && !lib->linked) cpu_lib_close(lib->handle);
 #elif defined(__EMSCRIPTEN__)
     cpu_web_free(lib);
 #endif
@@ -525,7 +589,7 @@ void comp_cpu_set_anim_host(comp_cpu_lib* lib, void* host)
 #if COMP_CPU_SUPPORTED
     if (!lib || !lib->handle) return;
     void (*set)(void*) = lib->linked ? (void (*)(void*))cpu_static_symbol(lib->linked, "sgcpu_set_anim_host")
-                                     : (void (*)(void*))dlsym(lib->handle, "sgcpu_set_anim_host");
+                                     : (void (*)(void*))cpu_lib_symbol(lib->handle, "sgcpu_set_anim_host");
     if (set) set(host);
 #elif defined(__EMSCRIPTEN__)
     (void)lib;
@@ -567,7 +631,7 @@ comp_cpu_fn comp_cpu_function(comp_cpu_lib* lib, const char* type, int event)
 #endif
 #if COMP_CPU_SUPPORTED
     if (lib->linked) return (comp_cpu_fn)cpu_static_symbol(lib->linked, name);
-    return (comp_cpu_fn)dlsym(lib->handle, name);
+    return (comp_cpu_fn)cpu_lib_symbol(lib->handle, name);
 #elif defined(__EMSCRIPTEN__)
     return cpu_web_function(lib, name);
 #else
@@ -586,7 +650,7 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
     return cpu_web_load(types, count, source, cache_dir, out, diag);   /* the page's JavaScript (see "the web") */
 #elif !COMP_CPU_SUPPORTED
     free(source);
-    if (diag) sg_str_append(diag, "error: CPU components are not built on this platform yet (macOS only)\n");
+    if (diag) sg_str_append(diag, "error: CPU components are not built on this platform yet\n");
     return SG_ERROR_COMPILE;
 #else
     const char* header = st_embedded_include("components/sgpu_cpu.hpp");
@@ -603,7 +667,7 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
     snprintf(dir, sizeof dir, "%s/cpu/%016llx", cache_dir, (unsigned long long)h);
     snprintf(cpp, sizeof cpp, "%s/game.cpp", dir);
     snprintf(hpp, sizeof hpp, "%s/sgpu_cpu.hpp", dir);
-    snprintf(lib_path, sizeof lib_path, "%s/game.dylib", dir);
+    snprintf(lib_path, sizeof lib_path, "%s/game" CPU_LIB_EXT, dir);
     const cpu_static_lib* linked = cpu_static_find(h);
     if (linked) {   /* in the app already: no compiler, no dlopen */
         free(source);
@@ -639,6 +703,17 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
         if (diag) sg_str_appendf(diag, "error: the CPU components (cpu/%016llx) are not in this app: export the game again\n", (unsigned long long)h);
         return sg_fail(SG_ERROR_COMPILE, "CPU components: not baked into this app (cpu/%016llx)", (unsigned long long)h);
     }
+#ifdef _WIN32
+    /* one process builds a library, the others wait and load it: two players of one project started together (a host and
+       a client on one machine) would write the same files, and Windows can't replace a .dll that is loaded */
+    HANDLE building = NULL;
+    if (!sg_file_exists(lib_path)) {
+        char lock[64];
+        snprintf(lock, sizeof lock, "Local\\sgpu-cpu-%016llx", (unsigned long long)h);
+        building = CreateMutexA(NULL, FALSE, lock);
+        if (building) WaitForSingleObject(building, INFINITE);
+    }
+#endif
     if (!sg_file_exists(lib_path)) {
         /* compile: the source and the header side by side, the library written under another name and renamed, so a
            half-written one is never loaded */
@@ -646,18 +721,30 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
         /* the compiler is another process: it gets the real paths (a read-only game root's overlay, sg_set_file_system) */
         sg_vfs_map(dir, wdir, sizeof wdir, SG_VFS_WRITE);
         snprintf(wcpp, sizeof wcpp, "%s/game.cpp", wdir);
-        snprintf(tmp, sizeof tmp, "%s/game.%lu.tmp.dylib", wdir, (unsigned long)sg_hash64(&h, sizeof h, (uint64_t)(uintptr_t)&h) % 1000000ul);
+        snprintf(tmp, sizeof tmp, "%s/game.%lu.tmp" CPU_LIB_EXT, wdir, (unsigned long)sg_hash64(&h, sizeof h, (uint64_t)(uintptr_t)&h) % 1000000ul);
         r = sg_mkdirs(dir);
         if (!r) r = sg_write_file(hpp, header, strlen(header));
         if (!r) r = sg_write_file(cpp, source, strlen(source));
         if (!r) {
-            const char* cxx = getenv("SGPU_CXX");
-            snprintf(cmd, sizeof cmd, "\"%s\" " CPU_FLAGS " -o \"%s\" \"%s\"", cxx && cxx[0] ? cxx : "c++", tmp, wcpp);
+            char cxx[1200];
+            cpu_compiler(cxx, sizeof cxx);
+            snprintf(cmd, sizeof cmd, "%s " CPU_FLAGS " -o \"%s\" \"%s\"", cxx, tmp, wcpp);
             char* output = NULL;
             int code = sg_run_process(cmd, &output);
+#ifdef _WIN32
+            char implib[1300];   /* the linker's import library: nothing links against this .dll */
+            snprintf(implib, sizeof implib, "%s/game.lib", wdir);
+            sg_delete_file(implib);
+#endif
             if (code != 0) {
                 if (diag) {
-                    if (code == -1) sg_str_append(diag, "error: no C++ compiler to build the CPU components (c++ not found; set SGPU_CXX)\n");
+                    if (code == -1) sg_str_append(diag, "error: no C++ compiler to build the CPU components ("
+#ifdef _WIN32
+                                                                 "no zig in the toolchain folder: node tools/fetch-toolchain.mjs, or "
+#else
+                                                                 "c++ not found; "
+#endif
+                                                                 "set SGPU_CXX)\n");
                     /* clang's own lines already read file:line:col: error: ..., at the component's file */
                     if (output) sg_str_append(diag, output);
                     if (output && output[0] && output[strlen(output) - 1] != '\n') sg_str_append(diag, "\n");
@@ -674,6 +761,9 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
             free(output);
         }
     }
+#ifdef _WIN32
+    if (building) { ReleaseMutex(building); CloseHandle(building); }
+#endif
     free(source);
     if (r) return r;
     comp_cpu_lib* lib = calloc(1, sizeof *lib);
@@ -681,9 +771,11 @@ sg_result comp_cpu_load(comp_file* const* types, uint32_t count, const char* cac
     snprintf(lib->path, sizeof lib->path, "%s", lib_path);
     char real_lib[1300];
     sg_vfs_map(lib_path, real_lib, sizeof real_lib, SG_VFS_READ);   /* the overlay's copy when there is one */
-    lib->handle = dlopen(real_lib, RTLD_NOW | RTLD_LOCAL);
+    lib->handle = cpu_lib_open(real_lib);
     if (!lib->handle) {
-        if (diag) sg_str_appendf(diag, "error: can't load the CPU components (%s): %s\n", lib_path, dlerror());
+        char why[512];
+        cpu_lib_error(why, sizeof why);
+        if (diag) sg_str_appendf(diag, "error: can't load the CPU components (%s): %s\n", lib_path, why);
         free(lib);
         return sg_fail(SG_ERROR, "can't load %s", lib_path);
     }

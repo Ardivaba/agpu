@@ -27,7 +27,7 @@ execFileSync("node", [path.join(native, "build.mjs"), "--shaders"], { stdio: "in
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const sources = [
     path.join(here, "components_test.c"),
-    ...walk(path.join(native, "src")).filter((f) => f.endsWith(".c") && !f.includes(path.sep + "player" + path.sep)),
+    ...walk(path.join(native, "src")).filter((f) => f.endsWith(".c") && !f.includes(path.sep + "player" + path.sep) && !f.includes(path.join("web", "helper"))),
     path.join(native, "third_party", "volk", "volk.c"),
     path.join(native, "third_party", "cjson", "cJSON.c"),
     path.join(native, "third_party", "stb", "stb_impl.c"),

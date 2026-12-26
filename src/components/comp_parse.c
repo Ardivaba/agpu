@@ -839,7 +839,8 @@ sg_result comp_parse_text(const char* text, const char* name, const char* rel, c
     else if (anim)
         sg_str_appendf(&with,
             "\n%s[Buffer] vec4 sgAnimScratch[%u];\n[Buffer] vec4 sgAnimKeep[%u];\n[Buffer] uint sgAnimDbg[512];\n"
-            "void OnAnimate() { if (!saBegin(_sgSlot, iTimeDelta)) return; saSetup(%s, %u, %uu); saEnd(Animate(_sgSlot, saDelta())); }\n%s",
+            /* (compute programs only: gsc leaves Animate out of the graphics ones of a type that also draws) */
+            "void OnAnimate() {\n#ifdef SGPU_COMPUTE\n if (!saBegin(_sgSlot, iTimeDelta)) return; saSetup(%s, %u, %uu); saEnd(Animate(_sgSlot, saDelta()));\n#endif\n}\n%s",
             mixed ? "#ifndef SGPU_CPU\n" : "", poses * joints * 3u, 4u + joints * 10u, root_motion ? "true" : "false", poses, joints, mixed ? "#endif\n" : "");
     if (!with.data) { memset(f, 0, sizeof *f); return sg_fail(SG_ERROR, "out of memory"); }
     sg_result r = parse_text(with.data, name, rel, f, diag);

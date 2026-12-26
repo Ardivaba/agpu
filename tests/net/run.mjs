@@ -26,7 +26,7 @@ const sources = [
 const common = ["-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fno-strict-aliasing",
   "-I" + path.join(ROOT, "include"), "-I" + path.join(ROOT, "src", "net"), ...sources, "-o", EXE];
 const flags = NATIVE ? ["-std=gnu11", ...common, "-lpthread"]
-  : ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", ...common, "-lws2_32", "-lwinmm", "-liphlpapi"];
+  : ["cc", "-target", "x86_64-windows-gnu", "-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DSGPU_BUILD", ...common, "-lws2_32", "-lwinmm", "-liphlpapi"];
 console.log(`build: ${path.basename(EXE)}`);
 const b = spawnSync(NATIVE ? "cc" : ZIG, flags, { stdio: "inherit", cwd: ROOT });
 if (b.status !== 0) { console.error("build failed"); process.exit(1); }

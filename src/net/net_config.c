@@ -108,6 +108,7 @@ void sg_net_config_parse(const cJSON* project, sg_net_config* c)
         if (!cJSON_IsBool(v)) v = item(net, "web_signalling");
         if (cJSON_IsBool(v)) c->web_signalling = cJSON_IsTrue(v) ? 1 : 0;
         if (num_or(item(net, "joinWait"), &d) && d >= 0) c->join_wait = d;
+        if (num_or(item(net, "steam"), &d) && d >= 0) c->steam_app = (uint32_t)d;
         v = item(net, "lan");
         if (cJSON_IsBool(v)) c->lan = cJSON_IsTrue(v) ? 1 : 0;
         v = item(net, "provider");
@@ -130,6 +131,7 @@ void sg_net_config_parse(const cJSON* project, sg_net_config* c)
     const char* e;
     if (((e = getenv("SGPU_NET_PROVIDER")) && *e) || ((e = getenv("SGPU_NET_SIGNALLING")) && *e)) copy_str(c->signalling, sizeof c->signalling, e);
     if ((e = getenv("SGPU_NET_JOIN_WAIT")) && *e) c->join_wait = atof(e);
+    if ((e = getenv("SGPU_NET_STEAM")) && *e) c->steam_app = (uint32_t)atoi(e);
     /* SGPU_NET_MODE=off|rollback|sync: override the project's mode (A/B checks without editing project.json) */
     if ((e = getenv("SGPU_NET_MODE")) && *e) c->mode = !strcmp(e, "rollback") ? SG_NET_MODE_ROLLBACK : !strcmp(e, "sync") ? SG_NET_MODE_SYNC : SG_NET_MODE_OFF;
     if ((e = getenv("SGPU_NET_SERVER")) && *e) copy_str(c->server, sizeof c->server, e);
