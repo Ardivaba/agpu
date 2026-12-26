@@ -75,6 +75,24 @@ What lies under another player's pointer has an edge in that player's colour (11
 Guests need no files: the host sends the tasks, the answers and the pictures asked for (`sg_net_app_send`, first byte 0xD0).
 The player's picture rate moved from F7 to F9.
 
+## Who decides
+
+`"review"` in a task (board.json) or a question (questions.json): a key of `people`, or `"both"` (also when it isn't there).
+
+- One decides: their "good" alone finishes the task, their "needs changes" alone sends it back, whether the others agree or not, and it waits while they aren't in the game. What others say is shown.
+- Both: everybody who is in the game has to say "good", as described above.
+- The cards say "You decide", "Ada decides" or "Both decide"; "Waits for Ada 5" beside the names shows only what waits for that person's word. (It is part of the shared page, so it names them.)
+
+## What each of them picks
+
+It is seen by all at once, before it is sent: the name stands at the option in the player's colour, only its edge while it isn't sent, full when it is. Without pictures the right half shows everybody's word beside each
+other, "You agree" or "You differ". (Message M_WRITES: slot, whether, where, the text, the option; again every two seconds while it isn't sent.)
+
+## The feedback window over it
+
+F6 on the board: the game opens the feedback window over it (`player-feedback.md`), whose picture shows the board as it stood, and the entry's `game.where` says what was open: "F7, question q2: ...". The game sends
+1140 first and then 1117 with 0; afterwards 1117 comes with a new number and `y` = 1: the board goes on with the page it had.
+
 ## The search
 
 One just types while no field is open: every column, and the talk, shows only what fits, for everybody (it is part of the page they share). Every word has to be found somewhere in a thing: in its title, its text, the
