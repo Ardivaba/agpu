@@ -34,10 +34,10 @@
 #define TASKS 400
 #define ANSWERS 1200
 enum { PROGRESS, REVIEW, DONE };
-enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE };
-typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72]; int state, prio, round; } task;
+enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE, M_AFTER };
+typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200]; int state, prio, round; } task;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
-typedef struct area { RECT r; int what, n; } area;           /* what: 1 a card, 2 close, 3 back to the columns, 4 good, 5 needs changes, 6 send, 7 with a picture */
+typedef struct area { RECT r; int what, n; } area;           /* what: 1 a card, 2 close, 3 back to the columns, 4 good, 5 needs changes, 6 send, 7 with a picture, 10 a picture large (n: 0 before, 1 now), 11 small again */
 
 static struct {
     sg_game* game;
@@ -57,8 +57,8 @@ static struct {
     char     draft_of[48];
     area     area[96]; int areas, hot;
     uint8_t* shot; size_t shot_len;     /* the picture of this moment, taken when it opened */
-    char     picture_of[48];            /* the task whose picture is here */
-    IPicture* picture;
+    IPicture* picture[2];               /* of the open task: how it was (its note's), how it is now (its "after") */
+    int      large;                     /* 1 + which of them fills the board, 0 none */
     int      px;                        /* 1080ths of the view */
     HFONT    font[4];
     bool     stuck;                     /* answers.json can neither be read nor put aside: nothing is written */
@@ -107,7 +107,7 @@ static void take_tasks(const cJSON* list)
         const cJSON* r = cJSON_GetObjectItemCaseSensitive(o, "round");
         memset(t, 0, sizeof *t);
         text_of(o, "id", t->id, sizeof t->id); text_of(o, "title", t->title, sizeof t->title); text_of(o, "text", t->text, sizeof t->text); text_of(o, "who", t->who, sizeof t->who);
-        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note);
+        text_of(o, "chat", t->chat, sizeof t->chat); text_of(o, "note", t->note, sizeof t->note); text_of(o, "after", t->after, sizeof t->after);
         text_of(o, "state", v, sizeof v); t->state = one_of(v, STATE, 3, PROGRESS);
         text_of(o, "priority", v, sizeof v); t->prio = one_of(v, PRIO, 3, 1);
         t->round = cJSON_IsNumber(r) ? r->valueint : 1;
@@ -319,17 +319,27 @@ static void remove_tasks(int n)
 
 /* ------------------------------------------------------------------ pictures */
 
-static void show_picture(const char* id, const void* bytes, size_t n)
+static void no_pictures(void) { B.large = 0; for (int i = 0; i < 2; i++) if (B.picture[i]) { IPicture_Release(B.picture[i]); B.picture[i] = NULL; } }
+
+static void show_picture(int which, const void* bytes, size_t n)
 {
-    if (B.picture) { IPicture_Release(B.picture); B.picture = NULL; }
-    snprintf(B.picture_of, sizeof B.picture_of, "%s", id);
+    if (B.picture[which]) { IPicture_Release(B.picture[which]); B.picture[which] = NULL; }
     HGLOBAL g = n ? GlobalAlloc(GMEM_MOVEABLE, n) : NULL;
     if (!g) return;
     memcpy(GlobalLock(g), bytes, n);
     GlobalUnlock(g);
     IStream* s = NULL;
-    if (CreateStreamOnHGlobal(g, TRUE, &s) == S_OK) { OleLoadPicture(s, (LONG)n, FALSE, &IID_IPicture, (void**)&B.picture); IStream_Release(s); }
+    if (CreateStreamOnHGlobal(g, TRUE, &s) == S_OK) { OleLoadPicture(s, (LONG)n, FALSE, &IID_IPicture, (void**)&B.picture[which]); IStream_Release(s); }
     if (B.w) InvalidateRect(B.w, NULL, FALSE);
+}
+
+/* the picture a task names itself: how it looks now; malloc'd */
+static uint8_t* after_picture(const char* id, size_t* n)
+{
+    wchar_t file[200];
+    for (int i = 0; i < B.tasks; i++)
+        if (!strcmp(B.t[i].id, id)) return B.t[i].after[0] && !strpbrk(B.t[i].after, "/\\:") && MultiByteToWideChar(CP_UTF8, 0, B.t[i].after, -1, file, 200) ? (uint8_t*)fb_read(file, n) : NULL;
+    return NULL;
 }
 
 /* the picture of the note a task came from; malloc'd */
@@ -381,6 +391,25 @@ static void push_button(HDC dc, RECT r, int what, const char* s, bool main)
     spot(r, what, 0);
 }
 
+/* a picture as large as fits into a place, at its right upper corner, with a word over it; a click on it does `what` */
+static void draw_picture(HDC dc, int which, RECT at, const char* word, int what)
+{
+    OLE_XSIZE_HIMETRIC pw = 0;
+    OLE_YSIZE_HIMETRIC ph = 0;
+    IPicture_get_Width(B.picture[which], &pw); IPicture_get_Height(B.picture[which], &ph);
+    if (word) at.top += U(34);
+    int iw = at.right - at.left, ih = pw ? (int)((double)iw * ph / pw) : 0, room = at.bottom - at.top;
+    if (ih > room) { ih = room; iw = ph ? (int)((double)ih * pw / ph) : 0; }
+    if (iw <= 0 || ih <= 0) return;
+    int x = at.right - iw;
+    if (word) say(dc, 1, which ? GOOD : DIM, box(x, at.top - U(34), iw, U(30)), word, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    RECT f = box(x - U(2), at.top - U(2), iw + U(4), ih + U(4));
+    fill(dc, f, B.hot == what * 1000 + which ? GOLD : RGB(70, 60, 44));
+    SetStretchBltMode(dc, HALFTONE);
+    IPicture_Render(B.picture[which], dc, x, at.top, iw, ih, 0, ph, pw, -ph, NULL);
+    spot(f, what, which);
+}
+
 static void paint(HWND h, HDC to)
 {
     RECT c;
@@ -405,7 +434,13 @@ static void paint(HWND h, HDC to)
         for (uint32_t s = 0; s < 8; s++) if (B.waiting >> s & 1 && s != mine) { char name[40]; me(name, sizeof name, s); snprintf(who + strlen(who), sizeof who - strlen(who), "%s%s", n++ ? ", " : "", name); }
         if (n && B.done) say(dc, 0, DIM, box(m + U(420), U(28), c.right - 2 * m - U(670), U(44)), who, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
     }
-    if (B.open < 0 || B.open >= B.tasks) {
+    if (B.open >= 0 && B.open < B.tasks && B.large && B.picture[B.large - 1]) {
+        /* a picture as large as the board: the other one takes its place at a click, so that one sees what is different */
+        int k = B.large - 1;
+        push_button(dc, box(m, top + U(8), U(150), U(40)), 11, "\xE2\x86\x90 Back", false);
+        if (B.picture[!k]) push_button(dc, box(m + U(170), top + U(8), U(330), U(40)), 12, k ? "Now  (show how it was)" : "Before  (show it now)", true);
+        draw_picture(dc, k, box(m, top + U(62), c.right - 2 * m, c.bottom - m - top - U(62)), NULL, 11);
+    } else if (B.open < 0 || B.open >= B.tasks) {
         /* three columns */
         static const char* const HEAD[3] = { "In progress", "In review", "Finished" };
         int w = (c.right - 2 * m - 2 * U(22)) / 3;
@@ -472,7 +507,7 @@ static void paint(HWND h, HDC to)
         /* one task */
         const task* t = &B.t[B.open];
         uint32_t slot = 0;
-        int x = m, w = c.right - 2 * m, left = B.picture ? w * 52 / 100 : w, y = top + U(8);
+        int x = m, w = c.right - 2 * m, left = B.picture[0] || B.picture[1] ? w * 52 / 100 : w, y = top + U(8);
         role(&slot);
         push_button(dc, box(x, y, U(150), U(40)), 3, "\xE2\x86\x90 All tasks", false);
         static const char* const NOW[3] = { "in progress", "in review: try it, then say how it is", "done" };
@@ -482,18 +517,10 @@ static void paint(HWND h, HDC to)
         y += U(60);
         y += say(dc, 3, INK, box(x, y, left - U(20), U(140)), t->title, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS) + U(12);
         y += say(dc, 2, RGB(200, 204, 200), box(x, y, left - U(20), U(230)), t->text, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS) + U(24);
-        if (B.picture) {
-            OLE_XSIZE_HIMETRIC pw = 0;
-            OLE_YSIZE_HIMETRIC ph = 0;
-            IPicture_get_Width(B.picture, &pw); IPicture_get_Height(B.picture, &ph);
-            int iw = w - left, ih = pw ? (int)((double)iw * ph / pw) : 0, room = c.bottom - m - (top + U(68));
-            if (ih > room) { ih = room; iw = ph ? (int)((double)ih * pw / ph) : 0; }
-            if (iw > 0 && ih > 0) {
-                RECT f = box(x + w - iw - U(2), top + U(66), iw + U(4), ih + U(4));
-                fill(dc, f, RGB(70, 60, 44));
-                SetStretchBltMode(dc, HALFTONE);
-                IPicture_Render(B.picture, dc, x + w - iw, top + U(68), iw, ih, 0, ph, pw, -ph, NULL);
-            }
+        if (B.picture[0] || B.picture[1]) {
+            /* with both one over the other, so that each is as wide as its column */
+            int room = c.bottom - m - (top + U(68)), both = B.picture[0] && B.picture[1];
+            for (int k = 0, n = 0; k < 2; k++) if (B.picture[k]) draw_picture(dc, k, box(x + left, top + U(68) + n++ * (room + U(16)) / 2, w - left, both ? (room - U(16)) / 2 : room), both || k ? (k ? "Now" : "Before") : NULL, 10);
         }
         char mine[40];
         me(mine, sizeof mine, slot);
@@ -545,7 +572,7 @@ static void write_field(bool on)
         RECT c;
         GetClientRect(B.w, &c);
         int m = U(34), w = c.right - 2 * m;
-        B.edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, m, c.bottom - m - U(262), (B.picture ? w * 52 / 100 : w) - U(20), U(190), B.w, NULL, GetModuleHandleW(NULL), NULL);
+        B.edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, m, c.bottom - m - U(262), (B.picture[0] || B.picture[1] ? w * 52 / 100 : w) - U(20), U(190), B.w, NULL, GetModuleHandleW(NULL), NULL);
         if (B.edit) { B.edit_proc = (WNDPROC)SetWindowLongPtrW(B.edit, GWLP_WNDPROC, (LONG_PTR)edit_proc); SendMessageW(B.edit, WM_SETFONT, (WPARAM)B.font[2], FALSE); SendMessageW(B.edit, EM_SETLIMITTEXT, 1100, 0); SetWindowTextW(B.edit, B.draft); SendMessageW(B.edit, EM_SETSEL, 1100, 1100); SetFocus(B.edit); }
     }
     if (B.w) InvalidateRect(B.w, NULL, FALSE);
@@ -585,11 +612,10 @@ static void open_task(int n)
     write_field(false);
     if (n >= 0 && strcmp(B.t[n].id, B.draft_of)) { B.draft[0] = 0; snprintf(B.draft_of, sizeof B.draft_of, "%s", B.t[n].id); }
     B.open = n; B.sent = false; B.with_shot = true;
-    if (B.picture) { IPicture_Release(B.picture); B.picture = NULL; }
-    B.picture_of[0] = 0;
-    if (n < 0 || !B.t[n].note[0]) return;
+    no_pictures();
+    if (n < 0 || (!B.t[n].note[0] && !B.t[n].after[0])) return;
     if (role(NULL) == 2) post(0, M_ASK, B.t[n].id, strlen(B.t[n].id) + 1, NULL, 0);
-    else { size_t k = 0; uint8_t* p = note_picture(B.t[n].id, &k); if (p) show_picture(B.t[n].id, p, k); free(p); }
+    else for (int i = 0; i < 2; i++) { size_t k = 0; uint8_t* p = i ? after_picture(B.t[n].id, &k) : note_picture(B.t[n].id, &k); if (p) show_picture(i, p, k); free(p); }
 }
 
 static void closing(void) { sg_input_key(B.game, 241u, 1); sg_input_key(B.game, 241u, 0); }
@@ -622,14 +648,15 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
             if (what == 9) { if (B.sure && now_s() - B.sure < 5) { B.sure = 0; remove_tasks(-1); } else B.sure = now_s(); InvalidateRect(h, NULL, FALSE); break; }
             B.sure = 0;
             if (what == 8) remove_tasks(n); else if (what == 1) open_task(n); else if (what == 2) closing(); else if (what == 3) open_task(-1); else if (what == 4) my_word(true);
-            else if (what == 5) write_field(true); else if (what == 6) my_word(false); else if (what == 7) B.with_shot = !B.with_shot;
+            else if (what == 5) write_field(true); else if (what == 6) my_word(false); else if (what == 7) B.with_shot = !B.with_shot; else if (what == 10) { write_field(false); B.large = 1 + n; } else if (what == 11) B.large = 0; else if (what == 12) B.large = 3 - B.large;
             InvalidateRect(h, NULL, FALSE);
             break;
         }
         return 0;
     case WM_KEYDOWN:
         if (l & (1 << 30)) return 0;
-        if (w == VK_ESCAPE && B.writing) write_field(false);
+        if (w == VK_ESCAPE && B.large) { B.large = 0; InvalidateRect(h, NULL, FALSE); }
+        else if (w == VK_ESCAPE && B.writing) write_field(false);
         else if (w == VK_ESCAPE && B.open >= 0) { open_task(-1); InvalidateRect(h, NULL, FALSE); }
         else if (w == VK_F7 || w == VK_ESCAPE) closing();
         return 0;
@@ -703,13 +730,16 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
         if (j) { take_answers(cJSON_GetObjectItemCaseSensitive(j, "answers")); take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks")); if (!B.tasks) snprintf(B.why, sizeof B.why, "The host has no tasks yet."); }
         cJSON_Delete(j);
         if (B.w) InvalidateRect(B.w, NULL, FALSE);
-    } else if (r == 2 && m[1] == M_PICTURE) {
+    } else if (r == 2 && (m[1] == M_PICTURE || m[1] == M_AFTER)) {
         const char* z = memchr(s, 0, n < 48 ? n : 48);
-        if (z && B.open >= 0 && B.open < B.tasks && !strcmp(s, B.t[B.open].id)) show_picture(s, z + 1, n - (size_t)(z + 1 - s));
+        if (z && B.open >= 0 && B.open < B.tasks && !strcmp(s, B.t[B.open].id)) show_picture(m[1] == M_AFTER, z + 1, n - (size_t)(z + 1 - s));
     } else if (r == 1 && m[1] == M_ASK && !s[n - 1] && n > 1) {
         size_t k = 0;
         uint8_t* p = note_picture(s, &k);
         if (p && k < 990000) post((int32_t)from, M_PICTURE, s, strlen(s) + 1, p, k);
+        free(p);
+        p = after_picture(s, &k);
+        if (p && k < 990000) post((int32_t)from, M_AFTER, s, strlen(s) + 1, p, k);
         free(p);
     } else if (r == 1 && m[1] == M_ASK) tell((int32_t)from);
     else if (r == 1 && m[1] == M_SHOT) {

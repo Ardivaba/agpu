@@ -13,7 +13,7 @@ They lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SG
     { "tasks": [ { "id": "t1", "title": "...", "text": "...", "who": "who asked", "chat": "who makes it",
                    "priority": "low|normal|high", "state": "progress|review|done", "round": 1, "note": "id in feedback.json, or null" } ] }
 
-`note` brings the picture of that entry into the task. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
+`note` brings the picture of that entry into the task ("Before"); `after`, the name of a picture in the same folder, shows how it looks now beside it ("Now"). A click makes either large, and there one changes places with the other. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
 
 `answers.json`, by the game:
 
