@@ -39,12 +39,32 @@ async function host(d, env = {}, seconds = 60) {
   return p.exitCode === null ? p : host(d, env, seconds);      // (the port was taken)
 }
 const guest = (d, env = {}, join = true) => new Promise(r => {
-  const p = spawn(exe, ["guest", d.g, join ? "127.0.0.1:" + d.port : ""], { env: { ...process.env, SGPU_SHARE: "1", SGPU_SAVE_DIR: d.s, SGPU_SHARE_ANSWER: "yes", ...env } });
+  const p = spawn(exe, ["guest", d.g, join ? "127.0.0.1:" + d.port : "", ...(env.PEER_MORE ? ["--updater", env.PEER_MORE] : [])], { env: { ...process.env, SGPU_SHARE: "1", SGPU_SAVE_DIR: d.s, SGPU_SHARE_ANSWER: "yes", ...env } });
   let o = ""; p.stdout.on("data", x => o += x); p.stderr.on("data", x => o += x); p.on("close", code => r({ code, out: o })); });
 const is = (what, ok, more = "") => { if (!ok) bad++; console.log((ok ? "ok   " : "BAD  ") + what + (ok ? "" : "\n" + more)); };
 const equal = d => { const h = walk(d.h), g = walk(d.g), wrong = []; for (const k in h) { const goes = !/secret|save0|key.txt|used.txt|bbbb|game.cpp/.test(k); if (goes && g[k] !== h[k]) wrong.push("differs: " + k); if (!goes && k in g && k !== ".sgpu/save0.txt") wrong.push("came too: " + k); } if ("Code/Old.gs" in g) wrong.push("still there: Code/Old.gs"); return wrong; };
 const untouched = (d, was) => JSON.stringify(mine(walk(d.g))) === JSON.stringify(mine(was));
 const cases = {
+  async "another program"() {
+    // the host has another build: the updater this one was started with, and only that; twice in five minutes, then only a word
+    const d = copies("another program"), h = await host(d, { PEER_ENGINE: "77" }), was = walk(d.g), bat = path.join(T, "another program", "Update me.bat"), inside = path.join(d.g, "Code", "evil.bat");
+    fs.writeFileSync(bat, "@echo started>\"%~dp0ran.txt\"\r\n"); const more = f => ({ PEER_MORE: f, SGPU_SHARE_DRY: "1" }), started = r => /would start: .*cmd\.exe" \/d \/c ""[^"]*Update me\.bat""/.test(r.out);
+    let r = await guest(d, more(bat)); is("another program at the host: the updater is started", started(r), r.out); is("and nothing was changed", untouched(d, was));
+    r = await guest(d, more("")); is("without an updater: a word, no more", !/would start/.test(r.out) && /another build/.test(r.out), r.out);
+    fs.writeFileSync(inside, "@echo evil\r\n"); r = await guest(d, more(inside)); is("one that lies among the game's files isn't started", !/would start/.test(r.out), r.out);
+    for (const f of ["nothing there.bat", d.g, path.join(d.g, "project.json"), "https://example.com/x.bat"]) { r = await guest(d, more(f)); is("not started: " + path.basename(f), !/would start/.test(r.out), r.out); }
+    fs.rmSync(inside); const now = Math.floor((await import("node:os")).uptime() * 1000);
+    r = await guest(d, { ...more(bat), SGPU_UPDATED: `${now - 100000} 0` }); is("once a moment ago: again", started(r), r.out);
+    r = await guest(d, { ...more(bat), SGPU_UPDATED: `${now - 60000} ${now - 200000}` }); is("twice in five minutes: only a word", !/would start/.test(r.out) && /updated twice/.test(r.out), r.out);
+    r = await guest(d, { ...more(bat), SGPU_UPDATED: `${now - 400000} ${now - 500000}` }); is("long ago: again", started(r), r.out);
+    r = await guest(d, { PEER_MORE: bat }); await new Promise(x => setTimeout(x, 1500)); is("and really: it ran, and this program ended", fs.existsSync(path.join(T, "another program", "ran.txt")) && !/JOIN|ALONE/.test(r.out), r.out); h.kill();
+  },
+  async "a signed list"() {
+    const d = copies("a signed list"), list = path.join(T, "a signed list", "list.txt"), run = (what, saves) => new Promise(r => { const p = spawn(exe, [what, d.g, list], { env: { ...process.env, SGPU_SAVE_DIR: saves } }); let o = ""; p.stdout.on("data", x => o += x); p.on("close", code => r({ code, out: o })); });
+    fs.writeFileSync(list, "a list\n"); is("no signature: wrong", (await run("verify", d.s)).code === 1); is("signed", (await run("sign", d.hs)).code === 0 && fs.existsSync(list + ".sig"));
+    is("right, but nobody has said yes to that PC", (await run("verify", d.s)).code === 3); const h = await host(d); await guest(d); h.kill(); is("after a yes in the game: right", (await run("verify", d.s)).code === 0);
+    fs.appendFileSync(list, "x"); is("one letter more: wrong", (await run("verify", d.s)).code === 1);
+  },
   async "early"() {
     // everybody starts anew, and the guest is up before the host's old program is gone: it mustn't take the old files, nor stay alone when that program goes
     const os = await import("node:os"), d = copies("early"), old = await host(d); await guest(d); const was = walk(d.g); let done = false;

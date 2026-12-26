@@ -7,6 +7,9 @@
  *   answers.json  by the game: { "answers": [ { "task", "round", "player", "verdict": "good|change", "text", "picture", "time" } ] }
  *   removed.json  by the game: { "removed": [ "task", ... ] }: finished tasks somebody took off the board, for everybody and for good. (A file of its own:
  *                 an older program writes answers.json anew and would lose a list in there.)
+ * And a talk with whoever keeps the tasks:
+ *   chat.json     by them: { "messages": [ { "id", "from", "text", "time": "2026-12-26 15:20:11" } ] }, the newest last
+ *   said.json     by the game: { "said": [ { "id", "player", "text", "time" } ], "seen": the id of the last message that was on a screen }
  * A task in review that somebody found good, and nobody wants changed in this round, stands in the third column at once, before board.json says so.
  * One answer for each player and round of a task; whoever thinks again replaces their own. A task that comes back into review
  * after changes has the next round: the old answers stay on record, but both can answer anew.
@@ -41,7 +44,7 @@
 #define TASKS 400
 #define ANSWERS 1200
 enum { PROGRESS, REVIEW, DONE };
-enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE, M_AFTER, M_REPLY, M_ASKQ, M_QPICTURE, M_PAGE, M_WRITES };
+enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE, M_AFTER, M_REPLY, M_ASKQ, M_QPICTURE, M_PAGE, M_WRITES, M_CHAT, M_NEWS, M_SAY };
 typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72], after[200]; int state, prio, round, person; } task;
 #define PEOPLE 8
 typedef struct person { char key[40], name[40], players[4][40]; int called; } person;
@@ -51,13 +54,15 @@ typedef struct person { char key[40], name[40], players[4][40]; int called; } pe
 typedef struct question { char id[48], title[160], text[1600], picture[200], best[48], decided[600]; bool closed; int options; struct { char id[48], text[200], more[400]; } o[OPTIONS]; } question;
 typedef struct reply { char question[48], player[40], option[48], text[1200], time[32]; } reply;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
-/* the page all look at. kind: 0 the columns, or with `list` all questions, 1 the task id, 2 the question id (from there back to the list if `list`).
-   scroll: the three columns in tasks, all questions in questions, a question in lines of 32/1080 */
-typedef struct page { uint32_t pause; int kind, list, closed, large, scroll[5]; char id[48], who[40]; } page;       /* who: only this person's tasks, "" everybody's */
+/* the page all look at. kind: 0 the columns, or with `list` all questions, 1 the task id, 2 the question id (from there back to the list if `list`), 3 the talk.
+   scroll: the three columns in tasks, all questions in questions, a question in lines of 32/1080, the talk too, but from its end */
+typedef struct page { uint32_t pause; int kind, list, closed, large, scroll[6]; char id[48], who[40]; } page;       /* who: only this person's tasks, "" everybody's */
+#define TALK 400
+typedef struct said { char id[48], from[40], text[2400], time[32]; bool game; } said;      /* game: a player's */
 #define DRAFTS 24
 typedef struct draft { char of[52], option[48]; wchar_t text[1200]; bool open, sent; double used; } draft;     /* what was picked and written and not sent, for a task or a question ("?id"); open: the field was there when the page was turned; sent: on its way */
 typedef struct area { RECT r; int what, n; } area;           /* what: 1 a card, 2 close, 3 back to the columns, 4 good, 5 needs changes, 6 send, 7 with a picture, 10 a picture large (n: 0 before, 1 now), 11 small again;
-                                                              20 a question, 21 all questions, 22 back from there, 23 an option, 24 words, 25 send both, 26 the closed ones, 27 the next question, 30 whose tasks */
+                                                              20 a question, 21 all questions, 22 back from there, 23 an option, 24 words, 25 send both, 26 the closed ones, 27 the next question, 30 whose tasks, 40 the talk, 41 write there, 42 send it */
 
 static struct {
     sg_game* game;
@@ -77,7 +82,13 @@ static struct {
     int      ask, asks_scroll;          /* the question that is open, -1 none; how far a long page has gone up */
     bool     list, closed;              /* the page with all questions; with those that are decided */
     char     item[52];                  /* what is open here: a task's id, "?" and a question's, or nothing */
-    int      limit[5], wheel;           /* how far each of the five can go up, in pixels */
+    int      limit[6], wheel;           /* how far each of the six can go up, in pixels */
+    bool     talk;                      /* the talk with whoever keeps the tasks is open */
+    said*    s; int saids;
+    char     seen[48];                  /* the last of their messages that was on a screen */
+    FILETIME talked;                    /* when chat.json was written */
+    double   peeked;
+    bool     knows;                     /* the messages have been read once: what comes from now on is news */
     uint32_t turned, waits;             /* guest: how many pages we have turned; the one the host hasn't passed on yet (0: none) */
     double   turned_at;
     double   writes[8], wrote_at;       /* who is writing, heard when; when we said so */
@@ -221,6 +232,7 @@ static void take_answers(const cJSON* list)
 }
 
 static void settle(void);
+static void go(page p);
 /* ---- open questions (questions.json) and what everybody says to them (replies.json), one reply a player and question */
 static void take_questions(const cJSON* list)
 {
@@ -419,6 +431,142 @@ static void load_removed(void)
     cJSON_Delete(B.removed);
     B.removed = cJSON_DetachItemFromObjectCaseSensitive(j, "removed");
     cJSON_Delete(j);
+}
+
+/* host (or alone): both sides of the talk, in the order of their times */
+static void take_talk(const cJSON* theirs, const cJSON* ours)
+{
+    if (!B.s) B.s = calloc(TALK, sizeof *B.s);
+    if (!B.s) return;
+    const cJSON* a = cJSON_IsArray(theirs) ? theirs->child : NULL, *b = cJSON_IsArray(ours) ? ours->child : NULL;
+    int n = cJSON_GetArraySize(theirs), k = cJSON_GetArraySize(ours);
+    for (; n > TALK / 2; n--) a = a->next;
+    for (; k > TALK / 2; k--) b = b->next;
+    char at[2][32] = { "", "" };
+    B.saids = 0;
+    while ((a || b) && B.saids < TALK) {
+        char v[32];
+        if (a) { text_of(a, "time", v, sizeof v); if (v[0]) snprintf(at[0], 32, "%s", v); }        /* (one without a time stays with the one before) */
+        if (b) { text_of(b, "time", v, sizeof v); if (v[0]) snprintf(at[1], 32, "%s", v); }
+        bool game = !a || (b && strcmp(at[1], at[0]) < 0);
+        const cJSON* o = game ? b : a;
+        said* s = &B.s[B.saids];
+        memset(s, 0, sizeof *s);
+        s->game = game || cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "game"));
+        text_of(o, "id", s->id, sizeof s->id); text_of(o, game ? "player" : "from", s->from, sizeof s->from); text_of(o, "text", s->text, sizeof s->text); snprintf(s->time, sizeof s->time, "%s", at[game]);
+        if (s->text[0]) B.saids++;
+        if (game) b = b->next; else a = a->next;
+    }
+}
+static cJSON* said_json(const said* s)
+{
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "id", s->id); cJSON_AddStringToObject(o, "from", s->from); cJSON_AddStringToObject(o, "text", s->text); cJSON_AddStringToObject(o, "time", s->time);
+    if (s->game) cJSON_AddBoolToObject(o, "game", true);
+    return o;
+}
+/* how many of theirs came after the last one somebody saw */
+static int unseen(void)
+{
+    int n = 0;
+    for (int i = 0; i < B.saids; i++) { if (!B.s[i].game) n++; if (B.seen[0] && !strcmp(B.s[i].id, B.seen)) n = 0; }
+    return n;
+}
+static void tell_talk(int32_t to)
+{
+    cJSON* all = cJSON_CreateObject(), *list = cJSON_AddArrayToObject(all, "messages");
+    for (int i = 0; i < B.saids; i++) cJSON_AddItemToArray(list, said_json(&B.s[i]));
+    cJSON_AddStringToObject(all, "seen", B.seen);
+    char* s = cJSON_PrintUnformatted(all);
+    if (s) post(to, M_CHAT, s, strlen(s) + 1, NULL, 0);
+    free(s);
+    cJSON_Delete(all);
+}
+static void line_at_the_edge(const said* s);
+/* host (or alone): anything new? Once a second, also in the middle of the game. A guest is told the new ones only, the whole talk when its board opens */
+static void load_talk(void)
+{
+    FILETIME now = fb_when(L"chat.json");
+    if (B.knows && !CompareFileTime(&now, &B.talked)) return;
+    char why[sizeof B.why];
+    memcpy(why, B.why, sizeof why);
+    cJSON* theirs = read_json(L"chat.json", "chat.json"), *ours = read_json(L"said.json", "said.json");
+    memcpy(B.why, why, sizeof why);
+    if (!theirs && now.dwLowDateTime) { cJSON_Delete(ours); return; }       /* (being written this moment: again in a second) */
+    B.talked = now;
+    static char known[TALK][48];
+    int had = 0;
+    for (int i = 0; i < B.saids; i++) if (!B.s[i].game) memcpy(known[had++], B.s[i].id, 48);
+    take_talk(cJSON_GetObjectItemCaseSensitive(theirs, "messages"), cJSON_GetObjectItemCaseSensitive(ours, "said"));
+    if (ours) text_of(ours, "seen", B.seen, sizeof B.seen);
+    cJSON_Delete(theirs); cJSON_Delete(ours);
+    const said* last = NULL;
+    for (int i = 0; B.knows && i < B.saids; i++) {
+        bool old = B.s[i].game;
+        for (int k = 0; k < had && !old; k++) old = !strcmp(known[k], B.s[i].id);
+        if (old) continue;
+        last = &B.s[i];
+        cJSON* o = said_json(last);
+        char* s = cJSON_PrintUnformatted(o);
+        if (s && role(NULL) == 1) post(-1, M_NEWS, s, strlen(s) + 1, NULL, 0);
+        free(s);
+        cJSON_Delete(o);
+    }
+    if (last) line_at_the_edge(last);
+    B.knows = true;
+    if (B.w) InvalidateRect(B.w, NULL, FALSE);
+}
+/* host (or alone): what a player says to them */
+static void take_say(uint32_t slot, const char* text)
+{
+    static uint32_t count;
+    char who[40], id[48], at[32];
+    SYSTEMTIME now;
+    if (!text[0]) return;
+    me(who, sizeof who, slot);
+    GetLocalTime(&now);
+    snprintf(at, sizeof at, "%04d-%02d-%02d %02d:%02d:%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    snprintf(id, sizeof id, "said-%08x-%u", (unsigned)(GetTickCount() ^ GetCurrentProcessId() << 16), ++count);
+    char* raw = NULL;
+    size_t n = 0;
+    raw = fb_read(L"said.json", &n);
+    cJSON* all = raw ? cJSON_Parse(raw) : NULL;
+    if (raw && n && !all) {             /* (there, but not to be read: it is kept, and nothing written over it) */
+        free(raw);
+        snprintf(B.why, sizeof B.why, "said.json can't be read, so nothing was sent.");
+        if (B.w) InvalidateRect(B.w, NULL, FALSE);
+        return;
+    }
+    free(raw);
+    cJSON* list = cJSON_DetachItemFromObjectCaseSensitive(all, "said"), *o = cJSON_CreateObject();
+    if (!cJSON_IsArray(list)) { cJSON_Delete(list); list = cJSON_CreateArray(); }
+    cJSON_Delete(all);
+    cJSON_AddStringToObject(o, "id", id); cJSON_AddStringToObject(o, "player", who); cJSON_AddStringToObject(o, "text", text); cJSON_AddStringToObject(o, "time", at);
+    cJSON_AddItemToArray(list, o);
+    B.why[0] = 0;
+    if (!save_words(L"said.json", "said", list)) { snprintf(B.why, sizeof B.why, "said.json can't be written."); return; }
+    if (!B.s) B.s = calloc(TALK, sizeof *B.s);
+    if (!B.s) return;
+    if (B.saids == TALK) { B.saids--; memmove(&B.s[0], &B.s[1], (TALK - 1) * sizeof *B.s); }
+    said* s = &B.s[B.saids++];
+    memset(s, 0, sizeof *s);
+    s->game = true;
+    snprintf(s->id, sizeof s->id, "%s", id); snprintf(s->from, sizeof s->from, "%s", who); snprintf(s->text, sizeof s->text, "%s", text); snprintf(s->time, sizeof s->time, "%s", at);
+    cJSON* news = said_json(s);
+    char* j = cJSON_PrintUnformatted(news);
+    if (j && role(NULL) == 1) post(-1, M_NEWS, j, strlen(j) + 1, NULL, 0);
+    free(j);
+    cJSON_Delete(news);
+    if (B.w) InvalidateRect(B.w, NULL, FALSE);
+}
+/* the talk is on the screen: all of it has been seen. The host writes that down */
+static void see_talk(void)
+{
+    const char* last = "";
+    for (int i = 0; i < B.saids; i++) if (!B.s[i].game && B.s[i].id[0]) last = B.s[i].id;
+    if (!last[0] || !strcmp(last, B.seen)) return;
+    snprintf(B.seen, sizeof B.seen, "%s", last);
+    if (role(NULL) != 2) save_words(L"said.json", "seen", cJSON_CreateString(B.seen));
 }
 
 /* host (or alone): the files as they are now */
@@ -710,7 +858,7 @@ static void draw_picture(HDC dc, int which, RECT at, const char* word, int what)
 }
 
 /* how far a column or a long page has gone up here. (The page says how far it should; here there may be less of it.) */
-static const int STEP[5] = { 96, 96, 96, 86, 32 };
+static const int STEP[6] = { 96, 96, 96, 86, 32, 32 };
 static bool is_large(void) { return B.large && B.picture[B.large - 1]; }
 static int gone_up(int k) { int v = B.page.scroll[k] * U(STEP[k]); return v < B.limit[k] ? v : B.limit[k]; }
 static void limit(int k, int most) { if (most < 0) most = 0; if (B.limit[k] != most) { int before = gone_up(k); B.limit[k] = most; if (gone_up(k) != before && B.w) InvalidateRect(B.w, NULL, FALSE); } }
@@ -921,6 +1069,48 @@ static void status(HDC dc, RECT r, bool rest, bool there, const char* else_)
     say(dc, 1, c, r, s, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 }
 
+/* the talk with whoever keeps the tasks: the newest at the bottom, the field under it */
+static void talk_page(HDC dc, RECT c, int m, int top)
+{
+    int w = c.right - 2 * m, low = c.bottom - m, floor = low - (B.writing ? U(290) : U(76)), from = top + U(62), y = floor, wide = w - U(40), all = 0;
+    push_button(dc, box(m, top + U(8), U(150), U(40)), 22, "\xE2\x86\x90 Back", false);
+    say(dc, 2, DIM, box(m + U(170), top + U(8), w - U(180), U(40)), "What the taskmaster writes to you, and what you write back", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    see_talk();
+    fill(dc, box(m, from, w, floor - from), RGB(13, 25, 36));
+    HRGN clip = CreateRectRgn(m, from, m + w, floor);
+    SelectClipRgn(dc, clip);
+    int up = gone_up(5);
+    y = floor - U(10) + up;
+    y -= written(dc, m + U(20), 1 << 20, wide);
+    written(dc, m + U(20), y, wide);
+    all = floor - U(10) + up - y;
+    for (int i = B.saids - 1; i >= 0; i--) {
+        const said* s = &B.s[i];
+        int h = tall(dc, 2, wide, s->text, 1 << 20), high = h + U(30) + U(16);
+        y -= high; all += high;
+        if (y > floor || y + high < from) continue;
+        COLORREF who = GOLD;
+        if (s->game) {
+            uint32_t p = pt_color(0);
+            for (uint32_t k = 0; k < 8; k++) { char name[40]; me(name, sizeof name, k); if (!strcmp(name, s->from)) p = pt_color(k); }
+            who = p ? RGB(p >> 16 & 255, p >> 8 & 255, p & 255) : GOOD;
+        }
+        int x = m + U(20) + say_on(dc, 1, who, box(m + U(20), y, U(500), U(30)), s->from) + U(14);
+        say(dc, 0, DIM, box(x, y + U(4), U(300), U(26)), strlen(s->time) >= 16 ? s->time + 5 : s->time, DT_LEFT | DT_SINGLELINE);
+        say(dc, 2, INK, box(m + U(20), y + U(30), wide, h), s->text, DT_LEFT | DT_WORDBREAK);
+    }
+    if (!B.saids) say(dc, 2, DIM, box(m + U(20), from + U(20), wide, U(40)), "Nothing yet.", DT_LEFT | DT_SINGLELINE);
+    SelectClipRgn(dc, NULL);
+    DeleteObject(clip);
+    limit(5, all - (floor - from - U(20)));
+    if (B.writing) {
+        say(dc, 0, DIM, box(m, low - U(288), w, U(24)), "Enter sends, Shift + Enter begins a new line", DT_LEFT | DT_SINGLELINE);
+        push_button(dc, box(m, low - U(56), U(210), U(56)), 42, "Send", true);
+        push_button(dc, box(m + U(226), low - U(56), U(130), U(56)), 22, "\xE2\x86\x90 Back", false);
+    } else push_button(dc, box(m, low - U(56), U(400), U(56)), 41, unsent(B.item) ? "Go on writing..." : "Write to the taskmaster...", true);
+    if (B.why[0]) say(dc, 0, TURN, box(m + U(420), low - U(56), w - U(420), U(56)), B.why, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+}
+
 /* SGPU_BOARD_TRACE=1 (tests): what is shown and where one can click, a line whenever it changes */
 static void trace(void)
 {
@@ -929,8 +1119,8 @@ static void trace(void)
     char s[6000];
     if (on < 0) { const char* e = getenv("SGPU_BOARD_TRACE"); on = e && e[0] == '1'; }
     if (!on) return;
-    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"areas\":[",
-                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), B.px, B.writing, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL));
+    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"areas\":[",
+                     B.talk ? 3 : B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL));
     for (int i = 0; i < B.areas && n < (int)sizeof s - 80; i++) n += snprintf(s + n, sizeof s - (size_t)n, "%s[%d,%d,%ld,%ld]", i ? "," : "", B.area[i].what, B.area[i].n, (B.area[i].r.left + B.area[i].r.right) / 2, (B.area[i].r.top + B.area[i].r.bottom) / 2);
     snprintf(s + n, sizeof s - (size_t)n, "]}");
     if (!strcmp(s, last)) return;
@@ -955,13 +1145,19 @@ static void paint(HWND h, HDC to)
     int m = U(34), top = U(96);
     say(dc, 3, GOLD, box(m, U(22), c.right - 2 * m, U(56)), "THE BOARD", DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     push_button(dc, box(c.right - m - U(230), U(28), U(230), U(44)), 2, B.done ? "Look again" : "Close (F7)", !B.done);
+    {
+        int n = unseen();
+        char s[60];
+        if (n) snprintf(s, sizeof s, "Taskmaster  %d", n); else snprintf(s, sizeof s, "Taskmaster");
+        if (!B.talk) push_button(dc, box(c.right - m - U(480), U(28), U(236), U(44)), 40, s, n > 0);
+    }
     if (B.done || B.waiting) {
         char who[200] = "Waiting for ";
         int n = 0;
         uint32_t mine = 0;
         role(&mine);
         for (uint32_t s = 0; s < 8; s++) if (B.waiting >> s & 1 && s != mine) { char name[40]; me(name, sizeof name, s); snprintf(who + strlen(who), sizeof who - strlen(who), "%s%s", n++ ? ", " : "", name); }
-        if (n && B.done) say(dc, 0, DIM, box(m + U(820), U(28), c.right - 2 * m - U(1070), U(44)), who, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+        if (n && B.done) say(dc, 0, DIM, box(m + U(820), U(70), c.right - 2 * m - U(820), U(26)), who, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
     }
     char own[40];
     uint32_t seat = 0;
@@ -978,10 +1174,11 @@ static void paint(HWND h, HDC to)
         me(name, sizeof name, s);
         snprintf(says, sizeof says, "%s is writing%s%s%s", name, n ? ": " : "...", cut ? "..." : "", w);
         for (char* p = says; *p; p++) if (*p == '\n') *p = ' ';
-        say(dc, 0, GOLD, box(m + U(250), U(B.done ? 8 : 34) + (int)line++ * U(24), U(B.done ? 1200 : 1180), U(26)), says, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        say(dc, 0, GOLD, box(m + U(250), U(34) + (int)line++ * U(24), U(980), U(26)), says, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
     bool asked = B.ask >= 0 && B.ask < B.questions, task_open = B.open >= 0 && B.open < B.tasks;
-    if ((asked || task_open) && B.large && B.picture[B.large - 1]) {
+    if (B.talk) talk_page(dc, c, m, top);
+    else if ((asked || task_open) && is_large()) {
         /* a picture as large as the board: the other one takes its place at a click, so that one sees what is different */
         int k = B.large - 1;
         push_button(dc, box(m, top + U(8), U(150), U(40)), 11, "\xE2\x86\x90 Back", false);
@@ -1119,6 +1316,7 @@ static LRESULT CALLBACK edit_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (m == WM_KEYDOWN && (w == VK_ESCAPE || w == VK_F7)) return SendMessageW(GetParent(h), m, w, l);
     if (m == WM_KEYDOWN && w == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+    if (B.talk && (m == WM_KEYDOWN || m == WM_CHAR) && w == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) { if (m == WM_KEYDOWN) PostMessageW(GetParent(h), WM_APP + 1, 0, 0); return 0; }      /* (Enter sends; with Shift a new line) */
     if (m == WM_CHAR && (w == 27 || w == 1 || w == 127)) return 0;
     return CallWindowProcW(B.edit_proc, h, m, w, l);
 }
@@ -1220,6 +1418,23 @@ static void my_reply(void)
     } else reply_to(id, slot, d->option, text);
     sent();
 }
+/* what stands in the field goes to whoever keeps the tasks */
+static void my_say(void)
+{
+    char text[2400] = "";
+    wchar_t w[1200] = L"";
+    uint32_t slot = 0;
+    if (!B.edit) return;
+    GetWindowTextW(B.edit, w, 1200);
+    plain(w, text, sizeof text);
+    if (!text[0]) return;
+    if (role(&slot) == 2) post(0, M_SAY, text, strlen(text) + 1, NULL, 0); else take_say(slot, text);
+    if (B.why[0]) return;
+    put_by(false);
+    draft* d = draft_of(B.item, false);
+    if (d) memset(d, 0, sizeof *d);
+    if (B.page.scroll[5]) { page p = B.page; p.scroll[5] = 0; go(p); }
+}
 /* guest: the host's list came. What we sent is in it: the draft has done its work */
 static void come_back(void)
 {
@@ -1248,6 +1463,8 @@ static void settle(void)
     if (p->kind == 1) { for (int i = 0; i < B.tasks; i++) if (!strcmp(B.t[i].id, p->id)) B.open = i; }
     else if (p->kind == 2) { for (int i = 0; i < B.questions; i++) if (!strcmp(B.q[i].id, p->id)) B.ask = i; }
     if (B.open >= 0) snprintf(item, sizeof item, "%.47s", p->id); else if (B.ask >= 0) snprintf(item, sizeof item, "?%.47s", p->id);
+    B.talk = p->kind == 3;
+    if (B.talk) snprintf(item, sizeof item, "#talk");
     B.list = p->list != 0; B.closed = p->closed != 0;
     if (strcmp(item, B.item)) {
         put_by(true);
@@ -1275,7 +1492,7 @@ static char* page_json(const page* p, uint32_t by, uint32_t no)
 {
     cJSON* o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "pause", p->pause); cJSON_AddNumberToObject(o, "kind", p->kind); cJSON_AddNumberToObject(o, "list", p->list); cJSON_AddNumberToObject(o, "closed", p->closed);
-    cJSON_AddNumberToObject(o, "large", p->large); cJSON_AddItemToObject(o, "scroll", cJSON_CreateIntArray(p->scroll, 5)); cJSON_AddStringToObject(o, "id", p->id); cJSON_AddStringToObject(o, "who", p->who);
+    cJSON_AddNumberToObject(o, "large", p->large); cJSON_AddItemToObject(o, "scroll", cJSON_CreateIntArray(p->scroll, 6)); cJSON_AddStringToObject(o, "id", p->id); cJSON_AddStringToObject(o, "who", p->who);
     cJSON_AddNumberToObject(o, "by", by); cJSON_AddNumberToObject(o, "no", no);
     char* s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
@@ -1289,8 +1506,8 @@ static bool page_of(const char* s, page* p, uint32_t* by, uint32_t* no)
     if (!o) return false;
     const cJSON* pause = cJSON_GetObjectItemCaseSensitive(o, "pause"), *up = cJSON_GetObjectItemCaseSensitive(o, "scroll");
     p->pause = cJSON_IsNumber(pause) && pause->valuedouble > 0 ? (uint32_t)pause->valuedouble : 0;
-    p->kind = number(o, "kind", 2); p->list = number(o, "list", 1); p->closed = number(o, "closed", 1); p->large = number(o, "large", 2);
-    for (int i = 0; i < 5; i++) { const cJSON* v = cJSON_GetArrayItem(up, i); p->scroll[i] = cJSON_IsNumber(v) && v->valuedouble > 0 ? v->valuedouble < 5000 ? (int)v->valuedouble : 5000 : 0; }
+    p->kind = number(o, "kind", 3); p->list = number(o, "list", 1); p->closed = number(o, "closed", 1); p->large = number(o, "large", 2);
+    for (int i = 0; i < 6; i++) { const cJSON* v = cJSON_GetArrayItem(up, i); p->scroll[i] = cJSON_IsNumber(v) && v->valuedouble > 0 ? v->valuedouble < 5000 ? (int)v->valuedouble : 5000 : 0; }
     text_of(o, "id", p->id, sizeof p->id); text_of(o, "who", p->who, sizeof p->who);
     *by = (uint32_t)number(o, "by", 255); *no = (uint32_t)number(o, "no", 1 << 30);
     cJSON_Delete(o);
@@ -1317,7 +1534,7 @@ static void go_large(int large) { page p = B.page; p.large = large; go(p); }
 static bool go_back(void)
 {
     page p = B.page;
-    if (is_large()) p.large = 0; else if (B.ask >= 0 || B.open >= 0) { p.kind = 0; p.large = 0; p.id[0] = 0; } else if (B.list) p.list = 0; else return false;
+    if (is_large()) p.large = 0; else if (B.ask >= 0 || B.open >= 0 || B.talk) { p.kind = 0; p.large = 0; p.id[0] = 0; } else if (B.list) p.list = 0; else return false;
     go(p);
     return true;
 }
@@ -1356,7 +1573,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         steps = B.wheel / 120;
         B.wheel -= steps * 120;
         if (!steps || is_large()) return 0;
-        if (B.ask >= 0) go_up(4, -3 * steps); else if (B.list) go_up(3, -steps); else if (B.open < 0 && k >= 0 && k < 3) go_up(k, -steps);
+        if (B.talk) go_up(5, 3 * steps); else if (B.ask >= 0) go_up(4, -3 * steps); else if (B.list) go_up(3, -steps); else if (B.open < 0 && k >= 0 && k < 3) go_up(k, -steps);
         return 0;
     }
     case WM_LBUTTONUP:
@@ -1369,6 +1586,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
             else if (what == 5 || what == 24) write_field(true); else if (what == 6) my_word(false); else if (what == 7) B.with_shot = !B.with_shot; else if (what == 10) go_large(1 + n); else if (what == 12) go_large(3 - B.large);
             else if (what == 20) open_item(2, B.q[n].id); else if (what == 21) { page to = B.page; to.list = 1; to.scroll[3] = 0; go(to); } else if (what == 26) { page to = B.page; to.closed = !to.closed; go(to); }
             else if (what == 23) pick(n); else if (what == 25) my_reply(); else if (what == 27) { char own[40]; uint32_t slot = 0; role(&slot); me(own, sizeof own, slot); n = next_question(own); if (n >= 0) open_item(2, B.q[n].id); }
+            else if (what == 40) { page to = B.page; to.kind = 3; to.large = 0; to.scroll[5] = 0; to.id[0] = 0; go(to); } else if (what == 41) write_field(true); else if (what == 42) my_say();
             else if (what == 30) { page to = B.page; snprintf(to.who, sizeof to.who, "%s", n ? B.who[n - 1].key : ""); to.scroll[0] = to.scroll[1] = to.scroll[2] = 0; go(to); }
             InvalidateRect(h, NULL, FALSE);
             break;
@@ -1380,8 +1598,78 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         else if (w == VK_F7 || (w == VK_ESCAPE && !go_back())) closing();
         return 0;
     case WM_CLOSE: closing(); return 0;
+    case WM_APP + 1: my_say(); InvalidateRect(h, NULL, FALSE); return 0;
     }
     return DefWindowProcW(h, m, w, l);
+}
+
+/* ---- the line at the edge of the game: something new has come */
+static struct { HWND w; char name[40], text[200]; double at; int px; } L;
+static LRESULT CALLBACK edge_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m != WM_PAINT) return m == WM_ERASEBKGND ? 1 : DefWindowProcW(h, m, w, l);
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    RECT c;
+    GetClientRect(h, &c);
+    SetBkMode(dc, TRANSPARENT);
+    fill(dc, c, RGB(8, 17, 26));
+    fill(dc, box(0, 0, L.px / 6 > 2 ? L.px / 6 : 2, c.bottom), GOLD);
+    HFONT f = CreateFontW(-L.px, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, fb_face()), g = CreateFontW(-L.px * 4 / 5, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    HGDIOBJ was = SelectObject(dc, f);
+    wchar_t t[260];
+    char s[260];
+    snprintf(s, sizeof s, "%s: %s", L.name, L.text);
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 260);
+    t[259] = 0;
+    RECT r = { L.px * 3 / 4, L.px / 3, c.right - L.px / 2, c.bottom - L.px * 5 / 4 };
+    SetTextColor(dc, INK);
+    DrawTextW(dc, t, -1, &r, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
+    SelectObject(dc, g);
+    r.top = c.bottom - L.px * 5 / 4; r.bottom = c.bottom;
+    SetTextColor(dc, GOLD);
+    DrawTextW(dc, L"F7 to read", -1, &r, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, was);
+    DeleteObject(f); DeleteObject(g);
+    EndPaint(h, &ps);
+    return 0;
+}
+/* its first sentence */
+static void line_at_the_edge(const said* s)
+{
+    size_t n = 0;
+    const char* p = s->text;
+    while (p[n] && p[n] != '\n' && n < 150 && !((p[n] == '.' || p[n] == '!' || p[n] == '?') && (p[n + 1] == ' ' || !p[n + 1]))) n++;
+    bool whole = p[n] == '.' || p[n] == '!' || p[n] == '?';
+    if (whole) n++; else if (n == 150) while (n && ((uint8_t)p[n] & 0xC0) == 0x80) n--;
+    snprintf(L.text, sizeof L.text, "%.*s%s", (int)n, p, n >= 150 && !whole ? "..." : "");
+    snprintf(L.name, sizeof L.name, "%s", s->from);
+    if (L.name[0] >= 'a' && L.name[0] <= 'z') L.name[0] -= 32;
+    L.at = now_s();
+    if (L.w) InvalidateRect(L.w, NULL, FALSE);
+}
+/* at the left edge, over a third of the way up, nine seconds; clicks go through it */
+static void edge_frame(HWND owner, bool board)
+{
+    bool on = L.at && now_s() - L.at < 9 && !board && owner && !IsIconic(owner);
+    if (!on) { if (L.w && IsWindowVisible(L.w)) ShowWindow(L.w, SW_HIDE); if (board) L.at = 0; return; }
+    RECT c;
+    POINT at = { 0, 0 };
+    GetClientRect(owner, &c);
+    ClientToScreen(owner, &at);
+    if (c.bottom < 100) return;
+    if (!L.w) {
+        static bool made;
+        if (!made) { WNDCLASSW k = { .lpfnWndProc = edge_proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuEdge" }; RegisterClassW(&k); made = true; }
+        L.w = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"SgpuEdge", L"", WS_POPUP, 0, 0, 10, 10, owner, NULL, GetModuleHandleW(NULL), NULL);
+        if (!L.w) return;
+        SetLayeredWindowAttributes(L.w, 0, 225, LWA_ALPHA);
+    }
+    int px = c.bottom * 21 / 1080, w = c.bottom * 460 / 1080, h;
+    if (px < 13) px = 13;
+    h = px * 9 / 2;
+    if (L.px != px) { L.px = px; InvalidateRect(L.w, NULL, FALSE); }
+    SetWindowPos(L.w, NULL, at.x + c.bottom * 24 / 1080, at.y + c.bottom * 58 / 100, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
 }
 
 static void place(HWND owner)
@@ -1400,7 +1688,7 @@ static void place(HWND owner)
         B.px = high;
         for (int i = 0; i < 4; i++) { if (B.font[i]) DeleteObject(B.font[i]); int px = U(size[i]); B.font[i] = CreateFontW(-(px < 11 ? 11 : px), 0, 0, 0, weight[i], 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, CLEARTYPE_QUALITY, 0, i == 0 ? L"Segoe UI" : fb_face()); }
         if (B.writing) write_field(true);
-        for (int i = 0; i < 5; i++) B.limit[i] = 1 << 28;
+        for (int i = 0; i < 6; i++) B.limit[i] = 1 << 28;
     }
     if (!B.w) {
         static bool made;
@@ -1442,7 +1730,7 @@ void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
                 if (B.game && role(NULL) == 1) send_page(-1, &B.page, 255, 0);
             }
             memset(B.writes, 0, sizeof B.writes);
-            for (int i = 0; i < 5; i++) B.limit[i] = 1 << 28;
+            for (int i = 0; i < 6; i++) B.limit[i] = 1 << 28;
             if (B.game) settle();
         }
     }
@@ -1485,6 +1773,30 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
         B.page = p;
         send_page(-1, &p, from, no);
         settle();
+    } else if (r == 2 && m[1] == M_CHAT && !s[n - 1]) {
+        cJSON* j = cJSON_Parse(s);
+        if (j) { take_talk(cJSON_GetObjectItemCaseSensitive(j, "messages"), NULL); text_of(j, "seen", B.seen, sizeof B.seen); }
+        cJSON_Delete(j);
+        if (B.w) InvalidateRect(B.w, NULL, FALSE);
+    } else if (r == 2 && m[1] == M_NEWS && !s[n - 1]) {
+        cJSON* j = cJSON_Parse(s);
+        if (!B.s) B.s = calloc(TALK, sizeof *B.s);
+        if (j && B.s) {
+            if (B.saids == TALK) { B.saids--; memmove(&B.s[0], &B.s[1], (TALK - 1) * sizeof *B.s); }
+            said* n1 = &B.s[B.saids];
+            memset(n1, 0, sizeof *n1);
+            text_of(j, "id", n1->id, sizeof n1->id); text_of(j, "from", n1->from, sizeof n1->from); text_of(j, "text", n1->text, sizeof n1->text); text_of(j, "time", n1->time, sizeof n1->time);
+            n1->game = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "game"));
+            bool had = false;
+            for (int i = 0; i < B.saids; i++) had |= n1->id[0] && !strcmp(B.s[i].id, n1->id);
+            if (!had && n1->text[0]) { B.saids++; if (!n1->game) line_at_the_edge(n1); }
+        }
+        cJSON_Delete(j);
+        if (B.w) InvalidateRect(B.w, NULL, FALSE);
+    } else if (r == 1 && m[1] == M_SAY && !s[n - 1]) {
+        char text[2400];
+        snprintf(text, sizeof text, "%s", s);
+        take_say(from, text);
     } else if (m[1] == M_WRITES && n >= 4 && !s[n - 1]) {
         uint32_t who = r == 1 ? from : (uint32_t)m[4], own = 0;
         const char* what = memchr(s + 2, 0, n - 2);
@@ -1517,7 +1829,7 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
         p = after_picture(s, &k);
         if (p && k < 990000) post((int32_t)from, M_AFTER, s, strlen(s) + 1, p, k);
         free(p);
-    } else if (r == 1 && m[1] == M_ASK) { tell((int32_t)from); if (B.page.pause) send_page((int32_t)from, &B.page, 255, 0); }
+    } else if (r == 1 && m[1] == M_ASK) { tell((int32_t)from); tell_talk((int32_t)from); if (B.page.pause) send_page((int32_t)from, &B.page, 255, 0); }
     else if (r == 1 && m[1] == M_SHOT) {
         const char* z = memchr(s, 0, n < 48 ? n : 48);
         if (!z) return;
@@ -1570,6 +1882,8 @@ void bd_frame(sg_game* game, HWND hwnd)
 {
     double t = now_s();
     B.game = game;
+    if (t - B.peeked > 1.0) { B.peeked = t; if (role(NULL) != 2) load_talk(); }
+    edge_frame(hwnd, B.pause && t - B.told < 8);
     /* (the game says when it is over. Silence alone means a stutter: only a long one closes the board) */
     bool on = B.pause && t - B.told < 8;
     if (!on) {

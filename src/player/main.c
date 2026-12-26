@@ -377,6 +377,7 @@ typedef struct options {
     double   dt;
     file_edit edits[MAX_EDITS];
     struct { uint32_t frame; char what; } code_at[8]; uint32_t code_count;      /* --code-at */
+    char     list[1024]; bool verify;                                           /* --sign, --verify FILE */
     uint32_t edit_count;
     char     record_dir[1024];  /* --record-dir: where recordings go (default: the Desktop) */
     int64_t  record_start, record_stop;   /* headless frames, -1 = none */
@@ -397,6 +398,8 @@ static void usage(void)
             "                   [--event-log FILE]   (headless: every GPU event as a text line: frame type a b c x y z w)\n"
             "                   [--gpu-times FILE]   (headless: per frame, the GPU ms of the newest finished frame and the frame's wall ms)\n"
             "                   [--set-component ENTITY:TYPE:FIELD=JSON]   (headless: initialize a property/state before ticking; repeatable)\n"
+            "                   [--updater FILE]   (started instead of this program when the host has another one: docs/multiplayer.md)\n"
+            "                   [--sign FILE | --verify FILE]   (FILE.sig, with the key hosts are known by; exit code 0 right, 3 not known here, 1 wrong)\n"
             "                   [--code-at FRAME:hold|free|take|swap]   (headless: sg_code_hold / take / swap at FRAME; repeatable)\n"
             "                   [--edit-at FRAME:TARGET=SOURCE]   (headless: overwrite TARGET with SOURCE's contents at FRAME; repeatable)\n"
             "                   [--record-dir DIR]   (where P recordings go; default: the Desktop)\n"
@@ -494,6 +497,8 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--host")) { o->host_port = 0; if (next && next[0] >= '0' && next[0] <= '9') { o->host_port = atoi(next); i++; } }
         else if (!strcmp(a, "--join")) { NEED(); snprintf(o->join, sizeof o->join, "%s", next); }
         else if (!strcmp(a, "--name")) { NEED(); snprintf(o->name, sizeof o->name, "%s", next); }
+        else if (!strcmp(a, "--updater")) { NEED(); }       /* share.c reads it itself, off the command line */
+        else if (!strcmp(a, "--sign") || !strcmp(a, "--verify")) { NEED(); snprintf(o->list, sizeof o->list, "%s", next); o->verify = a[2] == 'v'; }
         else if (!strcmp(a, "--realtime")) o->realtime = true;
         else if (!strcmp(a, "--catch-up")) o->catch_up = true;
         else if (!strcmp(a, "--event-log")) { NEED(); snprintf(o->event_log, sizeof o->event_log, "%s", next); }
@@ -1690,7 +1695,11 @@ int main(int argc, char** argv)
     LocalFree(wargv);
     (void)argc; (void)argv;
     options o = { 0 };
-    int code = parse_args(&o, wargc, args) ? run(&o) : 1;
+    int code = 1;
+    if (parse_args(&o, wargc, args)) {
+        if (o.list[0]) { sv_open(o.project, false); code = o.verify ? sh_verify(o.list) : sh_sign(o.list); }
+        else code = run(&o);
+    }
     for (int i = 0; i < wargc; i++) free(args[i]);
     free(args);
     return code;

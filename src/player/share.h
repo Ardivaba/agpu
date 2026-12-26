@@ -19,5 +19,8 @@ void sh_close(sg_game* game);
 #define SH_MESSAGES 0xC0
 void sh_message(uint32_t from, const uint8_t* m, uint32_t len);
 void sh_event(const sg_event* e);
+/* For an updater (--sign, --verify; the saves' folder must be open): the exit code. verify: 0 right and known here, 3 right but unknown, 1 wrong. */
+int sh_sign(const char* file);
+int sh_verify(const char* file);
 
 #endif

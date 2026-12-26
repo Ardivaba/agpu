@@ -12,15 +12,15 @@
  *   1143 field      a = slot, b = 1 ours | 2 can't be written in, xyzw = its rectangle in parts of the view (from the top left);
  *                   an empty one hides it
  *   1144 picture    a = 1 wanted, 0 not
- *   1145 closed
- *   1146 thrown away: our text and picture of this pause go, also out of the file
+ *   1145 closed: only now the notes of this pause go into the file
+ *   1146 thrown away: a = 0 our text and picture of this pause go, 1 everybody's (the host's game says it; then 1145)
  *   1147 how much it matters: a player, b 0 low, 1 normal, 2 high (the host's game tells it for everybody)
  * and gets back: key 240 (see above), key 241 = F6 or Escape was pressed in the text field, key 242 is down while there is
  * something in ours.
  *
  * The fields are windows of their own over the game's (Windows' edit control: any keyboard layout, caret, selection,
  * clipboard). Every machine sends its text and picture to the host (sg_net_app_send), which sends all texts to all and
- * keeps <Desktop>\<Game> feedback\feedback.json: one entry a player and pause, written again a second after the last key.
+ * keeps <Desktop>\<Game> feedback\feedback.json: one entry a player and pause, written when the window closes everywhere: a note that nobody has finished never gets there.
  * It is replaced as a whole (a temporary file, flushed, then renamed over it), so no crash leaves half of one, and what
  * other sessions or an editor wrote stays: it is read before every write, and only entries with this session's ids change.
  *
@@ -71,6 +71,8 @@ typedef struct pause {
     uint32_t line_count;
     entry    who[SLOTS];
     bool     dirty;
+    bool     held;                     /* the window is still open: not into the file yet */
+    bool     thrown;                   /* everybody's went: nothing more is taken for it */
     double   write_at;
 } pause;
 
@@ -307,7 +309,7 @@ static bool write_pauses(void)
     CreateDirectoryW(fb.dir, NULL);
     for (uint32_t n = 0; n < fb.pause_count; n++) {
         pause* p = fb.pauses[n];
-        if (!p->dirty) continue;
+        if (!p->dirty || p->held) continue;
         for (int w = 0; w < SLOTS; w++) {
             entry* e = &p->who[w];
             wchar_t path[1300], file[200];
@@ -348,7 +350,7 @@ static bool write_pauses(void)
     blob_free(&file);
     for (uint32_t n = 0; n < fb.pause_count; n++) {
         pause* p = fb.pauses[n];
-        for (int w = 0; w < SLOTS; w++) {
+        for (int w = 0; w < SLOTS && !p->held; w++) {
             entry* e = &p->who[w];
             if (blank(e->text)) continue;
             char t[200];
@@ -367,7 +369,7 @@ static bool write_pauses(void)
     blob_str(&out, "\n]\n");
     bool ok = write_file(path, out.data, out.len);
     blob_free(&out);
-    if (ok) for (uint32_t n = 0; n < fb.pause_count; n++) fb.pauses[n]->dirty = false;
+    if (ok) for (uint32_t n = 0; n < fb.pause_count; n++) if (!fb.pauses[n]->held) fb.pauses[n]->dirty = false;
     return ok;
 }
 
@@ -401,7 +403,7 @@ static pause* begin(uint32_t number)
     p = (pause*)calloc(1, sizeof *p);
     if (!p) return NULL;
     if (fb.pause_count == PAUSES) {      /* (the oldest is in the file, but could no longer change) */
-        if (fb.pauses[PAUSES - 1]->dirty) write_pauses();
+        if (fb.pauses[PAUSES - 1]->dirty && !fb.pauses[PAUSES - 1]->held) write_pauses();
         pause* last = fb.pauses[PAUSES - 1];
         for (int w = 0; w < SLOTS; w++) blob_free(&last->who[w].picture);
         free(last);
@@ -411,6 +413,7 @@ static pause* begin(uint32_t number)
     SYSTEMTIME t;
     GetLocalTime(&t);
     p->number = number;
+    p->held = true;
     snprintf(p->time, sizeof p->time, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     snprintf(p->stamp, sizeof p->stamp, "%04d-%02d-%02d %02d-%02d-%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     for (int w = 0; w < SLOTS; w++) p->who[w].want = true;
@@ -460,7 +463,7 @@ void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
             if (role(NULL) == 1) {
                 /* the host knows who it is from: what the message says about that doesn't count */
                 pause* p = from && from < SLOTS ? book(number) : NULL;
-                if (p) {
+                if (p && !p->thrown) {
                     entry* e = &p->who[from];
                     char text[BYTES];
                     if (m[0] == 1) {
@@ -833,8 +836,10 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
     else if (e->type == 1148u) { fb.look_at[0] = e->x; fb.look_at[1] = e->y; fb.look_at[2] = e->z; fb.look_at[3] = e->w; }
     else if (e->type == 1144u) { if (fb.want != (e->a != 0)) { fb.want = e->a != 0; fb.changed = true; } }
     else if (e->type == 1146u && fb.open) {
+        pause* p = role(NULL) != 2 ? book(fb.number) : NULL;
         fb.mine[0] = 0;
-        if (fb.slot < SLOTS) { fb.texts[fb.slot][0] = 0; show_text(fb.slot); }
+        for (uint32_t s = 0; s < SLOTS; s++) if (s == fb.slot || e->a == 1) { fb.texts[s][0] = 0; show_text(s); }
+        if (p && e->a == 1) { p->thrown = true; for (int w = 0; w < SLOTS; w++) if (p->who[w].text[0]) { p->who[w].text[0] = 0; touch(p, (uint32_t)w); } }
         fb.changed = true; fb.send_at = 0;
         pass_on();
         for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0;
@@ -852,7 +857,8 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         bool had = fb.hwnd && fb.slot < SLOTS && fb.edit[fb.slot] && GetFocus() == fb.edit[fb.slot];
         hide_fields();
         if (had) SetFocus(fb.hwnd);
-        for (uint32_t n = 0; n < fb.pause_count; n++) if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0;
+        /* (a guest's last letters may come a moment later: they are written then) */
+        for (uint32_t n = 0; n < fb.pause_count; n++) { fb.pauses[n]->held = false; if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0; }
         say("[info] feedback: closed (%u)\n", fb.number);
     }
 }
@@ -891,7 +897,7 @@ void fb_frame(void)
     place_fields();
     double t = now_s();
     for (uint32_t n = 0; n < fb.pause_count; n++) {
-        if (!fb.pauses[n]->dirty || t < fb.pauses[n]->write_at) continue;
+        if (!fb.pauses[n]->dirty || fb.pauses[n]->held || t < fb.pauses[n]->write_at) continue;
         if (!write_pauses()) {
             /* (an editor holds it, or the disk is full: again in a second, nothing is forgotten) */
             for (uint32_t k = 0; k < fb.pause_count; k++) fb.pauses[k]->write_at = t + 1.0;
@@ -907,7 +913,7 @@ void fb_stop(void)
     if (fb.open && fb.hwnd) read_mine();
     if (fb.open) { fb.changed = true; fb.send_at = 0; pass_on(); }
     bool dirty = false;
-    for (uint32_t n = 0; n < fb.pause_count; n++) dirty = dirty || fb.pauses[n]->dirty;
+    for (uint32_t n = 0; n < fb.pause_count; n++) dirty = dirty || (fb.pauses[n]->dirty && !fb.pauses[n]->held);
     if (dirty) write_pauses();
     hide_fields();
     fb.on = false;

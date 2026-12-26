@@ -15,6 +15,20 @@ They lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SG
 
 `note` brings the picture of that entry into the task ("Before"); `after`, the name of a picture in the same folder, shows how it looks now beside it ("Now"). A click makes either large, and there one changes places with the other. Unknown fields are ignored; a task without `id` or `title` is left out; at most 400.
 
+**All look at one page.** Whoever opens a task, a question or a picture, goes back, scrolls or picks whose tasks are shown does it for everybody; the host puts the clicks in order, the last one counts, and
+who comes later lands on the page the others are on. The others' pointers are over it with their names. One's own is only what one answers and writes; it can be read live by the others while it is written, and it is
+still there when somebody else has turned the page in the meantime. In review, what nobody has answered in this round stands first, the rest paler below.
+
+`"people"` in `board.json`, beside `"tasks"`, says who a `who` is: `{ "ada": { "name": "Ada", "players": ["Ada92"] } }`. Their tasks get their colour in the game, and a row over the columns shows only theirs. Without it
+the names stand there as they are in `who`.
+
+The talk with whoever keeps the tasks is a page of its own (the button "Taskmaster", with how many nobody has seen yet):
+
+    chat.json, by them:      { "messages": [ { "id": "m1", "from": "taskmaster", "text": "...", "time": "2026-12-26 15:20:11" } ] }
+    said.json, by the game:  { "said": [ { "id", "player", "text", "time" } ], "seen": "id of their last message that was on a screen" }
+
+Both go by `time` into one list, the newest at the bottom, at most 200 of each. The host looks for new ones once a second, also in the middle of the game: then their first sentence stands at the left edge for nine seconds.
+
 `answers.json`, by the game:
 
     { "answers": [ { "task": "t1", "round": 1, "player": "...", "verdict": "good|change", "text": "...", "picture": "file or null", "time": "..." } ] }

@@ -31,6 +31,11 @@
  *   event 1113 from the game: a = 0 a fight, 1 a calm moment, 2 the camp; 3 = the host wants it now
  *   keys to the game: 243 something new is on its way, 244 everybody has it, 245 it needs a new start, 246 the change is broken
  *
+ * The program itself (sgpu-player.exe, sgpu.dll) never comes over here. When the host has another one, this program ends and starts the updater
+ * it was started with: --updater FILE, a .bat, .cmd or .exe outside the game's folder. Its name comes from this PC's own command line and from nowhere
+ * else, project.json comes from the host. It is told nothing. Twice in five minutes without the programs becoming the same, and it is only said.
+ * An updater can have its list signed by the host (--sign FILE, the same key) and asks this program whether that is right (--verify FILE).
+ *
  * Tests: SGPU_SHARE=1 lets headless runs take part, SGPU_SHARE_ANSWER=yes|no answers for the player. SGPU_SHARE=0: off.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -1105,6 +1110,8 @@ static struct {
     volatile LONG stop, step;           /* step: 0 nothing, 1 new code lies in place: take it in, 2 it was taken */
     volatile LONG state;                /* S_* */
     uint32_t tag;                       /* of the version that is about */
+    volatile LONG outdated;             /* the host has another program, */
+    char     newer[40];                 /* and is called this */
     char     address[64];
     bool     anew;                      /* that one needs a new start */
     double   tried;
@@ -1303,6 +1310,98 @@ static bool make_plan(const book* b, const book* mine)
     return ok;
 }
 
+/* ---- another program at the host */
+
+/* the updater this program was started with, as a full path; false: there is none */
+static bool updater(wchar_t out[WP])
+{
+    int n = 0;
+    wchar_t** v = CommandLineToArgvW(GetCommandLineW(), &n), full[WP] = L"";
+    out[0] = 0;
+    for (int i = 1; v && i + 1 < n; i++) if (!wcscmp(v[i], L"--updater")) { if (!GetFullPathNameW(v[i + 1], WP, full, NULL)) full[0] = 0; break; }
+    if (v) LocalFree(v);
+    const wchar_t* dot = wcsrchr(full, L'.');
+    DWORD a = full[0] ? GetFileAttributesW(full) : INVALID_FILE_ATTRIBUTES;
+    if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY) || !dot || (_wcsicmp(dot, L".bat") && _wcsicmp(dot, L".cmd") && _wcsicmp(dot, L".exe")) || wcschr(full, L'"') || wcschr(full, L'%')) return false;
+    /* (not in the folder the host's files go into) */
+    size_t k = wcslen(g_root);
+    if (k && !_wcsnicmp(full, g_root, k) && (full[k] == L'\\' || g_root[k - 1] == L'\\')) return false;
+    wcscpy(out, full);
+    return true;
+}
+
+/* true: the updater runs, this program has to end */
+static bool update_program(const char* who)
+{
+    wchar_t file[WP], line[WP * 2 + 80], dir[WP], system[MAX_PATH], times[80];
+    const char* before = getenv("SGPU_UPDATED");
+    unsigned long long t[2] = { 0, 0 }, now = GetTickCount64();
+    if (!updater(file)) return false;
+    if (before) sscanf(before, "%llu %llu", &t[0], &t[1]);
+    if (t[1] && now >= t[1] && now - t[1] < 300000) { say("[warn] files: updated twice, and the programs are still not the same\n"); return false; }
+    say("[info] files: the host has another build of the engine: the updater\n");
+    show("Updating...", -1, "%s has a newer version of the game's program. This one closes now, gets it, and comes back by itself.", who);
+    _snwprintf(times, 80, L"%llu %llu", now, t[0]);
+    SetEnvironmentVariableW(L"SGPU_UPDATED", times);
+    wcscpy(dir, file);
+    *wcsrchr(dir, L'\\') = 0;
+    bool bat = _wcsicmp(wcsrchr(file, L'.'), L".exe") != 0;
+    UINT n = GetSystemDirectoryW(system, MAX_PATH - 10);
+    if (!n || n >= MAX_PATH - 10) return false;
+    wcscat(system, L"\\cmd.exe");
+    if (bat) _snwprintf(line, WP * 2 + 80, L"\"%ls\" /d /c \"\"%ls\"\"", system, file); else _snwprintf(line, WP * 2 + 80, L"\"%ls\"", file);
+    if (getenv("SGPU_SHARE_DRY")) { say("[info] files: would start: %ls\n", line); window_away(); return true; }
+    for (double t0 = now_s(); now_s() - t0 < 1.5 && !closed(); ) Sleep(30);
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+    fflush(stdout);
+    BOOL ok = CreateProcessW(bat ? system : file, line, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, dir, &si, &pi);
+    if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } else say("[warn] files: the updater can't be started (%lu)\n", GetLastError());
+    window_away();
+    return ok;
+}
+
+/* --sign and --verify: a file's SHA-256 under the host's key, for an updater. FILE.sig: the key and the signature, in hexadecimal */
+static bool update_hash(const char* file, uint8_t out[32], wchar_t sig[WP])
+{
+    wchar_t p[WP];
+    uint8_t m[13 + 32] = "agpu update 1";
+    size_t n = 0;
+    if (!MultiByteToWideChar(CP_UTF8, 0, file, -1, p, WP - 8)) return false;
+    _snwprintf(sig, WP, L"%ls.sig", p);
+    uint8_t* b = slurp(p, &n, 64u << 20);
+    bool ok = b && n && sha_of(b, n, m + 13);
+    free(b);
+    return ok && sha_of(m, sizeof m, out);
+}
+int sh_sign(const char* file)
+{
+    uint8_t h[32], s[64];
+    char text[270];
+    wchar_t sig[WP];
+    ULONG n = 0;
+    if (!update_hash(file, h, sig)) { say("[warn] sign: %s can't be read\n", file); return 1; }
+    if (!own_key() || BCryptSignHash(g_key, NULL, h, 32, s, 64, &n, 0) != 0 || n != 64) { say("[warn] sign: no key\n"); return 1; }
+    hex(g_pub, 64, text); text[128] = ' '; hex(s, 64, text + 129); strcat(text, "\n");
+    if (!write_whole(sig, text, strlen(text))) { say("[warn] sign: the signature can't be written\n"); return 1; }
+    return 0;
+}
+int sh_verify(const char* file)
+{
+    uint8_t h[32], s[64];
+    wchar_t sig[WP];
+    size_t n = 0;
+    fetch f = { 0 };
+    if (!update_hash(file, h, sig)) { say("[warn] verify: %s can't be read\n", file); return 1; }
+    char* t = (char*)slurp(sig, &n, 400);
+    bool ok = t && n >= 257 && t[128] == ' ' && unhex(t, f.pub, 64) && unhex(t + 129, s, 64) && signed_by(f.pub, h, s);
+    free(t);
+    if (!ok) { say("[warn] verify: the signature is missing or wrong\n"); return 1; }
+    if (!trusted(&f, false)) { say("[info] verify: signed rightly, by a PC nobody has said yes to here\n"); return 3; }
+    say("[info] verify: right\n");
+    return 0;
+}
+
 /* true: this start may join. false: it can't, or the player doesn't want to */
 static bool bring(fetch* f, const char* game)
 {
@@ -1312,6 +1411,10 @@ static bool bring(fetch* f, const char* game)
     book* b = NULL;
     bool join = false;
     const char* why = "";
+    if (!g_workshop && f->engine != (uint64_t)SGPU_ENGINE_STAMP && update_program(f->host[0] ? f->host : f->who)) {
+        if (getenv("SGPU_SHARE_DRY")) return false;
+        ExitProcess(0);
+    }
     for (int round = 0; round < 4; round++) {
         /* the list */
         want l = { THE_LIST, f->len, NULL, 0, 0, 0 };
@@ -1359,7 +1462,7 @@ static bool bring(fetch* f, const char* game)
             book_free(mine);
             say("[warn] files: the host has another build of the engine\n");
             if (!must) { join = true; goto out; }
-            why = "The host has another build of the engine (sgpu.dll). That doesn't go over the line: you need the host's new zip.";
+            why = getenv("SGPU_UPDATED") ? "The host has another build of the program, and updating didn't make them the same. Ask the host whether they have started the newest one; then start again." : "The host has another build of the engine (sgpu.dll). That doesn't go over the line: you need the host's new zip.";
             goto tell;
         }
         ULARGE_INTEGER room;
@@ -1616,6 +1719,7 @@ static DWORD WINAPI guest_thread(void* unused)
         int r = greet(&f, 1.5);
         if (r == 1) {
             uint32_t tag = r32(f.id);
+            if (f.engine != (uint64_t)SGPU_ENGINE_STAMP && trusted(&f, false)) { snprintf(G.newer, sizeof G.newer, "%s", f.host[0] ? f.host : f.who); InterlockedExchange(&G.outdated, 1); }
             if (f.engine != (uint64_t)SGPU_ENGINE_STAMP || !trusted(&f, false)) { say("[info] files: %s\n", f.engine != (uint64_t)SGPU_ENGINE_STAMP ? "the host has another build of the engine: nothing comes over" : "this host may not send changes (you were not asked, or said no)"); G.refused = true; break; }
             if (tag != G.tag && tag != cannot) {
                 bool anew = false;
@@ -1784,6 +1888,7 @@ bool sh_frame(sg_game* game)
     if (i.role == 2) {
         char address[64];
         if (H.said_anew > 0 && G.address[0]) { guest_stop(true); return start_anew(G.address, 0); }
+        if (!g_workshop && InterlockedExchange(&G.outdated, 0) && update_program(G.newer)) { guest_stop(true); return true; }
         if (!g_workshop && i.state != SG_NET_STATE_CONNECTED && sg_net_turned_away(game, address, sizeof address) && address[0] && !just_did()) {
             /* another version. The start looks after the files */
             say("[info] files: the host has another version: starting anew to get it\n");

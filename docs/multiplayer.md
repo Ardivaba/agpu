@@ -447,6 +447,11 @@ player):
 * The guest is asked once per host (its key is remembered in `trusted.txt` with the saves). Paths, kinds of files, sizes,
   checksums and the host's signature are checked; the version before stays in `.sgpu/before` and comes back when the new
   one doesn't load. A copy with compilers (`--tools`) or a `.git` is never changed.
+* **Another build of the program at the host**: `sgpu-player ... --updater "C:\Games\update.bat"` ends this program and starts that file, in its own
+  folder and with nothing handed over, instead of only saying that the builds differ. Its name comes from the command line and never from
+  project.json, which the host gives; it has to be a .bat, .cmd or .exe that exists outside the game's folder. Twice in five minutes without
+  the builds becoming the same (`SGPU_UPDATED`, inherited by the updater and what it starts), and it is only said. `--sign FILE` puts a signature with the host's
+  key into FILE.sig, `--verify FILE` checks it: exit code 0 right, 3 right but by a PC nobody has said yes to here, 1 wrong.
 * **While they play** a host whose files change (a developer saving code) takes everybody along. With guests connected the
   runtime compiles a change in the background and holds it (`sg_code_hold`); every guest fetches it at 600 KB/s at most,
   puts it in place and prepares it too (`sg_code_take`, no compilers needed); when all are ready the host says the word at a

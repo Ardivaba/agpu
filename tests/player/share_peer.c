@@ -3,6 +3,10 @@
  *   share_peer guest <folder> <address>            prints "JOIN" or "ALONE", then "LOADFAIL" goes back when asked for
  * PEER_LOSS=0.05 loses datagrams, PEER_DELAY=9 holds them back (ms), PEER_STOP=<bytes> ends the host after so many,
  * PEER_EVIL=<what> makes the host lie. */
+/* PEER_ENGINE: another build of the program */
+#include <stdlib.h>
+static unsigned long long peer_engine(void) { const char* v = getenv("PEER_ENGINE"); return v ? strtoull(v, NULL, 10) : 5; }
+#define SGPU_ENGINE_STAMP peer_engine()
 #include "../../src/player/share.c"
 #include "../../src/player/saves.c"
 #include "../../src/player/signals.c"
@@ -118,6 +122,8 @@ int main(int argc, char** argv)
     if ((v = getenv("PEER_DELAY")) != NULL) g_delay = atof(v);
     if ((v = getenv("PEER_STOP")) != NULL) g_stop = (uint64_t)atoll(v);
     sv_open(argv[2], true);
+    if (!strcmp(argv[1], "sign")) return sh_sign(argv[3]);
+    if (!strcmp(argv[1], "verify")) return sh_verify(argv[3]);
     if (!strcmp(argv[1], "guest")) {
         double t = now_s();
         bool join = sh_before_load(argv[2], argv[3], getenv("PEER_WORKSHOP") != NULL, !getenv("PEER_WINDOW"));
