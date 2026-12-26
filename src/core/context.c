@@ -94,6 +94,8 @@ static bool has_extension(const VkExtensionProperties* exts, uint32_t count, con
         if (strcmp(exts[i].extensionName, name) == 0) return true;
     return false;
 }
+typedef struct ext_list { const VkExtensionProperties* exts; uint32_t count; } ext_list;
+static bool ext_there(const char* name, void* list) { const ext_list* l = list; return has_extension(l->exts, l->count, name); }
 
 typedef struct candidate {
     VkPhysicalDevice dev;
@@ -688,7 +690,6 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
             core->conditional_rendering = true;
         }
     }
-    free(exts);
 
     VkPhysicalDeviceAccelerationStructurePropertiesKHR as_props = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
     VkPhysicalDevicePushDescriptorPropertiesKHR push_props = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR,
@@ -719,6 +720,19 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
                            ? as_props.minAccelerationStructureScratchOffsetAlignment : 256;
 
     float priority = 1.0f;
+    VkPhysicalDeviceFaultFeaturesEXT fault_features = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
+    {
+        ext_list all = { exts, n };
+        bool fault = false;
+        enabled_count += sg_crumbs_extensions(ext_there, &all, enabled + enabled_count, &fault);
+        if (fault) {
+            fault_features.deviceFault = VK_TRUE;
+            void** tail = chain_end;
+            while (*tail) tail = (void**)&((VkBaseOutStructure*)*tail)->pNext;
+            *tail = &fault_features;
+        }
+    }
+    free(exts);
     VkDeviceQueueCreateInfo qci = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
         .queueFamilyIndex = ctx->queue_family, .queueCount = 1, .pQueuePriorities = &priority,
@@ -730,6 +744,7 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     };
     SG_VK(vkCreateDevice(ctx->physical, &dci, NULL, &ctx->device));
     volkLoadDevice(ctx->device);
+    sg_crumbs_install(ctx);
     /* no indirect draws (the iOS simulator's Metal, GPU family Apple 2): read on the CPU, one frame late (indirect_emu.c);
        SGPU_EMULATE_INDIRECT=1/0 forces it on (a test on macOS) or off */
 #if defined(__APPLE__) && TARGET_OS_SIMULATOR
@@ -970,6 +985,7 @@ SG_API void sg_context_destroy(sg_context* ctx)
     if (!ctx) return;
     sg_core_state* core = ctx->core;
     if (ctx->device) {
+        sg_crumbs_end();
         sg_autotune_shutdown(ctx);   /* background -O tuning holds its own pipeline layouts and modules */
         vkDeviceWaitIdle(ctx->device);
         if (core->present_ready) sg_pipeline_destroy(ctx, &core->present);

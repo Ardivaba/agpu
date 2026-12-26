@@ -1239,6 +1239,39 @@ static void find_validation_layer(const options* o)
     if (MultiByteToWideChar(CP_UTF8, 0, vvl, -1, w, 1200)) SetEnvironmentVariableW(L"VK_ADD_LAYER_PATH", w);
 }
 
+/* What the player writes goes into the player's own folder, logs\\<date time>.log, the last ten of them: a game started by a double-click has nobody who reads along, and
+ * what a crash says would be gone with it. Not when somebody reads along (a pipe or a file was given). Nothing of it goes anywhere. */
+static void log_to_file(void)
+{
+    DWORD kind = GetFileType(GetStdHandle(STD_ERROR_HANDLE));
+    wchar_t dir[1100], find[1200], name[1200], old[64][64];
+    int n = 0;
+    if (kind == FILE_TYPE_DISK || kind == FILE_TYPE_PIPE || !sv_path(L"logs", dir, 1100)) return;
+    CreateDirectoryW(dir, NULL);
+    WIN32_FIND_DATAW f;
+    _snwprintf(find, 1200, L"%ls\\*.log", dir);
+    HANDLE h = FindFirstFileW(find, &f);
+    if (h != INVALID_HANDLE_VALUE) { do if (n < 64 && wcslen(f.cFileName) < 64) wcscpy(old[n++], f.cFileName); while (FindNextFileW(h, &f)); FindClose(h); }
+    for (int gone = n - 9; gone > 0; gone--) {          /* (their names are dates: the smallest is the oldest) */
+        int first = -1;
+        for (int i = 0; i < n; i++) if (old[i][0] && (first < 0 || wcscmp(old[i], old[first]) < 0)) first = i;
+        if (first < 0) break;
+        _snwprintf(name, 1200, L"%ls\\%ls", dir, old[first]);
+        DeleteFileW(name);
+        old[first][0] = 0;
+    }
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    _snwprintf(name, 1200, L"%ls\\%04d-%02d-%02d %02d-%02d-%02d.log", dir, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    HANDLE to = CreateFileW(name, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (to == INVALID_HANDLE_VALUE) return;
+    /* (this program writes to the handles, its C library, for a crash's report, to its own streams) */
+    SetStdHandle(STD_OUTPUT_HANDLE, to);
+    SetStdHandle(STD_ERROR_HANDLE, to);
+    if (_wfreopen(name, L"a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    SetEnvironmentVariableW(L"SGPU_LOG_DIR", dir);
+}
+
 static int run(options* o)
 {
     find_tools(o);
@@ -1272,6 +1305,7 @@ static int run(options* o)
     sg_game_desc gd = { .size = sizeof gd };
     if (!o->headless) dpi_aware();
     sv_open(o->project, o->headless);
+    if (!o->headless) log_to_file();
     if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
 load:
     if (!o->headless) splash_show(o->project);

@@ -1063,6 +1063,9 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
     int decision = has_alt ? autotune_decide(ctx, plains, &alt, &has_alt, 1, &tune_key, &tune_portable, &old_rule_opt) : 0;
     /* background mode: no decision yet -> the old rule's module now, the other one on the tuning thread */
     const bool tune_later = decision < 0 && sg_autotune_mode() == SG_AUTOTUNE_BACKGROUND;
+    char crumb[256];        /* (as below) */
+    snprintf(crumb, sizeof crumb, "%s", sg_shader_stats_current_label());
+    if (!strncmp(crumb, "unlabeled", 9)) snprintf(crumb, sizeof crumb, "engine step %u bytes #%08x", (unsigned)spirv->bytes, (unsigned)sg_hash64(spirv->words, spirv->bytes, 0));
     char tune_label[256];   /* the stats record clears this thread's label before the job is queued */
     snprintf(tune_label, sizeof tune_label, "%s", tune_later ? sg_shader_stats_current_label() : "");
     if (tune_later) decision = old_rule_opt ? 1 : 0;
@@ -1092,6 +1095,7 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
     if (tune_later && vr == VK_SUCCESS)
         tune_compute(ctx, tune_label, tune_key, tune_portable, used_opt, out->pipeline, out->local_size[0] * out->local_size[1] * out->local_size[2],
                      used_opt ? spirv : &alt, &ci, &li);
+    if (vr == VK_SUCCESS) sg_crumb_name(out->pipeline, crumb);
     sg_shader_stats_label("", "");
     /* the driver refused a -O module: the plain one it was made from (compile.c keeps it) */
     sg_spirv plain = { 0 };
@@ -1262,6 +1266,9 @@ static sg_result graphics_pipeline_create(sg_context* ctx, const sg_graphics_des
     bool old_rule_opt = false;
     int decision = (has[0] || has[1]) ? autotune_decide(ctx, plains, alts, has, 2, &tune_key, &tune_portable, &old_rule_opt) : 0;
     const bool tune_later = decision < 0 && sg_autotune_mode() == SG_AUTOTUNE_BACKGROUND;
+    char crumb[256];        /* (as below) */
+    snprintf(crumb, sizeof crumb, "%s", sg_shader_stats_current_label());
+    if (!strncmp(crumb, "unlabeled", 9)) snprintf(crumb, sizeof crumb, "engine step %u bytes #%08x", (unsigned)d->vs->bytes, (unsigned)sg_hash64(d->vs->words, d->vs->bytes, 0));
     char tune_label[256];   /* the stats record clears this thread's label before the job is queued */
     snprintf(tune_label, sizeof tune_label, "%s", tune_later ? sg_shader_stats_current_label() : "");
     if (tune_later) decision = old_rule_opt ? 1 : 0;
@@ -1293,6 +1300,7 @@ static sg_result graphics_pipeline_create(sg_context* ctx, const sg_graphics_des
         for (uint32_t i = 0; i < 2; i++) if (has[i]) b[i] = used_opt ? plains[i] : &alts[i];
         tune_graphics(ctx, tune_label, tune_key, tune_portable, used_opt, out->pipeline, b, &ci, &li);
     }
+    if (vr == VK_SUCCESS) sg_crumb_name(out->pipeline, crumb);
     sg_shader_stats_label("", "");
     vkDestroyShaderModule(ctx->device, vs, NULL);
     if (fs) vkDestroyShaderModule(ctx->device, fs, NULL);

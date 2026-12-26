@@ -570,6 +570,14 @@ static bool grow_jobs(pipe_job*** arr, uint32_t count, uint32_t* cap)
 static DWORD WINAPI pipe_worker(void* arg);
 static uint32_t pipe_worker_count(void);
 
+/* for crumbs.c: the name a lost card is asked for */
+static void name_crumb(const sg_pipeline* p, const char* name, const char* variant)
+{
+    char s[256];
+    snprintf(s, sizeof s, "%s (%s)", name, variant);
+    if (p && p->pipeline) sg_crumb_name(p->pipeline, s);
+}
+
 static void pipe_job_run(sg_context* ctx, pipe_job* j)
 {
     double start = pipeline_trace_begin(j->name, j->variant);
@@ -582,7 +590,7 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
     } else {
         j->result = sg_compute_pipeline_create_sets(ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, j->out);
     }
-    if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error());
+    if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error()); else name_crumb(j->out, j->name, j->variant);
     pipeline_trace_end(start, j->name, j->variant, j->result);
 }
 
@@ -795,6 +803,7 @@ static sg_result traced_compute_pipeline_create(sg_context* ctx, const sg_spirv*
     sg_pipeline_dump_label(name, "compute");
     sg_result result = sg_compute_pipeline_create_sets(ctx, spv, "main", bindings, nb, push_bytes, set1, g_compute_set2, out);
     pipeline_trace_end(start, name, "compute", result);
+    if (!result) name_crumb(out, name, "compute");
     return result;
 }
 
@@ -819,6 +828,7 @@ static sg_result traced_graphics_pipeline_create(sg_context* ctx, const sg_graph
     sg_pipeline_dump_label(name, variant);
     sg_result result = sg_graphics_pipeline_create(ctx, desc, out);
     pipeline_trace_end(start, name, variant, result);
+    if (!result) name_crumb(out, name, variant);
     return result;
 }
 

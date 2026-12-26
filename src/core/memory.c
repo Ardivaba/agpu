@@ -94,6 +94,7 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
     VkBufferDeviceAddressInfo bda = { .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = out->buffer };
     out->address = vkGetBufferDeviceAddress(ctx->device, &bda);
     out->size = size;
+    sg_crumb_buffer(out->address, size, false);
     return SG_OK;
 }
 
@@ -115,6 +116,7 @@ void sg_buffer_destroy(sg_context* ctx, sg_buffer* buf)
         }
     }
 #endif
+    if (buf->buffer) sg_crumb_buffer(buf->address, buf->size, true);
     if (buf->buffer && sg_indirect_emu_on()) sg_indirect_emu_unregister(buf->buffer);
     if (buf->buffer && sg_defer_buffer_destroy(ctx, buf->buffer, buf->memory)) { memset(buf, 0, sizeof *buf); return; }
     if (buf->buffer) vkDestroyBuffer(ctx->device, buf->buffer, NULL);
