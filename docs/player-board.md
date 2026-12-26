@@ -67,7 +67,10 @@ an older program writes `answers.json` anew and would lose a list in there. What
 1. Hold still on every machine, as for the feedback window.
 2. `sgEmit( 1117, number, closed, open )` at least once a second (six times is good): the number of the pause (another number: opened anew, and a
    picture of the view is taken), 1 when this player has closed it, a bit for every seat that still has it open. 0 closes it for good, 8 s of silence too.
-3. **Key 241**: this player closes it, or looks again. When everybody has closed it, go on.
+3. **Key 241**: this player closes it, or looks again. When everybody has closed it, go on. **Key 240**: the host closes it for all; go on at once. (Offered only to a host who has closed it and has waited for five seconds.)
+   In 1117 `x` may hold a bit for every player who has closed it: then their names stand beside the button for everybody ("Ada wants to go on"), and it pulses for who hasn't pressed yet.
+
+What lies under another player's pointer has an edge in that player's colour (1116), on everybody's board.
 
 Guests need no files: the host sends the tasks, the answers and the pictures asked for (`sg_net_app_send`, first byte 0xD0).
 The player's picture rate moved from F7 to F9.

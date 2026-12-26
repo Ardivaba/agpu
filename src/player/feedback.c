@@ -100,6 +100,7 @@ static struct {
     int      seen_w, seen_h;
     HWND     look[1 + SLOTS];          /* ...and where the game wants it shown (0); 1 + slot: another player's */
     float    look_at[1 + SLOTS][4];
+    struct { HBITMAP bm; int w, h, size; uint32_t number; } ready[1 + SLOTS];      /* each as it is shown, painted once: a large one takes too long to be watched at it */
     struct { uint32_t number; int size; IPicture* picture; blob jpg; } theirs[SLOTS];     /* of which pause; size 1 the small one, 2 the large one */
     char     texts[SLOTS][BYTES];      /* everybody's, as shown here */
     char     lines[LINES][LINE];
@@ -480,6 +481,7 @@ static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, cons
 }
 
 static void show_text(uint32_t slot);
+static void forget_ready(int k) { if (fb.ready[k].bm) DeleteObject(fb.ready[k].bm); fb.ready[k].bm = NULL; }
 
 /* another player's picture of a pause (ours may not have opened yet) */
 static void take_theirs(uint32_t slot, uint32_t number, int size, const uint8_t* jpg, size_t len)
@@ -746,10 +748,21 @@ static LRESULT CALLBACK look_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     if (msg != WM_PAINT) return DefWindowProcW(h, msg, wp, lp);
     PAINTSTRUCT p;
     RECT r;
-    HDC dc = BeginPaint(h, &p);
+    HDC to = BeginPaint(h, &p), dc = CreateCompatibleDC(to);
     GetClientRect(h, &r);
     int k = (int)GetWindowLongPtrW(h, GWLP_USERDATA);
     IPicture* other = k > 0 && fb.theirs[k - 1].number == fb.number ? fb.theirs[k - 1].picture : NULL;
+    int size = !k ? (fb.seen ? 3 : 0) : other ? fb.theirs[k - 1].size : 0;
+    if (size && fb.ready[k].bm && fb.ready[k].w == r.right && fb.ready[k].h == r.bottom && fb.ready[k].size == size && fb.ready[k].number == fb.number) {
+        HGDIOBJ had = SelectObject(dc, fb.ready[k].bm);
+        BitBlt(to, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, had);
+        DeleteDC(dc);
+        EndPaint(h, &p);
+        return 0;
+    }
+    HBITMAP bm = CreateCompatibleBitmap(to, r.right, r.bottom);
+    HGDIOBJ had = SelectObject(dc, bm);
     if (!k && fb.seen) {
         BITMAPINFO b = { .bmiHeader = { .biSize = sizeof(BITMAPINFOHEADER), .biWidth = fb.seen_w, .biHeight = -fb.seen_h, .biPlanes = 1, .biBitCount = 24, .biCompression = BI_RGB } };
         SetStretchBltMode(dc, HALFTONE);
@@ -786,6 +799,11 @@ static LRESULT CALLBACK look_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             DeleteObject(f);
         }
     }
+    BitBlt(to, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, had);
+    DeleteDC(dc);
+    forget_ready(k);
+    if (size) { fb.ready[k].bm = bm; fb.ready[k].w = r.right; fb.ready[k].h = r.bottom; fb.ready[k].size = size; fb.ready[k].number = fb.number; } else DeleteObject(bm);
     EndPaint(h, &p);
     return 0;
 }
@@ -794,7 +812,7 @@ static void place_look(int k, POINT at, RECT c)
 {
     const float* r = fb.look_at[k];
     int x = at.x + (int)(r[0] * (float)c.right), y = at.y + (int)(r[1] * (float)c.bottom), w = (int)(r[2] * (float)c.right), h = (int)(r[3] * (float)c.bottom);
-    if (w < 8 || h < 8 || (!k && !fb.seen) || k == 1 + (int)fb.slot) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; return; }
+    if (w < 8 || h < 8 || (!k && !fb.seen) || k == 1 + (int)fb.slot) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; forget_ready(k); return; }
     if (!fb.look[k]) {
         fb.look[k] = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"SgpuFeedbackPicture", L"", WS_POPUP, x, y, w, h, fb.hwnd, NULL, GetModuleHandleW(NULL), NULL);
         if (!fb.look[k]) return;
@@ -836,7 +854,7 @@ static void hide_fields(void)
         fb.box[s] = fb.edit[s] = NULL;
         memset(fb.rect[s], 0, sizeof fb.rect[s]);
     }
-    for (int k = 0; k <= SLOTS; k++) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; }
+    for (int k = 0; k <= SLOTS; k++) { if (fb.look[k]) DestroyWindow(fb.look[k]); fb.look[k] = NULL; forget_ready(k); }
     memset(fb.look_at, 0, sizeof fb.look_at);
 }
 

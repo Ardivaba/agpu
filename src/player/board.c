@@ -25,8 +25,10 @@
  * (sg_net_app_send); their answers and the pictures they ask for go the same way.
  *
  * The game: sgEmit( 1117, pause, done, waiting ) several times a second while the board is open: the number of the pause (another one:
- * opened anew), whether this player has closed it, and a bit for every player it still waits for. 0 or silence: it is closed.
- * Back to the game: key 241, this player has closed it (or opens it again).
+ * opened anew), whether this player has closed it, and a bit for every player it still waits for; x: a bit for every player who has closed it.
+ * 0 or silence: it is closed. Back to the game: key 241, this player has closed it (or opens it again); key 240, the host closes it for all
+ * (offered to the host who has closed it and has waited for five seconds).
+ * Everybody sees who wants to go on, and what lies under another player's pointer has an edge in that player's colour.
  *
  * The window is the program's own (GDI): a game's texts are fixed when it is compiled, these aren't.
  */
@@ -70,8 +72,10 @@ static struct {
     sg_game* game;
     HWND     owner, w, edit;
     WNDPROC  edit_proc;
-    uint32_t pause, waiting;
-    bool     done, shown;
+    uint32_t pause, waiting, pressed;   /* (bits, one a player: whom the game still waits for, who has closed it) */
+    bool     done, shown, offer;        /* offer: the host may close it for all */
+    double   done_at, pulsed;
+    int      over[8];                   /* what the others point at: 1 + what * 1000 + n, 0 nothing */
     double   told, looked;
     FILETIME stamp, asked;              /* when board.json and questions.json were written */
     task*    t; int tasks;
@@ -643,12 +647,12 @@ static void load(void)
     cJSON_Delete(asked);
     cJSON* j = read_json(L"board.json", "board.json");
     if (j) { take_people(cJSON_GetObjectItemCaseSensitive(j, "people")); take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks")); }
+    else if (!B.why[0]) snprintf(B.why, sizeof B.why, "There are no tasks yet (board.json in the feedback folder).");
     if (j && !B.fins_known && !B.stuck) {
         /* from the time when one word was enough: what was finished then stays so */
         for (int i = 0; i < B.tasks; i++) if (B.t[i].state == REVIEW && rank(&B.t[i]) == 0) finish(&B.t[i]);
         B.fins_known = save_words(L"answers.json", "finished", finished_json());
     }
-    else if (!B.why[0]) snprintf(B.why, sizeof B.why, "There are no tasks yet (board.json in the feedback folder).");
     cJSON_Delete(j);
     settle();
 }
@@ -993,7 +997,7 @@ static void heading(HDC dc, int x, int y, int w, const char* s, int n, const cha
 /* a small word on a dark ground; where the next one goes. Nothing, when it doesn't fit any more */
 static int tag(HDC dc, int x, int y, int end, const char* s, COLORREF c)
 {
-    int w = wide_of(dc, TEXT17, s) + U(16);
+    int w = wide_of(dc, TEXT17, s) + 2 * U(8) + 2;
     if (x + w > end) { w = end - x; if (w < U(60)) return end; }
     RECT r = box(x, y, w, U(24));
     fill(dc, r, TAGS);
@@ -1149,7 +1153,7 @@ static void columns(HDC dc, const char* mine)
         int x = U(52) + k * U(372), waiting, n = column_order(k, order, &waiting), high = 0, last = n, closed = B.questions - open_questions();
         #define HIGH(i) (order[i] < 0 ? U(40) : card_high(dc, w, k ? B.t[order[i]].title : B.q[order[i]].title))
         /* so far down that the last card is the lowest: no further */
-        while (last > 0 && high + HIGH(last - 1) <= low - top) high += HIGH(--last) + U(10);
+        while (last > 0 && high + HIGH(last - 1) <= low - top) { last--; high += HIGH(last) + U(10); }
         limit(k, last);
         int from = gone_up(k), y = top, i = from;
         bool ask = B.sure && now_s() - B.sure < 5;
@@ -1388,14 +1392,70 @@ static void trace(void)
     char s[6000];
     if (on < 0) { const char* e = getenv("SGPU_BOARD_TRACE"); on = e && e[0] == '1'; }
     if (!on) return;
-    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"areas\":[",
-                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing + B.in_talk, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL));
+    int n = snprintf(s, sizeof s, "SGPU_BOARD {\"kind\":%d,\"id\":\"%s\",\"list\":%d,\"closed\":%d,\"large\":%d,\"who\":\"%s\",\"up\":[%d,%d,%d,%d,%d,%d],\"px\":%d,\"writing\":%d,\"done\":%d,\"unsent\":%d,\"pictures\":%d,\"pressed\":%u,\"offer\":%d,\"over\":[%d,%d,%d,%d],\"areas\":[",
+                     B.open >= 0 ? 1 : B.ask >= 0 ? 2 : 0, B.open >= 0 || B.ask >= 0 ? B.page.id : "", B.list, B.closed, is_large(), B.page.who, gone_up(0), gone_up(1), gone_up(2), gone_up(3), gone_up(4), gone_up(5), B.px, B.writing + B.in_talk, B.done, unsent(B.item), (B.picture[0] != NULL) + 2 * (B.picture[1] != NULL), B.pressed, B.offer, B.over[0], B.over[1], B.over[2], B.over[3]);
     for (int i = 0; i < B.areas && n < (int)sizeof s - 80; i++) n += snprintf(s + n, sizeof s - (size_t)n, "%s[%d,%d,%ld,%ld]", i ? "," : "", B.area[i].what, B.area[i].n, (B.area[i].r.left + B.area[i].r.right) / 2, (B.area[i].r.top + B.area[i].r.bottom) / 2);
     snprintf(s + n, sizeof s - (size_t)n, "]}");
     if (!strcmp(s, last)) return;
     memcpy(last, s, sizeof last);
     printf("%s\n", s);
     fflush(stdout);
+}
+
+static COLORREF of_seat(uint32_t k) { uint32_t c = pt_color(k); return c ? RGB(c >> 16 & 255, c >> 8 & 255, c & 255) : GOLD; }
+static COLORREF between(COLORREF a, COLORREF b, float t) { return RGB((int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t), (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t), (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t)); }
+/* who of the others has closed the board */
+static uint32_t gone_on(void) { uint32_t seat = 0; role(&seat); return B.pressed & ~(1u << seat); }
+
+/* Close: it pulses for who hasn't pressed yet while somebody else wants to go on */
+static RECT close_button(HDC dc)
+{
+    RECT r = box(U(1700), U(46), U(170), U(42));
+    bool hot = B.hot == 2000;
+    uint32_t others = B.done ? 0 : gone_on(), seat = 0, first = 0;
+    role(&seat);
+    while (others && !(others >> first & 1)) first++;
+    float much = others ? 0.5f + 0.5f * sinf((float)fmod(now_s() * 4.0, 6.283185)) : 0;
+    COLORREF in = others ? between(CARD, GOLD, 0.15f + 0.4f * much) : hot ? CARDHOT : CARD;
+    cut(dc, r, U(8), in, others ? of_seat(first) : B.done ? of_seat(seat) : hot ? GOLD : EDGE, U(others || B.done ? 3 : 2));
+    say(dc, BOLD22, INK, r, B.done ? "Look again" : "Close   F7", DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    return r;
+}
+/* only the button, many times a second */
+static void pulse(void)
+{
+    HDC to = GetDC(B.w), dc = CreateCompatibleDC(to);
+    RECT r = box(U(1694), U(40), U(182), U(54));
+    HBITMAP bm = CreateCompatibleBitmap(to, r.right - r.left, r.bottom - r.top);
+    HGDIOBJ was = SelectObject(dc, bm), font = SelectObject(dc, B.font[0]);
+    SetBkMode(dc, TRANSPARENT);
+    SetViewportOrgEx(dc, -r.left, -r.top, NULL);
+    fill(dc, r, GROUND);
+    close_button(dc);
+    BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, dc, r.left, r.top, SRCCOPY);
+    SelectObject(dc, font); SelectObject(dc, was);
+    DeleteObject(bm); DeleteDC(dc); ReleaseDC(B.w, to);
+}
+
+/* what lies under the others' pointers */
+static void look_over(void)
+{
+    RECT c;
+    uint32_t seat = 0;
+    bool other = false;
+    float unit = (float)B.px / 1080.0f;
+    GetClientRect(B.w, &c);
+    role(&seat);
+    for (uint32_t k = 0; k < 8; k++) {
+        float x, y;
+        int now = 0;
+        if (k != seat && pt_where(k, 255u, &x, &y)) {
+            POINT p = { (LONG)((float)c.right * 0.5f + x * unit), (LONG)((float)c.bottom * 0.5f + y * unit) };
+            for (int i = B.areas - 1; i >= 0 && !now; i--) if (PtInRect(&B.area[i].r, p)) now = 1 + B.area[i].what * 1000 + B.area[i].n;
+        }
+        if (now != B.over[k]) { B.over[k] = now; other = true; }
+    }
+    if (other) InvalidateRect(B.w, NULL, FALSE);
 }
 
 static void paint(HWND h, HDC to)
@@ -1416,7 +1476,9 @@ static void paint(HWND h, HDC to)
     me(own, sizeof own, seat);
     bool asked = B.ask >= 0 && B.ask < B.questions, task_open = B.open >= 0 && B.open < B.tasks;
     int left = U(700);
-    push_button(dc, box(U(1700), U(46), U(170), U(42)), 2, 0, B.done ? "Look again" : "Close   F7", false);
+    int right = U(1680);
+    spot(close_button(dc), 2, 0);
+    if (B.done && B.offer) { push_button(dc, box(U(1500), U(46), U(188), U(42)), 4, 0, "Close for all", true); right = U(1482); }
     if ((asked || task_open) && is_large()) {
         /* a picture as large as the board: the other one takes its place at a click, so that one sees what is different */
         int k = B.large - 1;
@@ -1447,7 +1509,16 @@ static void paint(HWND h, HDC to)
     }
     /* what the others do just now */
     s[0] = 0;
-    if (B.done) for (uint32_t k = 0; k < 8; k++) if (B.waiting >> k & 1 && k != seat) { char name[40]; me(name, sizeof name, k); snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", s[0] ? ", " : "Waiting for ", name); }
+    COLORREF ink = GOLD;
+    int many = 0;
+    uint32_t whom = B.done ? B.waiting & ~(1u << seat) : gone_on();
+    for (uint32_t k = 0; k < 8; k++) if (whom >> k & 1) {
+        char name[40];
+        me(name, sizeof name, k);
+        if (!many++) ink = of_seat(k);
+        snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", many > 1 ? ", " : B.done ? "Waiting for " : "", name);
+    }
+    if (many && !B.done) snprintf(s + strlen(s), sizeof s - strlen(s), many > 1 ? " want to go on" : " wants to go on");
     for (uint32_t k = 0; !s[0] && k < 8; k++) if (k != seat && B.writes[k] && now_s() - B.writes[k] < 5) {
         char name[40];
         const char* w = B.live[k].text;
@@ -1458,7 +1529,14 @@ static void paint(HWND h, HDC to)
         snprintf(s, sizeof s, "%s is writing%s%s%s", name, n ? ": " : "...", cut_off ? "..." : "", w);
         for (char* p = s; *p; p++) if (*p == '\n') *p = ' ';
     }
-    if (s[0]) say(dc, TEXT20, GOLD, box(left, U(48), U(1680) - left, U(38)), s, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    if (s[0]) say(dc, many ? BOLD21 : TEXT20, ink, box(left, U(48), right - left, U(38)), s, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    for (uint32_t k = 0, n = 0; k < 8; k++) for (int i = B.areas - 1; B.over[k] && i >= 0; i--) if (1 + B.area[i].what * 1000 + B.area[i].n == B.over[k]) {
+        RECT r = B.area[i].r;
+        InflateRect(&r, U(3) + (int)n * U(4), U(3) + (int)n * U(4));
+        cut(dc, r, U(9), NONE, of_seat(k), U(3));
+        n++;
+        break;
+    }
     trace();
     BitBlt(to, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
     SelectObject(dc, font); SelectObject(dc, was);
@@ -1700,6 +1778,7 @@ static void go_up(int k, int steps)
     go(p);
 }
 
+static void for_all(void) { sg_input_key(B.game, 240u, 1); sg_input_key(B.game, 240u, 0); }
 static void closing(void) { sg_input_key(B.game, 241u, 1); sg_input_key(B.game, 241u, 0); }
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -1733,7 +1812,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
             int what = B.area[i].what, n = B.area[i].n;
             if (what == 9) { if (B.sure && now_s() - B.sure < 5) { B.sure = 0; remove_tasks(-1); } else B.sure = now_s(); InvalidateRect(h, NULL, FALSE); break; }
             B.sure = 0;
-            if (what == 8) remove_tasks(n); else if (what == 1) open_item(1, B.t[n].id); else if (what == 2) closing(); else if (what == 3 || what == 11) go_back();
+            if (what == 8) remove_tasks(n); else if (what == 1) open_item(1, B.t[n].id); else if (what == 2) closing(); else if (what == 4) for_all(); else if (what == 3 || what == 11) go_back();
             else if (what == 7) B.with_shot = !B.with_shot; else if (what == 10) go_large(1 + n); else if (what == 12) go_large(3 - B.large);
             else if (what == 20) open_item(2, B.q[n].id); else if (what == 26) { page to = B.page; to.closed = !to.closed; go(to); }
             else if (what == 23) pick(n); else if (what == 24 || what == 41) write_field(what == 41); else if (what == 25) send_answer();
@@ -1895,7 +1974,12 @@ void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         }
     }
     bool done = e->b != 0;
-    if (done != B.done || e->c != B.waiting) { B.done = done; B.waiting = e->c; if (B.w) InvalidateRect(B.w, NULL, FALSE); }
+    uint32_t pressed = e->x > 0 && e->x < 256 ? (uint32_t)e->x : 0;
+    if (done != B.done || e->c != B.waiting || pressed != B.pressed) {
+        if (done != B.done) { B.done_at = now_s(); B.offer = false; }
+        B.done = done; B.waiting = e->c; B.pressed = pressed;
+        if (B.w) InvalidateRect(B.w, NULL, FALSE);
+    }
     B.told = now_s();
 }
 
@@ -2055,7 +2139,7 @@ void bd_frame(sg_game* game, HWND hwnd)
         int r = role(NULL);
         bool first = B.looked == 0;
         B.looked = t;
-        if (B.arrived && t - B.arrived < 7 && B.w) InvalidateRect(B.w, NULL, FALSE);
+        if (B.w && ((B.arrived && t - B.arrived < 7) || (!B.item[0] && unseen()))) InvalidateRect(B.w, NULL, FALSE);      /* (what is seen for a moment, and what counts as seen after one) */
         if (B.sure && t - B.sure > 5) { B.sure = 0; if (B.w) InvalidateRect(B.w, NULL, FALSE); }      /* (nobody clicked again) */
         if (r != 2) {
             /* the tasks may change while one looks */
@@ -2068,6 +2152,10 @@ void bd_frame(sg_game* game, HWND hwnd)
     say_writing();
     if (B.w) for (int i = 0; i < 8; i++) if (B.writes[i] && t - B.writes[i] > 5) { B.writes[i] = 0; InvalidateRect(B.w, NULL, FALSE); }
     if (hwnd) place(hwnd);
+    if (!B.w || !B.shown) return;
+    look_over();
+    if (B.done && B.waiting && !B.offer && t - B.done_at > 5 && role(NULL) == 1) { B.offer = true; InvalidateRect(B.w, NULL, FALSE); }
+    if (!B.done && gone_on() && t - B.pulsed > 0.04) { B.pulsed = t; pulse(); }
 }
 
 /* over the board everybody points at the same thing: how many pixels 1/1080 of it are, 0 while it isn't there */

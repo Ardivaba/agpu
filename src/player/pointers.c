@@ -42,6 +42,13 @@ void pt_event(const sg_event* e)
 
 uint32_t pt_color(uint32_t slot) { return slot < SLOTS ? P.color[slot] : 0; }
 
+bool pt_where(uint32_t slot, uint32_t page, float* x, float* y)
+{
+    if (slot >= SLOTS || !P.p[slot].page || P.p[slot].page != page || now_s() - P.p[slot].heard > 3.0) return false;
+    *x = P.p[slot].x; *y = P.p[slot].y;
+    return true;
+}
+
 static void place(uint32_t slot, uint32_t page, int x, int y)
 {
     double t = now_s();
