@@ -191,6 +191,12 @@ namespace Sandbox
 	{
 		/// <summary>True in the editor's Scene view while not playing.</summary>
 		[Glsl( "(iEditor == 1)" )] public static bool IsEditor => false;
+		/// <summary>True while a first load still creates programs: a component whose programs don't exist yet doesn't run,
+		/// and nobody joins a rollback game or is let in. For screens only: it is this machine's, not the game's.</summary>
+		[Glsl( "(iLoadTotal > 0.0)" )] public static bool IsLoading => false;
+		/// <summary>The programs created so far, of <see cref="LoadTotal"/>; both 0 once everything runs.</summary>
+		[Glsl( "int(iLoadDone)" )] public static int LoadDone => 0;
+		[Glsl( "int(iLoadTotal)" )] public static int LoadTotal => 0;
 	}
 }
 

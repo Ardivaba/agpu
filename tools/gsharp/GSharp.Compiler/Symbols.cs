@@ -147,7 +147,7 @@ static class Symbols
 		// engine names (implicit members, macros, uniforms)
 		"Position","Rotation","Scale","EntityId","Body","Enabled","ComponentIndex","InstanceSlot","Entity","SG_NONE",
 		"iTime","iTimeDelta","iFrameRate","iFrame","iMouse","iDate","iResolution","iTickDelta","iTick","iPlayer",
-		"iPlayerCount","iNetRole","iEditor","iMouseDelta","iTickAlpha","iChannel0","iChannel1","iChannel2","iChannel3",
+		"iPlayerCount","iNetRole","iEditor","iLoadDone","iLoadTotal","iMouseDelta","iTickAlpha","iChannel0","iChannel1","iChannel2","iChannel3",
 		"iChannelTime","iChannelResolution","iSampleRate","Texture","DataTexture","OnStart","OnUpdate","OnFixedUpdate",
 		"OnDestroy","OnRenderPixel","OnUpAt","OnPhysicsStep","OnAudio","OnParticle","OnCollisionStart","OnCollisionStop","mainCompute","mainImage",
 		"OnPhysicsBody","PhysicsBodyBounds","ShouldDraw","TraceBounds","shared","sgBarrier","sgKernelCount","sgLocalIndex","sgGroupIndex","sgGroupSize","sgGroupCount",

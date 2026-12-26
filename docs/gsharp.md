@@ -796,7 +796,9 @@ its GLSL as a `[Glsl( "template" )]`, so the API is data and `gsc --api` prints 
   `IsResimulating`, `PredictedTicks`, `InputDelay`, `DesyncCount`, `Controls( ownerSlot )`; sessions: `Host()`,
   `Join( code )`, `JoinLan( i )`, `Leave()`, `State`, `RoomCode`, `JoinLink`, `LanCount`, `Lan( i )`.
   `OnPlayerJoined( int slot )` / `OnPlayerLeft( int slot )` run at the start of the tick the host stamped.
-  `Networking.IsHost/IsClient/IsActive` (s&box's names) still work; `Game.IsEditor`.
+  `Networking.IsHost/IsClient/IsActive` (s&box's names) still work; `Game.IsEditor`;
+  `Game.IsLoading`, `Game.LoadDone`, `Game.LoadTotal` (the programs a first load has created, of how many; both 0 once
+  everything runs; this machine's own, for a loading screen only).
 * Physics: `Rigidbody` (`SetTransform`, `SetVelocity`, `SetKinematicTarget`, `ApplyImpulse`, `Position`, `Velocity`,
   `Type`...), `Physics.RaycastAt/SphereCastAt( slot, ... )` + `Physics.Result( slot )` (queries are answered before the
   next tick), `PhysicsStep` in `OnPhysicsStep`: this body (`Velocity`, `AddForce`...) or any body as a force field

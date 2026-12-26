@@ -309,6 +309,8 @@ namespace Sandbox.Gpu
 		public static int iPlayerCount => default;
 		public static int iNetRole => default;
 		public static int iEditor => default;
+		public static float iLoadDone => default;
+		public static float iLoadTotal => default;
 		public static Vector2 iMouseDelta => default;
 		public static float iTickAlpha => default;
 		public static Vector3 iResolution => default;
