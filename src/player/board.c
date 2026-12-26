@@ -1,9 +1,12 @@
 /* board.c — a board of tasks in the game: what is in progress, what waits for the players' word, what is done.
  *
- * Two files on the host's PC, beside feedback.json, each written by one side only (so nobody writes over anybody):
+ * Three files on the host's PC, beside feedback.json, each written by one side only (so nobody writes over anybody):
  *   board.json    by whoever keeps the tasks: { "tasks": [ { "id", "title", "text", "who", "chat", "priority": "low|normal|high",
  *                 "state": "progress|review|done", "round": 1, "note": id of the feedback entry it came from, or null } ] }
  *   answers.json  by the game: { "answers": [ { "task", "round", "player", "verdict": "good|change", "text", "picture", "time" } ] }
+ *   removed.json  by the game: { "removed": [ "task", ... ] }: finished tasks somebody took off the board, for everybody and for good. (A file of its own:
+ *                 an older program writes answers.json anew and would lose a list in there.)
+ * A task in review that somebody found good, and nobody wants changed in this round, stands in the third column at once, before board.json says so.
  * One answer for each player and round of a task; whoever thinks again replaces their own. A task that comes back into review
  * after changes has the next round: the old answers stay on record, but both can answer anew.
  *
@@ -31,7 +34,7 @@
 #define TASKS 400
 #define ANSWERS 1200
 enum { PROGRESS, REVIEW, DONE };
-enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE };
+enum { M_ALL = 1, M_ANSWER, M_SHOT, M_ASK, M_PICTURE, M_REMOVE };
 typedef struct task { char id[48], title[160], text[1200], who[40], chat[24], note[72]; int state, prio, round; } task;
 typedef struct answer { char task[48], player[40], text[2400], picture[200], time[32]; int round; bool good; } answer;
 typedef struct area { RECT r; int what, n; } area;           /* what: 1 a card, 2 close, 3 back to the columns, 4 good, 5 needs changes, 6 send, 7 with a picture */
@@ -46,6 +49,8 @@ static struct {
     FILETIME stamp;
     task*    t; int tasks;
     answer*  a; int answers;
+    cJSON*   removed;                   /* host: the ids in removed.json, an array */
+    double   sure;                      /* "Remove all" was clicked once, then */
     int      open, scroll[3];           /* the task that is open, -1 none */
     bool     writing, with_shot, sent;
     wchar_t  draft[1200];               /* what was written for the task draft_of and not sent */
@@ -85,6 +90,8 @@ static int one_of(const char* s, const char* const* of, int n, int other) { for 
 static const char* const STATE[] = { "progress", "review", "done" };
 static const char* const PRIO[] = { "low", "normal", "high" };
 
+static bool gone(const char* id) { const cJSON* o; cJSON_ArrayForEach(o, B.removed) if (cJSON_IsString(o) && !strcmp(o->valuestring, id)) return true; return false; }
+
 static void take_tasks(const cJSON* list)
 {
     const cJSON* o;
@@ -104,7 +111,7 @@ static void take_tasks(const cJSON* list)
         text_of(o, "state", v, sizeof v); t->state = one_of(v, STATE, 3, PROGRESS);
         text_of(o, "priority", v, sizeof v); t->prio = one_of(v, PRIO, 3, 1);
         t->round = cJSON_IsNumber(r) ? r->valueint : 1;
-        if (!t->id[0] || !t->title[0]) continue;
+        if (!t->id[0] || !t->title[0] || gone(t->id)) continue;
         if (!strcmp(t->id, keep)) B.open = B.tasks;
         B.tasks++;
     }
@@ -126,6 +133,15 @@ static void take_answers(const cJSON* list)
         a->good = !strcmp(v, "good"); a->round = cJSON_IsNumber(r) ? r->valueint : 1;
         if (a->task[0]) B.answers++;
     }
+}
+
+/* the column a task stands in: found good by somebody and by nobody bad, it is finished, though board.json may not know yet */
+static int column(const task* t)
+{
+    int good = 0;
+    if (t->state != REVIEW) return t->state;
+    for (int i = 0; i < B.answers; i++) if (B.a[i].round == t->round && !strcmp(B.a[i].task, t->id)) { if (!B.a[i].good) return REVIEW; good++; }
+    return good ? DONE : REVIEW;
 }
 
 static cJSON* answers_json(void)
@@ -195,12 +211,22 @@ static void load_answers(void)
     free(s);
 }
 
+/* host (or alone): what was taken off the board */
+static void load_removed(void)
+{
+    cJSON* j = read_json(L"removed.json", "removed.json");
+    cJSON_Delete(B.removed);
+    B.removed = cJSON_DetachItemFromObjectCaseSensitive(j, "removed");
+    cJSON_Delete(j);
+}
+
 /* host (or alone): the files as they are now */
 static void load(void)
 {
     B.why[0] = 0;
     B.stuck = false;
     load_answers();
+    load_removed();
     cJSON* j = read_json(L"board.json", "board.json");
     if (j) take_tasks(cJSON_GetObjectItemCaseSensitive(j, "tasks"));
     else if (!B.why[0]) snprintf(B.why, sizeof B.why, "There are no tasks yet (board.json in the feedback folder).");
@@ -235,7 +261,9 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
         MultiByteToWideChar(CP_UTF8, 0, name, -1, file, 160);
         if (fb_write(file, shot, shot_len)) snprintf(a->picture, sizeof a->picture, "%s", name);
     }
-    cJSON* all = cJSON_CreateObject();
+    cJSON* all = read_json(L"answers.json", "answers.json");      /* (whatever else is in it stays) */
+    if (!cJSON_IsObject(all)) { cJSON_Delete(all); all = cJSON_CreateObject(); }
+    cJSON_DeleteItemFromObjectCaseSensitive(all, "answers");
     cJSON_AddItemToObject(all, "answers", answers_json());
     char* s = cJSON_Print(all);
     if (!s || !fb_write(L"answers.json", s, strlen(s))) snprintf(B.why, sizeof B.why, "answers.json can't be written.");
@@ -243,6 +271,50 @@ static void judge(const char* id, int round, uint32_t slot, bool good, const cha
     cJSON_Delete(all);
     tell(-1);
     if (B.w) InvalidateRect(B.w, NULL, FALSE);
+}
+
+/* host: these finished tasks (an array of ids) go, for everybody and for good */
+static void take_off(const cJSON* ids)
+{
+    const cJSON* o;
+    bool any = false;
+    B.why[0] = 0;
+    load_removed();                     /* (another copy of the game may have written since) */
+    if (B.why[0]) return;
+    if (!cJSON_IsArray(B.removed)) { cJSON_Delete(B.removed); B.removed = cJSON_CreateArray(); }
+    cJSON_ArrayForEach(o, ids) {
+        if (!cJSON_IsString(o) || gone(o->valuestring)) continue;
+        for (int i = 0; i < B.tasks; i++) if (!strcmp(B.t[i].id, o->valuestring) && column(&B.t[i]) == DONE) { cJSON_AddItemToArray(B.removed, cJSON_CreateString(o->valuestring)); any = true; break; }
+    }
+    if (any) {
+        cJSON* all = cJSON_CreateObject();
+        cJSON_AddItemReferenceToObject(all, "removed", B.removed);
+        char* s = cJSON_Print(all);
+        if (!s || !fb_write(L"removed.json", s, strlen(s))) snprintf(B.why, sizeof B.why, "removed.json can't be written: the tasks will be back.");
+        free(s);
+        cJSON_Delete(all);
+        int n = 0;
+        char open[48] = "";
+        if (B.open >= 0 && B.open < B.tasks) snprintf(open, sizeof open, "%s", B.t[B.open].id);
+        B.open = -1;
+        for (int i = 0; i < B.tasks; i++) if (!gone(B.t[i].id)) { if (!strcmp(B.t[i].id, open)) B.open = n; if (n != i) B.t[n] = B.t[i]; n++; }
+        B.tasks = n;
+    }
+    tell(-1);
+    if (B.w) InvalidateRect(B.w, NULL, FALSE);
+}
+
+/* anybody: the finished task n goes, -1 all of them */
+static void remove_tasks(int n)
+{
+    cJSON* ids = cJSON_CreateArray();
+    for (int i = 0; i < B.tasks; i++) if ((n < 0 || i == n) && column(&B.t[i]) == DONE) cJSON_AddItemToArray(ids, cJSON_CreateString(B.t[i].id));
+    if (role(NULL) == 2) {
+        char* s = cJSON_PrintUnformatted(ids);
+        if (s) post(0, M_REMOVE, s, strlen(s) + 1, NULL, 0);
+        free(s);
+    } else take_off(ids);
+    cJSON_Delete(ids);
 }
 
 /* ------------------------------------------------------------------ pictures */
@@ -335,11 +407,11 @@ static void paint(HWND h, HDC to)
     }
     if (B.open < 0 || B.open >= B.tasks) {
         /* three columns */
-        static const char* const HEAD[3] = { "In progress", "In review", "Done" };
+        static const char* const HEAD[3] = { "In progress", "In review", "Finished" };
         int w = (c.right - 2 * m - 2 * U(22)) / 3;
         for (int k = 0; k < 3; k++) {
             int x = m + k * (w + U(22)), n = 0, high = U(86), y = top + U(50) - B.scroll[k], end = c.bottom - m;
-            for (int i = 0; i < B.tasks; i++) n += B.t[i].state == k;
+            for (int i = 0; i < B.tasks; i++) n += column(&B.t[i]) == k;
             char head[80];
             snprintf(head, sizeof head, "%s  %d", HEAD[k], n);
             int most = n * (high + U(10)) - (end - top - U(50));
@@ -349,18 +421,23 @@ static void paint(HWND h, HDC to)
             SelectClipRgn(dc, clip);
             for (int i = 0; i < B.tasks; i++) {
                 const task* t = &B.t[i];
-                if (t->state != k) continue;
+                if (column(t) != k) continue;
                 RECT r = box(x + U(10), y, w - U(20), high);
                 y += high + U(10);
                 if (r.bottom < top + U(46) || r.top > end) continue;
-                bool hot = B.hot == 1000 + i;
+                bool hot = B.hot == 1000 + i || k == DONE && B.hot == 8000 + i;
                 fill(dc, r, hot ? RGB(36, 54, 70) : RGB(22, 38, 52));
                 fill(dc, box(r.left, r.top, U(5), high), t->prio == 2 ? GOLD : t->prio == 1 ? RGB(80, 100, 116) : RGB(44, 58, 70));
+                RECT seen, part = { x, top + U(46), x + w, end }, off = box(r.right - U(106), r.top + U(46), U(94), U(30));
+                if (k == DONE) {
+                    say(dc, 0, B.hot == 8000 + i ? TURN : DIM, off, "Remove", DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                    if (IntersectRect(&seen, &off, &part)) spot(seen, 8, i);
+                }
                 say(dc, 1, INK, box(r.left + U(18), r.top + U(10), w - U(48), U(32)), t->title, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
                 char line[260], *e = line;
                 e += snprintf(e, 120, "%s%s%s%s", t->who[0] ? "asked by " : "", t->who, t->chat[0] ? ", made by " : "", t->chat);
                 if (t->prio == 2) snprintf(e, 40, ", high priority");
-                int wide = w - U(48);
+                int wide = w - U(48) - (k == DONE ? U(100) : 0);
                 if (k == REVIEW) {
                     int right = r.right - U(12);
                     for (int a = B.answers - 1; a >= 0; a--) if (!strcmp(B.a[a].task, t->id) && B.a[a].round == t->round) {
@@ -378,13 +455,17 @@ static void paint(HWND h, HDC to)
                     wide = right - r.left - U(24);
                 }
                 say(dc, 0, DIM, box(r.left + U(18), r.top + U(48), wide, U(28)), line, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                RECT seen;
-                RECT part = { x, top + U(46), x + w, end };
                 if (IntersectRect(&seen, &r, &part)) spot(seen, 1, i);
             }
             SelectClipRgn(dc, NULL);
             DeleteObject(clip);
             say(dc, 2, k == REVIEW ? GOLD : INK, box(x + U(16), top + U(6), w - U(32), U(38)), head, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            if (k == DONE && n) {
+                bool ask = B.sure && now_s() - B.sure < 5;
+                RECT all = box(x + w - U(216), top + U(6), U(200), U(38));
+                say(dc, 0, ask || B.hot == 9000 ? TURN : DIM, all, ask ? "Click again: remove all" : "Remove all", DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                spot(all, 9, 0);
+            }
         }
         if (B.why[0] || !B.tasks) say(dc, 0, B.why[0] ? TURN : DIM, box(m, c.bottom - U(30), c.right - 2 * m, U(26)), B.why[0] ? B.why : "Asking the host for the tasks...", DT_LEFT | DT_SINGLELINE);
     } else {
@@ -538,7 +619,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         for (int i = 0; i < B.areas; i++) {
             if (!PtInRect(&B.area[i].r, p)) continue;
             int what = B.area[i].what, n = B.area[i].n;
-            if (what == 1) open_task(n); else if (what == 2) closing(); else if (what == 3) open_task(-1); else if (what == 4) my_word(true);
+            if (what == 9) { if (B.sure && now_s() - B.sure < 5) { B.sure = 0; remove_tasks(-1); } else B.sure = now_s(); InvalidateRect(h, NULL, FALSE); break; }
+            B.sure = 0;
+            if (what == 8) remove_tasks(n); else if (what == 1) open_task(n); else if (what == 2) closing(); else if (what == 3) open_task(-1); else if (what == 4) my_word(true);
             else if (what == 5) write_field(true); else if (what == 6) my_word(false); else if (what == 7) B.with_shot = !B.with_shot;
             InvalidateRect(h, NULL, FALSE);
             break;
@@ -598,7 +681,7 @@ void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
             /* opened: the picture first, before the window lies over it */
             free(B.shot);
             B.shot = fb_shot(view, width, height, &B.shot_len);
-            B.looked = 0; B.sent = false; B.why[0] = 0;
+            B.looked = 0; B.sent = false; B.why[0] = 0; B.sure = 0;
             memset(&B.stamp, 0, sizeof B.stamp);
         }
     }
@@ -637,6 +720,10 @@ void bd_message(sg_game* game, uint32_t from, const uint8_t* m, uint32_t len)
         shot[from].p = malloc(k); shot[from].n = shot[from].p ? k : 0;
         snprintf(shot[from].task, sizeof shot[from].task, "%s", s);
         if (shot[from].p) memcpy(shot[from].p, z + 1, k);
+    } else if (r == 1 && m[1] == M_REMOVE && !s[n - 1]) {
+        cJSON* j = cJSON_Parse(s);
+        take_off(j);
+        cJSON_Delete(j);
     } else if (r == 1 && m[1] == M_ANSWER && !s[n - 1]) {
         cJSON* j = cJSON_Parse(s);
         char id[48], text[2400];
@@ -664,6 +751,7 @@ void bd_frame(sg_game* game, HWND hwnd)
         int r = role(NULL);
         bool first = B.looked == 0;
         B.looked = t;
+        if (B.sure && t - B.sure > 5) { B.sure = 0; if (B.w) InvalidateRect(B.w, NULL, FALSE); }      /* (nobody clicked again) */
         if (r != 2) {
             /* the tasks may change while one looks */
             FILETIME now = fb_when(L"board.json");

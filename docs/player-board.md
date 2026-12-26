@@ -6,7 +6,7 @@ game's texts are fixed when it is compiled, a board's aren't.
 
 ## The files
 
-Both lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SGPU_FEEDBACK_DIR` for tests). Each has one writer only.
+They lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SGPU_FEEDBACK_DIR` for tests). Each has one writer only.
 
 `board.json`, by whoever keeps the tasks. It is read when the board opens and again whenever it changes while it is open:
 
@@ -21,6 +21,16 @@ Both lie in the feedback folder of the host's PC (`docs/player-feedback.md`; `SG
 
 One answer for each player and round: whoever thinks again replaces their own. **When a task goes back into review after changes, raise `round`**: the
 old answers stay and are shown as such, and everybody can answer anew. A file that can't be read is kept as `answers unreadable <time>.json`.
+
+A task in review that somebody found good in this round, and nobody wants changed, stands under "Finished" at once, without waiting for `board.json`.
+
+`removed.json`, by the game too:
+
+    { "removed": [ "t1", "t7" ] }
+
+Finished tasks somebody took off the board ("Remove" on the task, "Remove all" at the head of the column, with a second click): gone for everybody, at
+once and for good, whatever `board.json` says. Whoever keeps the tasks may leave them out; nothing else is deleted anywhere. It is a file of its own, for
+an older program writes `answers.json` anew and would lose a list in there. What else stands in `answers.json` beside `answers` stays there.
 
 ## What the game does
 
