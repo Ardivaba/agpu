@@ -24,6 +24,20 @@ old answers stay and are shown as such, and everybody can answer anew. A file th
 
 A task in review that somebody found good in this round, and nobody wants changed, stands under "Finished" at once, without waiting for `board.json`.
 
+`questions.json`, by whoever keeps the tasks: what the players shall decide. While any is open, a row over the columns shows the first three (those one hasn't answered first) and a way to all of them:
+
+    { "questions": [ { "id": "q1", "title": "...", "text": "...", "options": [ { "id": "a", "text": "...", "more": "a line about it" } ], "best": "a or null",
+                       "picture": "file or null", "state": "open|closed", "decided": "what came of it, or null" } ] }
+
+At most 60 questions of up to 6 options. `best` is marked "suggested". A closed one goes under "Decided" on the page with all of them.
+
+`replies.json`, by the game:
+
+    { "replies": [ { "question": "q1", "player": "...", "option": "a or null", "text": "...", "time": "..." } ] }
+
+One reply a player and question, an option, words, or both; a later one takes its place, and picking the same option once more takes it back. Everybody sees everybody's. A file that can't be read is kept as
+`replies unreadable <time>.json`.
+
 `removed.json`, by the game too:
 
     { "removed": [ "t1", "t7" ] }
