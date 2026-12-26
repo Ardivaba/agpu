@@ -8,7 +8,8 @@
  *             Several a frame when they don't fit one; only the first carries acks (nack 0 in the others).
  *   2 PING    u8 type · u8 0 · u16 0 · u32 client ms                                   (client → host, every 100 ms)
  *   3 PONG    u8 type · u8 0 · u16 0 · u32 echoed ms · u32 host frontier tick          (host → client)
- *   4 HASHES  u8 type · u8 n · u16 0 · n × (u32 tick · u32 lo · u32 hi)                 (host → clients, newest settled)
+ *   4 HASHES  u8 type · u8 n · u16 forced · n × (u32 tick · u32 lo · u32 hi)            (host → clients, newest settled; forced: the
+ *             FORCED messages this client was sent before: it compares nothing until it has heard them all)
  *   5 FRAG    u8 type · u8 0 · u16 seat · u32 tick · u16 index · u16 count · data      (an input bigger than a datagram:
  *             its pieces, sent like INPUTS blocks (unacknowledged ticks, oldest first, again every frame until acked);
  *             the acks still ride INPUTS packets with no blocks)
