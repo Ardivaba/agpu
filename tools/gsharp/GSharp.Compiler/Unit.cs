@@ -1510,6 +1510,83 @@ sealed class Unit
 		return f;
 	}
 
+	readonly Dictionary<(FuncKey, int), string> _textPlaces = new();
+
+	/// <summary>
+	/// Where function <paramref name="f"/> writes the joined texts nested <paramref name="depth"/> deep: a shared variable
+	/// and what appends to it (FuncEmitter.TextJoined says why). _0 empties it, _B begins with a text, _L adds up to 16
+	/// characters of a literal, _A a text, _I an integer, _X a fixed-point number (as sgTextFixedEx_ in sgpu_ui.glsl).
+	/// </summary>
+	public string TextPlace( Func f, int depth )
+	{
+		if ( _textPlaces.TryGetValue( (f.Key, depth), out var p ) ) return p;
+		p = UniqueName( $"{Name}_text{_textPlaces.Count}" );
+		_textPlaces[(f.Key, depth)] = p;
+		Helper( p, new[]
+		{
+			$"SgText {p};",
+			$"bool {p}_0() {{ {p}.len = 0u; {p}.c = uvec4[8](uvec4(0u), uvec4(0u), uvec4(0u), uvec4(0u), uvec4(0u), uvec4(0u), uvec4(0u), uvec4(0u)); return true; }}",
+			$"bool {p}_B(SgText a) {{ {p} = a; return true; }}",
+			$"bool {p}_L(uint n, uvec4 w)",
+			"{",
+			$"    uint L = {p}.len, s = (L & 3u) * 8u, d = L >> 2u, before = 0u;",
+			"    for (uint k = 0u; k < 5u; k++) {",
+			"        uint now = k < 4u ? w[k & 3u] : 0u, v = (now << s) | (s != 0u ? before >> (32u - s) : 0u);",
+			$"        if (d + k < 32u) {p}.c[(d + k) >> 2u][(d + k) & 3u] |= v;",
+			"        before = now;",
+			"    }",
+			$"    {p}.len = min(L + n, SG_TEXT_MAX);",
+			"    return true;",
+			"}",
+			$"bool {p}_A(SgText b)",
+			"{",
+			$"    uint L = {p}.len, n = min(b.len, SG_TEXT_MAX - L), s = (L & 3u) * 8u, d = L >> 2u;",
+			"    for (uint w = 0u; w < (n + 3u) >> 2u; w++) {",
+			"        uint v = b.c[w >> 2u][w & 3u];",
+			"        if (w * 4u + 4u > n) v &= 0xFFFFFFFFu >> ((w * 4u + 4u - n) * 8u);",
+			$"        {p}.c[(d + w) >> 2u][(d + w) & 3u] |= v << s;",
+			$"        if (s != 0u && d + w + 1u < 32u) {p}.c[(d + w + 1u) >> 2u][(d + w + 1u) & 3u] |= v >> (32u - s);",
+			"    }",
+			$"    {p}.len = L + n;",
+			"    return true;",
+			"}",
+			$"void {p}_P(uint ch)",
+			"{",
+			$"    uint i = {p}.len;",
+			"    if (i >= SG_TEXT_MAX) return;",
+			$"    {p}.c[i >> 4u][(i >> 2u) & 3u] |= (ch & 0xFFu) << ((i & 3u) * 8u);",
+			$"    {p}.len = i + 1u;",
+			"}",
+			$"void {p}_U(uint v, int least, uint sep)",
+			"{",
+			"    int digits = 1;",
+			"    for (uint x = v / 10u; x > 0u; x /= 10u) digits++;",
+			"    digits = max(digits, min(least, 10));",
+			"    for (int d = digits - 1; d >= 0; d--) {",
+			"        uint p = 1u;",
+			"        for (int k = 0; k < d; k++) p *= 10u;",
+			$"        {p}_P(48u + (v / p) % 10u);",
+			$"        if (sep != 0u && d > 0 && d % 3 == 0) {p}_P(sep);",
+			"    }",
+			"}",
+			$"bool {p}_I(int v, int least, uint sep) {{ if (v < 0) {p}_P(45u); {p}_U(v < 0 ? uint(-(v + 1)) + 1u : uint(v), least, sep); return true; }}",
+			$"bool {p}_X(float v, int decimals, uint sep)",
+			"{",
+			$"    if (isnan(v)) return {p}_L(3u, uvec4(0x4e614eu, 0u, 0u, 0u));",
+			"    decimals = clamp(decimals, 0, 6);",
+			"    float scale = 1.0;",
+			"    for (int k = 0; k < decimals; k++) scale *= 10.0;",
+			"    float a = min(abs(v), 4.0e9), whole = floor(a), part = floor((a - whole) * scale + 0.5);",
+			"    if (part >= scale) { whole += 1.0; part = 0.0; }",
+			$"    if (v < 0.0 && (whole > 0.0 || part > 0.0)) {p}_P(45u);",
+			$"    {p}_U(uint(whole), 1, sep);",
+			$"    if (decimals > 0) {{ {p}_P(46u); {p}_U(uint(part), decimals, 0u); }}",
+			"    return true;",
+			"}",
+		} );
+		return p;
+	}
+
 	public bool HasHelper( string name ) => _funcs.ContainsKey( HelperKey( name ) );
 
 	/// <summary>Specialized clones' parameter bindings by FuncKey.Variant (FuncEmitter.Hoist.cs).</summary>

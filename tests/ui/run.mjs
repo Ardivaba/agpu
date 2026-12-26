@@ -208,8 +208,8 @@ console.log(`ui: examples/ui-kit at ${W}x${H}`);
   const gout = (g.stdout || "") + (g.stderr || "");
   fs.writeFileSync(path.join(dir, "Good.out.txt"), gout);
   check("compiler: strings, interpolation and formats compile", g.status === 0 && !/error/.test(gout), gout.split("\n").find(l => /error/.test(l)));
-  check("compiler: {T:F1} -> sgTextFixed(T, 1), {x:D3} -> sgTextIntPad, {T:P0} -> sgTextPercent",
-    /sgTextFixed\(T, 1\)/.test(gout) && /sgTextIntPad\(int\(T\), 3\)/.test(gout) && /sgTextPercent\(T, 0\)/.test(gout));
+  check("compiler: pieces are appended in place: {T:F1} -> _X(T, 1, ..), {x:D3} -> _I(x, 3, ..), {T:P0} -> _A(sgTextPercent)",
+    /_text\d+_X\(T, 1, 0u\)/.test(gout) && /_text\d+_I\(int\(T\), 3, 0u\)/.test(gout) && /_text\d+_A\(sgTextPercent\(T, 0\)\)/.test(gout));
 }
 
 console.log(failed ? `ui: ${failed} FAILED` : "ui: all passed");
