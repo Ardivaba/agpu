@@ -531,6 +531,7 @@ typedef struct pipe_queue {
        job first (cheap types go live first), and pending_poll copies finished pipelines out until all are done */
     bool          detached;
     bool          progressive;        /* the pick order of this batch */
+    volatile double hold;             /* tests: no program before this many seconds (SGPU_PROGRESSIVE_HOLD_MS: a slow driver) */
     double        t0;
 } pipe_queue;
 
@@ -638,6 +639,7 @@ static DWORD WINAPI pipe_worker(void* arg)
         pipe_job* j = q->pending[best];
         q->pending[best] = q->pending[--q->pending_count];
         ReleaseSRWLockExclusive(&q->lock);
+        while (q->progressive && sg_time_seconds() - q->t0 < q->hold) Sleep(10);
         pipe_job_run(q->ctx, j);
         AcquireSRWLockExclusive(&q->lock);
         j->done = true;
@@ -689,6 +691,8 @@ static void pipe_queue_begin(sg_context* ctx, bool progressive)
     g_pipe_queue.pending_count = 0;
     g_pipe_queue.closing = false;
     g_pipe_queue.progressive = progressive;
+    const char* hold = getenv("SGPU_PROGRESSIVE_HOLD_MS");
+    g_pipe_queue.hold = progressive && hold ? atof(hold) / 1000.0 : 0;
 }
 
 /* Closes the queue without waiting: the workers go on creating the queued pipelines (pipe_queue_detached_poll reads
@@ -726,6 +730,7 @@ static void pipe_queue_detached_finish(void)
 {
     pipe_queue* q = &g_pipe_queue;
     if (!q->detached) return;
+    q->hold = 0;
     for (uint32_t i = 0; i < q->threads_n; i++) { WaitForSingleObject(q->threads[i], INFINITE); CloseHandle(q->threads[i]); }
     q->threads_n = 0;
     const char* trace = getenv("SGPU_COMPILE_TRACE");

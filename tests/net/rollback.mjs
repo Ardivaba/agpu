@@ -42,18 +42,28 @@ if (process.argv.includes("--engine")) {
   const clientIn = keys([[10, 39, 1], [70, 39, 0], [90, 39, 1], [95, 39, 0], [160, 37, 1], [260, 37, 0], [270, 39, 1], [330, 39, 0]]);
   const port = String(27600 + Math.floor(Math.random() * 300));
   const common = ["--headless", "--realtime", "--width", "64", "--height", "64"];
-  const run = (args, extra) => new Promise((resolve) => {
+  const run = (args, extra, most = 30000) => new Promise((resolve) => {
     const p = spawn(player, [project, ...common, ...args], { env: { ...env, ...extra } });
     let out = "";
     p.stdout.on("data", (d) => out += d);
     p.stderr.on("data", (d) => out += d);
-    const t = setTimeout(() => p.kill(), 30000);
+    const t = setTimeout(() => p.kill(), most);
     p.on("close", (code) => { clearTimeout(t); resolve({ code, out }); });
   });
   console.log("\n== engine: host + client sgpu-players in rollback mode (40+-5 ms, 5% loss)");
   const host = run(["--frames", "420", "--host", port, "--input", hostIn], {});
   await new Promise((r) => setTimeout(r, 1000));
   const client = run(["--frames", "360", "--join", "127.0.0.1:" + port, "--input", clientIn], { SGPU_ROLLBACK_PERTURB: "200:1:777" });
+  // a guest and a host whose programs come late (a driver that takes minutes), beside the first pair
+  const late = (n, held, frames) => {
+    const slow = { SGPU_PROGRESSIVE: "1", SGPU_PROGRESSIVE_HOLD_MS: String(held.ms) }, at = String(+port + n);
+    const first = run(["--frames", String(frames.host), "--host", at, "--input", hostIn], held.who === "host" ? slow : {}, 90000);
+    const second = new Promise((r) => setTimeout(r, 1000)).then(() =>
+      run(["--frames", String(frames.guest), "--join", "127.0.0.1:" + at, "--input", clientIn], held.who === "guest" ? slow : {}, 90000));
+    return Promise.all([first, second]);
+  };
+  const lateGuest = late(300, { who: "guest", ms: 34000 }, { host: 2760, guest: 2460 });   // (30 s was once the longest it waited)
+  const lateHost = late(301, { who: "host", ms: 8000 }, { host: 1200, guest: 1080 });
   const [h, c] = await Promise.all([host, client]);
   const report = (o) => { const m = /SGPU_ROLLBACK (\{.*\})/.exec(o.out); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
   const hr = report(h), cr = report(c);
@@ -71,6 +81,21 @@ if (process.argv.includes("--engine")) {
     const d = cr.desync.find((x) => x.detail) || {};
     console.log(`  diagnosis: ${d.detail || "(none)"}`);
     check(/state word [01]:/.test(d.detail || ""), "the desync report names the state words the perturbation changed (word 1, folded into word 0)");
+  }
+  for (const [name, pair, line] of [["guest", await lateGuest, "connecting when all of the game runs"], ["host", await lateHost, "the game has loaded, others can join"]]) {
+    console.log(`\n== engine: a ${name} whose programs come late`);
+    const good = ok, r = report(pair[1]);
+    ok = true;
+    check(!!r, "the guest printed a rollback report");
+    if (r) {
+      const R = r.rollback;
+      console.log(`  guest: tick ${R.tick} hash checks ${R.hash_checks} mismatches ${R.hash_mismatches} corrections ${R.corrections}`);
+      check(pair[name === "guest" ? 1 : 0].out.includes(line), `it said "${line}"`);
+      check(R.synchronized && R.hash_checks > 100, "the guest played with the host once both were ready");
+      check(R.hash_mismatches === 0, "and never stood still between corrections");
+    }
+    if (!ok) console.log("--- host\n" + pair[0].out.slice(-3000) + "\n--- guest\n" + pair[1].out.slice(-3000));
+    ok = ok && good;
   }
   if (!ok) { console.log("--- host\n" + h.out.slice(-3000) + "\n--- client\n" + c.out.slice(-3000)); }
 }

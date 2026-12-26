@@ -617,7 +617,9 @@ scene (OnStart again).
   progressive load. A failed pipeline leaves its type dead; once the load is done a synchronous reload reports the
   diagnostics as before (and keeps the live types on failure). Hot reloads and lazy reloads wait for the load.
   `SGPU_PROGRESSIVE=1` on (headless too), `=0` off; unset: on with a window, off headless (tests and `--edit-at`
-  recordings load synchronously and deterministically). `SGPU_COMPILE_TRACE=1` prints `[compile] progressive: N
+  recordings load synchronously and deterministically). `SGPU_PROGRESSIVE_HOLD_MS=N`: no program before N ms, a slow
+  driver for tests. In a rollback game nobody joins meanwhile: a guest connects, and a host answers, only once all of
+  it runs (src/net/net_module.c). `SGPU_COMPILE_TRACE=1` prints `[compile] progressive: N
   pipeline(s) queued`, `[compile] live: T (k program(s)) at X ms` and `[compile] progressive: n of m types live in X ms`.
 * **Compile only what the scene uses** (`comp_file.lazy_skip`, `scene_used_types`, `lazy_check`, `lazy_reload`): a type's
   per-type programs compile only when the scene has an instance of it (enabled or not); shared programs compile as

@@ -112,6 +112,7 @@ typedef struct net_state {
     int       rejoin;
     double    retry_in;
     double    load_wait;            /* client: seconds the join has waited for the game's load */
+    int       host_loads;           /* host with rollback: nobody comes in before all of the game runs here */
     int       was_connected;        /* client: reconnects don't wait for loads (the game already runs) */
     uint32_t  attempts;
     uint32_t  last_reason;
@@ -890,13 +891,27 @@ static void net_update(sg_game* game, void* state, double dt)
     ring_seal(s, s->upload);
     if (!s->net && s->rejoin && s->role == SG_NETC_ROLE_CLIENT) {
         s->retry_in -= dt;
-        /* (re)connect only once the game has loaded; after 30 s of loading anyway */
-        int loading = !s->was_connected && sg_game_loading(game, NULL, NULL) && s->load_wait < 30.0;
-        if (loading) s->load_wait += dt;
+        /* (re)connect only once the game has loaded; after 30 s of loading anyway. With rollback never before: a type
+           whose programs are still being created doesn't run (comp_module.c, progressive first load), so this machine
+           would stand still between the host's corrections, for minutes where the driver is slow */
+        uint32_t done = 0, total = 0;
+        int loading = !s->was_connected && sg_game_loading(game, &done, &total) && (s->load_wait < 30.0 || rbm_active(game));
+        if (loading) {
+            if (s->load_wait < 30.0 && s->load_wait + dt >= 30.0)
+                sg_log(sg_game_context(game), SG_LOG_INFO, "net: still loading (%u of %u programs), connecting when all of the game runs", done, total);
+            s->load_wait += dt;
+        }
         if (s->retry_in <= 0 && !loading && client_connect(s) != SG_OK) { s->retry_in = 2.0; s->attempts++; }
         if (!s->net) return;
     }
     if (!s->net) return;
+    if (s->host_loads && !sg_game_loading(game, NULL, NULL)) {
+        s->host_loads = 0;
+        if (s->role == SG_NETC_ROLE_HOST) {
+            sg_netc_set_open(s->net, 1);
+            sg_log(sg_game_context(game), SG_LOG_INFO, "net: the game has loaded, others can join");
+        }
+    }
     sg_netc_poll(s->net, &g_callbacks, s);
 
     if (s->role == SG_NETC_ROLE_CLIENT) {
@@ -1035,6 +1050,8 @@ static sg_result hook_host(sg_game* game, uint16_t port)
     s->role = SG_NETC_ROLE_HOST;
     if (s->foreign) sg_netc_set_foreign(s->net, foreign_datagram, s);
     apply_sim_env(s);
+    s->host_loads = rbm_active(game) && sg_game_loading(game, NULL, NULL);
+    sg_netc_set_open(s->net, !s->host_loads);
     if (rbm_active(game)) rbm_session_start(game, s->net, SG_NETC_ROLE_HOST, 0);
     s->snap_acc = 1e9;   /* first snapshot right away */
     sg_game_set_net_status(game, SG_NETC_ROLE_HOST, 1, 0, 0);

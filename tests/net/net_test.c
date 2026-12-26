@@ -644,6 +644,48 @@ static void test_stalls(void)
     sg_netc_destroy(host.net);
 }
 
+/* A host whose game still loads lets nobody in: a newcomer gets no answer, tries again after its timeout, and is in as
+   soon as the host opens. Who is in already stays in when it closes. */
+static void test_closed(void)
+{
+    printf("a closed host: no answer, then in at once; who is in stays in\n");
+    rec host, a, b;
+    memset(&host, 0, sizeof host); memset(&a, 0, sizeof a); memset(&b, 0, sizeof b);
+    host.label = "host"; a.label = "early"; b.label = "late";
+    sg_netc_config hc = base_config();
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    sg_netc_set_open(host.net, 0);
+    host.polling = a.polling = b.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    cc.timeout_ms = 1000;
+    CHECK(sg_netc_join(&cc, addr, 0, &a.net) == SG_OK, "join");
+    rec* two[2] = { &host, &a };
+    double t0 = now_ms();
+    while (!a.disconnected && now_ms() - t0 < 3000) { poll_all(two, 2); Sleep(1); }
+    CHECK(!a.connected && a.disc_reason == SG_NETC_REASON_CONNECT_TIMEOUT, "no answer from a closed host (connected %d, reason %u)", a.connected, a.disc_reason);
+    sg_netc_destroy(a.net);                                /* what net_module's retry does */
+    a.net = NULL; a.disconnected = 0;
+    cc.timeout_ms = 5000;
+    CHECK(sg_netc_join(&cc, addr, 0, &a.net) == SG_OK, "join again");
+    pump(two, 2, 500);
+    CHECK(!a.connected, "still closed");
+    sg_netc_set_open(host.net, 1);
+    t0 = now_ms();
+    CHECK(pump_until(two, 2, 2000, all_connected), "in once the host is open");
+    double took = now_ms() - t0;
+    sg_netc_set_open(host.net, 0);
+    CHECK(sg_netc_join(&cc, addr, 0, &b.net) == SG_OK, "another");
+    rec* three[3] = { &host, &a, &b };
+    pump(three, 3, 700);
+    CHECK(a.connected && !a.disconnected && !b.connected, "closed again: the first stays, nobody new");
+    printf("  ok (in %.0f ms after it opened)\n", took);
+    sg_netc_destroy(b.net);
+    sg_netc_destroy(a.net);
+    sg_netc_destroy(host.net);
+}
+
 /* A client stuck for 3 s (twice the timeout: a load, a long re-simulation) stays in: its keepalive thread keeps telling
    the host it's alive. The same for a stuck host. */
 static void test_keepalive(void)
@@ -1111,6 +1153,7 @@ int main(int argc, char** argv)
     test_codes_lan();
     test_session();
     test_shutdown_and_ipv6();
+    test_closed();
     test_stalls();
     test_datagrams_beside_snapshots();
     unsetenv("SGPU_NET_NO_KEEPALIVE");

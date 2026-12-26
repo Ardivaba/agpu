@@ -291,6 +291,7 @@ struct sg_netc {
        every peer on a UDP transport when nothing was polled for 400 ms, so peers don't time us out. Native only. */
     struct netc_ka* ka;
     double   last_unknown_notice;         /* host: rate limit of DISCONNECTs to stale sessions */
+    int      closed;                      /* host: newcomers get no answer (sg_netc_set_open) */
 };
 
 /* ------------------------------------------------------------------ raw send (+ simulation) */
@@ -1456,6 +1457,7 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
         if (old->nonce == nonce) { send_welcome(n, old); return; }  /* WELCOME was lost */
         host_drop(n, old->slot, SG_NETC_REASON_REPLACED);            /* same endpoint, new session */
     }
+    if (n->closed) { NDBG("host: closed, no answer"); return; }
     if (hash != n->cfg.content_hash) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_CONTENT); return; }
     if (isz != n->cfg.input_size) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_INPUT); return; }
     char name[SG_NETC_NAME_MAX];
@@ -1583,6 +1585,8 @@ static int udp_tp(const sg_netc* n, uint32_t tp)
 }
 
 void sg_netc_set_foreign(sg_netc* n, sg_netc_foreign_fn fn, void* user) { if (n) { n->foreign = fn; n->foreign_user = user; } }
+void sg_netc_set_open(sg_netc* n, int open) { if (n) n->closed = !open; }
+
 void sg_netc_set_content_hash(sg_netc* n, uint64_t hash) { if (n) n->cfg.content_hash = hash; }
 
 int sg_netc_foreign_send(sg_netc* n, const sg_net_addr* to, const void* bytes, uint32_t len)
