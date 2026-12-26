@@ -125,6 +125,9 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 for (const d of Object.values(D)) fs.mkdirSync(d, { recursive: true });
 copy(PLAYER, playerOut);
 copy(RUNTIME, path.join(D.lib, path.basename(RUNTIME)));
+// Steam (sgpu.net.steam): Valve's library next to the runtime, which loads it from there
+const STEAM = path.join(path.dirname(RUNTIME), "steam_api64.dll");
+if (PLATFORM === "windows" && projectJson.sgpu?.net?.steam) { if (fs.existsSync(STEAM)) copy(STEAM, path.join(D.lib, "steam_api64.dll")); else fail(`the project plays through Steam (sgpu.net.steam), but ${STEAM} is missing`); }
 const notes = [];
 if (PLATFORM === "macos") {
   // MoltenVK: $SGPU_MOLTENVK, next to the runtime, Homebrew

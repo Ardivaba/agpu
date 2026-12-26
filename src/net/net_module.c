@@ -920,6 +920,8 @@ static sg_result hook_join(sg_game* game, const char* address, uint16_t port)
     if (!address || !address[0] || strlen(address) >= sizeof s->join_addr) return sg_fail(SG_ERROR_INVALID_ARG, "net: bad host address");
 #if !defined(SGPU_WEB)   /* a room on the developer's signalling server: WebRTC through it (net_session.c) */
     { int net_session_join_server(sg_game*, const char*); if (net_session_join_server(game, address)) return SG_OK; }
+    /* a code may be a room on Steam, a friend's room always is */
+    { int net_session_join_steam(sg_game*, const char*); if (net_session_join_steam(game, address)) return SG_OK; }
 #endif
     s->rejoin = 0;
     net_stop(s);

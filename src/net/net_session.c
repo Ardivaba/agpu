@@ -17,6 +17,7 @@
 #include "net/net_ws.h"
 #include "net/net_wsc.h"
 #include "net/net_config.h"
+#include "net/net_steam.h"
 #include "net/rollback_module.h"
 #include "game/module.h"
 #include "core/core.h"
@@ -119,6 +120,9 @@ typedef struct sess {
     sg_netc*     last_try;
     uint32_t     attempts;   /* sim_used: sg_net_set_sim was called (else SGPU_NET_SIM_* env stays in charge) */
     double       clock;
+    /* Steam (net_steam.c) */
+    sg_netc*     steam_netc;           /* host: the endpoint that has its transport */
+    struct { int active, plain; char text[96], code[16]; } st;   /* joiner: a code being looked up; plain: not there, take it as an address */
     int          platform_set;         /* sg_net_set_platform */
     uint32_t     platform;
 } sess;
@@ -199,6 +203,8 @@ static void teardown(sess* s)
     s->rv_bound = NULL;
     s->hrelay_netc = NULL;
     s->public_addr[0] = 0;
+    if (s->steam_netc) sg_net_steam_unhost();
+    s->steam_netc = NULL;
     memset(s->punches, 0, sizeof s->punches);
     if (s->lan) sg_net_lan_set_announce(s->lan, NULL);
     if (s->lan && !s->lan_listen) { sg_net_lan_close(s->lan); s->lan = NULL; }
@@ -228,6 +234,32 @@ static void announce(sess* s, sg_netc* n)
     a.flags = s->ws ? 1 : 0;
     a.content_hash = s->content_hash;
     sg_net_lan_set_announce(s->lan, &a);
+}
+
+/* the room as a Steam lobby, and its transport on the endpoint (whenever Steam turns up) */
+static void host_steam(sess* s, sg_netc* n)
+{
+    if (!s->cfg.steam_app || !sg_net_steam_open(s->cfg.steam_app)) return;
+    if (s->steam_netc != n) {
+        sg_net_transport t;
+        sg_net_steam_transport(&t);
+        if (sg_netc_add_transport(n, &t) != SG_OK) return;
+        s->steam_netc = n;
+    }
+    sg_net_steam_room r;
+    memset(&r, 0, sizeof r);
+    const char* nm = s->room_name[0] ? s->room_name : sg_game_net_name(s->game);
+    snprintf(r.name, sizeof r.name, "%s", nm && nm[0] ? nm : "game");
+    snprintf(r.code, sizeof r.code, "%s", s->code);
+    sg_netc_stats st;
+    st.size = sizeof st;
+    sg_netc_stats_get(n, &st);
+    r.content_hash = s->content_hash;
+    r.players = st.player_count;
+    r.max_players = sg_netc_max_players(n);
+    r.room_state = s->room_state;
+    r.platform = net_session_platform(s->game);
+    sg_net_steam_host(&r, (s->room_flags & SG_NET_ROOM_PRIVATE) != 0);
 }
 
 static void host_attach(sess* s, sg_netc* n)
@@ -910,6 +942,69 @@ static void jn_update(sess* s)
     }
 }
 
+/* ------------------------------------------------------------------ joining through Steam */
+
+static void st_join(sess* s, uint64_t host)
+{
+    sg_net_transport t;
+    sg_net_addr a;
+    sg_net_steam_transport(&t);
+    sg_net_steam_addr(host, &a);
+    s->st.active = 0;
+    sg_net_steam_expect(host);
+    net_module_join_via(s->game, &t, &a);
+}
+
+/* net_module.c hook_join: 1 = taken care of here. "steam:<id>" is a friend's room; a code is looked up on Steam first,
+   and is the host's address on this network if nobody there has it. */
+int net_session_join_steam(sg_game* game, const char* text)
+{
+    sess* s = get(game);
+    if (!s || !text || !s->cfg.steam_app || s->st.plain) return 0;
+    int direct = !strncmp(text, "steam:", 6);
+    char ip[16], code[16] = "";
+    uint16_t port = 0;
+    if (!direct && (!sg_net_code_decode(text, ip, &port) || !sg_net_code_encode(ip, port, code))) return 0;
+    if (!sg_net_steam_open(s->cfg.steam_app)) return 0;
+    sg_net_leave(game);
+    if (direct) { st_join(s, strtoull(text + 6, NULL, 10)); return 1; }
+    snprintf(s->st.text, sizeof s->st.text, "%s", text);
+    snprintf(s->st.code, sizeof s->st.code, "%s", code);
+    s->st.active = 1;
+    sg_net_steam_find(code, s->content_hash);
+    sg_game_set_net_status(game, SG_NETC_ROLE_CLIENT, 1, 0, 0);
+    sg_log(sg_game_context(game), SG_LOG_INFO, "net: looking for room %s on Steam", code);
+    return 1;
+}
+
+static void st_update(sess* s)
+{
+    if (!s->cfg.steam_app) return;
+    sg_net_steam_poll();
+    uint64_t friend_host = sg_net_steam_invited();
+    if (friend_host) {
+        char t[40];
+        snprintf(t, sizeof t, "steam:%llu", (unsigned long long)friend_host);
+        sg_net_join(s->game, t, 0);
+        return;
+    }
+    if (!s->st.active) return;
+    if (sg_game_net_role(s->game) == 0) { s->st.active = 0; return; }   /* left while looking */
+    sg_net_steam_room r;
+    int f = sg_net_steam_found(&r);
+    if (f > 0) {
+        if (r.content_hash != s->content_hash) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: room %s runs another version of the game", s->st.code);
+        sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s found on Steam (%s)", s->st.code, r.name);
+        st_join(s, r.host);
+    } else if (f < 0) {
+        sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s is not on Steam, trying this network", s->st.code);
+        s->st.active = 0;
+        s->st.plain = 1;
+        sg_net_join(s->game, s->st.text, 0);
+        s->st.plain = 0;
+    }
+}
+
 static void sess_update(sg_game* game, void* state, double dt)
 {
     sess* s = (sess*)state;
@@ -928,6 +1023,9 @@ static void sess_update(sg_game* game, void* state, double dt)
     if (n && s->sim_dirty && s->sim_used) apply_sims(s, n);
     s->sim_dirty = 0;
     jn_update(s);
+    st_update(s);
+    n = net_module_netc(game);
+    role = sg_game_net_role(game);
     /* status */
     int st = SG_NET_STATE_OFFLINE;
     if (role == SG_NETC_ROLE_HOST && n) st = SG_NET_STATE_CONNECTED;
@@ -963,6 +1061,7 @@ static void sess_update(sg_game* game, void* state, double dt)
     if (n && s->role == SG_NETC_ROLE_HOST) {
         host_update(s);
         host_rv_update(s, n);
+        host_steam(s, n);
         announce(s, n);
     }
     if (s->lan && sg_net_lan_poll(s->lan) && s->lan_listen) push(s, SG_NET_EV_LAN_CHANGED, 0, 0);
@@ -1091,10 +1190,34 @@ SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t ma
 #else
     sess* s = get(game);
     if (!s) return 0;
-    if (!s->lan) { s->lan = sg_net_lan_open(); if (!s->lan) return 0; }
-    if (!s->lan_listen) { s->lan_listen = 1; sg_net_lan_query(s->lan); }
-    sg_net_lan_poll(s->lan);
-    return out && max ? sg_net_lan_games(s->lan, out, max, s->content_hash) : 0;
+    if (!s->lan) s->lan = sg_net_lan_open();
+    uint32_t n = 0;
+    if (s->lan) {
+        if (!s->lan_listen) { s->lan_listen = 1; sg_net_lan_query(s->lan); }
+        sg_net_lan_poll(s->lan);
+        if (out && max) n = sg_net_lan_games(s->lan, out, max, s->content_hash);
+    }
+    /* friends who host through Steam, wherever they are (one on this network is listed already) */
+    if (s->cfg.steam_app && out && sg_net_steam_open(s->cfg.steam_app)) {
+        sg_net_steam_room r[16];
+        uint32_t k = sg_net_steam_friends(r, 16);
+        for (uint32_t i = 0; i < k && n < max; i++) {
+            int there = 0;
+            for (uint32_t j = 0; j < n; j++) there |= !strcmp(out[j].code, r[i].code);
+            if (there) continue;
+            sg_net_lan_game* g = &out[n++];
+            memset(g, 0, sizeof *g);
+            snprintf(g->name, sizeof g->name, "%s", r[i].name);
+            snprintf(g->address, sizeof g->address, "steam:%llu", (unsigned long long)r[i].host);
+            snprintf(g->code, sizeof g->code, "%s", r[i].code);
+            g->players = r[i].players;
+            g->max_players = r[i].max_players;
+            g->room_state = r[i].room_state;
+            g->platform = r[i].platform;
+            g->same_game = r[i].content_hash == s->content_hash;
+        }
+    }
+    return n;
 #endif
 }
 
