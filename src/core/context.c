@@ -80,6 +80,11 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverity
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) level = SG_LOG_ERROR;
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) level = SG_LOG_WARN;
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) level = SG_LOG_DEBUG;
+    /* The loader complains about whatever is wrong on this PC, such as the entry of a removed overlay whose file is gone: worth
+       a line, but no mistake of ours, and nothing a test should fail for. */
+    if (level == SG_LOG_ERROR && !(types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) && data &&
+        ((data->pMessageIdName && strcmp(data->pMessageIdName, "Loader Message") == 0) || (data->pMessage && strncmp(data->pMessage, "loader_", 7) == 0)))
+        level = SG_LOG_WARN;
     if (level == SG_LOG_ERROR && ctx->core) ctx->core->validation_errors++;
     sg_log(ctx, level, "vulkan%s: %s", (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ? " validation" : "",
            data && data->pMessage ? data->pMessage : "(null)");
