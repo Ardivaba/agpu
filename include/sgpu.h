@@ -378,6 +378,7 @@ typedef struct sg_net_player_info {
     uint32_t transport;             /* SG_NET_PATH_*: how this peer reaches the host (host: per client; client: own path) */
     uint32_t rtt_ms;
     char     name[32];
+    char     address[64];           /* host: where this client comes from, "" over Steam or a relay; client: "" */
 } sg_net_player_info;
 SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out);
 
@@ -398,10 +399,20 @@ typedef struct sg_net_lan_game {
     uint32_t platform;              /* the host's SG_NET_PLATFORM_* */
     uint32_t same_game;             /* 1 = same project content (joinable) */
     uint32_t age_ms;                /* since its last announce */
-} sg_net_lan_game;
+} sg_net_lan_game;                   /* a friend (sg_net_set_friends) who doesn't answer: max_players 0 */
 /* Games announced on the LAN in the last 3 s (listening starts with the first call). Returns how many were written.
    On the web: always 0 (browsers can't broadcast). */
 SG_API uint32_t  sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t max);
+/* Whom this player has played with, newest first (the host application keeps it): they come first in sg_net_lan_list, by the
+   name given here, also when they don't answer (max_players 0). While nothing is hosted or joined their PCs are asked
+   directly once a second, so a friend on another network (Tailscale) is found, too. At most 8. address: "100.64.0.2:27015". */
+typedef struct sg_net_friend { char name[32]; char address[64]; } sg_net_friend;
+SG_API void      sg_net_set_friends(sg_game* game, const sg_net_friend* friends, uint32_t count);
+/* A number of this PC's own, kept by the host application (0: none). A host then has one seat for all programs of this PC:
+   who comes last gets it, and the one before is told so (Failed, SG_NETC_REASON_REPLACED) and stops trying. */
+SG_API void      sg_net_set_machine(sg_game* game, uint32_t number);
+/* How long the next joins keep trying, in seconds (0 = forever): instead of sgpu.net.joinWait, for one asked for by the player. */
+SG_API void      sg_net_set_join_wait(sg_game* game, double seconds);
 
 /* Network conditions this endpoint simulates on what it sends. client: slot 0 (to the host); host: slot >= 1 = the link
    to that client, -1 = every link. NULL = off. Kept across reconnects. */

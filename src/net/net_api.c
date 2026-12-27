@@ -13,6 +13,7 @@
  */
 #include "game/module.h"
 #include "net/net_config.h"
+#include "net/net.h"
 #include "net/net_qr.h"
 
 #include <stdio.h>
@@ -36,6 +37,9 @@ typedef struct netapi_state {
     sg_game*      game;
     sg_net_config cfg;
     bool          lan;              /* the game asked for the LAN list (RefreshLan / JoinLan / QuickMatch): keep listening */
+    /* the last lists the screens were given: a press on one of its lines comes a few frames later, and the list may be another one by then */
+    struct { uint32_t n; char address[NET_UI_LAN_MAX][64]; } shown[8];
+    uint32_t      shown_at;
 } netapi_state;
 
 static uint32_t project_max_players(sg_game* game)
@@ -91,6 +95,20 @@ static void unpack_code(uint32_t lo, uint32_t hi, uint32_t len, char* out /* >= 
     out[len] = 0;
 }
 
+/* SG_NETC_REASON_* as GPU#'s NetFailReason */
+static uint32_t fail_reason(uint32_t r)
+{
+    switch (r) {
+    case SG_NETC_REASON_REJECT_FULL: return 1;
+    case SG_NETC_REASON_REJECT_VERSION: case SG_NETC_REASON_REJECT_CONTENT: case SG_NETC_REASON_REJECT_INPUT: return 2;
+    case SG_NETC_REASON_LEFT: case SG_NETC_REASON_HOST_SHUTDOWN: return 4;
+    case SG_NETC_REASON_TIMEOUT: case SG_NETC_REASON_CONNECT_TIMEOUT: return 5;
+    case SG_NETC_REASON_KICKED: return 6;
+    case SG_NETC_REASON_REPLACED: return 8;
+    default: return 0;
+    }
+}
+
 void sg_net_ui_fill(sg_game* game, uint32_t* w, uint32_t n)
 {
     if (!w || n < NET_UI_HEADER) return;
@@ -111,7 +129,7 @@ void sg_net_ui_fill(sg_game* game, uint32_t* w, uint32_t n)
     sg_net_info info = { .size = sizeof info };
     if (sg_net_get_info(game, &info) == SG_OK) {
         w[0] = (uint32_t)info.state;
-        w[1] = info.reason;
+        w[1] = fail_reason(info.reason);
         w[2] = (uint32_t)info.role;
         w[3] = info.local_slot;
         pack_code(info.code, &w[6], &w[7]);
@@ -149,6 +167,11 @@ void sg_net_ui_fill(sg_game* game, uint32_t* w, uint32_t n)
     sg_net_lan_game lan[NET_UI_LAN_MAX];
     uint32_t count = st && st->lan ? sg_net_lan_list(game, lan, NET_UI_LAN_MAX) : 0;   /* (the first call starts listening) */
     w[9] = count;
+    if (st) {
+        uint32_t k = ++st->shown_at & 7u;
+        st->shown[k].n = count;
+        for (uint32_t i = 0; i < count; i++) memcpy(st->shown[k].address[i], lan[i].address, sizeof lan[i].address);
+    }
     for (uint32_t i = 0; i < count; i++) {
         uint32_t* r = w + w[11] + i * NET_UI_ROW;
         r[0] = lan[i].players;
@@ -210,9 +233,10 @@ static void on_events(sg_game* game, void* state, const sg_event* ev, uint32_t c
             break;
         }
         case EV_JOIN_LAN: {
-            sg_net_lan_game lan[NET_UI_LAN_MAX];
-            uint32_t n = sg_net_lan_list(game, lan, NET_UI_LAN_MAX);
-            if (e->a < n) sg_net_join(game, lan[e->a].address, 0);
+            /* (three frames ago is what somebody saw when they pressed) */
+            uint32_t k = (st->shown_at - 3u) & 7u;
+            if (e->a >= st->shown[k].n) k = st->shown_at & 7u;
+            if (e->a < st->shown[k].n) sg_net_join(game, st->shown[k].address[e->a], 0);
             break;
         }
         case EV_REFRESH_LAN: { sg_net_lan_game one; sg_net_lan_list(game, &one, 1); break; }   /* (listening starts with the first call) */

@@ -1548,6 +1548,8 @@ static bool configure(const char* project, bool workshop, bool headless)
 /* the start before was a new one because it was turned away: not again and again */
 static bool just_did(void) { const char* v = getenv("SGPU_SHARE_ANEW"); return v && GetTickCount64() - strtoull(v, NULL, 10) < 120000; }
 
+bool sh_anew(void) { return just_did(); }
+
 /* The first word with the host. When everybody starts anew, a guest may be up before the host's old program is gone: that one would give the files of before and
  * then cut the line. So a guest waits for the list that was announced, or for any at all once the host was silent for a moment (its old program is gone). */
 static int greet_anew(fetch* f)
@@ -1928,7 +1930,10 @@ bool sh_frame(sg_game* game)
         char address[64];
         if (H.said_anew > 0 && G.address[0]) { guest_stop(true); return start_anew(G.address, 0); }
         if (!g_workshop && InterlockedExchange(&G.outdated, 0) && update_program(G.newer)) { guest_stop(true); return true; }
-        if (!g_workshop && i.state != SG_NET_STATE_CONNECTED && sg_net_turned_away(game, address, sizeof address) && address[0] && !just_did()) {
+        static double since;
+        bool away = !g_workshop && i.state != SG_NET_STATE_CONNECTED && sg_net_turned_away(game, address, sizeof address) && address[0] && !just_did();
+        if (!away) since = 0; else if (since <= 0) since = t;
+        if (away && t - since > (g_headless ? 0 : 1.5)) {      /* (a moment to read why the window goes) */
             /* another version. The start looks after the files */
             say("[info] files: the host has another version: starting anew to get it\n");
             guest_stop(true);

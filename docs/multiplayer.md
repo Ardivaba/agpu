@@ -426,6 +426,21 @@ then `SG_NET_EV_FAILED` arrives. A peer that stops polling for a while (a long l
 own silence, and a client the host already dropped is told at once and rejoins.
 <!-- /transport -->
 
+### Whom one has played with, and one hero for each PC
+
+* **Friends** (`src/player/meet.c`, Windows player): a guest remembers its host and a host its guests, by name and address, in `friends.txt` beside the saves. They stand
+  first in `Network.Lan`, or after everybody who answers when they don't (`MaxPlayers` 0). While nothing is hosted or joined their PCs are asked directly once a second, so a
+  friend who is reached over Tailscale is found as well. Another host application gives them with `sg_net_set_friends`.
+* **One hero for each PC**: `sg_net_set_machine` with a number the host application keeps (`machine.txt`). A host has one seat for all programs with that number: who joins last
+  gets it and goes on with the same hero, the older one gets `NetState.Failed` with `NetFailReason.Replaced` and stops trying.
+* **One window for each PC**: a second start of the same game brings the first window to the front and ends. The same game is the same save folder; `SGPU_MANY=1` lets several
+  through.
+* **A start by hand** (no `--host`, no `--join`, not started anew by itself, and the last one didn't break off) opens and joins nothing. Key 239 is down then: the game may ask
+  what the player wants. A game that broke off while others were in it is open again at the next start, so they find their way back.
+* A join the player asks for in such a start is given up after 20 seconds (`sg_net_set_join_wait`), or after four when the host turns it away: `State` is `Failed` until something
+  new is begun, and `FailReason` says why.
+* `"sgpu": { "splash": "game" }`: the small window "Loading" stays over the game's until the game sends event 1119 (it shows something itself), with how many programs are ready.
+
 ### Files for the others
 
 Only equal versions play together: project.json, the starting scene and all of `Code/` are compared when somebody joins

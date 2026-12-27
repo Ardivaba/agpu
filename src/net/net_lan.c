@@ -5,7 +5,8 @@
  *
  * Announce  'SGLA' · u8 version 1 · u8 platform · u16 game port · u16 players · u16 max players · u8 room state ·
  *           u8 flags (1 = browsers can join) · u64 content hash · u8 name length · name · u8 code length · code
- * Query     'SGLQ' · u8 version 1
+ * Query     'SGLQ' · u8 version 1. Whoever asks gets the announce at their own address as well for five seconds: a friend on another
+ *           network (Tailscale) hears no broadcast
  * The announce's source IP + its game port is the address to join.
  *
  * Apple (macOS, iOS): the same games are also published and browsed over Bonjour (DNS-SD "_sgpu._udp", TXT keys
@@ -59,6 +60,10 @@ struct sg_net_lan {
     int          changed;
     uint32_t     me;                     /* this machine's LAN IPv4 (refreshed every 10 s) */
     double       me_at;
+    uint32_t     friends[8], friend_count;   /* asked directly */
+    int          asking;
+    double       last_ask;
+    struct { sg_net_addr at; double until; } asker[8];   /* who has asked lately */
     sg_net_mdns* mdns;                   /* our own mDNS (non-Apple, or SGPU_NET_LAN_MDNS=1) */
 #if defined(LAN_BONJOUR)
     DNSServiceRef bj_reg, bj_browse;
@@ -128,6 +133,8 @@ static void send_announce(sg_net_lan* l)
     size_t cl = strlen(a->code); if (cl > 15) cl = 15;
     b[n++] = (uint8_t)cl; memcpy(b + n, a->code, cl); n += (uint32_t)cl;
     broadcast(l, b, n);
+    double now = lan_now();
+    for (int i = 0; i < 8; i++) if (l->asker[i].until > now) sg_net_udp_send(l->udp, &l->asker[i].at, b, n);
     l->last_announce = lan_now();
 }
 
@@ -196,7 +203,18 @@ static int lan_filter(void* user, const sg_net_addr* from, const uint8_t* d, uin
 {
     sg_net_lan* l = (sg_net_lan*)user;
     if (n >= 5 && memcmp(d, "SGLA", 4) == 0) on_announce(l, from, d, n);
-    else if (n >= 5 && memcmp(d, "SGLQ", 4) == 0) { if (l->announcing) l->query_pending = 1; }
+    else if (n >= 5 && memcmp(d, "SGLQ", 4) == 0 && l->announcing) {
+        double now = lan_now();
+        int k = 0, known = 0;
+        for (int i = 0; i < 8; i++) {
+            if (l->asker[i].until > now && sg_net_addr_equal(&l->asker[i].at, from)) { k = i; known = 1; break; }
+            if (l->asker[i].until < l->asker[k].until) k = i;
+        }
+        l->asker[k].at = *from;
+        l->asker[k].until = now + 5000.0;
+        /* (once a second is enough for whoever keeps asking) */
+        if (!known) l->query_pending = 1;
+    }
     return 1;
 }
 
@@ -487,6 +505,15 @@ void sg_net_lan_query(sg_net_lan* l)
     l->last_query = lan_now();
 }
 
+void sg_net_lan_set_friends(sg_net_lan* l, const uint32_t* ip, uint32_t n)
+{
+    if (!l) return;
+    l->friend_count = n < 8 ? n : 8;
+    memcpy(l->friends, ip, l->friend_count * sizeof *ip);
+}
+
+void sg_net_lan_ask_friends(sg_net_lan* l, int asking) { if (l) l->asking = asking; }
+
 int sg_net_lan_poll(sg_net_lan* l)
 {
     if (!l) return 0;
@@ -494,6 +521,15 @@ int sg_net_lan_poll(sg_net_lan* l)
     sg_net_addr from;
     while (l->udp && sg_net_udp_recv(l->udp, &from, buf, sizeof buf) >= 0) { }   /* the filter takes everything */
     double now = lan_now();
+    if (l->udp && l->asking && l->friend_count && now - l->last_ask >= 1000.0) {
+        static const uint8_t q[5] = { 'S', 'G', 'L', 'Q', 1 };
+        l->last_ask = now;
+        for (uint32_t i = 0; i < l->friend_count; i++) {
+            sg_net_addr a;
+            sg_net_addr_from_ipv4(l->friends[i], SG_NET_LAN_PORT, &a);
+            sg_net_udp_send(l->udp, &a, q, sizeof q);
+        }
+    }
     if (l->announcing && (l->query_pending || now - l->last_announce >= 1000.0)) {
         l->query_pending = 0;
         if (l->udp) send_announce(l);

@@ -1602,6 +1602,14 @@ void sg_netc_set_open(sg_netc* n, int open) { if (n) n->closed = !open; }
 
 void sg_netc_set_content_hash(sg_netc* n, uint64_t hash) { if (n) n->cfg.content_hash = hash; }
 
+int sg_netc_player_address(const sg_netc* n, uint32_t slot, char* out, size_t cap)
+{
+    if (cap) out[0] = 0;
+    if (!n || !slot || slot >= n->cap || !n->peers[slot].active || !udp_tp(n, n->peers[slot].tp)) return 0;
+    sg_net_addr_string(&n->peers[slot].addr, out, cap);
+    return 1;
+}
+
 int sg_netc_foreign_send(sg_netc* n, const sg_net_addr* to, const void* bytes, uint32_t len)
 {
     if (!n || !to || len > NETC_MTU) return -1;

@@ -60,6 +60,7 @@ typedef struct server_join {
 
 uint64_t net_content_hash(sg_game* game);      /* net_module.c */
 void net_join_address(sg_game* game, char* out, size_t cap);
+uint32_t net_module_last_reason(sg_game* game);
 
 typedef struct sess {
     sg_game*     game;
@@ -118,7 +119,9 @@ typedef struct sess {
         char room[8];
     } pj;
     /* joining: how long to keep trying (sgpu.net.joinWait / SGPU_NET_JOIN_WAIT seconds; 0 = until it works) */
-    double       join_wait, connecting_since;
+    double       join_wait, connecting_since, turned_away;
+    sg_net_friend friends[8];                 /* whom this player has played with (sg_net_set_friends) */
+    uint32_t     friend_count;
     sg_netc*     last_try;
     uint32_t     attempts;   /* sim_used: sg_net_set_sim was called (else SGPU_NET_SIM_* env stays in charge) */
     double       clock;
@@ -1027,6 +1030,7 @@ static void sess_update(sg_game* game, void* state, double dt)
     role = sg_game_net_role(game);
     /* status */
     int st = SG_NET_STATE_OFFLINE;
+    uint32_t why = net_module_last_reason(game);
     if (role == SG_NETC_ROLE_HOST && n) st = SG_NET_STATE_CONNECTED;
     else if (role == SG_NETC_ROLE_CLIENT) {
         if (n && sg_netc_state(n) == SG_NETC_STATE_CONNECTED) st = SG_NET_STATE_CONNECTED;
@@ -1035,11 +1039,16 @@ static void sess_update(sg_game* game, void* state, double dt)
     /* joining keeps trying (the host may still be loading, or not started yet): an event per attempt, and a limit only
        when the project asks for one */
     if (st == SG_NET_STATE_CONNECTING) {
-        if (s->connecting_since <= 0) { s->connecting_since = s->clock; s->attempts = 0; }
+        if (s->connecting_since <= 0) { s->connecting_since = s->clock; s->attempts = 0; s->reason = 0; }
         if (n && n != s->last_try) { s->last_try = n; if (++s->attempts > 1) push(s, SG_NET_EV_CONNECTING, s->attempts, 0); }
-        if (s->join_wait > 0 && s->clock - s->connecting_since > s->join_wait) {
-            sg_log(sg_game_context(game), SG_LOG_WARN, "net: no host after %.0f s (%u attempts), giving up", s->join_wait, s->attempts);
-            s->reason = SG_NETC_REASON_CONNECT_TIMEOUT;
+        /* turned away: a full game stays full for a while, and another version doesn't become the same by asking (whoever can fetch the
+           host's files does so within these four seconds: sg_net_turned_away) */
+        int away = why == SG_NETC_REASON_REJECT_FULL || why == SG_NETC_REASON_REJECT_CONTENT || why == SG_NETC_REASON_REJECT_INPUT || why == SG_NETC_REASON_REJECT_VERSION;
+        if (!away) s->turned_away = 0; else if (s->turned_away <= 0) s->turned_away = s->clock;
+        if (away) s->reason = why;                          /* a screen may say so while it goes on */
+        if (s->join_wait > 0 && (s->clock - s->connecting_since > s->join_wait || (away && s->clock - s->turned_away > 4.0))) {
+            sg_log(sg_game_context(game), SG_LOG_WARN, "net: no host after %.0f s (%u attempts, reason %u), giving up", s->clock - s->connecting_since, s->attempts, why);
+            s->reason = away ? why : SG_NETC_REASON_CONNECT_TIMEOUT;
             sg_net_leave(game);
             jn_reset(&s->jn);
             s->jn.active = 0;
@@ -1048,7 +1057,15 @@ static void sess_update(sg_game* game, void* state, double dt)
             s->connecting_since = 0;
             return;
         }
-    } else s->connecting_since = 0;
+    } else { s->connecting_since = 0; s->turned_away = 0; }
+    /* pushed out by another window of the same player */
+    if (st == SG_NET_STATE_OFFLINE && why == SG_NETC_REASON_REPLACED && (s->state == SG_NET_STATE_CONNECTED || s->state == SG_NET_STATE_CONNECTING)) {
+        s->reason = why;
+        push(s, SG_NET_EV_FAILED, why, 0);
+        s->state = SG_NET_STATE_FAILED;
+    }
+    /* what failed stays so until something new is begun: a screen has to be able to read it */
+    if (st == SG_NET_STATE_OFFLINE && s->state == SG_NET_STATE_FAILED) st = SG_NET_STATE_FAILED;
     if (st != s->state) {
         if (st == SG_NET_STATE_CONNECTING) push(s, SG_NET_EV_CONNECTING, 0, 0);
         else if (st == SG_NET_STATE_CONNECTED && role == SG_NETC_ROLE_CLIENT) push(s, SG_NET_EV_CONNECTED, sg_netc_local_slot(n), sg_netc_player_path(n, 0));
@@ -1192,12 +1209,70 @@ SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_pla
         st.size = sizeof st;
         if (host ? (slot && sg_netc_peer_stats(n, slot, &st) == SG_OK) : (slot == 0 && sg_netc_peer_stats(n, 0, &st) == SG_OK)) p.rtt_ms = st.rtt_ms;
         snprintf(p.name, sizeof p.name, "%s", name);
+        if (host && slot) sg_netc_player_address(n, slot, p.address, sizeof p.address);
     }
     /* offline: nobody is connected, but this player has a name */
     if (!n && slot == 0) { const char* mine = net_session_name(game, 0); if (mine) snprintf(p.name, sizeof p.name, "%s", mine); }
     rbm_replay_player_info(game, slot, &p);   /* a rollback replay: the recorded session's roster */
     memcpy(out, &p, size);
     return SG_OK;
+}
+
+#if !defined(SGPU_WEB)
+/* "100.64.0.2:27015" -> its number in host order, 0 = something else ("steam:...", a name) */
+static uint32_t ip_of(const char* address)
+{
+    unsigned v[4], port = 0;
+    char more = 0;
+    int k = sscanf(address, "%u.%u.%u.%u:%u%c", &v[0], &v[1], &v[2], &v[3], &port, &more);
+    if (k < 4 || k > 5 || v[0] > 255 || v[1] > 255 || v[2] > 255 || v[3] > 255) return 0;
+    return v[0] << 24 | v[1] << 16 | v[2] << 8 | v[3];
+}
+
+static void friends_known(sess* s)
+{
+    uint32_t ip[8], n = 0;
+    for (uint32_t i = 0; i < s->friend_count; i++) { uint32_t v = ip_of(s->friends[i].address); if (v) ip[n++] = v; }
+    sg_net_lan_set_friends(s->lan, ip, n);
+}
+
+/* those one has played with come first, in their order; who doesn't answer has no seats */
+static uint32_t friends_first(sess* s, sg_net_lan_game* out, uint32_t n, uint32_t max)
+{
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < s->friend_count && at < max; i++) {
+        uint32_t ip = ip_of(s->friends[i].address), k = at;
+        for (; k < n; k++) if (ip && ip_of(out[k].address) == ip) break;
+        sg_net_lan_game g;
+        if (k < n) { g = out[k]; memmove(out + at + 1, out + at, (k - at) * sizeof *out); }
+        else {
+            memset(&g, 0, sizeof g);
+            snprintf(g.name, sizeof g.name, "%s", s->friends[i].name);
+            snprintf(g.address, sizeof g.address, "%s", s->friends[i].address);
+            if (n < max) n++;
+            memmove(out + at + 1, out + at, (n - at - 1) * sizeof *out);
+        }
+        out[at++] = g;
+    }
+    return n;
+}
+#endif
+
+SG_API void sg_net_set_friends(sg_game* game, const sg_net_friend* friends, uint32_t count)
+{
+    sess* s = get(game);
+    if (!s || (count && !friends)) return;
+    s->friend_count = count < 8 ? count : 8;
+    memcpy(s->friends, friends, s->friend_count * sizeof *friends);
+#if !defined(SGPU_WEB)
+    if (s->lan) friends_known(s);
+#endif
+}
+
+SG_API void sg_net_set_join_wait(sg_game* game, double seconds)
+{
+    sess* s = get(game);
+    if (s) s->join_wait = seconds > 0 ? seconds : 0;
 }
 
 SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t max)
@@ -1211,19 +1286,21 @@ SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t ma
     if (!s->lan) s->lan = sg_net_lan_open();
     uint32_t n = 0;
     if (s->lan) {
-        if (!s->lan_listen) { s->lan_listen = 1; sg_net_lan_query(s->lan); }
+        if (!s->lan_listen) { s->lan_listen = 1; sg_net_lan_query(s->lan); friends_known(s); }
+        sg_net_lan_ask_friends(s->lan, sg_game_net_role(game) == 0);
         sg_net_lan_poll(s->lan);
         if (out && max) n = sg_net_lan_games(s->lan, out, max, net_content_hash(s->game));
     }
+    if (out && max) n = friends_first(s, out, n, max);
     /* friends who host through Steam, wherever they are (one on this network is listed already) */
     if (s->cfg.steam_app && out && sg_net_steam_open(s->cfg.steam_app)) {
         sg_net_steam_room r[16];
         uint32_t k = sg_net_steam_friends(r, 16);
         for (uint32_t i = 0; i < k && n < max; i++) {
-            int there = 0;
-            for (uint32_t j = 0; j < n; j++) there |= !strcmp(out[j].code, r[i].code);
+            int there = 0, known = -1;
+            for (uint32_t j = 0; j < n; j++) { there |= !strcmp(out[j].code, r[i].code); if (!out[j].max_players && !strcmp(out[j].name, r[i].name)) known = (int)j; }
             if (there) continue;
-            sg_net_lan_game* g = &out[n++];
+            sg_net_lan_game* g = &out[known >= 0 ? (uint32_t)known : n++];      /* (somebody one has played with, found this way) */
             memset(g, 0, sizeof *g);
             snprintf(g->name, sizeof g->name, "%s", r[i].name);
             snprintf(g->address, sizeof g->address, "steam:%llu", (unsigned long long)r[i].host);
@@ -1234,6 +1311,14 @@ SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t ma
             g->platform = r[i].platform;
             g->same_game = r[i].content_hash == net_content_hash(s->game);
         }
+    }
+    /* who answers first, in this order; friends who aren't there after them */
+    for (uint32_t i = 1; out && i < n; i++) {
+        if (!out[i].max_players) continue;
+        sg_net_lan_game g = out[i];
+        uint32_t k = i;
+        for (; k && !out[k - 1].max_players; k--) out[k] = out[k - 1];
+        out[k] = g;
     }
     return n;
 #endif

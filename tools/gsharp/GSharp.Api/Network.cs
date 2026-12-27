@@ -93,7 +93,7 @@ namespace Sandbox.Gpu
 	public enum NetState { Offline = 0, Connecting = 1, Connected = 2, Failed = 3 }
 
 	/// <summary>Why the last session failed or ended.</summary>
-	public enum NetFailReason { None = 0, Full = 1, Version = 2, NotFound = 3, HostLeft = 4, Timeout = 5, Kicked = 6, Refused = 7 }
+	public enum NetFailReason { None = 0, Full = 1, Version = 2, NotFound = 3, HostLeft = 4, Timeout = 5, Kicked = 6, Refused = 7, /* the same player came in with another window */ Replaced = 8 }
 
 	/// <summary>What a room tells LAN lists and joiners.</summary>
 	public enum RoomState { Lobby = 0, Match = 1, Closed = 2 }
@@ -128,6 +128,7 @@ namespace Sandbox.Gpu
 	{
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetLanName({this})" )] public string Name => null;
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetLanPlayers({this})" )] public int Players => 0;
+		/// <summary>0: somebody one has played with, who doesn't answer now.</summary>
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetLanMaxPlayers({this})" )] public int MaxPlayers => 0;
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetLanPlatform({this})" )] public NetPlatform Platform => default;
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetLanState({this})" )] public RoomState State => default;

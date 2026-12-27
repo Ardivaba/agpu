@@ -25,4 +25,7 @@ void sh_event(const sg_event* e);
 int sh_sign(const char* file);
 int sh_verify(const char* file);
 
+/* this program was started by another one of the same game, which ends just now */
+bool sh_anew(void);
+
 #endif

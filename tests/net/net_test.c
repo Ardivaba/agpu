@@ -1076,6 +1076,7 @@ static int tp_client(uint16_t port)
 /* ------------------------------------------------------------------ join codes + LAN discovery */
 
 #include "net_lan.h"
+#include "net_udp.h"
 
 static void test_codes_lan(void)
 {
@@ -1126,6 +1127,22 @@ static void test_codes_lan(void)
         if (!strcmp(g[i].name, "beta")) beta = !g[i].same_game && g[i].players == 3 && g[i].room_state == 1;
     }
     CHECK(alpha && beta, "listener saw %u games (alpha %d, beta %d)", n, alpha, beta);
+    /* whoever asks hears it at their own address, too: broadcast doesn't reach a friend on another network */
+    sg_net_udp* asker = NULL;
+    int heard = 0;
+    if (sg_net_udp_open(NULL, 0, 4, &asker) == SG_OK) {
+        sg_net_addr to, from;
+        uint8_t q[5] = { 'S', 'G', 'L', 'Q', 1 }, b[256];
+        sg_net_addr_from_ipv4(0x7F000001u, SG_NET_LAN_PORT, &to);
+        for (double e2 = now_ms() + 3000, ask = 0; now_ms() < e2 && !heard;) {
+            if (now_ms() > ask) { sg_net_udp_send(asker, &to, q, sizeof q); ask = now_ms() + 100; }
+            sg_net_lan_poll(h1); sg_net_lan_poll(h2);
+            for (int k; (k = sg_net_udp_recv(asker, &from, b, sizeof b)) >= 0;) heard |= k > 25 && !memcmp(b, "SGLA", 4);
+            Sleep(5);
+        }
+        sg_net_udp_close(asker);
+    }
+    CHECK(heard, "a host answers whoever asks directly");
     printf("  codes ok, LAN: %u games seen (%s)\n", n, n ? g[0].address : "-");
     sg_net_lan_close(h1); sg_net_lan_close(h2); sg_net_lan_close(l);
 #if defined(__APPLE__)

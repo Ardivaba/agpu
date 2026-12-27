@@ -61,6 +61,7 @@
 #include "pointers.h"
 #include "share.h"
 #include "signals.h"
+#include "meet.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -239,6 +240,10 @@ static HWND volatile g_splash;
 static HANDLE g_splash_thread;
 static ULONGLONG g_splash_t0;
 static wchar_t g_splash_name[256];
+/* "sgpu.splash": "game": it stays over the window until the game shows something itself (event 1119), with how far the programs are:
+   on a card whose driver is slow the window was black for a minute, and people started the game again and again */
+static bool g_splash_stays;
+static volatile LONG g_splash_done, g_splash_total;
 
 static LRESULT CALLBACK splash_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -257,7 +262,8 @@ static LRESULT CALLBACK splash_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         SetTextColor(dc, RGB(220, 232, 240));
         unsigned s = (unsigned)((GetTickCount64() - g_splash_t0) / 1000);
         wchar_t t[512];
-        swprintf(t, 512, L"Loading %ls\n\nCompiling shaders\x2026  %u s\n\nThe first start after an update takes a minute or two.", g_splash_name, s);
+        if (g_splash_total) swprintf(t, 512, L"Loading %ls\n\nGetting ready for your graphics card: %ld of %ld\n\nThe first start after an update can take a few minutes.", g_splash_name, g_splash_done, g_splash_total);
+        else swprintf(t, 512, L"Loading %ls\n\nCompiling shaders\x2026  %u s\n\nThe first start after an update takes a minute or two.", g_splash_name, s);
         rc.top += 24;
         DrawTextW(dc, t, -1, &rc, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
         EndPaint(h, &ps);
@@ -297,7 +303,7 @@ static DWORD WINAPI exit_watch(LPVOID unused)
    fighting for as long as that. */
 static void leave_first(sg_game* game, bool wanted)
 {
-    if (wanted) sg_game_save_over(game);              /* closed by the player: a run that was kept says so */
+    if (wanted) { sg_game_save_over(game); sv_hosting(false); mt_close(); }      /* closed by the player: a run that was kept says so, and the next start opens nothing by itself */
     sg_net_leave(game);
     const char* hold = getenv("SGPU_EXIT_HOLD_MS");   /* tests: an end that takes this long */
     if (hold) Sleep((DWORD)atoi(hold));
@@ -318,6 +324,7 @@ static DWORD WINAPI splash_thread(LPVOID unused)
                               x, y, w, h, NULL, NULL, wc.hInstance, NULL);
     if (!hw) return 0;
     SetTimer(hw, 1, 250, NULL);
+    mt_window(hw);
     g_splash = hw;
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -342,6 +349,19 @@ static void splash_close(void)
     CloseHandle(g_splash_thread);
     g_splash_thread = NULL;
     g_splash = NULL;
+}
+
+/* once a frame while it stays: may it go? shown: the game has said that it shows something */
+static void splash_frame(sg_game* game, bool shown)
+{
+    if (!g_splash_stays) return;
+    uint32_t done = 0, total = 0;
+    int loading = sg_game_loading(game, &done, &total);
+    InterlockedExchange(&g_splash_done, (LONG)done);
+    InterlockedExchange(&g_splash_total, (LONG)total);
+    if (!shown && loading && GetTickCount64() - g_splash_t0 < 600000) return;
+    g_splash_stays = false;
+    splash_close();
 }
 
 /* ------------------------------------------------------------------ args */
@@ -1317,6 +1337,10 @@ static int run(options* o)
     sg_game_desc gd = { .size = sizeof gd };
     if (!o->headless) dpi_aware();
     sv_open(o->project, o->headless);
+    bool anew = sh_anew();
+    if (!mt_alone(o->headless, anew)) { sg_context_destroy(a->ctx); return 0; }       /* (its window is in front now) */
+    /* a start by the player's own hand: nobody is joined and nothing is opened, the game asks what they want (key 239) */
+    bool by_hand = !o->headless && o->host_port < 0 && !o->join[0] && !anew && !mt_broke_off();
     if (!o->headless) log_to_file();
     if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
     if (sh_ended()) { sg_context_destroy(a->ctx); return 0; }
@@ -1324,7 +1348,9 @@ load:
     if (!o->headless) splash_show(o->project);
     snprintf(g_project_arg, sizeof g_project_arg, "%s", o->project);
     sg_result r = sg_game_load_ex(a->ctx, o->project, &gd, o->assets_root[0] ? o->assets_root : NULL, &a->game);
-    splash_close();
+    char splash[16];
+    if (r == SG_OK && !o->headless && sg_game_project_value(a->game, "sgpu.splash", splash, sizeof splash) && !strcmp(splash, "game")) g_splash_stays = true;
+    else splash_close();
     a->soft_wanted = getenv("SGPU_SOFT_CURSOR") != NULL;
     if (a->game && a->soft_wanted && o->headless) sg_input_set_soft_cursor(a->game, 1);   /* tests: the drawn pointer without a window */
     if (r != SG_OK && sh_load_failed()) {                       /* what a host gave doesn't start here: the version before */
@@ -1369,8 +1395,10 @@ load:
     if (!o->no_save && (!o->headless || o->save_dir[0])) dy_open(a->game, o->save_dir);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
-    if (o->host_port < 0 && !o->join[0] && !o->headless && sv_hosted()) {
-        if (sg_net_host(a->game, 0) == SG_OK) outf(0, "[info] player: this game was open for others, so it is again\n"); else outf(1, "sgpu: opening the game again: %s\n", sg_last_error());
+    mt_open(a->game, o->join[0] || o->headless ? 0 : 20);
+    signal_set(a->game, 239u, by_hand);
+    if (o->host_port < 0 && !o->join[0] && !o->headless && !by_hand && sv_hosted()) {      /* (it broke off while others were in it: they come back) */
+        if (sg_net_host(a->game, 0) == SG_OK) outf(0, "[info] player: this game was open for others when it broke off, so it is again\n"); else outf(1, "sgpu: opening the game again: %s\n", sg_last_error());
     }
     if (o->host_port >= 0 && sg_net_host(a->game, (uint16_t)o->host_port) != SG_OK) {
         outf(1, "sgpu: --host: %s\n", sg_last_error());
@@ -1578,7 +1606,9 @@ load:
         a->hwnd = create_window(o);
         signal_set(a->game, 247u, o->fullscreen);
         set_title(a->hwnd, sg_game_name(a->game));
+        mt_window(a->hwnd);
         ShowWindow(a->hwnd, SW_SHOW);
+        if (g_splash_stays && g_splash) SetWindowPos(g_splash, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         RECT rc;
         GetClientRect(a->hwnd, &rc);
         a->width = (uint32_t)(rc.right - rc.left); a->height = (uint32_t)(rc.bottom - rc.top);
@@ -1597,7 +1627,7 @@ load:
         QueryPerformanceCounter(&last);
         a->fps_visible = !a->no_window_keys;
         a->debug_dirty = true;
-        bool first = true;
+        bool first = true, shown = false;
         uint32_t shown_frames = 0;
         while (!a->quit) {
             MSG msg;
@@ -1691,6 +1721,7 @@ load:
                     if (evs[i].type >= 1100u && evs[i].type < 1108u) sv_event(&evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
+                    else if (evs[i].type == 1119u) shown = true;
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
@@ -1710,9 +1741,12 @@ load:
             bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
             { sg_net_info i = { .size = sizeof i }; sv_hosting(sg_net_get_info(a->game, &i) == SG_OK && i.role == 1); }
+            mt_frame(a->game);
+            splash_frame(a->game, shown);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
+        if (g_splash_stays) { g_splash_stays = false; splash_close(); }
         leave_first(a->game, a->quit && !a->again);
         dy_close();
         fb_stop();

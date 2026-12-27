@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define NETM_MAGIC   0x4E534753u   /* "SGSN" */
 #define NETM_VERSION 2u   /* 2: sections 16-byte aligned, module sections */
@@ -111,6 +112,7 @@ typedef struct net_state {
     uint16_t  join_port;
     int       rejoin;
     uint32_t  guest, knocks;        /* client: this game's own number and how often it has knocked (sg_netc_config) */
+    uint32_t  machine;              /* this PC's own number (sg_net_set_machine), 0 = every program is its own guest */
     double    retry_in;
     double    load_wait;            /* client: seconds the join has waited for the game's load */
     int       host_loads;           /* host with rollback: nobody comes in before all of the game runs here */
@@ -778,6 +780,19 @@ SG_API int32_t sg_net_turned_away(sg_game* game, char* address, uint32_t cap)
     return 1;
 }
 
+SG_API void sg_net_set_machine(sg_game* game, uint32_t number)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    if (s && s->machine != number) { s->machine = number; s->guest = 0; }
+}
+
+/* client: why its last session ended or its last try came to nothing (SG_NETC_REASON_*) */
+uint32_t net_module_last_reason(sg_game* game)
+{
+    net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
+    return s ? s->last_reason : 0;
+}
+
 SG_API sg_result sg_net_set_foreign(sg_game* game, sg_net_foreign_fn fn, void* user)
 {
     net_state* s = game ? (net_state*)sg_game_module_state(game, "net") : NULL;
@@ -919,6 +934,8 @@ static void net_update(sg_game* game, void* state, double dt)
 
     if (s->role == SG_NETC_ROLE_CLIENT) {
         if (sg_netc_state(s->net) == SG_NETC_STATE_DISCONNECTED) {
+            /* the same player has come in with another window: this one doesn't push it out again */
+            if (s->last_reason == SG_NETC_REASON_REPLACED && s->machine) s->rejoin = 0;
             if (s->rejoin) client_retry_later(s); else net_stop(s);
             return;
         }
@@ -1066,7 +1083,8 @@ static sg_result client_connect(net_state* s)
 {
     sg_netc_config c = make_config(s, 0);
     if (!c.name) c.name = "player";
-    if (!s->guest) s->guest = sg_netc_guest_number();
+    /* (with a number of the PC: a program begun later counts as the newer try, hence the clock) */
+    if (!s->guest) { s->guest = s->machine ? s->machine : sg_netc_guest_number(); if (s->machine) s->knocks = (uint32_t)time(NULL); }
     c.guest = s->guest;
     c.knock = ++s->knocks;
     sg_result r = s->join_via ? sg_netc_join_via(&c, &s->join_tp, &s->join_tp_addr, &s->net) : sg_netc_join(&c, s->join_addr, s->join_port, &s->net);
