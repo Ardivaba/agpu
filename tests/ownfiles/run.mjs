@@ -22,7 +22,8 @@ const check = (ok, what, more = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
 
 // Writes when the arrow is pressed, as a game would when the player says "save": a number that names the writer, and all
 // kinds of bits behind it (not a number, minus zero, all ones)
-const code = (rows, words) => `[Local] uint Kept[${rows}][${words}];
+// (one list, as components have it; [Shape] says that it is rows of so many words, as GPU#'s [Size( Rows * Words )] does)
+const code = (rows, words) => `[Local, Shape(${rows}, ${words})] uint Kept[${rows * words}];
 [State] int Run;
 void OnFixedUpdate()
 {
@@ -33,7 +34,7 @@ void OnUpdate()
     if (sgPlayerKeyPressed(iPlayer, SG_KEY_RIGHT) < 0.5) return;
     for (int r = 0; r < ${rows}; r++)
         for (int w = 0; w < ${words}; w++)
-            Kept[r][w] = w == 0 ? uint(1000 + iPlayer * 100 + r) : w == 1 ? 0x7FC00001u : w == 2 ? 0x80000000u : w == 3 ? 0xFFFFFFFFu : uint(r * 100000 + w) * 2654435761u;
+            Kept[r * ${words} + w] = w == 0 ? uint(1000 + iPlayer * 100 + r) : w == 1 ? 0x7FC00001u : w == 2 ? 0x80000000u : w == 3 ? 0xFFFFFFFFu : uint(r * 100000 + w) * 2654435761u;
 }
 `;
 const wanted = (rows, words, player, inRows = rows, inWords = words) => {
