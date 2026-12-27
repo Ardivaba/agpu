@@ -3772,7 +3772,12 @@ static void draw_variants_mode_ex(comp_state* st, VkCommandBuffer cmd, bool shad
                there (fewer occluders only makes that test more conservative; the final pass draws everything). */
             if (ordinary) {
                 vkCmdBindIndexBuffer(cmd, dd.indices, 0, VK_INDEX_TYPE_UINT32);
-                sg_cmd_draw_indexed_indirect_count(sg_game_context(st->game), cmd, dd.draws, (VkDeviceSize)list * dd.draw_cap * 20, dd.counts, (VkDeviceSize)list * 4, dd.draw_cap, 20);
+                /* A variant claims one slot per instance of its type at most, so its list can't be longer than this. Where
+                   draws take no GPU count (Metal) every record up to the maximum is walked, empty or not: with the whole
+                   capacity (32768 records x 12 variants x 3 passes) that was 60 ms a frame on an M1 Pro. */
+                uint64_t most = (uint64_t)st->types[v->type].count * (dd.mesh_parts_max ? dd.mesh_parts_max : 1);
+                uint32_t max_draws = most < dd.draw_cap ? (uint32_t)most : dd.draw_cap;
+                if (max_draws) sg_cmd_draw_indexed_indirect_count(sg_game_context(st->game), cmd, dd.draws, (VkDeviceSize)list * dd.draw_cap * 20, dd.counts, (VkDeviceSize)list * 4, max_draws, 20);
             }
             sg_scene_draw_data virtual_draw;
             if (!(prepass && st->prepass_skip_virtual) && sg_scene_get_virtual_draw_data(scene, &virtual_draw)) {

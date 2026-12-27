@@ -1219,6 +1219,12 @@ static sg_result ensure_draw_cap(sg_scene* s)
     /* gameplay can fill any instance slot on the GPU (spawned bodies, particles...), so make room for at least one
        draw per slot, not just for the scene file's entities */
     if (total < s->capacity) total = s->capacity;
+    s->mesh_parts_max = 1;
+    for (uint32_t m = 0; m < s->mesh_count; m++) {
+        if (!s->meshes[m].alive) continue;
+        uint32_t parts = scene_mesh_render_source(&s->meshes[m])->submesh_count;
+        if (parts > s->mesh_parts_max) s->mesh_parts_max = parts;
+    }
     uint32_t need = (uint32_t)(total > 1024 ? total : 1024);
     if (s->draws.buffer && need <= s->draw_cap && lists == s->draw_lists) return SG_OK;
     uint32_t cap = s->draw_cap ? s->draw_cap : 1024;
@@ -1259,6 +1265,7 @@ void sg_scene_get_draw_data(sg_scene* s, sg_scene_draw_data* o)
     o->counts = s->counts.buffer;
     o->indices = s->indices.buffer;
     o->draw_cap = s->draw_cap;
+    o->mesh_parts_max = s->mesh_parts_max;
     o->claims_cap = s->claims.buffer ? s->claims_cap : 0;
     o->vertices = s->vertices.address;
     o->skinverts = s->skinverts.address;

@@ -298,6 +298,7 @@ VkBuffer sg_scene_claims_buffer(sg_scene* scene);   /* the draw claim buffer (ui
 typedef struct sg_scene_draw_data {
     VkBuffer   draws, counts, indices;   /* indirect records (20 bytes, list L at L * draw_cap * 20), counts (u32 per list), u32 indices */
     uint32_t   draw_cap, claims_cap;      /* records per list; slots in the claim buffer */
+    uint32_t   mesh_parts_max;            /* the most draws one instance can take (submeshes of the largest mesh); ordinary draws only */
     VkDeviceSize counts_gated_offset;     /* virtual draws: the gated counts' row in counts (the lists' counts on a selection overflow, else 0); 0 = none */
     uint64_t   vertices, skinverts, skinmats, skins, draw_info, claims;   /* buffer device addresses */
     uint64_t   draw_aux; /* virtual draws: uvec4(source-ID word base, absolute vertex base, source-ID offset of a copied mesh, 0); zero for ordinary draws */
