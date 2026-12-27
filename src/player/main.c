@@ -55,6 +55,7 @@
 #include "sgpu.h"
 #include "feedback.h"
 #include "saves.h"
+#include "diary.h"
 #include "board.h"
 #include "cursors.h"
 #include "pointers.h"
@@ -1365,6 +1366,7 @@ load:
         else if (sv_path(L"", w, 1100)) WideCharToMultiByte(CP_UTF8, 0, w, -1, where, sizeof where, NULL, NULL);
         if (where[0] && (o->join[0] ? sg_game_save_own(a->game, where) : sg_game_save_enable(a->game, where)) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
     }
+    if (!o->no_save && (!o->headless || o->save_dir[0])) dy_open(a->game, o->save_dir);
     if (o->name[0]) sg_net_set_name(a->game, o->name);
     else sv_name(a->game, NULL);         /* what the player typed once (event 1112) */
     if (o->host_port < 0 && !o->join[0] && !o->headless && sv_hosted()) {
@@ -1528,6 +1530,7 @@ load:
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1111u) a->quit = true;               /* the game asks to quit */
                     if (t == 1113u) sh_event(&evs[i]);
+                    dy_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t == 1118u) cu_event(&evs[i]);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
@@ -1537,12 +1540,14 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            dy_frame();
             cu_frame(NULL);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (a->quit) break;
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
         leave_first(a->game, a->quit && !a->again);
+        dy_close();
         fb_stop();
         recorder_stop(a, true);
         if (o->screenshot[0] && sg_view_screenshot(a->view, o->screenshot) != SG_OK) {
@@ -1691,6 +1696,7 @@ load:
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
                     else if (evs[i].type == 1117u) bd_event(&evs[i], a->view, a->width, a->height);
                     else if (evs[i].type == 1118u) cu_event(&evs[i]);
+                    else if (dy_event(&evs[i])) continue;
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
@@ -1699,6 +1705,7 @@ load:
             signals_again(a->game);
             messages(a->game);
             fb_frame();
+            dy_frame();
             cu_frame(a->hwnd);
             bd_frame(a->game, a->hwnd);
             pt_frame(a->game, a->hwnd);
@@ -1707,6 +1714,7 @@ load:
             if (o->frames) { if (--o->frames == 0) break; }
         }
         leave_first(a->game, a->quit && !a->again);
+        dy_close();
         fb_stop();
         recorder_stop(a, true);   /* window closed, quit or the render failed: finalize what is there */
         if (o->screenshot[0]) sg_view_screenshot(a->view, o->screenshot);
