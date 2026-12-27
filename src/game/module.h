@@ -254,6 +254,8 @@ const sg_display_desc* sg_game_display(sg_game* game);
 /* Rollback (src/net/rollback_module.c). Valid inside begin_frame: the frame first re-simulates from `tick` (the module
    restored that tick's state) up to the game's current tick, then runs its due ticks. */
 void         sg_game_rewind(sg_game* game, uint64_t tick);
+/* rollback: like sg_game_rewind, but nothing re-runs: the game goes on from `tick`, however far back or ahead it lies */
+void         sg_game_jump(sg_game* game, uint64_t tick);
 /* Re-simulate from the game's tick (whose state is in place) up to `until`, at most `limit` ticks this frame (0 = all):
    rollback spreads a long re-simulation over frames instead of one huge command buffer. Valid inside begin_frame. */
 void         sg_game_resimulate(sg_game* game, uint64_t until, uint32_t limit);

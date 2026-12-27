@@ -5,7 +5,8 @@
 //   node tests/net/rollback.mjs --engine   also the engine: two headless sgpu-players (build/sgpu-player, node build.mjs
 //                                          first) run tests/net/rollback_project in rollback mode, host + client over
 //                                          loopback for 7 s; the client's state is perturbed once; checks rollbacks,
-//                                          hash compares, the mismatch and its healing (SGPU_ROLLBACK_REPORT lines)
+//                                          hash compares, the mismatch and its healing (SGPU_ROLLBACK_REPORT lines); a guest or
+//                                          a host whose programs come late; a guest that was there 20 s before the host
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -65,6 +66,14 @@ if (process.argv.includes("--engine")) {
   };
   const lateGuest = late(300, { who: "guest", ms: 34000 }, { host: 2760, guest: 2460 });   // (30 s was once the longest it waited)
   const lateHost = late(301, { who: "host", ms: 8000 }, { host: 1200, guest: 1080 });
+  // a guest whose game has run for longer than the host's: its own clock is ahead when it joins, and it has to go back to the host's
+  const early = (n, ms, frames) => {
+    const at = String(+port + n);
+    const guest = run(["--frames", String(frames.guest), "--join", "127.0.0.1:" + at, "--input", clientIn, ...tools], {}, 90000, counting);
+    const host = new Promise((r) => setTimeout(r, ms)).then(() => run(["--frames", String(frames.host), "--host", at, "--input", hostIn, ...tools], {}, 90000, counting));
+    return Promise.all([host, guest]);
+  };
+  const earlyGuest = early(302, 20000, { host: 1500, guest: 2400 });
   const [h, c] = await Promise.all([host, client]);
   const report = (o) => { const m = /SGPU_ROLLBACK (\{.*\})/.exec(o.out); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
   const hr = report(h), cr = report(c);
@@ -94,6 +103,21 @@ if (process.argv.includes("--engine")) {
       check(pair[name === "guest" ? 1 : 0].out.includes(line), `it said "${line}"`);
       check(R.synchronized && R.hash_checks > 100, "the guest played with the host once both were ready");
       check(R.hash_mismatches === 0, "and never stood still between corrections");
+    }
+    if (!ok) console.log("--- host\n" + pair[0].out.slice(-3000) + "\n--- guest\n" + pair[1].out.slice(-3000));
+    ok = ok && good;
+  }
+  {
+    console.log("\n== engine: a guest that was there 20 s before the host");
+    const pair = await earlyGuest, good = ok, r = report(pair[1]);
+    ok = true;
+    check(!!r, "the guest printed a rollback report");
+    if (r) {
+      const R = r.rollback;
+      console.log(`  guest: tick ${R.tick} predicted ${R.predicted_ticks} hash checks ${R.hash_checks} mismatches ${R.hash_mismatches} corrections ${R.corrections} stalls ${R.stalls} offset ${R.time_offset_ms} ms`);
+      check(R.synchronized && R.hash_checks > 100, "it played with the host");
+      check(R.hash_mismatches === 0, "and the two were the same");
+      check(R.predicted_ticks <= 12, "it runs at the host's tick, not at the one it came with");
     }
     if (!ok) console.log("--- host\n" + pair[0].out.slice(-3000) + "\n--- guest\n" + pair[1].out.slice(-3000));
     ok = ok && good;

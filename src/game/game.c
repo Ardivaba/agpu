@@ -663,6 +663,15 @@ void sg_game_rewind(sg_game* g, uint64_t tick)
     g->rewinding = true;
     g->tick = tick;
 }
+/* rollback: the game goes on from `tick`, which may lie far back (a client whose own clock was ahead of the host's when it joined):
+   nothing re-runs up to where it was */
+void sg_game_jump(sg_game* g, uint64_t tick)
+{
+    if (!g) return;
+    g->tick = tick;
+    g->rewind_from = tick;
+    g->rewinding = false;
+}
 /* rollback: re-simulate the ticks from the game's tick up to `until` (the state of the game's tick is in place already),
    at most `limit` of them this frame (0 = all); the rest continue in later frames */
 void sg_game_resimulate(sg_game* g, uint64_t until, uint32_t limit)

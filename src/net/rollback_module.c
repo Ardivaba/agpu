@@ -1166,7 +1166,10 @@ static void rbm_begin_frame_(sg_game* game, rbm* s, VkCommandBuffer cmd)
             else net_module_record_snapshot(game, cmd, r);
         }
         if (have || plan.apply_correction) {
-            sg_game_rewind(game, r);   /* back (re-simulate up to gtick) or, a client far behind, forward */
+            /* back (re-simulate up to gtick) or, when the plan has set the frontier to r (a client that joins, or is far from the
+               host), there without anything in between: a guest that had run for longer than the host re-simulated the whole
+               difference in one frame, stood ahead of the host again and stalled until the next correction */
+            if (rb_frontier(s->rb) <= r) sg_game_jump(game, r); else sg_game_rewind(game, r);
             ring_copy(s, cmd, r, 1);
             rb_rewound(s->rb, r);
         } else if (r < gtick) {
