@@ -165,6 +165,7 @@ typedef struct netc_peer {
     sg_net_addr addr;
     uint32_t platform;
     uint32_t token, nonce;
+    uint32_t guest, knock;                /* host: whose try this is and which one (sg_netc_config) */
     uint16_t generation;
     uint32_t slot;
     char     name[SG_NETC_NAME_MAX];
@@ -1439,7 +1440,7 @@ static uint32_t free_seat(const sg_netc* n, const char* name)
     return 0;
 }
 
-/* HELLO: u32 nonce · u64 content_hash · u16 input_size · u8 name_len · name · u8 platform */
+/* HELLO: u32 nonce · u64 content_hash · u16 input_size · u8 name_len · name · u8 platform · u32 guest · u32 knock */
 static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_t version, rbuf* r)
 {
     uint32_t nonce = r32(r);
@@ -1449,6 +1450,7 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
     const uint8_t* nm = rbytes(r, nl);
     if (r->bad || !nm) return;
     uint32_t platform = r->pos < r->len ? r8(r) : SG_NET_PLATFORM_MACOS;
+    uint32_t guest = r->pos + 8 <= r->len ? r32(r) : 0, knock = guest ? r32(r) : 0;
     { char a[64]; sg_net_addr_string(addr, a, sizeof a); NDBG("host: HELLO from %s (tp %u, nonce %08x, version %u)", a, tp, nonce, version); }
     if (version != SG_NETC_PROTOCOL_VERSION) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_VERSION); return; }
 
@@ -1460,6 +1462,14 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
     if (n->closed) { NDBG("host: closed, no answer"); return; }
     if (hash != n->cfg.content_hash) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_CONTENT); return; }
     if (isz != n->cfg.input_size) { send_reject(n, tp, addr, nonce, SG_NETC_REASON_REJECT_INPUT); return; }
+    /* A guest that got no answer in time tries again from another port: a host that was late finds both tries waiting. The
+       older one is nobody any more (it would keep a second seat until it times out); one that comes after the newer is stale */
+    for (uint32_t s = 1; guest && s < n->cap; s++) {
+        netc_peer* q = &n->peers[s];
+        if (!q->active || q->guest != guest || q->knock == knock) continue;
+        if ((int32_t)(knock - q->knock) < 0) { NDBG("host: an older try of the guest in slot %u, no answer", s); return; }
+        host_drop(n, s, SG_NETC_REASON_REPLACED);
+    }
     char name[SG_NETC_NAME_MAX];
     if (nl >= sizeof name) nl = (uint32_t)sizeof name - 1;
     memcpy(name, nm, nl);
@@ -1473,6 +1483,8 @@ static void host_hello(sg_netc* n, uint32_t tp, const sg_net_addr* addr, uint32_
     p->tp = tp;
     p->addr = *addr;
     p->nonce = nonce;
+    p->guest = guest;
+    p->knock = knock;
     p->platform = platform;
     do p->token = (uint32_t)rng_next(&n->rng); while (!p->token);
     p->slot = slot;
@@ -1509,6 +1521,7 @@ static void send_hello(sg_netc* n)
     w8(&w, nl);
     wbytes(&w, n->name, nl);
     w8(&w, n->cfg.platform);
+    if (n->cfg.guest) { w32(&w, n->cfg.guest); w32(&w, n->cfg.knock); }
     n->last_hello = n->now;
     { char a[64]; sg_net_addr_string(&n->peers[0].addr, a, sizeof a); NDBG("client: HELLO to %s (nonce %08x)", a, n->nonce); }
     raw_send(n, &n->peers[0], n->peers[0].tp, &n->peers[0].addr, buf, w.len, 0);
@@ -1650,6 +1663,20 @@ static void apply_defaults(sg_netc_config* c, const sg_netc_config* in)
     if (c->snapshot_history > 64) c->snapshot_history = 64;
     if (!c->max_snapshot_bytes) c->max_snapshot_bytes = 64u << 20;
     if (!c->max_message) c->max_message = 1u << 20;
+}
+
+uint32_t sg_netc_guest_number(void)
+{
+    static uint64_t calls;
+    uint64_t rng = (uint64_t)(clock_ms() * 1000.0) ^ ((uint64_t)(uintptr_t)&rng << 16) ^ (++calls << 32);
+#if defined(_WIN32)
+    rng ^= (uint64_t)GetCurrentProcessId() << 40;
+#elif !defined(SGPU_WEB)
+    rng ^= (uint64_t)getpid() << 40;
+#endif
+    uint32_t v;
+    do v = (uint32_t)rng_next(&rng); while (!v);
+    return v;
 }
 
 static sg_netc* netc_alloc(const sg_netc_config* cfg, int role)

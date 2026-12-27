@@ -110,6 +110,7 @@ typedef struct net_state {
     char      join_addr[256];
     uint16_t  join_port;
     int       rejoin;
+    uint32_t  guest, knocks;        /* client: this game's own number and how often it has knocked (sg_netc_config) */
     double    retry_in;
     double    load_wait;            /* client: seconds the join has waited for the game's load */
     int       host_loads;           /* host with rollback: nobody comes in before all of the game runs here */
@@ -1063,6 +1064,9 @@ static sg_result client_connect(net_state* s)
 {
     sg_netc_config c = make_config(s, 0);
     if (!c.name) c.name = "player";
+    if (!s->guest) s->guest = sg_netc_guest_number();
+    c.guest = s->guest;
+    c.knock = ++s->knocks;
     sg_result r = s->join_via ? sg_netc_join_via(&c, &s->join_tp, &s->join_tp_addr, &s->net) : sg_netc_join(&c, s->join_addr, s->join_port, &s->net);
     if (r != SG_OK) { s->net = NULL; return sg_fail(SG_ERROR_IO, "%s", sg_netc_last_error()); }
     apply_sim_env(s);

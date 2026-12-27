@@ -686,6 +686,53 @@ static void test_closed(void)
     sg_netc_destroy(host.net);
 }
 
+/* A guest knocks before the host answers, gives up and knocks again from another port. The host finds both tries at once:
+   one guest, one seat. And a try that comes late takes nobody's seat away. */
+static uint32_t seats_taken(const rec* host) { uint32_t n = 0; for (uint32_t s = 1; s < 32; s++) if (host->joined[s] > host->left[s]) n++; return n; }
+static void test_two_knocks(void)
+{
+    printf("a guest that knocks twice before the host answers: one seat\n");
+    rec host, a, b, c;
+    memset(&host, 0, sizeof host); memset(&a, 0, sizeof a); memset(&b, 0, sizeof b); memset(&c, 0, sizeof c);
+    host.label = "host"; a.label = "first try"; b.label = "second try"; c.label = "another";
+    sg_netc_config hc = base_config();
+    CHECK(sg_netc_host(&hc, &host.net) == SG_OK, "host");
+    host.polling = 1;
+    char addr[64];
+    snprintf(addr, sizeof addr, "127.0.0.1:%u", sg_netc_port(host.net));
+    sg_netc_config cc = base_config();
+    cc.name = "bo";
+    cc.guest = sg_netc_guest_number(); cc.knock = 1;
+    CHECK(sg_netc_join(&cc, addr, 0, &a.net) == SG_OK, "first try");
+    Sleep(20);
+    sg_netc_destroy(a.net);                                /* (no answer in time: what net_module's retry does) */
+    cc.knock = 2;
+    CHECK(sg_netc_join(&cc, addr, 0, &b.net) == SG_OK, "second try");
+    b.polling = 1;
+    Sleep(20);
+    rec* two[2] = { &host, &b };                            /* only now the host looks */
+    CHECK(pump_until(two, 2, 3000, all_connected), "in");
+    pump(two, 2, 200);
+    CHECK(seats_taken(&host) == 1 && host.joined[b.slot] > host.left[b.slot], "one guest, one seat (%u taken, the guest on %u)", seats_taken(&host), b.slot);
+    sg_netc_config late = cc;
+    late.knock = 1;
+    CHECK(sg_netc_join(&late, addr, 0, &a.net) == SG_OK, "the first try again, late");
+    pump(two, 2, 300);
+    CHECK(!b.disconnected && seats_taken(&host) == 1 && host.joined[b.slot] > host.left[b.slot], "an old try takes no seat away");
+    sg_netc_destroy(a.net);
+    sg_netc_config oc = base_config();
+    oc.name = "bo";                                        /* the same name, another guest */
+    oc.guest = sg_netc_guest_number(); oc.knock = 1;
+    CHECK(sg_netc_join(&oc, addr, 0, &c.net) == SG_OK, "another guest");
+    c.polling = 1;
+    rec* three[3] = { &host, &b, &c };
+    CHECK(pump_until(three, 3, 3000, all_connected) && c.slot != b.slot && !b.disconnected && seats_taken(&host) == 2, "somebody else of that name gets a seat of their own (%u)", c.slot);
+    printf("  ok (seat %u; the other one %u)\n", b.slot, c.slot);
+    sg_netc_destroy(c.net);
+    sg_netc_destroy(b.net);
+    sg_netc_destroy(host.net);
+}
+
 /* A client stuck for 3 s (twice the timeout: a load, a long re-simulation) stays in: its keepalive thread keeps telling
    the host it's alive. The same for a stuck host. */
 static void test_keepalive(void)
@@ -1154,6 +1201,7 @@ int main(int argc, char** argv)
     test_session();
     test_shutdown_and_ipv6();
     test_closed();
+    test_two_knocks();
     test_stalls();
     test_datagrams_beside_snapshots();
     unsetenv("SGPU_NET_NO_KEEPALIVE");

@@ -79,6 +79,9 @@ typedef struct sg_netc_config {
     uint32_t    flags;                /* SG_NETC_NO_UDP: host / join only on cfg.transports */
     uint32_t    transport_count;      /* host: extra transports to accept players on (copied) */
     const sg_net_transport* transports;
+    uint32_t    guest;                /* client: this game's own number, the same for every try to join (sg_netc_guest_number);
+                                         0 = not said. A host that finds two tries of one guest gives it one seat */
+    uint32_t    knock;                /* client: which try it is, counted up: the newest one counts */
 } sg_netc_config;
 
 enum { SG_NETC_NO_UDP = 1 };
@@ -155,6 +158,8 @@ void      sg_netc_set_content_hash(sg_netc* net, uint64_t hash);
 /* host: closed (open = 0), a newcomer gets no answer and goes on asking, as if the host weren't up yet; who is in stays
    in. A new host is open. */
 void      sg_netc_set_open(sg_netc* net, int open);
+/* a number for sg_netc_config.guest: another one with every call, never 0 */
+uint32_t  sg_netc_guest_number(void);
 sg_result sg_netc_add_transport(sg_netc* net, const sg_net_transport* transport);
 /* the endpoint's own UDP socket (NULL with SG_NETC_NO_UDP): LAN replies, raw probes on the same port */
 struct sg_net_udp* sg_netc_udp(sg_netc* net);
