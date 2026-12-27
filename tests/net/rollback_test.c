@@ -12,6 +12,9 @@
  * And with --join: many joins into a running game over a link where a reliable message can come late (it was lost and sent
  * again), and a guest whose machine stands still now and then. The simulation is bit-identical, so not one hash may differ.
  *
+ * With --slow [runs]: host and guest on a full PC, with frames as the engine makes them (its ring, its 4 ticks a frame): inputs come later than the window.
+ * Again not one hash may differ. (A second argument names the ones that do.)
+ *
  * Simulated time only (no sleeping): runs in well under a second.
  */
 #include "rollback.h"
@@ -81,6 +84,9 @@ typedef struct peer {
     int        hqn;
     int        frame;
     double     asleep;           /* this machine stands still until then (a busy PC) */
+    double     next_at;          /* --slow: when its next frame begins */
+    uint64_t   gt;               /* --slow: the tick its state stands at (behind the frontier while a re-simulation is spread over frames) */
+    uint32_t   named;            /* --slow: mismatches seen so far */
     int32_t*   corr; uint64_t corr_tick; int has_corr;
     uint64_t   rollbacks_seen;
 } peer;
@@ -176,6 +182,64 @@ static void peer_frame(peer* p, double dt)
         rb_capture(p->rb, rec, IN_BYTES);
     }
     for (int32_t i = 0; i < n; i++) sim_tick(p, rb_tick(p->rb), 0);
+    rb_flush(p->rb);
+}
+
+/* A frame as the engine makes it (rollback_module.c): a ring of window + 2 saved ticks, and at most 4 ticks a frame, so that a long re-simulation is
+   spread over several. due: what the machine's clock says, which is one tick a frame for a headless run that can't keep up. */
+#define SLOTS 14
+#define BUDGET 4
+static void engine_save(peer* p) { memcpy(p->ring[p->gt % SLOTS], p->state, sizeof p->state); p->ring_tick[p->gt % SLOTS] = p->gt; }
+static void engine_tick(peer* p, int resim)
+{
+    uint64_t t = p->gt;
+    step(p, t);
+    rb_simulated(p->rb, t, resim);
+    p->gt = t + 1;
+    engine_save(p);
+    if (p->hqn < 256) { p->hq[p->hqn].tick = t; p->hq[p->hqn].gen = rb_sim_generation(p->rb, t); p->hq[p->hqn].hash = hash_state(p->state); p->hq[p->hqn].frame = p->frame + 2; p->hqn++; }
+}
+static void engine_frame(peer* p, uint32_t due)
+{
+    int w = 0;
+    p->frame++;
+    for (int i = 0; i < p->hqn; i++) {
+        if (p->hq[i].frame <= p->frame) rb_hash(p->rb, p->hq[i].tick, p->hq[i].gen, p->hq[i].hash);
+        else p->hq[w++] = p->hq[i];
+    }
+    p->hqn = w;
+    rb_plan plan;
+    rb_frame_plan(p->rb, g_now, due, &plan);
+    if (plan.rewind_to != RB_NONE && p->gt < rb_frontier(p->rb) && plan.rewind_to >= p->gt && !plan.apply_correction) {
+        if (plan.record_correction) rb_request_correction(p->rb);
+        plan.rewind_to = RB_NONE; plan.record_correction = 0;
+    }
+    if (plan.rewind_to != RB_NONE) {
+        uint64_t r = plan.rewind_to;
+        int have = p->ring_tick[r % SLOTS] == r;
+        if (plan.apply_correction && p->has_corr) { memcpy(p->state, p->corr, sizeof p->state); p->has_corr = 0; have = 1; }
+        else if (have) memcpy(p->state, p->ring[r % SLOTS], sizeof p->state);
+        if (plan.record_correction && have) {
+            for (int c = 1; c < PEERS; c++) if (g_peers[c].on) enqueue(0, c, 2, r, p->state, sizeof p->state);
+            rb_correction_sent(p->rb, r);
+        }
+        if (have) { p->gt = r; engine_save(p); rb_rewound(p->rb, r); }
+        else if (r < p->gt) rb_rewound(p->rb, p->gt);
+    }
+    int32_t n = plan.stall ? 0 : (int32_t)due + plan.tick_adjust;
+    if (n < 0) n = 0;
+    uint64_t front = rb_frontier(p->rb);
+    int32_t pending = front > p->gt ? (int32_t)(front - p->gt) : 0, again = pending < BUDGET ? pending : BUDGET;
+    if (again < pending) n = 0;
+    if (n > BUDGET - again) n = BUDGET - again;
+    for (int32_t i = 0; i < n; i++) {
+        uint8_t rec[IN_MAX] = { 0 };
+        int32_t v = local_input(p, (uint64_t)p->frame + (uint64_t)i);
+        memcpy(rec, &v, 4);
+        rb_capture(p->rb, rec, IN_BYTES);
+    }
+    for (int32_t i = 0; i < again; i++) engine_tick(p, 1);
+    for (int32_t i = 0; i < n; i++) engine_tick(p, 0);
     rb_flush(p->rb);
 }
 
@@ -284,6 +348,86 @@ static int joining(int sleepy)
     return g_fail;
 }
 
+/* --slow: two machines on a full PC. Their frames take longer than a tick for a while, now one's, now the other's, now both; inputs come later than the
+   window, so the host closes ticks of the guest's with its own guess. All compute the same: not one hash may differ. */
+static int slow(int runs, int talk)
+{
+    int bad = 0, differ = 0;
+    uint64_t mism = 0, corr = 0, checks = 0;
+    g_latency = 35; g_jitter = 16; g_loss = 0.03; g_rel_loss = 0.05; g_snapshot_ms = 80;
+    for (int run = 0; run < runs; run++) {
+        rng_state = 7919u * (uint32_t)(run + 1);
+        g_now = 0;
+        memset(g_rel_at, 0, sizeof g_rel_at);
+        for (int i = 0; i < g_qn; i++) free(g_q[i].data);
+        g_qn = 0;
+        for (int i = 0; i < PEERS; i++) g_peers[i].on = 0;
+        peer_start(0, 0);
+        double takes[2] = { 16.7, 16.7 }, until = 3000;
+        int wall = run & 1;                              /* half of them go by the clock on the wall, the others make one tick a frame (headless, --dt) */
+        while (g_now < 14000) {
+            g_now += 1;
+            rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)(g_jitter / 2));
+            if (g_now == 1000) peer_start(1, 0);
+            if (g_now >= until && g_now < 10000) {
+                until = g_now + 100 + rnd() % 900;
+                for (int i = 0; i < 2; i++) takes[i] = rnd() % 3 ? 16.7 : 17 + rnd() % 70;
+                if (rnd() % 6 == 0) g_peers[rnd() % 2].next_at = g_now + 100 + rnd() % 300;
+            } else if (g_now >= 10000) takes[0] = takes[1] = 16.7;
+            for (int i = 0; i < 2; i++) {
+                peer* p = &g_peers[i];
+                if (!p->on || g_now < p->next_at) continue;
+                if (p->next_at == 0) p->next_at = g_now;
+                double dt = takes[i] + (rnd() % 30) / 10.0 - 1.5;
+                if (g_now - p->next_at > 50) p->acc += g_now - p->next_at;
+                p->next_at = g_now + dt;
+                /* what has come for this machine, all at once, at the start of its frame */
+                int w = 0;
+                for (int k = 0; k < g_qn; k++) {
+                    packet* q = &g_q[k];
+                    if (q->to != i || q->at > g_now) { g_q[w++] = *q; continue; }
+                    if (q->kind == 0) rb_receive(p->rb, (uint32_t)q->from, q->data, q->len);
+                    else if (q->kind == 1) rb_receive_reliable(p->rb, (uint32_t)q->from, q->data, q->len);
+                    else {
+                        if (!p->corr) p->corr = malloc(sizeof p->state);
+                        if (!p->has_corr || q->tick >= p->corr_tick) { memcpy(p->corr, q->data, sizeof p->state); p->corr_tick = q->tick; p->has_corr = 1; rb_correction_arrived(p->rb, q->tick); }
+                    }
+                    free(q->data);
+                }
+                g_qn = w;
+                uint32_t due = 1;
+                if (wall) { p->acc += dt; for (due = 0; p->acc >= 1000.0 / 60 && due < 4; due++) p->acc -= 1000.0 / 60; if (p->acc > 100) p->acc = 0; }
+                engine_frame(p, due);
+                if (i == 1) {
+                    rb_stats s;
+                    rb_stats_get(p->rb, &s);
+                    if (talk && s.hash_mismatches > p->named) {
+                        char j[2048];
+                        rb_debug_json(p->rb, j, sizeof j);
+                        printf("run %d at %.0f ms: mismatch %llu, frontier %llu, host's %llu; %.700s\n", run, g_now, (unsigned long long)s.hash_mismatches, (unsigned long long)rb_frontier(p->rb), (unsigned long long)rb_frontier(g_peers[0].rb), strstr(j, "players"));
+                    }
+                    p->named = (uint32_t)s.hash_mismatches;
+                }
+            }
+        }
+        rb_stats s;
+        rb_stats_get(g_peers[1].rb, &s);
+        if (s.hash_mismatches) bad++;
+        mism += s.hash_mismatches; corr += s.corrections; checks += s.hash_checks;
+        uint64_t t = rb_confirmed_tick(g_peers[0].rb), tc = rb_confirmed_tick(g_peers[1].rb);
+        t = (t < tc ? t : tc) - 1;
+        int same = -1;
+        for (int back = 0; back < SLOTS; back++, t--) if (g_peers[0].ring_tick[t % SLOTS] == t && g_peers[1].ring_tick[t % SLOTS] == t) { same = !memcmp(g_peers[0].ring[t % SLOTS], g_peers[1].ring[t % SLOTS], sizeof g_peers[0].state); break; }
+        if (same != 1) differ++;
+        rb_destroy(g_peers[0].rb); rb_destroy(g_peers[1].rb);
+    }
+    printf("slow machines: %d runs, %d with a mismatch (%llu in all), %d that end with another state, corrections %.2f a run, checks %.0f\n",
+           runs, bad, (unsigned long long)mism, differ, (double)corr / runs, (double)checks / runs);
+    CHECK(bad == 0, "%d of %d runs had a mismatch, though both machines compute the same", bad, runs);
+    CHECK(differ == 0, "%d runs ended with another state", differ);
+    return g_fail;
+}
+
 /* --raw: a game without a [NetInput] struct sends the 128-byte key record, and six of them fill a datagram. Four players
    on a round trip of about nine ticks: more is always unacknowledged than one datagram holds, and the host relays three
    seats to each client. Everybody has to keep up all the same: no seat starves behind another one. */
@@ -319,6 +463,11 @@ static int raw_records(void)
 int main(int argc, char** argv)
 {
     if (argc > 1 && strcmp(argv[1], "--raw") == 0) return raw_records();
+    if (argc > 1 && strcmp(argv[1], "--slow") == 0) {
+        slow(argc > 2 ? atoi(argv[2]) : 600, argc > 3);
+        printf(g_fail ? "rollback core (slow machines): %d FAILED\n" : "rollback core (slow machines): ok\n", g_fail);
+        return g_fail ? 1 : 0;
+    }
     if (argc > 1 && strcmp(argv[1], "--join") == 0) {
         joining(0);
         joining(1);

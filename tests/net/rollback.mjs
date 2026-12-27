@@ -31,6 +31,8 @@ console.log("\n== 128-byte key records, four players, a long round trip");
 ok = spawnSync(exe, ["--raw"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
 console.log("\n== joining a running game, reliable messages that come late, a guest that stands still");
 ok = spawnSync(exe, ["--join"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
+console.log("\n== two machines on a full PC: inputs that come later than the window");
+ok = spawnSync(exe, ["--slow"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
 
 if (process.argv.includes("--engine")) {
   const player = path.join(ROOT, "build", process.platform === "win32" ? "sgpu-player.exe" : "sgpu-player");

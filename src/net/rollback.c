@@ -194,6 +194,9 @@ static int seat_active(const rb_seat* e, uint64_t t) { return e->present && t >=
 
 static void request_rewind(rb_session* s, uint64_t t)
 {
+    /* the host's own state stands at the newest correction, with every input before it: what is told of those ticks later must not lead back behind it,
+       to this machine's own saved tick, which is what the correction healed */
+    if (s->corr_applied != RB_NONE && t < s->corr_applied) t = s->corr_applied;
     if (t < s->frontier && t < s->rewind_req) s->rewind_req = t;
 }
 
@@ -211,6 +214,15 @@ static int store_input(rb_session* s, rb_seat* e, uint64_t t, const uint8_t* byt
     if (t < s->frontier && e->used_tick[i] == t && memcmp(e->used + i * b, bytes, b) != 0) request_rewind(s, t);
     while (e->in_tick[e->next & (h - 1)] == e->next) e->next++;
     return 1;
+}
+
+/* Host: this input is for a tick it can't re-simulate any more (several ticks ran in one frame since), and it had guessed another one. Taken in, it would
+   stand beside a state made without it: its owner simulates with it, the host never did, and the two differ until a correction. So it isn't, and
+   rb_frame_plan closes the tick with what the host used and tells the owner. */
+static int too_late(const rb_session* s, const rb_seat* e, uint64_t t, const uint8_t* bytes)
+{
+    uint64_t k = t & (s->hist - 1), b = s->cfg.input_bytes;
+    return s->cfg.role == RB_ROLE_HOST && t + s->cfg.window < s->frontier && (e->used_tick[k] != t || memcmp(e->used + k * b, bytes, b) != 0);
 }
 
 static uint64_t confirmed_next(const rb_session* s)
@@ -505,7 +517,7 @@ void rb_receive(rb_session* s, uint32_t slot, const void* bytes, uint32_t len)
                 uint64_t t = first + i;
                 if (t < e->next && s->cfg.role == RB_ROLE_HOST) continue;   /* known (or forced): the host's word stands */
                 if (t < e->join || t >= e->leave) continue;
-                store_input(s, e, t, p + o + (size_t)i * b, 0);
+                if (!too_late(s, e, t, p + o + (size_t)i * b)) store_input(s, e, t, p + o + (size_t)i * b, 0);
             }
             o += n * b;
         }
@@ -536,7 +548,7 @@ void rb_receive(rb_session* s, uint32_t slot, const void* bytes, uint32_t len)
         if (count != r->count || r->got[idx]) return;
         memcpy(r->buf + (size_t)piece * idx, p + RB_FRAG_HEAD, n);
         r->got[idx] = 1;
-        if (++r->have == r->count) { store_input(s, e, t, r->buf, 0); r->tick = RB_NEVER; free(r->buf); r->buf = NULL; }
+        if (++r->have == r->count) { if (!too_late(s, e, t, r->buf)) store_input(s, e, t, r->buf, 0); r->tick = RB_NEVER; free(r->buf); r->buf = NULL; }
         break;
     }
     case PK_PING:
