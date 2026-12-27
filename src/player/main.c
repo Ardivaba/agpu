@@ -294,8 +294,9 @@ static DWORD WINAPI exit_watch(LPVOID unused)
 /* The loop is over: the others hear it first. What comes after can take long (a video is finished, kernels on their threads are
    waited for), and all that time the net's keepalive thread would say that this player is still here: the host saw a hero go on
    fighting for as long as that. */
-static void leave_first(sg_game* game)
+static void leave_first(sg_game* game, bool wanted)
 {
+    if (wanted) sg_game_save_over(game);              /* closed by the player: a run that was kept says so */
     sg_net_leave(game);
     const char* hold = getenv("SGPU_EXIT_HOLD_MS");   /* tests: an end that takes this long */
     if (hold) Sleep((DWORD)atoi(hold));
@@ -690,7 +691,7 @@ typedef struct app {
     sg_game*    game;
     sg_view*    view;
     HWND        hwnd;
-    bool        locked, allow_lock, quit, minimized;
+    bool        locked, allow_lock, quit, again, minimized;      /* again: it quits to start once more by itself */
     bool        ui_modal;           /* a modal UI is open: a click does not capture the mouse */
     bool        soft;               /* ... or kept, the UI drawing the pointer at soft_x, soft_y (moved by the raw mouse) */
     float       soft_x, soft_y;
@@ -1044,7 +1045,7 @@ static void switch_scene(app* a, int step)
     if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return;
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    a->quit = true;
+    a->quit = a->again = true;
 }
 
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -1525,6 +1526,7 @@ load:
                     event_counts[t == 0 ? 0 : t == 1 ? 1 : t == 2 ? 2 : t >= 1024 ? 3 : 4]++;
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
+                    if (t == 1111u) a->quit = true;               /* the game asks to quit */
                     if (t == 1113u) sh_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t == 1118u) cu_event(&evs[i]);
@@ -1537,9 +1539,10 @@ load:
             fb_frame();
             cu_frame(NULL);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
+            if (a->quit) break;
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
-        leave_first(a->game);
+        leave_first(a->game, a->quit && !a->again);
         fb_stop();
         recorder_stop(a, true);
         if (o->screenshot[0] && sg_view_screenshot(a->view, o->screenshot) != SG_OK) {
@@ -1703,7 +1706,7 @@ load:
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
-        leave_first(a->game);
+        leave_first(a->game, a->quit && !a->again);
         fb_stop();
         recorder_stop(a, true);   /* window closed, quit or the render failed: finalize what is there */
         if (o->screenshot[0]) sg_view_screenshot(a->view, o->screenshot);

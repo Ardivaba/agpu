@@ -996,7 +996,7 @@ SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t enti
    that is already there is put back in the first frames, after OnStart, matched by entity, type, field name and type (of a type with
    one instance: that one). A new field keeps its default. An array that grew keeps its beginning; one written as [Size( Rows * Things )]
    finds every row again. "resumed" names an int [State] field ("Game.Resumed", or one element of an array: "Game.Flags[7]") that is
-   then set to 1. The players' names go along: whoever joins under a name that was there gets that seat again. On a machine that
+   then set to 1 (2: the player had ended the game, sg_game_save_over). The players' names go along: whoever joins under a name that was there gets that seat again. On a machine that
    joined somebody else's game nothing is read or written. A file of another "version" is moved aside to <file>.old; the one a start
    began with stays as <file>.before. dir NULL: SGPU_SAVE_DIR. SG_OK also when the project names no file (does nothing). */
 SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
@@ -1005,6 +1005,9 @@ SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
    somebody else's game as well, hold no names of players, and outlast a reset of the scene. sg_game_save_enable opens them with the
    run's; this opens only them (for a machine that starts as a guest). */
 SG_API sg_result sg_game_save_own(sg_game* game, const char* dir);
+/* Before the game is destroyed: it ends because the player wants it to, and not for a new version, a crash or a lost device. All is written as ever, but
+   the next start finds 2 in "resumed" instead of 1 and may begin afresh. (An engine that doesn't know this sets 1.) */
+SG_API void sg_game_save_over(sg_game* game);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
 /* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,

@@ -8246,6 +8246,7 @@ struct comp_save {
     uint8_t*        file; size_t file_size;      /* read at enable, until it is put back */
     bool            own;                         /* the player's, not the game's: kept on a machine that joined, too, and through a reset */
     uint8_t*        kept; size_t kept_size;      /* own: what the file holds */
+    bool            over;                        /* the player ends the game (sg_game_save_over): the file says so */
     bool            applied, local, guest;       /* guest: as of the last frame (at the end the network is gone before this module is) */
     sg_buffer       buf;
     VkCommandBuffer cmd;
@@ -8554,8 +8555,14 @@ static uint32_t save_apply_type(comp_state* st, save_in* in)
             for (uint32_t k = 0; k < rt->f.field_count; k++)
                 if (!strcmp(rt->f.fields[k].name, s->resumed_field) && save_field(s, &rt->f.fields[k]) && !rt->f.fields[k].local &&
                     (s->resumed_at == 0 || s->resumed_at < rt->f.fields[k].array_len)) {
-                    int32_t one = 1;
-                    for (uint32_t i = 0; i < rt->count; i++) memcpy(data + (size_t)i * rt->f.struct_size + rt->f.fields[k].offset + (size_t)s->resumed_at * rt->f.fields[k].stride, &one, 4);
+                    /* 1: it goes on; 2: the player had ended it (save_mark wrote that into the file) */
+                    for (uint32_t i = 0; i < rt->count; i++) {
+                        uint8_t* at = data + (size_t)i * rt->f.struct_size + rt->f.fields[k].offset + (size_t)s->resumed_at * rt->f.fields[k].stride;
+                        int32_t now;
+                        memcpy(&now, at, 4);
+                        now = now == 2 ? 2 : 1;
+                        memcpy(at, &now, 4);
+                    }
                 }
         sg_immediate_upload(st->ctx, &rt->buf, 0, data, bytes);
         if (local) sg_immediate_upload(st->ctx, &rt->lbuf, 0, local, lbytes);
@@ -8585,6 +8592,34 @@ static bool save_sound(const struct comp_save* s)
         in_bytes(&in, (size_t)all);
     }
     return !in.bad && in.left == 0;
+}
+
+/* the "resumed" field of a file in memory becomes 2: the player has ended this game. False: the file has no such field */
+static bool save_mark(const struct comp_save* s, uint8_t* file, size_t size)
+{
+    save_in in = { file, size, false };
+    char name[COMP_NAME_MAX], type[COMP_NAME_MAX];
+    bool done = false;
+    in_bytes(&in, 12);
+    uint32_t parts = in_u32(&in), seats = in_u32(&in);
+    for (uint32_t k = 0; k < seats && !in.bad; k++) in_str(&in, name, sizeof name);
+    for (uint32_t k = 0; k < parts && !in.bad; k++) {
+        in_str(&in, name, sizeof name);
+        const bool here = strcmp(name, s->resumed_type) == 0;
+        uint32_t count = in_u32(&in), fields = in_u32(&in);
+        size_t each = 0, at = SIZE_MAX;
+        for (uint32_t q = 0; q < fields && !in.bad; q++) {
+            save_from f = { 0 };
+            if (!in_field(&in, &f, name, type, sizeof name)) return done;
+            if (here && !strcmp(name, s->resumed_field) && !strcmp(type, "int") && (size_t)(s->resumed_at + 1) * 4 <= f.size) at = each + (size_t)s->resumed_at * 4;
+            each += f.size;
+        }
+        in_bytes(&in, (size_t)count * 8);
+        const uint8_t* all = in_bytes(&in, (size_t)count * each);
+        const int32_t ended = 2;
+        for (uint32_t i = 0; all && at != SIZE_MAX && i < count; i++) { memcpy(file + (all - file) + (size_t)i * each + at, &ended, 4); done = true; }
+    }
+    return done;
 }
 
 static void save_apply(comp_state* st)
@@ -8652,6 +8687,16 @@ static void save_close_one(comp_state* st)
     if (s->applied && !s->guest && save_capture(st)) { save_release(st, true); save_store(st, true); }
 #ifdef _WIN32
     if (s->writer) { WaitForSingleObject(s->writer, INFINITE); CloseHandle(s->writer); }
+#endif
+    /* whatever lies there now, also what was never put back (closed while loading) or was left for somebody else's game */
+    if (s->over && !s->own && s->resumed_type[0] && sg_file_exists(s->path)) {
+        struct comp_save was = { .version = s->version };
+        was.file = (uint8_t*)sg_read_file(s->path, &was.file_size);
+        if (was.file && save_sound(&was) && save_mark(s, was.file, was.file_size) && sg_write_file_atomic(s->path, was.file, was.file_size) == SG_OK)
+            sg_log(st->ctx, SG_LOG_INFO, "save: ended by the player");
+        free(was.file);
+    }
+#ifdef _WIN32
     if (s->mine) { ReleaseMutex(s->mine); CloseHandle(s->mine); }
 #endif
     save_parts_free(s);
@@ -8773,3 +8818,8 @@ static sg_result save_enable(sg_game* game, const char* dir, bool run)
 }
 SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir) { return save_enable(game, dir, true); }
 SG_API sg_result sg_game_save_own(sg_game* game, const char* dir) { return save_enable(game, dir, false); }
+SG_API void sg_game_save_over(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (st && st->saves[0]) st->saves[0]->over = true;
+}
