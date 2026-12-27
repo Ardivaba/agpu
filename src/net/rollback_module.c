@@ -114,6 +114,7 @@ typedef struct rbm {
     uint8_t*     diag_blob; uint32_t diag_len;
     int          trace;            /* SGPU_ROLLBACK_TRACE=1: log input changes, rewinds, corrections */
     uint32_t     tick_budget;
+    uint64_t     reported;                /* SGPU_ROLLBACK_REPORT: the tick at which a session's report was printed, + 1 */
     /* record / replay (SGPU_ROLLBACK_LOG, SGPU_ROLLBACK_REPLAY[_SEAT]): every confirmed tick's seats (flags + input words)
        and state hash as text; a replay runs offline as one seat of the recorded session, tick by tick from the log */
     FILE*        log_fp;
@@ -228,6 +229,7 @@ void rbm_session_stop(sg_game* game)
         size_t n = rb_debug_json(s->rb, NULL, 0);
         char* j = malloc(n + 1);
         if (j) { rb_debug_json(s->rb, j, n + 1); printf("SGPU_ROLLBACK {%s}\n", j); fflush(stdout); free(j); }
+        s->reported = sg_game_tick_index(game) + 1;
     }
     s->net = NULL;
     session_create(s, RB_ROLE_OFFLINE, 0, sg_game_tick_index(game));
@@ -1031,7 +1033,7 @@ static void rbm_destroy(sg_game* game, void* state)
     free(s->log_path); free(s->lg_tick); free(s->lg_hash); free(s->lm_seat); free(s->rp_meta); free(s->rp_info);
     free(s->rp_data);
     const char* rep = getenv("SGPU_ROLLBACK_REPORT");
-    if (rep && rep[0] == '1' && s->rb) {
+    if (rep && rep[0] == '1' && s->rb && s->reported != sg_game_tick_index(game) + 1) {   /* (not once more when the game ends with its session) */
         size_t n = rb_debug_json(s->rb, NULL, 0);
         char* j = malloc(n + 1);
         if (j) { rb_debug_json(s->rb, j, n + 1); printf("SGPU_ROLLBACK {%s}\n", j); fflush(stdout); free(j); }

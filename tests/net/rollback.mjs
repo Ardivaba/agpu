@@ -52,7 +52,7 @@ if (process.argv.includes("--engine")) {
     p.on("close", (code) => { clearTimeout(t); resolve({ code, out }); });
   });
   console.log("\n== engine: host + client sgpu-players in rollback mode (40+-5 ms, 5% loss)");
-  const host = run(["--frames", "420", "--host", port, "--input", hostIn], {});
+  const host = run(["--frames", "480", "--host", port, "--input", hostIn], {});   // (it outlasts the client: a host's goodbye ends the session)
   await new Promise((r) => setTimeout(r, 1000));
   const client = run(["--frames", "360", "--join", "127.0.0.1:" + port, "--input", clientIn], { SGPU_ROLLBACK_PERTURB: "200:1:777" });
   // a guest and a host whose programs come late (a driver that takes minutes), beside the first pair
@@ -74,6 +74,20 @@ if (process.argv.includes("--engine")) {
     return Promise.all([host, guest]);
   };
   const earlyGuest = early(302, 20000, { host: 1500, guest: 2400 });
+  // a guest whose program takes 8 s to end after its last picture: the host hears of it at once, not at the end of that
+  const slowEnd = (() => {
+    const at = String(+port + 303), when = {};
+    const watch = (args, extra) => new Promise((resolve) => {
+      const p = spawn(player, [counting, ...common, ...args, ...tools], { env: { ...env, ...extra } });
+      p.stdout.on("data", (d) => { if (!when.left && /player 1 left/.test(d)) when.left = Date.now(); });
+      p.stderr.on("data", (d) => { if (!when.left && /player 1 left/.test(d)) when.left = Date.now(); });
+      const t = setTimeout(() => p.kill(), 60000);
+      p.on("close", () => { clearTimeout(t); resolve(Date.now()); });
+    });
+    const first = watch(["--frames", "1500", "--host", at], {});
+    const second = new Promise((r) => setTimeout(r, 1000)).then(() => watch(["--frames", "420", "--join", "127.0.0.1:" + at], { SGPU_EXIT_HOLD_MS: "8000" })).then((t) => { when.ended = t; });
+    return Promise.all([first, second]).then(() => when);
+  })();
   const [h, c] = await Promise.all([host, client]);
   const report = (o) => { const m = /SGPU_ROLLBACK (\{.*\})/.exec(o.out); try { return m ? JSON.parse(m[1]) : null; } catch { return null; } };
   const hr = report(h), cr = report(c);
@@ -121,6 +135,11 @@ if (process.argv.includes("--engine")) {
     }
     if (!ok) console.log("--- host\n" + pair[0].out.slice(-3000) + "\n--- guest\n" + pair[1].out.slice(-3000));
     ok = ok && good;
+  }
+  {
+    const when = await slowEnd, before = when.left ? (when.ended - when.left) / 1000 : 0;
+    console.log("\n== engine: a guest whose program takes 8 s to end");
+    check(before > 6, `the host heard that it left ${before.toFixed(1)} s before the program was gone`);
   }
   if (!ok) { console.log("--- host\n" + h.out.slice(-3000) + "\n--- client\n" + c.out.slice(-3000)); }
 }

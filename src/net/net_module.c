@@ -817,8 +817,10 @@ static void net_stop(net_state* s)
                    (unsigned long long)s->snaps_bytes, (unsigned long long)s->snaps_to, s->wire_n ? (double)s->wire_sum / (double)s->wire_n : 0.0, (unsigned long long)st.snapshots_received);
         fflush(stdout);
     }
-    if (s->net && rbm_active(s->game)) rbm_session_stop(s->game);
+    /* (the goodbye goes out before anything else that can hang, and be it a report nobody reads) */
+    int rollback = s->net && rbm_active(s->game);
     if (s->net) sg_netc_destroy(s->net);
+    if (rollback) rbm_session_stop(s->game);
     s->net = NULL;
     s->role = 0;
     s->has_pending = 0;

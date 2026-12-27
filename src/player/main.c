@@ -291,6 +291,16 @@ static DWORD WINAPI exit_watch(LPVOID unused)
     return 0;
 }
 
+/* The loop is over: the others hear it first. What comes after can take long (a video is finished, kernels on their threads are
+   waited for), and all that time the net's keepalive thread would say that this player is still here: the host saw a hero go on
+   fighting for as long as that. */
+static void leave_first(sg_game* game)
+{
+    sg_net_leave(game);
+    const char* hold = getenv("SGPU_EXIT_HOLD_MS");   /* tests: an end that takes this long */
+    if (hold) Sleep((DWORD)atoi(hold));
+}
+
 static DWORD WINAPI splash_thread(LPVOID unused)
 {
     (void)unused;
@@ -1528,6 +1538,7 @@ load:
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
         }
         if (r != SG_OK) outf(1, "sgpu: render failed: %s\n", sg_last_error());
+        leave_first(a->game);
         fb_stop();
         recorder_stop(a, true);
         if (o->screenshot[0] && sg_view_screenshot(a->view, o->screenshot) != SG_OK) {
@@ -1691,6 +1702,7 @@ load:
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }
+        leave_first(a->game);
         fb_stop();
         recorder_stop(a, true);   /* window closed, quit or the render failed: finalize what is there */
         if (o->screenshot[0]) sg_view_screenshot(a->view, o->screenshot);
