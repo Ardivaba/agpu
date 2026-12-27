@@ -127,6 +127,7 @@ int main(int argc, char** argv)
     if (!strcmp(argv[1], "guest")) {
         double t = now_s();
         bool join = sh_before_load(argv[2], argv[3], getenv("PEER_WORKSHOP") != NULL, !getenv("PEER_WINDOW"));
+        if (sh_ended()) { printf("ENDED after %.2f s\n", now_s() - t); return 0; }
         printf("%s after %.2f s\n", join ? "JOIN" : "ALONE", now_s() - t);
         if (getenv("PEER_LOADFAIL")) printf(sh_load_failed() ? "BACK\n" : "STAYED\n");
         else if (!getenv("PEER_CRASH")) sh_frame((sg_game*)1);

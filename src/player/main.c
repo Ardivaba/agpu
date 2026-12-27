@@ -1317,6 +1317,7 @@ static int run(options* o)
     sv_open(o->project, o->headless);
     if (!o->headless) log_to_file();
     if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
+    if (sh_ended()) { sg_context_destroy(a->ctx); return 0; }
 load:
     if (!o->headless) splash_show(o->project);
     snprintf(g_project_arg, sizeof g_project_arg, "%s", o->project);
