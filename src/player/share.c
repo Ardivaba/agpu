@@ -140,7 +140,7 @@ static void ip_text(uint32_t ip, char out[20]) { snprintf(out, 20, "%u.%u.%u.%u"
 /* ------------------------------------------------------------------ files */
 
 static wchar_t g_root[WP];             /* the project's folder, full */
-static char    g_folders[1024], g_files[512];       /* "sgpu.sync": one name a line */
+static char    g_folders[1024], g_files[512], g_own[512];       /* "sgpu.sync": one name a line */
 static int     g_port = 27015;
 static bool    g_on, g_workshop, g_headless;
 
@@ -1259,8 +1259,21 @@ static bool trusted(const fetch* f, bool remember)
 /* what is different here from the host's list; mine: this copy's Code/ (all of that counts) */
 typedef struct diff { uint32_t* index; want* w; uint32_t n, differ, gone; uint64_t bytes; bool must, anew; } diff;
 
+/* "sgpu.sync.may_differ": files that may differ between two who play together (a line of news). When they are all that differs, nothing does */
+static bool is_own(const char* path)
+{
+    size_t n = strlen(path);
+    for (const char* l = g_own; *l; ) {
+        size_t k = strcspn(l, "\r\n");
+        if (k == n && !strncmp(l, path, n)) return true;
+        l += k; l += strspn(l, "\r\n");
+    }
+    return false;
+}
+
 static bool compare(const book* b, book* mine, diff* d)
 {
+    uint32_t own = 0;
     memset(d, 0, sizeof *d);
     d->index = malloc((b->n + 1) * 4); d->w = calloc(b->n + 1, sizeof *d->w);
     if (!d->index || !d->w) { free(d->index); free(d->w); return false; }
@@ -1275,6 +1288,7 @@ static bool compare(const book* b, book* mine, diff* d)
             continue;
         }
         d->differ++;
+        if (is_own(e->path) && is_file(p, &size, NULL)) own++;
         bool code = !strncmp(e->path, "Code/", 5);
         if (!strchr(e->path, '/') || code) d->must = true;
         if (!code && strncmp(e->path, ".sgpu/", 6)) d->anew = true;
@@ -1283,6 +1297,7 @@ static bool compare(const book* b, book* mine, diff* d)
     }
     gather(mine, "Code");
     for (uint32_t i = 0; i < mine->n; i++) if (!book_find(b, mine->e[i].path)) { d->gone++; d->must = true; }
+    if (d->differ == own && !d->gone) { d->differ = d->n = 0; d->bytes = 0; d->must = d->anew = false; }
     return true;
 }
 
@@ -1536,6 +1551,7 @@ static bool configure(const char* project, bool workshop, bool headless)
     g_folders[0] = g_files[0] = 0;
     sg_json_value(text, "sgpu.sync.folders", g_folders, sizeof g_folders);
     sg_json_value(text, "sgpu.sync.files", g_files, sizeof g_files);
+    if (sg_json_value(text, "sgpu.sync.may_differ", g_own, sizeof g_own) <= 0) g_own[0] = 0;
     if (sg_json_value(text, "sgpu.net.port", game, sizeof game) > 0 && atoi(game) > 0) g_port = atoi(game);
     if (sg_json_value(text, "info.name", game, sizeof game) <= 0) snprintf(game, sizeof game, "the game");
     game[strcspn(game, ",\r\n")] = 0;                    /* "My Game, together 3" */

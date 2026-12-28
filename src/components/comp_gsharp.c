@@ -78,14 +78,20 @@ static uint64_t hash_file(const char* path, uint64_t h)
     return h;
 }
 
-uint64_t comp_sources_hash(const char* code_dir)
+/* but: names a line ("Code/News.gs"), files each machine may have its own of; NULL: none */
+uint64_t comp_sources_hash(const char* code_dir, const char* but)
 {
     gs_list l = { 0 };
     uint64_t h = 1469598103934665603ull;
     walk(code_dir, "", &l);
     if (l.count > 1) qsort(l.rel, l.count, sizeof *l.rel, cmp_rel);
     for (uint32_t i = 0; i < l.count; i++) {
-        char full[1700];
+        char full[1700], line[520];
+        snprintf(line, sizeof line, "Code/%s", l.rel[i]);
+        size_t len = strlen(line);
+        const char* own = but;
+        while (own && *own && !(!strncmp(own, line, len) && (own[len] == '\n' || !own[len]))) { own = strchr(own, '\n'); if (own) own++; }
+        if (own && *own) continue;
         snprintf(full, sizeof full, "%s/%s", code_dir, l.rel[i]);
         h = sg_hash64(l.rel[i], strlen(l.rel[i]) + 1, h);
         h = hash_file(full, h);

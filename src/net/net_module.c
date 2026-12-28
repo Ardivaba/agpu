@@ -68,7 +68,7 @@ typedef struct net_ring {
     uint32_t  len;
 } net_ring;
 
-uint64_t comp_sources_hash(const char* code_dir);                                       /* comp_gsharp.c */
+uint64_t comp_sources_hash(const char* code_dir, const char* but);          /* comp_gsharp.c */
 const char* net_session_name(sg_game* game, int ask);                                    /* net_session.c */
 /* a message of the host application, waiting for sg_net_app_recv */
 typedef struct app_msg { struct app_msg* next; uint32_t from, len; uint8_t bytes[]; } app_msg;
@@ -736,7 +736,14 @@ uint64_t net_content_hash(sg_game* game)
             free(bytes);
         }
         sg_path_join(path, sizeof path, dir, "Code");
-        uint64_t code = comp_sources_hash(path);
+        /* ("sgpu.sync.may_differ": what may differ, a line of news for example) */
+        char* own = calloc(1, 520);
+        size_t at = 0;
+        const cJSON *sync = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(project, "sgpu"), "sync"), *one;
+        cJSON_ArrayForEach(one, cJSON_GetObjectItemCaseSensitive(sync, "may_differ"))
+            if (own && cJSON_IsString(one) && at + strlen(one->valuestring) + 2 < 520) at += (size_t)snprintf(own + at, 520 - at, "%s\n", one->valuestring);
+        uint64_t code = comp_sources_hash(path, own);
+        free(own);
         h = sg_hash64(&code, sizeof code, h);
     }
     if (!h) h = 1;

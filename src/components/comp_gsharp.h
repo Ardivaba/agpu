@@ -19,7 +19,7 @@ sg_result comp_gsharp_discover_with_tools(const char* code_dir, const char* rel_
 bool comp_gsharp_key(const char* code_dir, const char* rel_prefix, char* out, size_t cap);
 
 /* What the game code of code_dir says: names and contents of every source, whatever the time they were written. */
-uint64_t comp_sources_hash(const char* code_dir);
+uint64_t comp_sources_hash(const char* code_dir, const char* but);
 
 /* Cheap live-reload precheck of original source names, sizes and full-resolution write times, project/input settings,
    and the resolved compiler build. Never reads source/generated text or starts the compiler. False means metadata
