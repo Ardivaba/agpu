@@ -181,6 +181,10 @@ GLSL (every pass): `sgNetSlotFlags(slot)`, `sgNetInputWord(slot, w)`, `sgNetResi
 `sgNetConfirmedTick()`, `sgNetDesyncs()`, `sgNetInputDelay()`, `sgNetRollbackActive()`. The data lives in each seat's
 input row of `sg_players` (texels 64 and up), rebuilt per tick, so CPU components read the same values.
 
+Two who found each other on Steam (a friend, an invitation, a code) don't have to play through Steam: each tells the other over Steam, and nobody else, where it is in
+its home network and in Tailscale, both knock there at once, and what answers first is played over by plain UDP. When nothing answers within two seconds it goes over
+Steam. `"steamDirect": false` in `sgpu.net` (or `SGPU_NET_STEAM_DIRECT=0`) turns it off. Files of the host don't come over this way (they come to an address one has joined).
+
 While somebody else is in the game, the log has a line every ten seconds, and one for the whole session at its end: ping, loss, bytes, how many ticks a second ran, the
 input delay, how often and how far the game was set back, corrections, the longest picture, and over Steam what waits in its queue ("lets out": bytes a second Steam
 sends at most). No names and no addresses. It tells a bad line (loss, ping), Steam's queue (waiting) and a PC that can't keep up (long pictures, few ticks) apart.

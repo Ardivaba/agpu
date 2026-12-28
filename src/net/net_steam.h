@@ -20,6 +20,11 @@ const char* sg_net_steam_name(void);
 void sg_net_steam_poll(void);
 void sg_net_steam_transport(sg_net_transport* t);
 void sg_net_steam_addr(uint64_t steam_id, sg_net_addr* a);
+/* A word between the two that isn't the game's: which addresses each has at home and in a VPN, so that they can try to play without Steam between them. It goes the
+   same way as the datagrams, to somebody who is in the same lobby, and nobody else reads it. heard: the next one that came, 0: none. pump: nothing polls the transport yet. */
+#define SG_NET_STEAM_WORD 64
+void     sg_net_steam_word(uint64_t to, const void* bytes, uint32_t len);
+uint32_t sg_net_steam_heard(uint64_t* from, uint8_t out[SG_NET_STEAM_WORD], int pump);
 
 typedef struct sg_net_steam_room {
     char     name[32], code[16];

@@ -10,6 +10,9 @@
 //   full      the lobby is full: it says so at once
 //   other     the joiner has another version of the game: it is told so and gives up after some seconds, though it would wait longer for a host
 //   otherinvited  the same for a game that Steam started, which never gives up by itself: it isn't let in, the host plays on
+//   direct    both are in one network (this PC): Steam only lets them find each other, the datagrams go straight
+//   nodirect  the host tells where it is, but nobody answers there: over Steam, after two seconds
+//   againdirect  again, for two who play straight
 //   stranger  somebody who isn't in the lobby knocks: the host doesn't let them in
 //   rough     5 % of the datagrams get lost, 50 to 66 ms each way
 //   breaks    Steam loses the way between the two for two seconds: they find each other again and play on
@@ -33,10 +36,10 @@ const b = spawnSync(path.join(ROOT, ".toolchain", "zig", "zig.exe"), ["cc", "-ta
 if (b.status !== 0) process.exit(1);
 const project = path.join(HERE, "rollback_project"), another = path.join(out, "rollback_project_other");
 fs.rmSync(another, { recursive: true, force: true }); fs.cpSync(project, another, { recursive: true, filter: (f) => path.basename(f) !== ".sgpu" });
-fs.appendFileSync(path.join(another, "gameplay.glsl"), "\n// another version\n");
+{ const p = path.join(another, "project.json"); fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace("Rollback Check", "Rollback Check, another version")); }      // (project.json, the scene and Code/ make a version)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const player = (id, dir, seconds, more, extra = {}) => {
-  const env = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_NET_STEAM: "809710", SGPU_STEAM_DLL: dll, FAKE_STEAM_ID: id, FAKE_STEAM_DIR: dir, SGPU_ROLLBACK_REPORT: "1", SGPU_SAVE_DIR: path.join(dir, "pc-" + id), ...extra };      // (a PC of its own: a host has one seat for each)
+  const env = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_NET_STEAM: "809710", SGPU_NET_STEAM_DIRECT: "0", SGPU_STEAM_DLL: dll, FAKE_STEAM_ID: id, FAKE_STEAM_DIR: dir, SGPU_ROLLBACK_REPORT: "1", SGPU_SAVE_DIR: path.join(dir, "pc-" + id), ...extra };      // (a PC of its own: a host has one seat for each)
   fs.mkdirSync(env.SGPU_SAVE_DIR, { recursive: true });
   const p = spawn(path.join(folder, "sgpu-player.exe"), [extra.PROJECT ?? project, "--tools", path.join(ROOT, ".toolchain"), "--headless", "--realtime", "--width", "64", "--height", "36", "--frames", String(seconds * 60), "--dt", "0.0166667", ...more], { env });
   p.text = ""; p.stdout.on("data", (d) => p.text += d); p.stderr.on("data", (d) => p.text += d);
@@ -56,8 +59,8 @@ async function run(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "steam-fake-")), r = {}, all_players = [];
   const start = (...a) => { const p = player(...a); all_players.push(p); return p; };
   const rough = { FAKE_STEAM_LOSS: "0.05", FAKE_STEAM_DELAY: "50" };
-  const hostFor = { breaks: 24, kicked: 26, again: 30 }[name] ?? 18;
-  const host = start(HOST, dir, hostFor, ["--host", port], name === "rough" ? rough : name === "kicked" ? { FAKE_STEAM_KICK: "10000" } : name === "breaks" ? { FAKE_STEAM_BREAK: "9000:11000" } : {});
+  const hostFor = { breaks: 24, kicked: 26, again: 30, againdirect: 30 }[name] ?? 18;
+  const host = start(HOST, dir, hostFor, ["--host", port], name === "rough" ? rough : name === "kicked" ? { FAKE_STEAM_KICK: "10000" } : name === "breaks" ? { FAKE_STEAM_BREAK: "9000:11000" } : name.endsWith("direct") ? { SGPU_NET_STEAM_DIRECT: "1" } : {});
   const code = (await until(host, /net: room ([A-Z0-9]+) \(/, 9000))?.[1];
   r.listed = !!await until(host, /is on Steam/, 5000);
   const lobby = fs.readdirSync(dir).find((f) => f.endsWith(".open"))?.split(".")[0] ?? "0";
@@ -78,6 +81,11 @@ async function run(name) {
     const g = join(["+connect_lobby", lobby], 12, { PROJECT: another, SGPU_NET_JOIN_WAIT: "0" });
     await g.done; r.link = text(/Steam connects us with/, g); r.ok = r.link && !checks(g) && !text(/player 1 .*joined/, host) && !text(/giving up/, g);
   }
+  else if (name === "direct" || name === "nodirect") {
+    const g = join(["--join", code], 11, { SGPU_NET_STEAM_DIRECT: "1", ...(name === "direct" ? {} : { SGPU_NET_NO_PUNCH: "1" }) }), from = Date.now();
+    await until(g, name === "direct" ? /punched through to .* \(room Steam\)/ : /no way to them but Steam/, 9000); r.took = (Date.now() - from) / 1000;
+    await g.done; r.checks = checks(g); r.straight = text(/punched through to/, g); r.ok = r.straight === (name === "direct") && text(name === "direct" ? /room Steam/ : /nobody answers at their addresses/, g) && played(g);
+  }
   else if (name === "stranger") { const g = join(["--join", code], 8, { FAKE_STEAM_ENTER: "0", SGPU_NET_JOIN_WAIT: "0" }); await g.done; r.checks = checks(g); r.ok = !checks(g) && !text(/player 1 .*joined/, host) && await said(host, /is not in the room wanted in/, 6000); }
   else if (name === "rough") { const g = join(["--join", code], 11, rough); await g.done; r.checks = checks(g); r.ok = played(g, 200); }
   else if (name === "breaks") {
@@ -89,23 +97,24 @@ async function run(name) {
     const h = join(["--join", code], 6, {}, THIRD);
     await Promise.all([g.done, h.done]);
     r.checks = [checks(g), checks(h)]; r.ok = r.reopened && played(g, 500) && played(h);
-  } else if (name === "again") {
-    const g = join(["--join", code], 22, { SGPU_NET_JOIN_WAIT: "0" });
+  } else if (name === "again" || name === "againdirect") {
+    const straight = name === "again" ? {} : { SGPU_NET_STEAM_DIRECT: "1" }, g = join(["--join", code], 22, { SGPU_NET_JOIN_WAIT: "0", ...straight });
     await until(host, /player 1 .*joined/, 10000); await sleep(1500);
     host.kill(); await host.done; await sleep(500);
     for (const f of fs.readdirSync(dir)) if (f === `${lobby}.in-${HOST}` || f === lobby + ".open" || f === lobby + ".agpu_code") fs.rmSync(path.join(dir, f));      // Steam notices that the program is gone; the guest is still in there
-    const second = start(HOST, dir, 24, ["--host", port]), from = Date.now(), took = async (re, p, ms) => (await until(p, re, ms)) ? (Date.now() - from) / 1000 : null;
+    const second = start(HOST, dir, 24, ["--host", port], straight), from = Date.now(), took = async (re, p, ms) => (await until(p, re, ms)) ? (Date.now() - from) / 1000 : null;
     [r.asked, r.open, r.back] = await Promise.all([took(/looking for its room again/, g, 20000), took(/is on Steam/, second, 20000), took(/player 1 .*joined/, second, 20000)]);      // (seconds after the host's new start)
-    r.searched = text(/looking for its room again/, g);
+    r.searched = name === "againdirect" || text(/looking for its room again/, g);      // (straight, the same address answers again)
     await g.done; r.checks = checks(g); r.ok = !!r.back && r.searched && played(g);
   }
   for (const p of all_players) p.kill();
   await Promise.all(all_players.map((p) => p.done));
+  r.line = all_players.map((p) => /net: in all .*/.exec(p.text)?.[0].trim()).filter(Boolean);
   if (!r.ok) r.log = all_players.map((p) => p.text.split(/\r?\n/).filter((l) => /net:|rror|player:|ROLLBACK/.test(l)).slice(0, 25).map((l) => l.slice(0, 300)));
   fs.rmSync(dir, { recursive: true, force: true });
   return r;
 }
-const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "other", "otherinvited", "stranger"];
+const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "other", "otherinvited", "direct", "nodirect", "againdirect", "stranger"];
 const names = args.length ? args : all, result = {}, waiting = [...names];
 if (names.some((n) => !all.includes(n))) { console.error("there are: " + all.join(" ")); process.exit(1); }
 await Promise.all(Array.from({ length: 6 }, async () => { for (let n; (n = waiting.shift());) result[n] = await run(n); }));      // (each with accounts of its own)

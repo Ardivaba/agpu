@@ -42,6 +42,7 @@ void      sg_net_addr_string(const sg_net_addr* a, char* out, size_t cap);      
 int       sg_net_addr_equal(const sg_net_addr* a, const sg_net_addr* b);
 /* This machine's best LAN IPv4 (the interface a default route would use), host order; 0 if none. */
 uint32_t  sg_net_local_ipv4(void);
+uint32_t  sg_net_local_ipv4_to(uint32_t ip);          /* ... the one this machine would use to reach ip (a VPN has one of its own) */
 int       sg_net_ipv4_private(uint32_t ip);                       /* 10/8, 172.16/12, 192.168/16, 100.64/10, 127/8, 169.254/16 */
 /* Windows socket startup refcount (no-ops elsewhere) */
 int       sg_net_sock_startup(void);

@@ -102,7 +102,7 @@ typedef struct sess {
     int          rv_acked;
     char         public_addr[32];      /* host: our address as the server sees it */
     sg_net_udp*  rv_bound;             /* the endpoint socket our filter is installed on */
-    struct punch { int used; sg_net_addr to[2]; double until, next; uint32_t nonce; } punches[8];
+    struct punch { int used; sg_net_addr to[4]; double until, next; uint32_t nonce; } punches[8];
     struct relay_tp* hrelay;           /* host: datagrams relayed by the server, a transport of the endpoint */
     sg_netc*     hrelay_netc;
     struct pjoin {                     /* joiner: rendezvous + probes before net.c */
@@ -112,8 +112,10 @@ typedef struct sess {
         struct relay_tp* relay;
         sg_net_udp* udp;
         uint32_t nonce;
-        sg_net_addr cand[2];
+        sg_net_addr cand[4];
         int ncand;
+        uint64_t over_steam;           /* the host, by its Steam id: the addresses come from there (st_direct) */
+        double word_next;
         sg_net_addr winner;
         int won;
         double t0, next;
@@ -680,6 +682,7 @@ static int host_rv_filter(void* user, const sg_net_addr* from, const uint8_t* d,
         struct punch* p = NULL;
         for (int i = 0; i < 8 && !p; i++) if (!s->punches[i].used) p = &s->punches[i];
         if (!p) p = &s->punches[0];
+        memset(p, 0, sizeof *p);
         p->used = 1;
         p->nonce = rd32(d + 4);
         sg_net_addr_from_ipv4(rd32(d + 8), rd16(d + 12), &p->to[0]);
@@ -719,14 +722,75 @@ static void host_rv_update(sess* s, sg_netc* n)
         sg_net_udp_send(u, &s->srv_udp, b, 16);
         s->rv_next = s->clock + (s->rv_acked ? 10.0 : 1.0);
     }
+}
+
+/* ---- two who found each other on Steam, without Steam between them: each tells the other over Steam where it is at home and in a VPN, both knock there at once
+   (so that neither's firewall takes the other for a stranger), and what answers first is played over; nothing in two seconds: over Steam.
+   The word: 'SGRW' '?' or '!' · how many · u32 nonce · so many times u32 ip, u16 port. */
+#define DIRECT_FOR 2.0
+#define TAILSCALE  0x64646464u             /* 100.100.100.100: only Tailscale has a way there */
+
+/* addresses of a home network, of Tailscale: nobody is sent knocking at anybody else's */
+static int is_near(uint32_t ip)
+{
+    return (ip & 0xFFC00000u) == 0x64400000u || (ip & 0xFF000000u) == 0x0A000000u || (ip & 0xFFF00000u) == 0xAC100000u || (ip & 0xFFFF0000u) == 0xC0A80000u;
+}
+
+static void tell_where(uint64_t to, char kind, uint32_t nonce, uint16_t port)
+{
+    uint8_t b[SG_NET_STEAM_WORD] = { 'S', 'G', 'R', 'W', (uint8_t)kind, 0 };
+    const uint32_t ip[2] = { sg_net_local_ipv4_to(TAILSCALE), sg_net_local_ipv4() };
+    uint32_t n = 10;
+    be32(b + 6, nonce);
+    for (int i = 0; i < 2; i++) {
+        if (!is_near(ip[i]) || (i && ip[1] == ip[0])) continue;
+        be32(b + n, ip[i]);
+        be16(b + n + 4, port);
+        n += 6;
+        b[5]++;
+    }
+    sg_net_steam_word(to, b, n);
+}
+
+/* how many addresses are in the word; 0: none, or it isn't one */
+static int where_they_are(const uint8_t* b, uint32_t len, char kind, uint32_t* nonce, sg_net_addr to[4])
+{
+    int n = 0;
+    if (len < 10 || b[4] != (uint8_t)kind || b[5] > 4 || len < 10u + b[5] * 6u) return 0;
+    *nonce = rd32(b + 6);
+    for (int i = 0; i < b[5]; i++) if (is_near(rd32(b + 10 + i * 6)) && rd16(b + 14 + i * 6)) sg_net_addr_from_ipv4(rd32(b + 10 + i * 6), rd16(b + 14 + i * 6), &to[n++]);
+    return n;
+}
+
+static void host_knocks(sess* s, sg_netc* n)
+{
+    sg_net_udp* u = sg_netc_udp(n);
+    if (!u) return;
+    uint64_t from;
+    uint8_t b[SG_NET_STEAM_WORD];
+    uint32_t len;
+    while (s->cfg.steam_app && (len = sg_net_steam_heard(&from, b, 0)) > 0) {
+        sg_net_addr to[4];
+        uint32_t nonce = 0;
+        if (!s->cfg.steam_direct) continue;
+        int k = where_they_are(b, len, '?', &nonce, to);
+        if (!k) continue;
+        if (s->rv_bound != u) { sg_net_udp_set_filter(u, host_rv_filter, s); s->rv_bound = u; s->rv_acked = 0; s->rv_next = 0; }
+        struct punch* p = NULL;                           /* (asked again: the same one) */
+        for (int i = 0; i < 8 && !p; i++) if (s->punches[i].used && s->punches[i].nonce == nonce) p = &s->punches[i];
+        for (int i = 0; i < 8 && !p; i++) if (!s->punches[i].used) p = &s->punches[i];
+        if (!p) p = &s->punches[0];
+        if (!p->used || p->nonce != nonce) { memset(p, 0, sizeof *p); p->used = 1; p->nonce = nonce; p->until = s->clock + DIRECT_FOR + 1.0; }
+        memcpy(p->to, to, (size_t)k * sizeof *to);
+        tell_where(from, '!', nonce, sg_netc_port(n));
+    }
     for (int i = 0; i < 8; i++) {
         struct punch* p = &s->punches[i];
         if (!p->used) continue;
         if (s->clock > p->until) { p->used = 0; continue; }
         if (s->clock < p->next) continue;
         p->next = s->clock + 0.1;
-        send_probe(u, &p->to[0], p->nonce, 'Q');
-        send_probe(u, &p->to[1], p->nonce, 'Q');
+        for (int k = 0; k < 4; k++) if (p->to[k].len) send_probe(u, &p->to[k], p->nonce, 'Q');
     }
 }
 
@@ -808,6 +872,49 @@ static void jn_start(sess* s);
 static void jn_reset(server_join* j);
 
 /* returns 1 while this path is still trying */
+static void st_join(sess* s, uint64_t host);
+
+/* the host is found on Steam: is there a way to it without? 0: not tried, it goes over Steam */
+static int st_direct(sess* s, uint64_t host)
+{
+    if (!s->cfg.steam_direct || s->pj.active || sg_net_udp_open(NULL, 0, 4, &s->pj.udp) != SG_OK) return 0;
+    sg_net_udp_set_filter(s->pj.udp, join_rv_filter, s);
+    s->pj.active = 1;
+    s->pj.phase = 2;
+    s->pj.over_steam = host;
+    s->pj.nonce = (uint32_t)rand() ^ (uint32_t)(s->clock * 1000.0) ^ (uint32_t)host * 2654435761u;
+    s->pj.t0 = s->clock;
+    snprintf(s->pj.room, sizeof s->pj.room, "Steam");
+    s->st.active = 3;
+    s->st.host = host;
+    s->st.lost = 0;
+    return 1;
+}
+
+static void st_direct_update(sess* s)
+{
+    struct pjoin* j = &s->pj;
+    uint64_t from;
+    uint8_t b[SG_NET_STEAM_WORD];
+    uint32_t len, nonce = 0;
+    sg_net_addr to[4];
+    while ((len = sg_net_steam_heard(&from, b, 1)) > 0) {
+        int k = from == j->over_steam ? where_they_are(b, len, '!', &nonce, to) : 0;
+        if (k && nonce == j->nonce) { memcpy(j->cand, to, (size_t)k * sizeof *to); j->ncand = k; }
+    }
+    if (s->clock - j->t0 > DIRECT_FOR) {
+        uint64_t host = j->over_steam;
+        sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: no way to them but Steam (%s)", j->ncand ? "nobody answers at their addresses" : "they don't say where they are");
+        pj_free(s);
+        st_join(s, host);
+        return;
+    }
+    if (!j->ncand && s->clock >= j->word_next) { j->word_next = s->clock + 0.25; tell_where(j->over_steam, '?', j->nonce, sg_net_udp_port(j->udp)); }
+    if (s->clock < j->next) return;
+    j->next = s->clock + 0.1;
+    if (!getenv("SGPU_NET_NO_PUNCH")) for (int i = 0; i < j->ncand; i++) send_probe(j->udp, &j->cand[i], j->nonce, 'Q');
+}
+
 static int pj_update(sess* s)
 {
     struct pjoin* j = &s->pj;
@@ -848,10 +955,12 @@ static int pj_update(sess* s)
         }
         return 1;
     }
+    if (j->over_steam && !j->won) { st_direct_update(s); return 0; }
     if (j->won) {
         sg_net_transport t;
         sg_net_udp_transport(j->udp, &t);
         j->phase = 3;
+        if (j->over_steam) s->st.active = s->st.again = 0;
         char a[64];
         sg_net_addr_string(&j->winner, a, sizeof a);
         sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: punched through to %s (room %s), plain UDP", a, j->room);
@@ -1157,10 +1266,10 @@ static void st_update(sess* s)
         uint64_t host;
         uint32_t why;
         int e = sg_net_steam_entered(&host, &why);
-        if (e > 0) st_join(s, host);
+        if (e > 0) { if (!st_direct(s, host)) st_join(s, host); }
         else if (e < 0 && s->st.again) s->st.active = 0;
         else if (e < 0) join_failed(s, why);
-    } else st_watch(s);
+    } else if (s->st.active != 3) st_watch(s);           /* (3: is there a way without Steam? st_direct) */
 }
 
 static void sess_update(sg_game* game, void* state, double dt)
@@ -1229,6 +1338,7 @@ static void sess_update(sg_game* game, void* state, double dt)
         host_update(s);
         host_rv_update(s, n);
         host_steam(s, n);
+        host_knocks(s, n);
         announce(s, n);
     }
     if (s->lan && sg_net_lan_poll(s->lan) && s->lan_listen) push(s, SG_NET_EV_LAN_CHANGED, 0, 0);

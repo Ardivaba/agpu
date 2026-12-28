@@ -76,6 +76,8 @@ typedef struct sg_net_config {
     char     region[32];          /* "auto" */
     char     join_url[192];       /* "agpu://join/" */
     uint8_t  web_signalling;      /* 1 */
+    int32_t  steam_direct;        /* "steamDirect": two who found each other on Steam play over their home network or VPN when one of its addresses answers; default 1
+                                     (SGPU_NET_STEAM_DIRECT overrides) */
     uint32_t steam_app;           /* "steam": a Steam app id, 0 = off (SGPU_NET_STEAM overrides) */
     double   join_wait;           /* "joinWait": seconds a join keeps trying, 0 = forever */
     uint8_t  reserved1[3];

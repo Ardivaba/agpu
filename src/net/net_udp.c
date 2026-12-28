@@ -178,9 +178,12 @@ int sg_net_ipv4_private(uint32_t ip)
            (ip >> 24) == 127 || (ip >> 16) == 0xA9FE;
 }
 
-uint32_t sg_net_local_ipv4(void)
+uint32_t sg_net_local_ipv4(void) { return sg_net_local_ipv4_to(0x08080808u); }      /* (for a public destination) */
+
+uint32_t sg_net_local_ipv4_to(uint32_t to_ip)
 {
-    /* the source address the kernel picks for a public destination (no packet is sent by connect on UDP) */
+    (void)to_ip;
+    /* the source address the kernel picks for that destination (no packet is sent by connect on UDP) */
 #if defined(SGPU_WEB)
     return 0;   /* a page has no address of its own (and its sockets are virtual) */
 #endif
@@ -192,7 +195,7 @@ uint32_t sg_net_local_ipv4(void)
         memset(&to, 0, sizeof to);
         to.sin_family = AF_INET;
         to.sin_port = htons(9);
-        to.sin_addr.s_addr = htonl(0x08080808u);
+        to.sin_addr.s_addr = htonl(to_ip);
         if (connect(s, (struct sockaddr*)&to, sizeof to) == 0) {
             struct sockaddr_in me;
             socklen_t ml = sizeof me;

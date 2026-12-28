@@ -22,6 +22,7 @@
 #define MAX_FRIENDS   16
 #define INBOX         32
 #define MAX_GUESTS    32
+#define WORDS         8
 #define RELAY_AND_P2P 0x7fffffff                      /* k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_All */
 #define SEND_RATE     (4 << 20)                       /* bytes a second. Above what net.c sends at most (its "bandwidth"), which paces itself */
 #define SEND_BUFFER   (2 << 20)
@@ -144,6 +145,8 @@ static struct {
     /* a host: who has knocked and who is let in; a guest: its host */
     guest     guests[MAX_GUESTS];
     ULONGLONG look_after, link_after;
+    struct { uint64_t from; uint32_t len; uint8_t bytes[SG_NET_STEAM_WORD]; } word[WORDS];
+    int       words;
     sg_net_steam_link measured;                       /* the worst since it was last asked for */
     int32_t   send_said;                              /* the result of sending that was logged last */
     /* friends, invitations */
@@ -682,6 +685,40 @@ static int32_t steam_send(void* user, const sg_net_addr* to, const void* data, u
     return (int32_t)len;
 }
 
+/* "SGRW" ...: not a datagram of the game (net_session.c reads it) */
+static int is_word(const message* m)
+{
+    if (m->size < 4 || m->size > SG_NET_STEAM_WORD || memcmp(m->data, "SGRW", 4)) return 0;
+    if (may_talk(m->peer.u.steam_id) && S.words < WORDS) {
+        S.word[S.words].from = m->peer.u.steam_id;
+        S.word[S.words].len = (uint32_t)m->size;
+        memcpy(S.word[S.words++].bytes, m->data, (size_t)m->size);
+    }
+    return 1;
+}
+
+void sg_net_steam_word(uint64_t to, const void* bytes, uint32_t len)
+{
+    identity i = who(to);
+    if (S.on && len <= SG_NET_STEAM_WORD) S.msg_send(S.messages, &i, bytes, len, 1 | 32, CHANNEL);
+}
+
+uint32_t sg_net_steam_heard(uint64_t* from, uint8_t out[SG_NET_STEAM_WORD], int pump)
+{
+    if (!S.on) return 0;
+    if (pump) {                                       /* (nobody has joined yet: there is nothing else for us) */
+        message* m[8];
+        int32_t n = S.msg_recv(S.messages, CHANNEL, m, 8);
+        for (int32_t k = 0; k < n; k++) { is_word(m[k]); S.msg_free(m[k]); }
+    }
+    if (!S.words) return 0;
+    uint32_t len = S.word[0].len;
+    *from = S.word[0].from;
+    memcpy(out, S.word[0].bytes, len);
+    memmove(S.word, S.word + 1, (size_t)--S.words * sizeof *S.word);
+    return len;
+}
+
 static int32_t steam_recv(void* user, sg_net_addr* from, void* buf, uint32_t cap)
 {
     (void)user;
@@ -693,7 +730,7 @@ static int32_t steam_recv(void* user, sg_net_addr* from, void* buf, uint32_t cap
     }
     message* m = S.inbox[S.inbox_at++];
     int32_t n = m->size;
-    if (n < 0 || (uint32_t)n > cap) n = 0;                       /* (nothing of ours is that long: an empty datagram is ignored) */
+    if (n < 0 || (uint32_t)n > cap || is_word(m)) n = 0;         /* (nothing of ours is that long: an empty datagram is ignored) */
     memcpy(buf, m->data, (size_t)n);
     sg_net_steam_addr(m->peer.u.steam_id, from);
     S.msg_free(m);
@@ -724,6 +761,8 @@ int  sg_net_steam_found(sg_net_steam_room* out) { (void)out; return -1; }
 uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max) { (void)out; (void)max; return 0; }
 uint64_t sg_net_steam_invited(void) { return 0; }
 int sg_net_steam_measured(sg_net_steam_link* out) { (void)out; return 0; }
+void sg_net_steam_word(uint64_t to, const void* bytes, uint32_t len) { (void)to; (void)bytes; (void)len; }
+uint32_t sg_net_steam_heard(uint64_t* from, uint8_t out[SG_NET_STEAM_WORD], int pump) { (void)from; (void)out; (void)pump; return 0; }
 void sg_net_steam_enter(uint64_t lobby) { (void)lobby; }
 int  sg_net_steam_entered(uint64_t* host, uint32_t* why) { *host = 0; *why = 0; return -1; }
 void sg_net_steam_leave(void) {}
