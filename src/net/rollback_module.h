@@ -29,6 +29,10 @@ void rbm_datagram(sg_game* game, uint32_t slot, const void* bytes, uint32_t len)
 /* client: a snapshot arrived (rollback: a correction of `tick`) */
 void rbm_snapshot(sg_game* game, uint64_t tick, const void* bytes, uint32_t len);
 
+/* what rollback counts (0: the game has none) */
+struct rb_stats;
+int  rbm_stats(sg_game* game, struct rb_stats* out);
+
 /* a replay (SGPU_ROLLBACK_REPLAY) answers sg_net_player_info_get / sg_net_get_info from its log: 1 = filled */
 int  rbm_replay_player_info(sg_game* game, uint32_t slot, sg_net_player_info* p);
 int  rbm_replay_net_info(sg_game* game, sg_net_info* i);

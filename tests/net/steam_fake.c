@@ -83,7 +83,7 @@ API void* SteamAPI_SteamMatchmaking_v009(void) { return &pseudo; }
 API void* SteamAPI_SteamNetworkingMessages_SteamAPI_v002(void) { return &pseudo; }
 API void* SteamAPI_SteamNetworkingUtils_SteamAPI_v004(void) { return &pseudo; }
 API void SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess(void* s) { (void)s; }
-API bool SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32(void* s, int32_t k, int32_t v) { (void)s; return k == 104 && v == 0x7fffffff; }
+API bool SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32(void* s, int32_t k, int32_t v) { (void)s; return (k == 104 && v == 0x7fffffff) || ((k == 9 || k == 10 || k == 11) && v > 262144); }
 API uint64_t SteamAPI_ISteamUser_GetSteamID(void* s) { (void)s; return me; }
 
 static void went_wrong(void)

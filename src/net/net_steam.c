@@ -23,6 +23,8 @@
 #define INBOX         32
 #define MAX_GUESTS    32
 #define RELAY_AND_P2P 0x7fffffff                      /* k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_All */
+#define SEND_RATE     (4 << 20)                       /* bytes a second. Above what net.c sends at most (its "bandwidth"), which paces itself */
+#define SEND_BUFFER   (2 << 20)
 
 enum { CB_JOIN_REQUESTED = 333, CB_LOBBY_ENTER = 504, CB_LOBBY_DATA = 505, CB_LOBBY_CHAT = 506, CB_LOBBY_LIST = 510, CB_LOBBY_KICKED = 512, CB_LOBBY_CREATED = 513,
        CB_CALL_DONE = 703, CB_SESSION_REQUEST = 1251, CB_SESSION_FAILED = 1252 };
@@ -54,11 +56,17 @@ typedef struct conn_info {                            /* SteamNetConnectionInfo_
     int32_t  flags;                                   /* 16: relayed */
     uint32_t reserved[63];
 } conn_info;
-typedef struct conn_status { int32_t state, ping; float quality_here, quality_there; uint32_t more[60]; } conn_status;   /* SteamNetConnectionRealTimeStatus_t and room to spare */
+typedef struct conn_status {                          /* SteamNetConnectionRealTimeStatus_t and room to spare */
+    int32_t state, ping; float quality_here, quality_there, packets_out, bytes_out, packets_in, bytes_in;
+    int32_t send_rate, waiting, waiting_reliable, unacked;       /* what Steam lets out a second (its own guess); bytes that wait for it */
+    int64_t queue_us;                                 /* how long a datagram that is sent now would wait */
+    uint32_t more[52];
+} conn_status;
 typedef struct call_done { uint64_t call; int32_t id; uint32_t size; } call_done;
 
 typedef char size_identity[sizeof(identity) == 136 ? 1 : -1];
 typedef char size_friend_game[sizeof(friend_game) == 24 ? 1 : -1];
+typedef char at_queue_us[offsetof(conn_status, queue_us) == 48 ? 1 : -1];
 typedef char size_conn_info[sizeof(conn_info) == 696 ? 1 : -1];
 typedef char size_lobby_enter[sizeof(lobby_enter) == 24 && sizeof(lobby_chat) == 32 ? 1 : -1];
 
@@ -136,6 +144,7 @@ static struct {
     /* a host: who has knocked and who is let in; a guest: its host */
     guest     guests[MAX_GUESTS];
     ULONGLONG look_after, link_after;
+    sg_net_steam_link measured;                       /* the worst since it was last asked for */
     int32_t   send_said;                              /* the result of sending that was logged last */
     /* friends, invitations */
     uint64_t  invited;
@@ -215,6 +224,10 @@ int sg_net_steam_open(uint32_t app_id)
     S.on = 1;
     S.told = 0;
     S.config_int(S.utils, 104, RELAY_AND_P2P);        /* k_ESteamNetworkingConfig_P2P_Transport_ICE_Enable: punch through for everybody, not only friends */
+    /* Steam lets out so much a second and lets the rest wait, unreliable datagrams too. A correction goes out at up to 2 MB/s, and every input behind it would
+       wait with it; over UDP nothing does. (Valve: both ends the same number, for a rate of one's own) */
+    if (!S.config_int(S.utils, 9, SEND_BUFFER) || !S.config_int(S.utils, 10, SEND_RATE) || !S.config_int(S.utils, 11, SEND_RATE))
+        sg_log(NULL, SG_LOG_WARN, "net: Steam keeps its own send rate");
     S.relay_init(S.utils);
     sg_log(NULL, SG_LOG_INFO, "net: Steam is on (app %u)", app_id);
     return 1;
@@ -306,6 +319,15 @@ static void look_after_guests(void)
             int link = c.flags & 16 ? 2 : 1;
             if (link != g->link) sg_log(NULL, SG_LOG_INFO, "net: Steam connects us with %s %s, ping %d ms", S.friend_name(S.friends, g->id), link == 2 ? "over a relay" : "directly", st.ping);
             g->link = link;
+            sg_net_steam_link* m = &S.measured;
+            m->links++;
+            if (link == 2) m->relayed = 1;
+            if (st.ping > m->ping) m->ping = st.ping;
+            if (st.waiting > m->waiting) m->waiting = st.waiting;
+            if (st.queue_us > 0 && (double)st.queue_us / 1000.0 > m->queue_ms) m->queue_ms = (double)st.queue_us / 1000.0;
+            if (!m->rate || st.send_rate < m->rate) m->rate = st.send_rate;
+            if (m->links == 1 || st.quality_here < m->quality) m->quality = st.quality_here;
+            if (st.quality_there >= 0 && st.quality_there < m->quality) m->quality = st.quality_there;
         }
     }
 }
@@ -530,6 +552,13 @@ uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max)
     return k;
 }
 
+int sg_net_steam_measured(sg_net_steam_link* out)
+{
+    *out = S.measured;
+    memset(&S.measured, 0, sizeof S.measured);
+    return S.on && out->links > 0;
+}
+
 uint64_t sg_net_steam_invited(void)
 {
     uint64_t h = S.invited;
@@ -694,6 +723,7 @@ void sg_net_steam_find(const char* code, uint64_t content_hash) { (void)code; (v
 int  sg_net_steam_found(sg_net_steam_room* out) { (void)out; return -1; }
 uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max) { (void)out; (void)max; return 0; }
 uint64_t sg_net_steam_invited(void) { return 0; }
+int sg_net_steam_measured(sg_net_steam_link* out) { (void)out; return 0; }
 void sg_net_steam_enter(uint64_t lobby) { (void)lobby; }
 int  sg_net_steam_entered(uint64_t* host, uint32_t* why) { *host = 0; *why = 0; return -1; }
 void sg_net_steam_leave(void) {}

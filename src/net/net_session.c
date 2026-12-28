@@ -19,6 +19,7 @@
 #include "net/net_config.h"
 #include "net/net_steam.h"
 #include "net/rollback_module.h"
+#include "net/rollback.h"
 #include "game/module.h"
 #include "core/core.h"
 
@@ -125,6 +126,17 @@ typedef struct sess {
     sg_netc*     last_try;
     uint32_t     attempts;   /* sim_used: sg_net_set_sim was called (else SGPU_NET_SIM_* env stays in charge) */
     double       clock;
+    /* how the line does, for the log (measure) */
+    struct {
+        int      on, role, others;
+        double   began, since, next, frame;               /* seconds; frame: when the last picture was */
+        double   longest, longest_all;                    /* the longest picture since the last line, and of the session */
+        uint32_t ping, ping_all;
+        float    loss_in, loss_out;
+        rb_stats rb0, rb1, rb;                            /* at the beginning, at the last line, now */
+        sg_netc_stats net0, net1, net;
+        uint32_t depth;                                   /* the deepest set back since the last line */
+    } m;
     /* Steam (net_steam.c) */
     sg_netc*     steam_netc;           /* host: the endpoint that has its transport */
     struct {                           /* joiner */
@@ -203,6 +215,65 @@ static int ice_urls_cfg(const sg_net_config* c, char urls[][320], int max)
         }
     }
     return n;
+}
+
+/* One line every ten seconds while somebody else is in the game, and one for the whole session: is it the line, Steam's queue, or this PC, when it doesn't feel
+   right? No names and no addresses. */
+#define SINCE(a, b, f) ((a).f >= (b).f ? (double)((a).f - (b).f) : (double)(a).f)       /* (counters begin anew when a guest comes back) */
+static void measured_line(sess* s, int all)
+{
+    const rb_stats *a = all ? &s->m.rb0 : &s->m.rb1, *b = &s->m.rb;
+    const sg_netc_stats *c = all ? &s->m.net0 : &s->m.net1, *d = &s->m.net;
+    double sec = s->m.frame - (all ? s->m.began : s->m.since), back = SINCE(*b, *a, rollbacks);
+    if (sec < 1.0) return;
+    char steam[160] = "";
+    sg_net_steam_link l;
+    if (!all && sg_net_steam_measured(&l))
+        snprintf(steam, sizeof steam, "; Steam %s, ping %d, arrives %.1f %%, lets out %d KB/s, waiting %.1f KB for %.1f ms", l.relayed ? "over a relay" : "directly", l.ping, l.quality * 100.0,
+                 l.rate / 1024, l.waiting / 1024.0, l.queue_ms);
+    sg_log(NULL, SG_LOG_INFO, "net: %s%.0f s as %s with %d: ping %u ms, lost %.1f %% in %.1f %% out, %.1f KB/s in %.1f out; %.1f ticks/s, input delay %u, set back %.0f times by %.1f ticks (most %u), "
+           "held %.0f, late inputs %.0f; corrections %.0f (%u KB), differences %.0f of %.0f; longest picture %.0f ms%s",
+           all ? "in all " : "", sec, s->m.role == SG_NETC_ROLE_HOST ? "host" : "guest", s->m.others, all ? s->m.ping_all : s->m.ping, s->m.loss_in * 100.0, s->m.loss_out * 100.0,
+           SINCE(*d, *c, bytes_in) / 1024.0 / sec, SINCE(*d, *c, bytes_out) / 1024.0 / sec, SINCE(*b, *a, tick) / sec, b->input_delay, back, back > 0 ? SINCE(*b, *a, resim_ticks) / back : 0.0,
+           all ? b->max_depth : s->m.depth, SINCE(*b, *a, stalls), SINCE(*b, *a, late_inputs), SINCE(*b, *a, corrections), d->last_snapshot_wire / 1024,
+           SINCE(*b, *a, hash_mismatches), SINCE(*b, *a, hash_checks), (all ? s->m.longest_all : s->m.longest) * 1000.0, steam);
+}
+
+static void measure(sess* s, sg_game* game, sg_netc* n, int role, int connected)
+{
+    double t = sg_time_seconds();
+    sg_netc_stats st = { .size = sizeof st };
+    rb_stats rb = { 0 };
+    if (connected && n && sg_netc_stats_get(n, &st) == SG_OK && st.player_count > 1 && rbm_stats(game, &rb) && (role == SG_NETC_ROLE_HOST || rb.synchronized)) {
+        if (!s->m.on || s->m.role != role) {
+            if (s->m.on) measured_line(s, 1);
+            memset(&s->m, 0, sizeof s->m);
+            s->m.on = 1; s->m.role = role; s->m.began = s->m.since = s->m.frame = t; s->m.next = t + 10.0;
+            s->m.rb0 = s->m.rb1 = rb; s->m.net0 = s->m.net1 = st;
+            sg_net_steam_link l;
+            sg_net_steam_measured(&l);                    /* (what was before doesn't count) */
+        }
+        double took = t - s->m.frame;
+        if (took > s->m.longest) s->m.longest = took;
+        if (took > s->m.longest_all) s->m.longest_all = took;
+        if (rb.rollbacks != s->m.rb.rollbacks && rb.last_depth > s->m.depth) s->m.depth = rb.last_depth;
+        s->m.frame = t; s->m.rb = rb; s->m.net = st; s->m.others = (int)st.player_count - 1;
+        uint32_t ping = st.rtt_ms;
+        s->m.loss_in = st.loss_in; s->m.loss_out = st.loss_out;
+        for (uint32_t k = 1; role == SG_NETC_ROLE_HOST && k < SG_NETC_MAX_PLAYERS; k++) {        /* (of several guests the worst) */
+            sg_netc_stats p = { .size = sizeof p };
+            if (sg_netc_peer_stats(n, k, &p) != SG_OK) continue;
+            if (p.rtt_ms > ping) ping = p.rtt_ms;
+            if (p.loss_in > s->m.loss_in) s->m.loss_in = p.loss_in;
+            if (p.loss_out > s->m.loss_out) s->m.loss_out = p.loss_out;
+        }
+        if (ping > s->m.ping) s->m.ping = ping;
+        if (ping > s->m.ping_all) s->m.ping_all = ping;
+        if (t >= s->m.next) {
+            measured_line(s, 0);
+            s->m.next = t + 10.0; s->m.since = t; s->m.rb1 = rb; s->m.net1 = st; s->m.longest = 0; s->m.ping = 0; s->m.depth = 0;
+        }
+    } else if (s->m.on) { measured_line(s, 1); s->m.on = 0; }
 }
 
 static void teardown(sess* s)
@@ -448,6 +519,7 @@ static void sess_destroy(sg_game* game, void* state)
     (void)game;
     sess* s = (sess*)state;
     if (!s) return;
+    if (s->m.on) measured_line(s, 1);
     sg_net_ws_close(s->ws);
     sg_net_lan_close(s->lan);
     sg_net_rtc_destroy(s->rtc);   /* net_module (order 30) destroyed its endpoint first */
@@ -1151,6 +1223,7 @@ static void sess_update(sg_game* game, void* state, double dt)
         if (s->state == SG_NET_STATE_CONNECTED && st == SG_NET_STATE_CONNECTING) push(s, SG_NET_EV_DISCONNECTED, s->reason, 0);
         s->state = st;
     }
+    measure(s, game, n, role, st == SG_NET_STATE_CONNECTED);
     if (n) roster_events(s, n);
     if (n && s->role == SG_NETC_ROLE_HOST) {
         host_update(s);

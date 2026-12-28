@@ -1381,6 +1381,14 @@ SG_API sg_result sg_rollback_set_local_input(sg_game* game, const void* bytes, u
     return SG_OK;
 }
 
+int rbm_stats(sg_game* game, struct rb_stats* out)
+{
+    rbm* s = get(game);
+    if (!s || !s->rb) return 0;
+    rb_stats_get(s->rb, out);
+    return 1;
+}
+
 SG_API sg_result sg_rollback_status(sg_game* game, sg_rollback_info* out)
 {
     rbm* s = get(game);

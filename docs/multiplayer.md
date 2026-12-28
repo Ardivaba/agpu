@@ -181,6 +181,10 @@ GLSL (every pass): `sgNetSlotFlags(slot)`, `sgNetInputWord(slot, w)`, `sgNetResi
 `sgNetConfirmedTick()`, `sgNetDesyncs()`, `sgNetInputDelay()`, `sgNetRollbackActive()`. The data lives in each seat's
 input row of `sg_players` (texels 64 and up), rebuilt per tick, so CPU components read the same values.
 
+While somebody else is in the game, the log has a line every ten seconds, and one for the whole session at its end: ping, loss, bytes, how many ticks a second ran, the
+input delay, how often and how far the game was set back, corrections, the longest picture, and over Steam what waits in its queue ("lets out": bytes a second Steam
+sends at most). No names and no addresses. It tells a bad line (loss, ping), Steam's queue (waiting) and a PC that can't keep up (long pictures, few ticks) apart.
+
 Modules join rollback through three callbacks in `src/game/module.h` (`rollback_size` with its hashed prefix,
 `rollback_save`, `rollback_load`); the game calls `tick_input` / `post_tick` around every tick. Environment for tests:
 `SGPU_ROLLBACK_TRACE=1` (logs input changes, rewinds, corrections), `SGPU_ROLLBACK_REPORT=1` (prints the debug JSON at

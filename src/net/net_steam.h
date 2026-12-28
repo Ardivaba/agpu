@@ -46,6 +46,13 @@ int  sg_net_steam_host_there(void);
 uint64_t sg_net_steam_lobby_of(uint64_t friend_id);
 /* Friends who host a game of this app right now. */
 uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max);
+/* How the way over Steam did since this was last asked, the worst of what it said once a second for everybody one talks to; 0: nobody. */
+typedef struct sg_net_steam_link {
+    int    links, relayed, ping, waiting, rate;       /* links: how often it was asked; waiting: bytes in its queue; rate: bytes a second it lets out */
+    float  quality;                                   /* the part of the packets that arrive, 0 to 1, the worse of the two directions; below 0: not known */
+    double queue_ms;                                  /* how long a datagram would have waited in that queue */
+} sg_net_steam_link;
+int  sg_net_steam_measured(sg_net_steam_link* out);
 /* A friend's "Join game" / an accepted invitation: the lobby, once. */
 uint64_t sg_net_steam_invited(void);
 
