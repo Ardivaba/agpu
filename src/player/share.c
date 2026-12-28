@@ -1558,6 +1558,10 @@ static bool configure(const char* project, bool workshop, bool headless)
     snprintf(H.game_name, sizeof H.game_name, "%.60s", game);
     free(text);
     if (!g_workshop) { full(".git", p); g_workshop = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
+    /* a git folder one only plays from: whoever starts it has looked that nothing of their own is changed in it, and says so. Then a host may bring it up to
+       date like any other copy, before and while they play (the next `git checkout .` puts back what git knows) */
+    const char* play = getenv("SGPU_PLAY_COPY");
+    if (play && play[0] == '1') g_workshop = false;
     return g_on = g_folders[0] || g_files[0];
 }
 

@@ -45,6 +45,18 @@ const is = (what, ok, more = "") => { if (!ok) bad++; console.log((ok ? "ok   " 
 const equal = d => { const h = walk(d.h), g = walk(d.g), wrong = []; for (const k in h) { const goes = !/secret|save0|key.txt|used.txt|bbbb|game.cpp/.test(k); if (goes && g[k] !== h[k]) wrong.push("differs: " + k); if (!goes && k in g && k !== ".sgpu/save0.txt") wrong.push("came too: " + k); } if ("Code/Old.gs" in g) wrong.push("still there: Code/Old.gs"); return wrong; };
 const untouched = (d, was) => JSON.stringify(mine(walk(d.g))) === JSON.stringify(mine(was));
 const cases = {
+  async "a git folder one plays from"() {
+    const d = copies("play copy"); put(d.g, ".git/HEAD", "ref: refs/heads/main\n"); let h = await host(d), was = walk(d.g), r = await guest(d, { PEER_WORKSHOP: "1" });
+    is("a git folder isn't changed by a host, and doesn't join another version", /^ALONE/m.test(r.out) && untouched(d, was), r.out);
+    r = await guest(d, { PEER_WORKSHOP: "1", SGPU_PLAY_COPY: "1" }); is("one that is only played from gets the host's version and joins", /^JOIN/m.test(r.out) && !equal(d).length, r.out + equal(d).join("\n"));
+    is("git's own files are left alone", fs.readFileSync(path.join(d.g, ".git/HEAD"), "utf8").includes("main")); h.kill();
+  },
+  async "files that may differ"() {
+    const d = copies("may differ"), more = t => t.replace('"files":', '"may_differ":["Code/News.gs"],"files":'); put(d.h, "project.json", more(PROJECT(2))); let h = await host(d); await guest(d); h.kill(); h = await host(d);
+    let r = await guest(d); is("the same: joined", /^JOIN/m.test(r.out), r.out); h.kill(); put(d.h, "Code/News.gs", "the host's news"); put(d.g, "Code/News.gs", "my news"); h = await host(d);
+    r = await guest(d); is("only the news differs: joined, and each keeps its own", /^JOIN/m.test(r.out) && fs.readFileSync(path.join(d.g, "Code/News.gs"), "utf8") === "my news", r.out);
+    h.kill(); put(d.h, "Code/Sim.gs", "a newer sim"); h = await host(d); r = await guest(d); is("a rule differs as well: all of it comes", /^JOIN/m.test(r.out) && fs.readFileSync(path.join(d.g, "Code/News.gs"), "utf8") === "the host's news", r.out); h.kill();
+  },
   async "another program"() {
     // the host has another build: the updater this one was started with, and only that; twice in five minutes, then only a word
     const d = copies("another program"), h = await host(d, { PEER_ENGINE: "77" }), was = walk(d.g), bat = path.join(T, "another program", "Update me.bat"), inside = path.join(d.g, "Code", "evil.bat");
