@@ -61,7 +61,8 @@ const b = spawnSync(cc, [...pre, "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-
 if (b.status !== 0) { console.error("build failed"); process.exit(1); }
 // (each has time of its own that is only pretended, so they run beside each other)
 const parts = [["", []], ["inputs bigger than a datagram", ["--big"]], ["128-byte key records, four players, a long round trip", ["--raw"]],
-  ["joining a running game, reliable messages that come late, a guest that stands still", ["--join"]], ["two machines on a full PC: inputs that come later than the window", ["--slow"]]];
+  ["joining a running game, reliable messages that come late, a guest that stands still", ["--join"]], ["two machines on a full PC: inputs that come later than the window", ["--slow"]],
+  ["no picture ever goes back, on eleven lines and machines", ["--back", "16"]]];
 const ran = await Promise.all(parts.map(([, args]) => new Promise((done) => {
   const p = spawn(exe, args, { timeout: 60000 });
   let out = "";

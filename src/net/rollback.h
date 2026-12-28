@@ -117,6 +117,7 @@ typedef struct rb_stats {
     uint32_t rtt_ms, jitter_ms;
     uint32_t window;
     int      synchronized;          /* client: the first correction arrived and simulation runs */
+    uint64_t pictures_back;         /* pictures that showed an older tick than the one before (the engine's to count: rbm_stats) */
 } rb_stats;
 
 rb_session* rb_create(const rb_config* cfg, const rb_callbacks* cb);

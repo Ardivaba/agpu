@@ -231,11 +231,11 @@ static void measured_line(sess* s, int all)
     if (!all && sg_net_steam_measured(&l))
         snprintf(steam, sizeof steam, "; Steam %s, ping %d, arrives %.1f %%, lets out %d KB/s, waiting %.1f KB for %.1f ms", l.relayed ? "over a relay" : "directly", l.ping, l.quality * 100.0,
                  l.rate / 1024, l.waiting / 1024.0, l.queue_ms);
-    sg_log(NULL, SG_LOG_INFO, "net: %s%.0f s as %s with %d: ping %u ms, lost %.1f %% in %.1f %% out, %.1f KB/s in %.1f out; %.1f ticks/s, input delay %u, set back %.0f times by %.1f ticks (most %u), "
+    sg_log(NULL, SG_LOG_INFO, "net: %s%.0f s as %s with %d: ping %u ms, lost %.1f %% in %.1f %% out, %.1f KB/s in %.1f out; %.1f ticks/s, input delay %u, set back %.0f times by %.1f ticks (most %u), pictures that went back %.0f, "
            "held %.0f, late inputs %.0f; corrections %.0f (%u KB), differences %.0f of %.0f; longest picture %.0f ms%s",
            all ? "in all " : "", sec, s->m.role == SG_NETC_ROLE_HOST ? "host" : "guest", s->m.others, all ? s->m.ping_all : s->m.ping, s->m.loss_in * 100.0, s->m.loss_out * 100.0,
            SINCE(*d, *c, bytes_in) / 1024.0 / sec, SINCE(*d, *c, bytes_out) / 1024.0 / sec, SINCE(*b, *a, tick) / sec, b->input_delay, back, back > 0 ? SINCE(*b, *a, resim_ticks) / back : 0.0,
-           all ? b->max_depth : s->m.depth, SINCE(*b, *a, stalls), SINCE(*b, *a, late_inputs), SINCE(*b, *a, corrections), d->last_snapshot_wire / 1024,
+           all ? b->max_depth : s->m.depth, SINCE(*b, *a, pictures_back), SINCE(*b, *a, stalls), SINCE(*b, *a, late_inputs), SINCE(*b, *a, corrections), d->last_snapshot_wire / 1024,
            SINCE(*b, *a, hash_mismatches), SINCE(*b, *a, hash_checks), (all ? s->m.longest_all : s->m.longest) * 1000.0, steam);
 }
 

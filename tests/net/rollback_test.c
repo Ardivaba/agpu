@@ -19,6 +19,7 @@
  */
 #include "rollback.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,7 +47,7 @@ typedef struct packet {
 } packet;
 static packet* g_q; static int g_qn, g_qcap;
 static double g_now;
-static double g_latency = 40, g_jitter = 20, g_loss = 0.1;
+static double g_latency = 40, g_jitter = 20, g_loss = 0.1, g_burst, g_stop;
 static int g_snapshot_bytes;
 static double g_rel_loss, g_snapshot_ms;            /* --join: reliable messages that have to be sent again; what a snapshot takes on the line */
 static double g_rel_at[8][8];                        /* they arrive in order */
@@ -58,6 +59,8 @@ static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, ui
     packet* p = &g_q[g_qn++];
     double j = kind == 0 ? (rnd() % 1000) / 1000.0 * g_jitter : 0;
     p->at = g_now + g_latency + j;
+    if (g_burst > 0 && kind == 0) p->at = ceil(p->at / g_burst) * g_burst;       /* they come in handfuls */
+    if (g_stop > 0 && kind == 0 && fmod(p->at, 1000.0) < g_stop) p->at += g_stop - fmod(p->at, 1000.0);       /* once a second nothing gets through for a while (a queue) */
     if (kind == 2) p->at += g_snapshot_ms;
     if (kind == 1) {
         while ((rnd() % 1000) < (uint32_t)(g_rel_loss * 1000)) p->at += 2 * g_latency + 30;
@@ -192,6 +195,9 @@ static void peer_frame(peer* p, double dt)
    spread over several. due: what the machine's clock says, which is one tick a frame for a headless run that can't keep up. */
 #define SLOTS 14
 #define BUDGET 4
+static int32_t g_budget = BUDGET;
+/* --back: a picture must never show an older tick than the one before it did */
+static struct { int on; uint64_t shown, pictures, back, deepest, behind; } g_back[2];
 static void engine_save(peer* p) { memcpy(p->ring[p->gt % SLOTS], p->state, sizeof p->state); p->ring_tick[p->gt % SLOTS] = p->gt; }
 /* --jumps: a machine's own player is somewhere else at the newest tick, after the past was played again, than it was shown there before */
 static struct { int on, hold; uint64_t by_correction, again, small, middle, large, away, frames, held; double sum; int32_t longest; } g_jumps;
@@ -255,10 +261,10 @@ static void engine_frame(peer* p, uint32_t due)
     int32_t n = plan.stall ? 0 : (int32_t)due + plan.tick_adjust;
     if (n < 0) n = 0;
     uint64_t front = rb_frontier(p->rb);
-    int32_t pending = front > p->gt ? (int32_t)(front - p->gt) : 0, again = pending < BUDGET ? pending : BUDGET;
+    int32_t pending = front > p->gt ? (int32_t)(front - p->gt) : 0, again = pending < g_budget ? pending : g_budget;
     if (again < pending) n = 0;
     if (g_jumps.on && p->id == 1 && g_now > 3000 && g_now < 11000) { g_jumps.frames++; g_jumps.held += plan.stall != 0; }
-    if (n > BUDGET - again) n = BUDGET - again;
+    if (n > g_budget - again) n = g_budget - again;
     for (int32_t i = 0; i < n; i++) {
         uint8_t rec[IN_MAX] = { 0 };
         int32_t v = local_input(p, (uint64_t)p->frame + (uint64_t)i);
@@ -267,6 +273,13 @@ static void engine_frame(peer* p, uint32_t due)
     }
     for (int32_t i = 0; i < again; i++) engine_tick(p, 1);
     for (int32_t i = 0; i < n; i++) engine_tick(p, 0);
+    if (p->id < 2 && g_back[p->id].on) {
+        uint64_t lag = g_back[p->id].shown > p->gt ? g_back[p->id].shown - p->gt : 0;
+        g_back[p->id].pictures++;
+        if (lag) { g_back[p->id].back++; if (lag > g_back[p->id].deepest) g_back[p->id].deepest = lag; }
+        if (rb_frontier(p->rb) > p->gt) g_back[p->id].behind++;
+        g_back[p->id].shown = p->gt;
+    }
     rb_flush(p->rb);
 }
 
@@ -500,8 +513,55 @@ static int raw_records(void)
     return g_fail ? 1 : 0;
 }
 
+/* --back: a host and a guest whose machines keep up easily, over lines of all kinds: does the picture of either ever go back? */
+static int back(int budget, int say)
+{
+    static const struct { const char* what; double latency, jitter, loss, burst, stop, host, guest; } line[] = {       /* host, guest: pictures a second, 0: 150 */
+        { "close by", 5, 2, 0, 0, 0, 0, 0 }, { "24 ms there and back", 12, 4, 0, 0, 0, 0, 0 }, { "the same, uneven", 12, 40, 0.01, 0, 0, 0, 0 }, { "the same, in handfuls every 50 ms", 12, 4, 0, 50, 0, 0, 0 },
+        { "the same, 100 ms of nothing each second", 12, 4, 0, 0, 100, 0, 0 }, { "the same, 250 ms of nothing each second", 12, 4, 0, 0, 250, 0, 0 }, { "far away", 60, 20, 0.02, 0, 0, 0, 0 },
+        { "far, uneven, a tenth lost", 60, 60, 0.1, 0, 0, 0, 0 },
+        { "24 ms, the host has 25 pictures a second", 12, 4, 0, 0, 0, 25, 0 }, { "24 ms, the host has 15 pictures a second", 12, 4, 0, 0, 0, 15, 0 }, { "24 ms, the guest has 8 pictures a second", 12, 4, 0, 0, 0, 0, 8 } };
+    uint64_t all = 0;
+    g_budget = budget; hold_for = 1;              /* (a mouse moves all the time: nearly every input that comes late was guessed wrong) */
+    for (int k = 0; k < (int)(sizeof line / sizeof *line); k++) {
+        rng_state = 4711 + (uint32_t)k * 7919u; g_now = 0;
+        for (int i = 0; i < g_qn; i++) free(g_q[i].data);
+        g_qn = 0; memset(g_rel_at, 0, sizeof g_rel_at); memset(g_back, 0, sizeof g_back); memset(&g_jumps, 0, sizeof g_jumps);
+        g_latency = line[k].latency; g_jitter = line[k].jitter; g_loss = line[k].loss; g_burst = line[k].burst; g_stop = line[k].stop;
+        for (int i = 0; i < PEERS; i++) g_peers[i].on = 0;
+        peer_start(0, 0); peer_start(1, 0);
+        double at[2] = { 0, 3 }, acc[2] = { 0, 0 };           /* 150 pictures a second, 60 ticks */
+        while (g_now < 62000) {
+            g_now += 1.0;
+            rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)(g_jitter / 2));
+            if (g_now > 2000 && !g_back[0].on) for (int i = 0; i < 2; i++) { g_back[i].on = 1; g_back[i].shown = g_peers[i].gt; }
+            for (int i = 0; i < 2; i++) {
+                if (g_now < at[i]) continue;
+                double took = 1000.0 / ((i ? line[k].guest : line[k].host) > 0 ? (i ? line[k].guest : line[k].host) : 150);
+                at[i] += took; acc[i] += took;
+                uint32_t due = 0;
+                while (acc[i] >= 1000.0 / 60) { acc[i] -= 1000.0 / 60; if (due < 16) due++; }
+                deliver();
+                engine_frame(&g_peers[i], due);
+            }
+        }
+        rb_stats h, c; rb_stats_get(g_peers[0].rb, &h); rb_stats_get(g_peers[1].rb, &c);
+        if (say) printf("  %-42s host: back %5.2f %% of the pictures, by %2llu ticks at most (set back %.1f ticks on average, %u at most, delay %u)   guest: %5.2f %%, by %2llu   ticks a second %.0f and %.0f\n", line[k].what,
+                        100.0 * (double)g_back[0].back / (double)g_back[0].pictures, (unsigned long long)g_back[0].deepest, h.rollbacks ? (double)h.resim_ticks / (double)h.rollbacks : 0.0, h.max_depth,
+                        h.input_delay, 100.0 * (double)g_back[1].back / (double)g_back[1].pictures, (unsigned long long)g_back[1].deepest,
+                        (double)g_peers[0].gt / 62.0, (double)g_peers[1].gt / 62.0);
+        all += g_back[0].back + g_back[1].back;
+    }
+    return all != 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--back") == 0) {
+        int budget = argc > 2 ? atoi(argv[2]) : 16, was = back(budget, 1);
+        printf(was ? "rollback core (%d ticks a picture): THE PICTURE GOES BACK\n" : "rollback core (%d ticks a picture): no picture ever goes back\n", budget);
+        return was;
+    }
     if (argc > 1 && strcmp(argv[1], "--raw") == 0) return raw_records();
     if (argc > 1 && strcmp(argv[1], "--jumps") == 0) {
         int only = argc > 4 ? atoi(argv[4]) : -1;       /* (one of the four kinds: they can run beside each other) */

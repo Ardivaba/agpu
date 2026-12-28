@@ -114,6 +114,7 @@ typedef struct rbm {
     uint8_t*     diag_blob; uint32_t diag_len;
     int          trace;            /* SGPU_ROLLBACK_TRACE=1: log input changes, rewinds, corrections */
     uint32_t     tick_budget;
+    uint64_t     shown, went_back;        /* the tick the last picture showed; how many showed an older one than the picture before */
     uint64_t     reported;                /* SGPU_ROLLBACK_REPORT: the tick at which a session's report was printed, + 1 */
     /* record / replay (SGPU_ROLLBACK_LOG, SGPU_ROLLBACK_REPLAY[_SEAT]): every confirmed tick's seats (flags + input words)
        and state hash as text; a replay runs offline as one seat of the recorded session, tick by tick from the log */
@@ -1011,7 +1012,7 @@ static sg_result rbm_create(sg_game* game, const cJSON* project, void** state)
         else sg_log(sg_game_context(game), SG_LOG_ERROR, "rollback: can't read the replay log %s", rp);
     }
     const char* tb = getenv("SGPU_ROLLBACK_TICK_BUDGET");
-    s->tick_budget = tb && atoi(tb) > 0 ? (uint32_t)atoi(tb) : 4;
+    s->tick_budget = tb && atoi(tb) > 0 ? (uint32_t)atoi(tb) : 0;
     const char* tr = getenv("SGPU_ROLLBACK_TRACE");
     s->trace = tr && tr[0] == '1';
     const char* pe = getenv("SGPU_ROLLBACK_PERTURB");
@@ -1171,7 +1172,8 @@ static void rbm_begin_frame_(sg_game* game, rbm* s, VkCommandBuffer cmd)
             /* back (re-simulate up to gtick) or, when the plan has set the frontier to r (a client that joins, or is far from the
                host), there without anything in between: a guest that had run for longer than the host re-simulated the whole
                difference in one frame, stood ahead of the host again and stalled until the next correction */
-            if (rb_frontier(s->rb) <= r) sg_game_jump(game, r); else sg_game_rewind(game, r);
+            if (rb_frontier(s->rb) <= r) { sg_game_jump(game, r); s->shown = 0; }      /* (a correction's, and counted as one) */
+            else sg_game_rewind(game, r);
             ring_copy(s, cmd, r, 1);
             rb_rewound(s->rb, r);
         } else if (r < gtick) {
@@ -1208,10 +1210,12 @@ rewind_done:
         n = t >= end ? 0 : (int32_t)((uint64_t)n < end - t ? (uint64_t)n : end - t);
     }
     /* GPU work per frame is bounded: at most `budget` ticks a frame, re-simulated ones first; a longer re-simulation
-       continues next frame (one huge command buffer starves every other GPU client on the machine for seconds) */
+       continues next frame (one huge command buffer starves every other GPU client on the machine for seconds). The bound lies above the
+       deepest set back there is, the window: with 4, a guest whose inputs came more than 4 ticks late (its programs were still being built,
+       the line stood still for a moment) made the host's own picture show an older tick than the one before it, three times a second */
     uint64_t gnow = sg_game_tick_index(game), front = rb_frontier(s->rb);
     uint32_t pending = online && front > gnow ? (uint32_t)(front - gnow) : 0;
-    uint32_t budget = s->tick_budget;
+    uint32_t budget = s->tick_budget ? s->tick_budget : (s->cfg.rollback_window > 0 ? (uint32_t)s->cfg.rollback_window : 8) + 4;
     uint32_t resim_run = pending < budget ? pending : budget;
     if (pending) {
         sg_game_resimulate(game, front, resim_run);
@@ -1239,6 +1243,8 @@ rewind_done:
     uint64_t first = sg_game_tick_index(game);
     uint64_t last = first + resim_run + (uint64_t)n;
     if (first > last) first = last;
+    if (s->role != RB_ROLE_OFFLINE && last < s->shown) s->went_back++;
+    s->shown = last;
     uint32_t count = (uint32_t)(last - first);
     uint32_t np = sg_game_max_players(game);
     s->kb_offset = (VkDeviceSize)256 * 4 * np * 16;
@@ -1386,6 +1392,7 @@ int rbm_stats(sg_game* game, struct rb_stats* out)
     rbm* s = get(game);
     if (!s || !s->rb) return 0;
     rb_stats_get(s->rb, out);
+    out->pictures_back = s->went_back;
     return 1;
 }
 
