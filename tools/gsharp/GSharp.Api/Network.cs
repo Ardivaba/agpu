@@ -93,7 +93,7 @@ namespace Sandbox.Gpu
 	public enum NetState { Offline = 0, Connecting = 1, Connected = 2, Failed = 3 }
 
 	/// <summary>Why the last session failed or ended.</summary>
-	public enum NetFailReason { None = 0, Full = 1, Version = 2, NotFound = 3, HostLeft = 4, Timeout = 5, Kicked = 6, Refused = 7, /* the same player came in with another window */ Replaced = 8 }
+	public enum NetFailReason { None = 0, Full = 1, Version = 2, NotFound = 3, HostLeft = 4, Timeout = 5, Kicked = 6, Refused = 7, /* the same player came in with another window */ Replaced = 8, /* the room is only on Steam, and Steam isn't running here */ NoSteam = 9 }
 
 	/// <summary>What a room tells LAN lists and joiners.</summary>
 	public enum RoomState { Lobby = 0, Match = 1, Closed = 2 }

@@ -2,6 +2,8 @@
 // Builds and runs the rollback core test (src/net/rollback.c, tests/net/rollback_test.c) with the host C compiler:
 //   node tests/net/rollback.mjs            the core: host + clients in one process over a simulated network (latency,
 //                                          jitter, loss), simulated time: well under a second
+//   node tests/net/rollback.mjs --jumps [COMMIT] [RUNS]   how often and how far a guest's own player is set to another place, with the core of COMMIT
+//                                          (530a8bb) and with this one: the same machines, equally full at the same moments. Half a minute, processor only
 //   node tests/net/rollback.mjs --engine   also the engine: two headless sgpu-players (build/sgpu-player, node build.mjs
 //                                          first) run tests/net/rollback_project in rollback mode, host + client over
 //                                          loopback for 7 s; the client's state is perturbed once; checks rollbacks,
@@ -19,20 +21,56 @@ fs.mkdirSync(OUT, { recursive: true });
 const exe = path.join(OUT, process.platform === "win32" ? "rollback_test.exe" : "rollback_test");
 const cc = process.env.CC || (process.platform === "win32" ? path.join(ROOT, ".toolchain", "zig", "zig.exe") : "cc");
 const pre = cc.endsWith("zig.exe") ? ["cc"] : [];
+if (process.argv.includes("--jumps")) {
+  const rest = process.argv.slice(process.argv.indexOf("--jumps") + 1), commit = rest[0] || "530a8bb", runs = Number(rest[1]) || 2000;
+  const old = path.join(OUT, "old"), was = spawnSync("git", ["show", commit + ":src/net/rollback.c"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 });
+  if (was.status !== 0) { console.error("This folder doesn't know the commit " + commit + ": " + was.stderr); process.exit(1); }
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, "rollback.c"), was.stdout);
+  const done = (cmd, args) => new Promise((ok) => { const c = spawn(cmd, args); let out = ""; c.stdout.on("data", d => out += d); c.stderr.on("data", d => out += d); c.on("close", code => ok({ code, out })); });
+  const one = async (name, source) => {
+    const file = path.join(OUT, "jumps_" + name + (process.platform === "win32" ? ".exe" : ""));
+    const c = await done(cc, [...pre, "-std=c11", "-O2", "-Wall", "-Wextra", "-I" + path.join(ROOT, "src", "net"), source, path.join(HERE, "rollback_test.c"), "-o", file, ...(process.platform === "win32" ? [] : ["-lm"])]);
+    if (c.code !== 0) { console.error(c.out); process.exit(1); }
+    const r = await Promise.all([0, 1, 2, 3].map(who => done(file, ["--jumps", String(runs), "20", String(who)])));
+    return r.flatMap(x => x.out.split(/\r?\n/)).filter(l => l.startsWith("JUMPS")).map(l => l.split(" ").slice(1).map(Number));
+  };
+  const [a, b] = await Promise.all([one("old", path.join(old, "rollback.c")), one("new", path.join(ROOT, "src", "net", "rollback.c"))]);
+  if (a.length !== 4 || b.length !== 4) { console.error("a run broke off"); process.exit(1); }
+  const say = (x, n = 1) => x.toFixed(n).padStart(9);
+  console.log(`A host and a guest, ${runs} pretended games of 8 seconds each, played with both versions. All numbers but the last four are for one minute of play.`);
+  ["nobody's PC is full", "the host's PC is full", "the guest's PC is full", "both PCs are full"].forEach((who, i) => {
+    const o = a[i], n = b[i], line = (what, k, d) => console.log("  " + what.padEnd(66) + say(o[k], d) + say(n[k], d));
+    console.log(`\n${who.toUpperCase().padEnd(68)}${commit.slice(0, 8).padStart(9)}${"this one".padStart(9)}`);
+    line("the guest's own player is set to another place, times", 2);
+    line("  up to 3 steps (one step: 1/60 s of walking)", 4);
+    line("  4 to 9 steps", 5);
+    line("  10 steps and more", 6);
+    line("the guest is taken to another moment of the game, times", 7);
+    line("the two PCs have counted differently, times", 8, 2);
+    line("how far on average, steps", 9);
+    line("the guest stands still and waits, % of the time", 11);
+    line("the guest's own keys work later than usual, % of the time", 13);
+    line("  and then by how many ticks", 14);
+  });
+  process.exit(0);
+}
 const b = spawnSync(cc, [...pre, "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-I" + path.join(ROOT, "src", "net"),
   path.join(ROOT, "src", "net", "rollback.c"), path.join(HERE, "rollback_test.c"), "-o", exe, ...(process.platform === "win32" ? [] : ["-lm"])],
   { stdio: "inherit" });
 if (b.status !== 0) { console.error("build failed"); process.exit(1); }
-const r = spawnSync(exe, [], { stdio: "inherit", timeout: 60000 });
-let ok = r.status === 0;
-console.log("\n== inputs bigger than a datagram");
-ok = spawnSync(exe, ["--big"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
-console.log("\n== 128-byte key records, four players, a long round trip");
-ok = spawnSync(exe, ["--raw"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
-console.log("\n== joining a running game, reliable messages that come late, a guest that stands still");
-ok = spawnSync(exe, ["--join"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
-console.log("\n== two machines on a full PC: inputs that come later than the window");
-ok = spawnSync(exe, ["--slow"], { stdio: "inherit", timeout: 60000 }).status === 0 && ok;
+// (each has time of its own that is only pretended, so they run beside each other)
+const parts = [["", []], ["inputs bigger than a datagram", ["--big"]], ["128-byte key records, four players, a long round trip", ["--raw"]],
+  ["joining a running game, reliable messages that come late, a guest that stands still", ["--join"]], ["two machines on a full PC: inputs that come later than the window", ["--slow"]]];
+const ran = await Promise.all(parts.map(([, args]) => new Promise((done) => {
+  const p = spawn(exe, args, { timeout: 60000 });
+  let out = "";
+  p.stdout.on("data", (d) => out += d);
+  p.stderr.on("data", (d) => out += d);
+  p.on("close", (code) => done({ code, out }));
+})));
+let ok = true;
+ran.forEach((r, i) => { if (parts[i][0]) console.log("\n== " + parts[i][0]); process.stdout.write(r.out); if (r.code !== 0) { ok = false; console.log(`(exit ${r.code})`); } });
 
 if (process.argv.includes("--engine")) {
   const player = path.join(ROOT, "build", process.platform === "win32" ? "sgpu-player.exe" : "sgpu-player");

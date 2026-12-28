@@ -87,6 +87,8 @@ typedef struct peer {
     double     next_at;          /* --slow: when its next frame begins */
     uint64_t   gt;               /* --slow: the tick its state stands at (behind the frontier while a re-simulation is spread over frames) */
     uint32_t   named;            /* --slow: mismatches seen so far */
+    int32_t    place[1024]; uint64_t place_at[1024];     /* --jumps: where its own player stood after each tick, as it was shown last */
+    int        corrected;        /* --jumps: the state is a correction's until the newest tick is reached again */
     int32_t*   corr; uint64_t corr_tick; int has_corr;
     uint64_t   rollbacks_seen;
 } peer;
@@ -140,7 +142,8 @@ static void sim_tick(peer* p, uint64_t t, int resim)
     if (p->hqn < 256) { p->hq[p->hqn].tick = t; p->hq[p->hqn].gen = rb_sim_generation(p->rb, t); p->hq[p->hqn].hash = hash_state(p->state); p->hq[p->hqn].frame = p->frame + 2; p->hqn++; }
 }
 
-static int32_t local_input(peer* p, uint64_t frame) { return (int32_t)(((frame / 7 + p->id * 3) % 5) - 2); }
+static int hold_for;             /* --jumps: a direction is held for so many ticks, as people do (0: the pattern of the other checks) */
+static int32_t local_input(peer* p, uint64_t frame) { if (hold_for) return (int32_t)(((frame / (uint64_t)hold_for + (uint64_t)p->id) * 5 % 7) % 3 - 1) * 2; return (int32_t)(((frame / 7 + p->id * 3) % 5) - 2); }
 
 static void peer_frame(peer* p, double dt)
 {
@@ -190,12 +193,28 @@ static void peer_frame(peer* p, double dt)
 #define SLOTS 14
 #define BUDGET 4
 static void engine_save(peer* p) { memcpy(p->ring[p->gt % SLOTS], p->state, sizeof p->state); p->ring_tick[p->gt % SLOTS] = p->gt; }
+/* --jumps: a machine's own player is somewhere else at the newest tick, after the past was played again, than it was shown there before */
+static struct { int on, hold; uint64_t by_correction, again, small, middle, large, away, frames, held; double sum; int32_t longest; } g_jumps;
+static void jumped(peer* p, uint64_t t)
+{
+    uint32_t k = (uint32_t)(t & 1023);
+    int32_t now = p->state[1 + p->id], d = p->place_at[k] == t ? abs(now - p->place[k]) : 0;
+    if (g_jumps.on && p->id == 1 && g_now > 3000 && g_now < 11000 && d) {
+        if (p->corrected) g_jumps.by_correction++; else g_jumps.again++;
+        if (d <= 3 * 2) g_jumps.small++; else if (d < 10 * 2) g_jumps.middle++; else g_jumps.large++;      /* (two is what one walks in a tick) */
+        g_jumps.sum += d / 2.0;
+        if (d > g_jumps.longest) g_jumps.longest = d;
+    }
+}
+static void stood(peer* p, uint64_t t) { p->place[t & 1023] = p->state[1 + p->id]; p->place_at[t & 1023] = t; }
 static void engine_tick(peer* p, int resim)
 {
     uint64_t t = p->gt;
     step(p, t);
     rb_simulated(p->rb, t, resim);
     p->gt = t + 1;
+    if (resim && t + 1 == rb_frontier(p->rb)) { jumped(p, t); p->corrected = 0; }
+    stood(p, t);
     engine_save(p);
     if (p->hqn < 256) { p->hq[p->hqn].tick = t; p->hq[p->hqn].gen = rb_sim_generation(p->rb, t); p->hq[p->hqn].hash = hash_state(p->state); p->hq[p->hqn].frame = p->frame + 2; p->hqn++; }
 }
@@ -217,7 +236,14 @@ static void engine_frame(peer* p, uint32_t due)
     if (plan.rewind_to != RB_NONE) {
         uint64_t r = plan.rewind_to;
         int have = p->ring_tick[r % SLOTS] == r;
-        if (plan.apply_correction && p->has_corr) { memcpy(p->state, p->corr, sizeof p->state); p->has_corr = 0; have = 1; }
+        if (plan.apply_correction && p->has_corr) {
+            memcpy(p->state, p->corr, sizeof p->state); p->has_corr = 0; have = 1; p->corrected = 1;
+            if (r && rb_frontier(p->rb) <= r) {      /* (set to that very tick, nothing is played again) */
+                if (p->place_at[(r - 1) & 1023] == r - 1) jumped(p, r - 1);
+                else if (g_jumps.on && p->id == 1 && g_now > 3000 && g_now < 11000) g_jumps.away++;
+                stood(p, r - 1); p->corrected = 0;
+            }
+        }
         else if (have) memcpy(p->state, p->ring[r % SLOTS], sizeof p->state);
         if (plan.record_correction && have) {
             for (int c = 1; c < PEERS; c++) if (g_peers[c].on) enqueue(0, c, 2, r, p->state, sizeof p->state);
@@ -231,6 +257,7 @@ static void engine_frame(peer* p, uint32_t due)
     uint64_t front = rb_frontier(p->rb);
     int32_t pending = front > p->gt ? (int32_t)(front - p->gt) : 0, again = pending < BUDGET ? pending : BUDGET;
     if (again < pending) n = 0;
+    if (g_jumps.on && p->id == 1 && g_now > 3000 && g_now < 11000) { g_jumps.frames++; g_jumps.held += plan.stall != 0; }
     if (n > BUDGET - again) n = BUDGET - again;
     for (int32_t i = 0; i < n; i++) {
         uint8_t rec[IN_MAX] = { 0 };
@@ -350,13 +377,17 @@ static int joining(int sleepy)
 
 /* --slow: two machines on a full PC. Their frames take longer than a tick for a while, now one's, now the other's, now both; inputs come later than the
    window, so the host closes ticks of the guest's with its own guess. All compute the same: not one hash may differ. */
-static int slow(int runs, int talk)
+/* who: whose machine is full: 3 both (--slow), 1 the host's, 2 the guest's, 0 nobody's */
+static uint32_t load_state;
+static uint32_t load(void) { if (!g_jumps.on) return rnd(); load_state ^= load_state << 13; load_state ^= load_state >> 17; load_state ^= load_state << 5; return load_state; }
+static int slow(int runs, int talk, int who)
 {
     int bad = 0, differ = 0;
-    uint64_t mism = 0, corr = 0, checks = 0;
+    uint64_t mism = 0, corr = 0, checks = 0, inputs = 0, late = 0, by = 0;
     g_latency = 35; g_jitter = 16; g_loss = 0.03; g_rel_loss = 0.05; g_snapshot_ms = 80;
     for (int run = 0; run < runs; run++) {
         rng_state = 7919u * (uint32_t)(run + 1);
+        load_state = 104729u * (uint32_t)(run + 1);
         g_now = 0;
         memset(g_rel_at, 0, sizeof g_rel_at);
         for (int i = 0; i < g_qn; i++) free(g_q[i].data);
@@ -370,15 +401,15 @@ static int slow(int runs, int talk)
             rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)(g_jitter / 2));
             if (g_now == 1000) peer_start(1, 0);
             if (g_now >= until && g_now < 10000) {
-                until = g_now + 100 + rnd() % 900;
-                for (int i = 0; i < 2; i++) takes[i] = rnd() % 3 ? 16.7 : 17 + rnd() % 70;
-                if (rnd() % 6 == 0) g_peers[rnd() % 2].next_at = g_now + 100 + rnd() % 300;
+                until = g_now + 100 + load() % 900;
+                for (int i = 0; i < 2; i++) { takes[i] = load() % 3 ? 16.7 : 17 + load() % 70; if (!(who >> i & 1)) takes[i] = 16.7; }
+                if (load() % 6 == 0) { uint32_t which = load() % 2, stands = 100 + load() % 300; if (who >> which & 1) g_peers[which].next_at = g_now + stands; }
             } else if (g_now >= 10000) takes[0] = takes[1] = 16.7;
             for (int i = 0; i < 2; i++) {
                 peer* p = &g_peers[i];
                 if (!p->on || g_now < p->next_at) continue;
                 if (p->next_at == 0) p->next_at = g_now;
-                double dt = takes[i] + (rnd() % 30) / 10.0 - 1.5;
+                double dt = takes[i] + (load() % 30) / 10.0 - 1.5;
                 if (g_now - p->next_at > 50) p->acc += g_now - p->next_at;
                 p->next_at = g_now + dt;
                 /* what has come for this machine, all at once, at the start of its frame */
@@ -414,12 +445,21 @@ static int slow(int runs, int talk)
         rb_stats_get(g_peers[1].rb, &s);
         if (s.hash_mismatches) bad++;
         mism += s.hash_mismatches; corr += s.corrections; checks += s.hash_checks;
+        inputs += s.inputs; late += s.late_inputs; by += s.late_ticks;
         uint64_t t = rb_confirmed_tick(g_peers[0].rb), tc = rb_confirmed_tick(g_peers[1].rb);
         t = (t < tc ? t : tc) - 1;
         int same = -1;
         for (int back = 0; back < SLOTS; back++, t--) if (g_peers[0].ring_tick[t % SLOTS] == t && g_peers[1].ring_tick[t % SLOTS] == t) { same = !memcmp(g_peers[0].ring[t % SLOTS], g_peers[1].ring[t % SLOTS], sizeof g_peers[0].state); break; }
         if (same != 1) differ++;
         rb_destroy(g_peers[0].rb); rb_destroy(g_peers[1].rb);
+    }
+    if (g_jumps.on) {
+        double minutes = runs * 8 / 60.0;
+        printf("JUMPS %d %d %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.1f %.1f %.2f %.3f %.3f %.2f\n", who, runs, (double)(g_jumps.by_correction + g_jumps.again) / minutes, (double)g_jumps.by_correction / minutes, (double)g_jumps.small / minutes,
+               (double)g_jumps.middle / minutes, (double)g_jumps.large / minutes, (double)g_jumps.away / minutes, (double)mism / minutes, g_jumps.sum / (double)(g_jumps.by_correction + g_jumps.again + !(g_jumps.by_correction + g_jumps.again)),
+               g_jumps.longest / 2.0, 100.0 * (double)g_jumps.held / (double)(g_jumps.frames + !g_jumps.frames), (double)corr / minutes,
+               100.0 * (double)late / (double)(inputs + !inputs), (double)by / (double)(late + !late));
+        return 0;
     }
     printf("slow machines: %d runs, %d with a mismatch (%llu in all), %d that end with another state, corrections %.2f a run, checks %.0f\n",
            runs, bad, (unsigned long long)mism, differ, (double)corr / runs, (double)checks / runs);
@@ -463,8 +503,13 @@ static int raw_records(void)
 int main(int argc, char** argv)
 {
     if (argc > 1 && strcmp(argv[1], "--raw") == 0) return raw_records();
+    if (argc > 1 && strcmp(argv[1], "--jumps") == 0) {
+        int only = argc > 4 ? atoi(argv[4]) : -1;       /* (one of the four kinds: they can run beside each other) */
+        for (int who = 0; who < 4; who++) if (only < 0 || who == only) { memset(&g_jumps, 0, sizeof g_jumps); g_jumps.on = 1; hold_for = argc > 3 ? atoi(argv[3]) : 20; slow(argc > 2 ? atoi(argv[2]) : 600, 0, who); }
+        return 0;
+    }
     if (argc > 1 && strcmp(argv[1], "--slow") == 0) {
-        slow(argc > 2 ? atoi(argv[2]) : 600, argc > 3);
+        slow(argc > 2 ? atoi(argv[2]) : 600, argc > 3, 3);
         printf(g_fail ? "rollback core (slow machines): %d FAILED\n" : "rollback core (slow machines): ok\n", g_fail);
         return g_fail ? 1 : 0;
     }

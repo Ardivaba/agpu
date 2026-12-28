@@ -1665,7 +1665,7 @@ static bool start_anew(const char* join, int port)
     if (!v || !line || !GetModuleFileNameW(NULL, exe, WP)) { free(line); return false; }
     size_t at = (size_t)_snwprintf(line, 32000, L"\"%ls\"", exe);
     for (int i = 1; i < n && at < 30000; i++) {
-        if (!wcscmp(v[i], L"--join")) { i++; continue; }
+        if (!wcscmp(v[i], L"--join") || !wcscmp(v[i], L"+connect_lobby")) { i++; continue; }
         if (!wcscmp(v[i], L"--host")) { if (i + 1 < n && v[i + 1][0] >= L'0' && v[i + 1][0] <= L'9') i++; continue; }
         size_t k = wcslen(v[i]);
         bool slash = k && v[i][k - 1] == L'\\';

@@ -105,6 +105,9 @@ static uint32_t fail_reason(uint32_t r)
     case SG_NETC_REASON_TIMEOUT: case SG_NETC_REASON_CONNECT_TIMEOUT: return 5;
     case SG_NETC_REASON_KICKED: return 6;
     case SG_NETC_REASON_REPLACED: return 8;
+    case SG_NETC_REASON_NOT_FOUND: return 3;
+    case SG_NETC_REASON_REFUSED: return 7;
+    case SG_NETC_REASON_NO_STEAM: return 9;
     default: return 0;
     }
 }

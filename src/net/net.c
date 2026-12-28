@@ -2116,6 +2116,11 @@ static void stats_begin(const sg_netc* n, sg_netc_stats* s)
     for (uint32_t i = 0; i < n->cap; i++) s->player_count += n->players[i].connected;
 }
 
+double sg_netc_silence(const sg_netc* n)
+{
+    return n && n->role == SG_NETC_ROLE_CLIENT && n->state == SG_NETC_STATE_CONNECTED ? n->now - n->peers[0].last_recv : 0;
+}
+
 sg_result sg_netc_peer_stats(const sg_netc* n, uint32_t slot, sg_netc_stats* out)
 {
     if (!n || !out || slot >= n->cap) return fail(SG_ERROR_INVALID_ARG, "net: bad argument");

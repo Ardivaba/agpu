@@ -4,6 +4,7 @@
  * (SteamAPI_ManualDispatch_*). Layouts below are Valve's for 64-bit Windows.
  */
 #include "net/net_steam.h"
+#include "net/net.h"
 #include "core/core.h"
 
 #include <stdio.h>
@@ -20,9 +21,11 @@
 #define CHANNEL       0
 #define MAX_FRIENDS   16
 #define INBOX         32
+#define MAX_GUESTS    32
 #define RELAY_AND_P2P 0x7fffffff                      /* k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_All */
 
-enum { CB_JOIN_REQUESTED = 333, CB_LOBBY_DATA = 505, CB_LOBBY_LIST = 510, CB_LOBBY_CREATED = 513, CB_CALL_DONE = 703, CB_SESSION_REQUEST = 1251 };
+enum { CB_JOIN_REQUESTED = 333, CB_LOBBY_ENTER = 504, CB_LOBBY_DATA = 505, CB_LOBBY_CHAT = 506, CB_LOBBY_LIST = 510, CB_LOBBY_KICKED = 512, CB_LOBBY_CREATED = 513,
+       CB_CALL_DONE = 703, CB_SESSION_REQUEST = 1251, CB_SESSION_FAILED = 1252 };
 
 #pragma pack(push, 1)
 typedef struct identity { int32_t type, size; union { uint64_t steam_id; uint8_t bytes[128]; } u; } identity;
@@ -37,10 +40,27 @@ typedef struct callback_msg { int32_t user, id; uint8_t* data; int32_t size; } c
 typedef struct friend_game { uint64_t game; uint32_t ip; uint16_t port, query; uint64_t lobby; } friend_game;
 typedef struct lobby_created { int32_t result; uint64_t lobby; } lobby_created;
 typedef struct lobby_data { uint64_t lobby, member; uint8_t ok; } lobby_data;
+typedef struct lobby_enter { uint64_t lobby; uint32_t permissions; uint8_t locked; uint32_t response; } lobby_enter;
+typedef struct lobby_chat { uint64_t lobby, who, by; uint32_t change; } lobby_chat;       /* change: 1 came, 2 left, 4 lost its connection to Steam */
+typedef struct conn_info {                            /* SteamNetConnectionInfo_t */
+    identity peer;
+    int64_t  user;
+    uint32_t listen;
+    uint8_t  address[18];
+    uint16_t pad;
+    uint32_t pop_remote, pop_relay;
+    int32_t  state, end_reason;                       /* state: 1 connecting, 2 finding a route, 3 connected, 4 closed by the peer, 5 a problem here */
+    char     end_debug[128], description[128];
+    int32_t  flags;                                   /* 16: relayed */
+    uint32_t reserved[63];
+} conn_info;
+typedef struct conn_status { int32_t state, ping; float quality_here, quality_there; uint32_t more[60]; } conn_status;   /* SteamNetConnectionRealTimeStatus_t and room to spare */
 typedef struct call_done { uint64_t call; int32_t id; uint32_t size; } call_done;
 
 typedef char size_identity[sizeof(identity) == 136 ? 1 : -1];
 typedef char size_friend_game[sizeof(friend_game) == 24 ? 1 : -1];
+typedef char size_conn_info[sizeof(conn_info) == 696 ? 1 : -1];
+typedef char size_lobby_enter[sizeof(lobby_enter) == 24 && sizeof(lobby_chat) == 32 ? 1 : -1];
 
 /* return type, our name, Valve's name, arguments */
 #define STEAM_CALLS(X) \
@@ -64,6 +84,10 @@ typedef char size_friend_game[sizeof(friend_game) == 24 ? 1 : -1];
     X(bool, friend_plays, "SteamAPI_ISteamFriends_GetFriendGamePlayed", (void* self, uint64_t who, friend_game* out)) \
     X(uint64_t, lobby_create, "SteamAPI_ISteamMatchmaking_CreateLobby", (void* self, int32_t type, int32_t max)) \
     X(void, lobby_leave, "SteamAPI_ISteamMatchmaking_LeaveLobby", (void* self, uint64_t lobby)) \
+    X(uint64_t, lobby_join, "SteamAPI_ISteamMatchmaking_JoinLobby", (void* self, uint64_t lobby)) \
+    X(int32_t, lobby_count, "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers", (void* self, uint64_t lobby)) \
+    X(uint64_t, lobby_member, "SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex", (void* self, uint64_t lobby, int32_t i)) \
+    X(bool, lobby_open, "SteamAPI_ISteamMatchmaking_SetLobbyJoinable", (void* self, uint64_t lobby, bool open)) \
     X(bool, lobby_set, "SteamAPI_ISteamMatchmaking_SetLobbyData", (void* self, uint64_t lobby, const char* key, const char* value)) \
     X(const char*, lobby_get, "SteamAPI_ISteamMatchmaking_GetLobbyData", (void* self, uint64_t lobby, const char* key)) \
     X(bool, lobby_ask, "SteamAPI_ISteamMatchmaking_RequestLobbyData", (void* self, uint64_t lobby)) \
@@ -76,10 +100,13 @@ typedef char size_friend_game[sizeof(friend_game) == 24 ? 1 : -1];
     X(int32_t, msg_recv, "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel", (void* self, int32_t channel, message** out, int32_t max)) \
     X(bool, msg_accept, "SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser", (void* self, const identity* who)) \
     X(bool, msg_close, "SteamAPI_ISteamNetworkingMessages_CloseSessionWithUser", (void* self, const identity* who)) \
+    X(int32_t, msg_info, "SteamAPI_ISteamNetworkingMessages_GetSessionConnectionInfo", (void* self, const identity* who, conn_info* info, conn_status* status)) \
     X(void, msg_free, "SteamAPI_SteamNetworkingMessage_t_Release", (message* m)) \
     X(void, relay_init, "SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess", (void* self)) \
     X(bool, config_int, "SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32", (void* self, int32_t key, int32_t value))
 
+/* somebody we talk to */
+typedef struct guest { uint64_t id; int let_in, link; ULONGLONG until, bye; } guest;       /* bye: the session is closed then; until: a stranger who knocks is forgotten then; link: what was said of the way last */
 typedef struct friend_room { uint64_t lobby; int known; sg_net_steam_room room; } friend_room;
 
 static struct {
@@ -101,8 +128,17 @@ static struct {
     ULONGLONG find_until, find_again;
     int       find_state;
     sg_net_steam_room found;
-    /* joining, friends, invitations */
-    uint64_t  expect, invite_lobby, invited;
+    /* joining: the lobby one enters or is in, and the host in it */
+    uint64_t  enter_call, joined, enter_lobby, host;
+    ULONGLONG enter_until;
+    int       enter_state;
+    uint32_t  enter_why;
+    /* a host: who has knocked and who is let in; a guest: its host */
+    guest     guests[MAX_GUESTS];
+    ULONGLONG look_after, link_after;
+    int32_t   send_said;                              /* the result of sending that was logged last */
+    /* friends, invitations */
+    uint64_t  invited;
     friend_room list[MAX_FRIENDS];
     uint32_t  list_count;
     ULONGLONG list_after;
@@ -190,6 +226,90 @@ const char* sg_net_steam_name(void)
     return n && n[0] ? n : NULL;
 }
 
+/* ------------------------------------------------------------------ who may talk to us */
+
+static int is_member(uint64_t lobby, uint64_t id)
+{
+    int32_t n = lobby ? S.lobby_count(S.lobbies, lobby) : 0;
+    for (int32_t i = 0; i < n; i++) if (S.lobby_member(S.lobbies, lobby, i) == id) return 1;
+    return 0;
+}
+
+static guest* guest_of(uint64_t id, int add)
+{
+    guest* spare = NULL;
+    for (int i = 0; i < MAX_GUESTS; i++) {
+        guest* g = &S.guests[i];
+        if (g->id == id) return g;
+        if (!g->id) { if (!spare || spare->id) spare = g; }
+        else if (!spare && !g->let_in) spare = g;     /* (a stranger makes room, a player never) */
+    }
+    if (!add || !spare) return NULL;
+    memset(spare, 0, sizeof *spare);
+    spare->id = id;
+    spare->link = -1;
+    return spare;
+}
+
+/* A host lets in who is in its lobby, and whoever was in it before (Steam may lose the lobby while the game goes on); a guest its host. */
+static int may_talk(uint64_t id)
+{
+    if (!S.hosting) return id && id == S.host;
+    guest* g = guest_of(id, 0);
+    return (g && g->let_in) || is_member(S.lobby, id);
+}
+
+static void let_in(uint64_t id)
+{
+    identity i = who(id);
+    guest* g = guest_of(id, 1);
+    if (g) { g->let_in = 1; g->bye = 0; }
+    S.msg_accept(S.messages, &i);
+}
+
+static void part(void)                                /* from everybody, in a second: the last datagrams (that one leaves) have to get there */
+{
+    for (int k = 0; k < MAX_GUESTS; k++) if (S.guests[k].id && !S.guests[k].bye) { S.guests[k].let_in = 0; S.guests[k].bye = now() + 1000; }
+}
+
+/* who knocked before Steam told us that they came into the lobby; and what way the datagrams take */
+static void look_after_guests(void)
+{
+    ULONGLONG t = now();
+    if (t >= S.look_after) {
+        S.look_after = t + 100;
+        for (int k = 0; k < MAX_GUESTS; k++) {
+            guest* g = &S.guests[k];
+            if (!g->id || g->let_in) continue;
+            if (g->bye) {
+                if (t >= g->bye) { identity i = who(g->id); S.msg_close(S.messages, &i); memset(g, 0, sizeof *g); }
+            } else if (may_talk(g->id)) let_in(g->id);
+            else if (t >= g->until) {
+                sg_log(NULL, SG_LOG_WARN, "net: somebody on Steam who is not in the room wanted in (%llu)", (unsigned long long)g->id);
+                identity i = who(g->id);
+                S.msg_close(S.messages, &i);
+                memset(g, 0, sizeof *g);
+            }
+        }
+    }
+    if (t >= S.link_after) {
+        S.link_after = t + 1000;
+        for (int k = 0; k < MAX_GUESTS; k++) {
+            guest* g = &S.guests[k];
+            if (!g->id || !g->let_in) continue;
+            conn_info c;
+            conn_status st;
+            memset(&c, 0, sizeof c);
+            memset(&st, 0, sizeof st);
+            identity i = who(g->id);
+            if (S.msg_info(S.messages, &i, &c, &st) != 3) continue;
+            int link = c.flags & 16 ? 2 : 1;
+            if (link != g->link) sg_log(NULL, SG_LOG_INFO, "net: Steam connects us with %s %s, ping %d ms", S.friend_name(S.friends, g->id), link == 2 ? "over a relay" : "directly", st.ping);
+            g->link = link;
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ rooms as lobbies */
 
 static void set_num(uint64_t lobby, const char* key, uint32_t v)
@@ -213,6 +333,7 @@ static void tell(void)
     set_num(S.lobby, "agpu_max", r->max_players);
     set_num(S.lobby, "agpu_state", r->room_state);
     set_num(S.lobby, "agpu_platform", r->platform);
+    S.lobby_open(S.lobbies, S.lobby, r->room_state != 2);        /* RoomState.Closed */
     S.told_room = *r;
     S.tell_after = now() + 1000;
 }
@@ -223,6 +344,7 @@ static int read_room(uint64_t lobby, sg_net_steam_room* r)
 #define GET(key) S.lobby_get(S.lobbies, lobby, key)
     r->host = strtoull(GET("agpu_host"), NULL, 10);
     if (!r->host) return 0;
+    r->lobby = lobby;
     snprintf(r->name, sizeof r->name, "%s", GET("agpu_name"));
     snprintf(r->code, sizeof r->code, "%s", GET("agpu_code"));
     r->content_hash = strtoull(GET("agpu_game"), NULL, 16);
@@ -237,6 +359,7 @@ static int read_room(uint64_t lobby, sg_net_steam_room* r)
 void sg_net_steam_host(const sg_net_steam_room* room, int hidden)
 {
     if (!S.on) return;
+    if (S.joined || S.enter_state) sg_net_steam_leave();
     S.hosting = 1;
     S.room = *room;
     S.room.host = S.me;
@@ -248,6 +371,7 @@ void sg_net_steam_host(const sg_net_steam_room* room, int hidden)
 void sg_net_steam_unhost(void)
 {
     if (S.on && S.lobby) S.lobby_leave(S.lobbies, S.lobby);
+    if (S.on && S.hosting) part();
     S.lobby = 0;
     S.hosting = 0;                                    /* (a lobby still being made is left as soon as it is there) */
     S.create_after = 0;
@@ -258,7 +382,7 @@ static void ask_list(void)
 {
     S.list_match(S.lobbies, "agpu_code", S.code, 0);  /* equal */
     S.list_far(S.lobbies, 3);                         /* worldwide */
-    S.list_max(S.lobbies, 8);
+    S.list_max(S.lobbies, 50);
     S.find_call = S.list_ask(S.lobbies);
 }
 
@@ -279,25 +403,101 @@ int sg_net_steam_found(sg_net_steam_room* out)
     return S.find_state;
 }
 
+static int is_friend(uint64_t id)
+{
+    int32_t n = S.friend_count(S.friends, 4);
+    for (int32_t i = 0; i < n; i++) if (S.friend_at(S.friends, i, 4) == id) return 1;
+    return 0;
+}
+
+/* A code is the host's address at home in letters, and a million homes have a 192.168.1.5: among several rooms with the same code a friend's is
+   the one that was meant, then one with the same game. */
 static void listed(uint32_t n, int failed)
 {
     S.find_call = 0;
-    int have = 0;
-    for (uint32_t i = 0; !failed && i < n && i < 8; i++) {
+    int best = 0;
+    for (uint32_t i = 0; !failed && i < n && i < 50; i++) {
         sg_net_steam_room r;
         if (!read_room(S.list_at(S.lobbies, (int32_t)i), &r) || r.host == S.me || strcmp(r.code, S.code)) continue;
-        if (!have || r.content_hash == S.hash) { S.found = r; have = 1; }
-        if (r.content_hash == S.hash) break;
+        int fits = 1 + (r.content_hash == S.hash) + 2 * is_friend(r.host);
+        if (fits > best) { S.found = r; best = fits; }
     }
-    if (have) S.find_state = 1;
+    if (best) S.find_state = 1;
     else if (now() >= S.find_until) S.find_state = -1;
     else S.find_again = now() + 1000;
 }
 
-void sg_net_steam_expect(uint64_t host)
+/* ------------------------------------------------------------------ entering somebody's lobby */
+
+static void enter_failed(uint32_t why, const char* says)
 {
-    if (S.on && S.expect && S.expect != host) { identity i = who(S.expect); S.msg_close(S.messages, &i); }
-    S.expect = host;
+    if (S.joined) S.lobby_leave(S.lobbies, S.joined);
+    S.joined = 0;
+    S.enter_state = -1;
+    S.enter_why = why;
+    sg_log(NULL, SG_LOG_WARN, "net: the room on Steam: %s", says);
+}
+
+void sg_net_steam_enter(uint64_t lobby)
+{
+    if (!S.on) { S.enter_state = -1; S.enter_why = SG_NETC_REASON_NO_STEAM; return; }
+    if (S.joined && S.joined != lobby) S.lobby_leave(S.lobbies, S.joined);
+    S.joined = 0;
+    S.enter_lobby = lobby;
+    S.enter_state = 0;
+    S.enter_until = now() + 10000;
+    S.enter_call = S.lobby_join(S.lobbies, lobby);
+}
+
+int sg_net_steam_entered(uint64_t* host, uint32_t* why)
+{
+    *host = S.host;
+    *why = S.enter_why;
+    return S.enter_state;
+}
+
+void sg_net_steam_leave(void)
+{
+    if (S.on && S.joined) S.lobby_leave(S.lobbies, S.joined);
+    if (S.on && !S.hosting) part();
+    S.joined = S.enter_call = S.enter_lobby = S.host = 0;        /* (an answer that is still on its way finds nobody waiting: on_entered) */
+    S.enter_state = 0;
+}
+
+int sg_net_steam_host_there(void) { return S.on && S.joined && is_member(S.joined, S.me) ? is_member(S.joined, S.host) : -1; }
+
+uint64_t sg_net_steam_lobby_of(uint64_t id)
+{
+    friend_game g;
+    memset(&g, 0, sizeof g);
+    if (!S.on) return 0;
+    for (uint32_t k = 0; k < S.list_count; k++) if (S.list[k].known && S.list[k].room.host == id) return S.list[k].lobby;
+    return S.friend_plays(S.friends, id, &g) && (g.game & 0xFFFFFFu) == S.app ? g.lobby : 0;
+}
+
+static void on_entered(const lobby_enter* e, int failed)
+{
+    if (failed || e->response != 1) {
+        uint32_t r = failed ? 5 : e->response;
+        enter_failed(r == 4 ? SG_NETC_REASON_REJECT_FULL : r == 2 ? SG_NETC_REASON_NOT_FOUND : r == 5 || r == 15 ? SG_NETC_REASON_CONNECT_TIMEOUT : SG_NETC_REASON_REFUSED,
+                     r == 4 ? "it is full" : r == 2 ? "it is not there any more" : r == 5 ? "Steam couldn't say" : r == 15 ? "asked too often, Steam wants a pause" : "one may not enter it");
+        return;
+    }
+    S.joined = e->lobby;
+}
+
+/* one is in the lobby: as soon as it says who hosts, one can talk to them */
+static void enter_update(void)
+{
+    if (S.hosting || S.enter_state || !S.enter_lobby) return;
+    sg_net_steam_room r;
+    if (S.joined && read_room(S.joined, &r)) {
+        if (!is_member(S.joined, r.host)) { enter_failed(SG_NETC_REASON_LEFT, "its host has left"); return; }
+        if (S.host && S.host != r.host) part();
+        S.host = r.host;
+        S.enter_state = 1;
+        let_in(r.host);
+    } else if (now() >= S.enter_until) enter_failed(SG_NETC_REASON_CONNECT_TIMEOUT, "no answer");
 }
 
 uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max)
@@ -363,11 +563,48 @@ static void on_callback(const callback_msg* m)
             uint32_t n = 0;
             bool got = S.dispatch_result(S.pipe, d.call, &n, sizeof n, CB_LOBBY_LIST, &failed);
             listed(n, !got || failed);
+        } else if (d.id == CB_LOBBY_ENTER) {
+            lobby_enter e;
+            memset(&e, 0, sizeof e);
+            bool got = S.dispatch_result(S.pipe, d.call, &e, sizeof e, CB_LOBBY_ENTER, &failed);
+            if (d.call == S.enter_call) { S.enter_call = 0; on_entered(&e, !got || failed); }
+            else if (got && !failed && e.response == 1 && e.lobby != S.joined && e.lobby != S.lobby && !(S.enter_call && e.lobby == S.enter_lobby)) S.lobby_leave(S.lobbies, e.lobby);      /* (changed our mind meanwhile) */
         }
     } else if (m->id == CB_SESSION_REQUEST && m->size >= (int32_t)sizeof(identity)) {
         identity i;
         memcpy(&i, m->data, sizeof i);
-        if (S.hosting || i.u.steam_id == S.expect) S.msg_accept(S.messages, &i);
+        if (may_talk(i.u.steam_id)) let_in(i.u.steam_id);
+        else if (S.hosting) {                         /* perhaps in the lobby already, and Steam hasn't told us yet */
+            guest* g = guest_of(i.u.steam_id, 1);
+            if (g) { g->bye = 0; if (!g->until) g->until = now() + 10000; }
+        }
+    } else if (m->id == CB_SESSION_FAILED && m->size >= (int32_t)sizeof(conn_info)) {
+        conn_info c;
+        memcpy(&c, m->data, sizeof c);
+        c.end_debug[sizeof c.end_debug - 1] = 0;
+        guest* g = guest_of(c.peer.u.steam_id, 0);
+        if (g) {                                      /* (the next datagram begins a new one) */
+            g->link = -1;
+            sg_log(NULL, SG_LOG_WARN, "net: Steam lost the way to %s (%d: %s), looking for another", S.friend_name(S.friends, g->id), c.end_reason, c.end_debug);
+        }
+        S.msg_close(S.messages, &c.peer);
+    } else if (m->id == CB_LOBBY_CHAT && m->size >= 28) {
+        lobby_chat l;
+        memset(&l, 0, sizeof l);
+        memcpy(&l, m->data, 28);
+        S.look_after = 0;
+        guest* g = guest_of(l.who, 0);
+        if (g && S.hosting && l.lobby == S.lobby && l.change & 2) g->let_in = 0, g->until = now() + 10000;      /* gone of their own will: they come through the lobby again */
+    } else if (m->id == CB_LOBBY_KICKED && m->size >= 8) {
+        uint64_t l;
+        memcpy(&l, m->data, 8);
+        if (l == S.joined) S.joined = 0;              /* (one goes on playing; net_session.c looks for the room again when the host is lost as well) */
+        if (l == S.lobby && l) {
+            S.lobby = 0;
+            S.create_after = now() + 2000;
+            memset(&S.told_room, 0, sizeof S.told_room);
+            sg_log(NULL, SG_LOG_WARN, "net: Steam lost the room, opening it again");
+        }
     } else if (m->id == CB_LOBBY_DATA && m->size >= 17) {
         lobby_data d;
         memset(&d, 0, sizeof d);
@@ -378,10 +615,8 @@ static void on_callback(const callback_msg* m)
             S.list[k].known = ok;
             if (ok) { snprintf(r.name, sizeof r.name, "%s", S.friend_name(S.friends, r.host)); S.list[k].room = r; }      /* listed under the friend's name */
         }
-        if (d.lobby == S.invite_lobby) { S.invite_lobby = 0; if (ok) S.invited = r.host; }
     } else if (m->id == CB_JOIN_REQUESTED && m->size >= 8) {
-        memcpy(&S.invite_lobby, m->data, 8);
-        S.lobby_ask(S.lobbies, S.invite_lobby);
+        memcpy(&S.invited, m->data, 8);
     }
 }
 
@@ -392,6 +627,8 @@ void sg_net_steam_poll(void)
     callback_msg m;
     while (S.dispatch_next(S.pipe, &m)) { on_callback(&m); S.dispatch_free(S.pipe); }
     if (S.find_state == 0 && !S.find_call && S.find_again && now() >= S.find_again) { S.find_again = 0; ask_list(); }
+    enter_update();
+    look_after_guests();
 }
 
 /* ------------------------------------------------------------------ the transport */
@@ -411,7 +648,8 @@ static int32_t steam_send(void* user, const sg_net_addr* to, const void* data, u
     uint64_t id;
     memcpy(&id, to->data + 4, 8);
     identity i = who(id);
-    S.msg_send(S.messages, &i, data, len, 1 | 32, CHANNEL);      /* unreliable, at once, a broken session starts again. What is lost is lost, like UDP */
+    int32_t r = S.msg_send(S.messages, &i, data, len, 1 | 32, CHANNEL);      /* unreliable, at once, a broken session starts again. What is lost is lost, like UDP */
+    if (r != 1 && r != S.send_said) { S.send_said = r; sg_log(NULL, SG_LOG_WARN, "net: Steam didn't take a datagram (result %d)", r); }
     return (int32_t)len;
 }
 
@@ -454,8 +692,12 @@ void sg_net_steam_host(const sg_net_steam_room* room, int hidden) { (void)room; 
 void sg_net_steam_unhost(void) {}
 void sg_net_steam_find(const char* code, uint64_t content_hash) { (void)code; (void)content_hash; }
 int  sg_net_steam_found(sg_net_steam_room* out) { (void)out; return -1; }
-void sg_net_steam_expect(uint64_t host) { (void)host; }
 uint32_t sg_net_steam_friends(sg_net_steam_room* out, uint32_t max) { (void)out; (void)max; return 0; }
 uint64_t sg_net_steam_invited(void) { return 0; }
+void sg_net_steam_enter(uint64_t lobby) { (void)lobby; }
+int  sg_net_steam_entered(uint64_t* host, uint32_t* why) { *host = 0; *why = 0; return -1; }
+void sg_net_steam_leave(void) {}
+int  sg_net_steam_host_there(void) { return -1; }
+uint64_t sg_net_steam_lobby_of(uint64_t id) { (void)id; return 0; }
 
 #endif

@@ -56,6 +56,10 @@ enum {
     SG_NETC_REASON_REJECT_INPUT   = 8,  /* input record size mismatch */
     SG_NETC_REASON_CONNECT_TIMEOUT= 9,  /* no WELCOME within timeout_ms */
     SG_NETC_REASON_REPLACED       = 10, /* same address reconnected with a new session */
+    /* before there is a session (net_session.c) */
+    SG_NETC_REASON_NOT_FOUND      = 11, /* nobody has a room with this code */
+    SG_NETC_REASON_REFUSED        = 12, /* Steam doesn't let this account into the room */
+    SG_NETC_REASON_NO_STEAM       = 13, /* the room can only be reached over Steam, and Steam isn't running */
 };
 
 typedef struct sg_netc_config {
@@ -130,6 +134,9 @@ typedef struct sg_netc_stats {
     uint32_t last_snapshot_wire;      /* its encoded (delta + compressed) size */
     uint64_t last_snapshot_tick;
 } sg_netc_stats;
+
+/* client: how long nothing has come from the host, ms (0 while not connected) */
+double sg_netc_silence(const sg_netc* n);
 
 /* Packet loss / latency simulation applied to datagrams this endpoint sends (debug and tests). */
 typedef struct sg_netc_sim {

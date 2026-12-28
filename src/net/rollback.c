@@ -918,6 +918,20 @@ void rb_capture(rb_session* s, const void* bytes, uint32_t len)
     if (bytes && len) memcpy(cur, bytes, len);
     uint64_t target = s->frontier + s->cap_ahead + s->delay;
     s->cap_ahead++;
+    /* A client that fell behind: the host will have closed this tick with its own guess (the last input again) before what is captured now gets
+       there. Simulated here all the same, it would be taken back a round trip later, and this machine's own player would jump. So it goes to the first
+       tick the host still takes it for, and the gap repeats the last input, which is what the host guesses there. */
+    s->st.inputs++;
+    if (s->cfg.role == RB_ROLE_CLIENT && s->synchronized && s->est_known) {
+        double tick_ms = 1000.0 / s->cfg.tick_rate;
+        double open = rb_host_tick_estimate(s, s->now_ms) + (s->rtt * 0.5 + 2.0 * s->jitter) / tick_ms + 2.0 - s->cfg.window;
+        if (open > (double)target && open < (double)target + (double)s->hist / 4) {
+            uint64_t to = (uint64_t)ceil(open);
+            s->st.late_inputs++;
+            s->st.late_ticks += to - target;
+            target = to;
+        }
+    }
     if (target < s->sched_next) return;   /* the delay shrank: this tick's slot is taken already */
     for (uint32_t k = 0; k < s->cfg.local_seats; k++) {
         uint32_t slot = s->cfg.local_slot + k;
@@ -1098,12 +1112,12 @@ size_t rb_debug_json(const rb_session* s, char* out, size_t cap)
     json_str(out, cap, &n,
         "\"rollback\":{\"enabled\":true,\"role\":%d,\"local_slot\":%u,\"tick\":%llu,\"confirmed_tick\":%lld,\"predicted_ticks\":%u,"
         "\"input_delay\":%u,\"rollbacks\":%llu,\"resim_ticks\":%llu,\"last_depth\":%u,\"max_depth\":%u,\"corrections\":%llu,"
-        "\"hash_checks\":%llu,\"hash_mismatches\":%llu,\"stalls\":%llu,\"time_offset_ms\":%.1f,\"dilation\":%.2f,\"rtt_ms\":%u,"
+        "\"hash_checks\":%llu,\"hash_mismatches\":%llu,\"stalls\":%llu,\"inputs\":%llu,\"late_inputs\":%llu,\"late_ticks\":%llu,\"time_offset_ms\":%.1f,\"dilation\":%.2f,\"rtt_ms\":%u,"
         "\"jitter_ms\":%u,\"ring_ticks\":%u,\"synchronized\":%s,\"dg_in\":%llu,\"dg_out\":%llu,\"rel_in\":%llu,\"stored\":%llu,\"players\":[",
         st.role, s->cfg.local_slot, (unsigned long long)st.tick, st.confirmed_tick == RB_NONE ? -1LL : (long long)st.confirmed_tick,
         st.predicted_ticks, st.input_delay, (unsigned long long)st.rollbacks, (unsigned long long)st.resim_ticks, st.last_depth,
         st.max_depth, (unsigned long long)st.corrections, (unsigned long long)st.hash_checks, (unsigned long long)st.hash_mismatches,
-        (unsigned long long)st.stalls, st.time_offset_ticks * 1000.0 / s->cfg.tick_rate, st.dilation, st.rtt_ms, st.jitter_ms,
+        (unsigned long long)st.stalls, (unsigned long long)st.inputs, (unsigned long long)st.late_inputs, (unsigned long long)st.late_ticks, st.time_offset_ticks * 1000.0 / s->cfg.tick_rate, st.dilation, st.rtt_ms, st.jitter_ms,
         st.window, st.synchronized ? "true" : "false", (unsigned long long)s->dg_in, (unsigned long long)s->dg_out,
         (unsigned long long)s->rel_in, (unsigned long long)s->stored);
     int first = 1;

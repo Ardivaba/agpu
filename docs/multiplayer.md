@@ -140,6 +140,10 @@ adds a tick every few frames (far behind: catches up at once). `"inputDelay": "a
 predicting the rest. A machine that would have to predict further than `rollbackWindow` ticks holds its new ticks for
 a frame instead (a stall, counted in the stats).
 
+A client that fell behind (its PC was busy) gives its input to the first tick the host still takes it for. Put on an earlier one, it would come after
+the host has closed that tick with its own guess, and the player would see their hero go and be taken back. So for that moment the keys work a
+little later instead (`late_inputs`, `late_ticks` in the debug JSON).
+
 ### Configuration
 
 | `sgpu.net` key | default | |
@@ -339,12 +343,16 @@ Each pair of peers takes the best path, never the lowest common denominator:
   `sg_net_join_transport` to join over it. Signalling providers are a seam too: the web page takes `?net=local`
   (BroadcastChannel) or the optional Firebase adapter (`net.json`) for browser-hosted rooms.
 
-* **Steam** (Windows, `src/net/net_steam.c`): `"sgpu": { "net": { "steam": 480 } }` (an app id; 480 is Valve's public test
-  app). A host also opens a Steam lobby that carries its room code; `Network.Join( code )` looks there first and falls back
-  to the local network; `Network.LanCount / Lan( i ) / JoinLan( i )` also list friends who host. Datagrams go through
-  ISteamNetworkingMessages: peer to peer where Steam punches through the NATs, else over Valve's relays. No ports to
-  forward. Needs `steam_api64.dll` next to `sgpu.dll` (put Valve's into `.toolchain/steam/`; build.mjs and package.mjs
-  copy it), Steam running, and two different accounts. Without any of that the other transports carry on.
+* **Steam** (Windows, `src/net/net_steam.c`): `"sgpu": { "net": { "steam": 809710 } }` (the game's app id on Steam, which the players' accounts have to
+  own; 480 is Valve's public test app). A host also opens a Steam lobby that carries its room code; `Network.Join( code )` looks there first and falls back
+  to the local network; `Network.LanCount / Lan( i ) / JoinLan( i )` also list friends who host. A guest enters that lobby, and the host lets in the
+  datagrams of its members only. They go through ISteamNetworkingMessages: peer to peer where Steam punches through the NATs, else over Valve's relays
+  (the log says which, and the ping). No ports to forward. A room code is the host's address at home, so two rooms in the world can have the same one: a
+  friend's comes first. An invitation is accepted while the game runs, or starts it (`+connect_lobby <id>`, which Steam passes). When the way
+  between two breaks, Steam looks for another; when the host's game broke off and is started again, its guests find the new room by themselves; when a
+  host loses its lobby, it opens another and the game goes on. When joining comes to nothing, `Network.FailReason` says why (`NotFound`, `Full`,
+  `Version`, `Refused`, `NoSteam`, `Timeout`). Needs `steam_api64.dll` next to `sgpu.dll` (put Valve's into `.toolchain/steam/`; build.mjs and
+  package.mjs copy it), Steam running, and two different accounts. Without any of that the other transports carry on.
   `SGPU_NET_STEAM=0` turns it off (tests). Test: `node tests/net/steam-test.mjs` (a stand-in for the dll).
 * **A player's name**: `--name`, else what the player typed (the game sends it with `sgEmit( 1112, ... )`, 24 letters, four each
   in a b c, three each in x y z w; the player program keeps it as `name.txt` with the saves, `src/player/saves.c`), else the name on Steam when Steam is

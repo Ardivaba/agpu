@@ -533,6 +533,7 @@ static bool parse_args(options* o, int argc, char** argv)
         }
         else if (!strcmp(a, "--host")) { o->host_port = 0; if (next && next[0] >= '0' && next[0] <= '9') { o->host_port = atoi(next); i++; } }
         else if (!strcmp(a, "--join")) { NEED(); snprintf(o->join, sizeof o->join, "%s", next); }
+        else if (!strcmp(a, "+connect_lobby")) { NEED(); snprintf(o->join, sizeof o->join, "lobby:%s", next); }      /* Steam starts the game so for who accepts an invitation */
         else if (!strcmp(a, "--name")) { NEED(); snprintf(o->name, sizeof o->name, "%s", next); }
         else if (!strcmp(a, "--updater")) { NEED(); }       /* share.c reads it itself, off the command line */
         else if (!strcmp(a, "--sign") || !strcmp(a, "--verify")) { NEED(); snprintf(o->list, sizeof o->list, "%s", next); o->verify = a[2] == 'v'; }

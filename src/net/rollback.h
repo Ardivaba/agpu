@@ -110,6 +110,8 @@ typedef struct rb_stats {
     uint64_t corrections;           /* corrections applied (client) / sent (host) */
     uint64_t hash_checks, hash_mismatches;
     uint64_t stalls;                /* frames held because too far ahead */
+    uint64_t inputs, late_inputs;   /* client: inputs captured, and those that went to a later tick because the host would have closed theirs already */
+    uint64_t late_ticks;            /* ... by how many ticks in all */
     double   time_offset_ticks;     /* client: local tick - estimated host tick (+ = ahead) */
     double   dilation;              /* tick rate scale requested last */
     uint32_t rtt_ms, jitter_ms;

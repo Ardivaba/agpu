@@ -21,7 +21,7 @@
  *     "port": 27015,               // UDP port of a host (0 = any)
  *     "provider": "standalone",    // "standalone" | "self" | "firebase" | an adapter the host registers ("central" later)
  *     "server": "",                // your own signalling server (tools/net/signal-server.mjs, sgpu-player --signal): 6-letter rooms
- *     "steam": 480,                // Steam lobbies and NAT traversal under this app id (net_steam.h; 0 = off)
+ *     "steam": 809710,             // Steam lobbies and NAT traversal under this app id (net_steam.h; 0 = off)
  *     "joinWait": 0,               // seconds a join keeps trying (0 = forever)
  *     "gameId": "",                // what LAN lists / joins match on (default: the project's "name")
  *     "version": "",               // splits incompatible builds (default: the content hash)

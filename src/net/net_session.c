@@ -127,7 +127,15 @@ typedef struct sess {
     double       clock;
     /* Steam (net_steam.c) */
     sg_netc*     steam_netc;           /* host: the endpoint that has its transport */
-    struct { int active, plain; char text[96], code[16]; } st;   /* joiner: a code being looked up; plain: not there, take it as an address */
+    struct {                           /* joiner */
+        int active;                    /* 1 a code is being looked up, 2 entering its lobby */
+        int plain;                     /* the code isn't on Steam: it is taken as an address now */
+        int again;                     /* a room one was in and lost is being looked for */
+        int missed;                    /* the code was asked for on Steam and nobody had it; 2: Steam wasn't there to ask */
+        uint64_t host;                 /* the host one talks to over Steam, 0 = not over Steam */
+        double lost;                   /* when it stopped answering, 0 = it does */
+        char text[96], code[16];
+    } st;
     int          platform_set;         /* sg_net_set_platform */
     uint32_t     platform;
 } sess;
@@ -952,59 +960,135 @@ static void st_join(sess* s, uint64_t host)
     sg_net_addr a;
     sg_net_steam_transport(&t);
     sg_net_steam_addr(host, &a);
-    s->st.active = 0;
-    sg_net_steam_expect(host);
+    s->st.active = s->st.again = 0;
+    s->st.host = host;
+    s->st.lost = 0;
     net_module_join_via(s->game, &t, &a);
 }
 
-/* net_module.c hook_join: 1 = taken care of here. "steam:<id>" is a friend's room; a code is looked up on Steam first,
-   and is the host's address on this network if nobody there has it. */
+/* joining has come to nothing, and here is why: it stays so for a screen to read */
+static void join_failed(sess* s, uint32_t why)
+{
+    s->reason = why;
+    sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: joining failed (reason %u)", why);
+    sg_net_leave(s->game);
+    jn_reset(&s->jn);
+    s->jn.active = 0;
+    sg_net_steam_leave();
+    memset(&s->st, 0, sizeof s->st);
+    push(s, SG_NET_EV_FAILED, why, 0);
+    s->state = SG_NET_STATE_FAILED;
+    s->connecting_since = 0;
+}
+
+/* where the host's room is now, by what one was given to join with; 0 = it isn't known (a code is asked for: st.active 1) */
+static uint64_t st_lobby(sess* s)
+{
+    if (!strncmp(s->st.text, "steam:", 6)) return sg_net_steam_lobby_of(strtoull(s->st.text + 6, NULL, 10));
+    if (!strncmp(s->st.text, "lobby:", 6)) {
+        /* (the host may have opened another one since: a friend's is found through them) */
+        uint64_t l = s->st.host ? sg_net_steam_lobby_of(s->st.host) : 0;
+        return l ? l : strtoull(s->st.text + 6, NULL, 10);
+    }
+    return 0;
+}
+
+/* net_module.c hook_join: 1 = taken care of here. "steam:<id>" is a friend's room, "lobby:<id>" one that one was invited to; a code is looked up on
+   Steam first, and is the host's address on this network if nobody there has it. */
 int net_session_join_steam(sg_game* game, const char* text)
 {
     sess* s = get(game);
     if (!s || !text || !s->cfg.steam_app || s->st.plain) return 0;
-    int direct = !strncmp(text, "steam:", 6);
+    sg_net_steam_leave();
+    memset(&s->st, 0, sizeof s->st);
+    int direct = !strncmp(text, "steam:", 6) || !strncmp(text, "lobby:", 6);
     char ip[16], code[16] = "";
     uint16_t port = 0;
     if (!direct && (!sg_net_code_decode(text, ip, &port) || !sg_net_code_encode(ip, port, code))) return 0;
-    if (!sg_net_steam_open(s->cfg.steam_app)) return 0;
+    int on = sg_net_steam_open(s->cfg.steam_app);
+    if (!on && !direct) { s->st.missed = 2; return 0; }
     sg_net_leave(game);
-    if (direct) { st_join(s, strtoull(text + 6, NULL, 10)); return 1; }
+    if (!on) { join_failed(s, SG_NETC_REASON_NO_STEAM); return 1; }
     snprintf(s->st.text, sizeof s->st.text, "%s", text);
     snprintf(s->st.code, sizeof s->st.code, "%s", code);
-    s->st.active = 1;
-    sg_net_steam_find(code, net_content_hash(s->game));
+    if (direct) {
+        uint64_t lobby = st_lobby(s);
+        if (!lobby) { sg_log(sg_game_context(game), SG_LOG_WARN, "net: this friend has no room open on Steam"); join_failed(s, SG_NETC_REASON_NOT_FOUND); return 1; }
+        s->st.active = 2;
+        sg_net_steam_enter(lobby);
+    } else {
+        s->st.active = 1;
+        sg_net_steam_find(code, net_content_hash(s->game));
+        sg_log(sg_game_context(game), SG_LOG_INFO, "net: looking for room %s on Steam", code);
+    }
     sg_game_set_net_status(game, SG_NETC_ROLE_CLIENT, 1, 0, 0);
-    sg_log(sg_game_context(game), SG_LOG_INFO, "net: looking for room %s on Steam", code);
     return 1;
+}
+
+/* A guest whose host doesn't answer any more. While the host is still in the lobby its datagrams find the way again by themselves; if it isn't, the
+   host has perhaps started anew, and has a new lobby with the same code: one goes there. (net.c waits 20 s before it calls somebody on such a
+   transport gone, they may only be busy. When Steam has seen them go, two seconds of silence are enough; five when Steam has lost this PC too.) */
+static void st_watch(sess* s)
+{
+    sg_netc* n = net_module_netc(s->game);
+    int there = sg_net_steam_host_there(), connected = n && sg_netc_state(n) == SG_NETC_STATE_CONNECTED;
+    if (connected && (there > 0 || sg_netc_silence(n) < (there < 0 ? 5000 : 2000))) { s->st.lost = 0; return; }
+    if (connected && s->st.lost <= 0) s->st.lost = s->clock - 3.0;
+    if (s->st.lost <= 0) { s->st.lost = s->clock; return; }
+    double gone = s->clock - s->st.lost;
+    if (gone < 3.0 || (gone < 10.0 && there > 0)) return;      /* (one whose game broke off can stand in its old lobby for a while) */
+    s->st.lost = s->clock;                              /* (again in three seconds, if this comes to nothing) */
+    s->st.again = 1;
+    if (s->st.code[0]) { s->st.active = 1; sg_net_steam_find(s->st.code, net_content_hash(s->game)); }
+    else { uint64_t lobby = st_lobby(s); if (lobby) { s->st.active = 2; sg_net_steam_enter(lobby); } }
+    if (s->st.active) sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: the host is gone from Steam, looking for its room again");
 }
 
 static void st_update(sess* s)
 {
     if (!s->cfg.steam_app) return;
     sg_net_steam_poll();
-    uint64_t friend_host = sg_net_steam_invited();
-    if (friend_host) {
+    uint64_t lobby = sg_net_steam_invited();
+    if (lobby) {
         char t[40];
-        snprintf(t, sizeof t, "steam:%llu", (unsigned long long)friend_host);
+        snprintf(t, sizeof t, "lobby:%llu", (unsigned long long)lobby);
         sg_net_join(s->game, t, 0);
         return;
     }
-    if (!s->st.active) return;
-    if (sg_game_net_role(s->game) == 0) { s->st.active = 0; return; }   /* left while looking */
-    sg_net_steam_room r;
-    int f = sg_net_steam_found(&r);
-    if (f > 0) {
-        if (r.content_hash != net_content_hash(s->game)) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: room %s runs another version of the game", s->st.code);
-        sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s found on Steam (%s)", s->st.code, r.name);
-        st_join(s, r.host);
-    } else if (f < 0) {
-        sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s is not on Steam, trying this network", s->st.code);
-        s->st.active = 0;
-        s->st.plain = 1;
-        sg_net_join(s->game, s->st.text, 0);
-        s->st.plain = 0;
+    if (!s->st.active && !s->st.host) return;
+    if (sg_game_net_role(s->game) != SG_NETC_ROLE_CLIENT) {              /* left, or hosting now */
+        sg_net_steam_leave();
+        memset(&s->st, 0, sizeof s->st);
+        return;
     }
+    if (s->st.active == 1 && s->st.again && net_module_netc(s->game) && sg_netc_state(net_module_netc(s->game)) == SG_NETC_STATE_CONNECTED && sg_netc_silence(net_module_netc(s->game)) < 1000) s->st.active = 0;      /* there it is again */
+    if (s->st.active == 1) {
+        sg_net_steam_room r;
+        int f = sg_net_steam_found(&r);
+        if (f > 0) {
+            if (r.content_hash != net_content_hash(s->game)) sg_log(sg_game_context(s->game), SG_LOG_WARN, "net: room %s runs another version of the game", s->st.code);
+            sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s found on Steam (%s)", s->st.code, r.name);
+            s->st.active = 2;
+            sg_net_steam_enter(r.lobby);
+        } else if (f < 0 && s->st.again) s->st.active = 0;                /* not back yet: st_watch asks again */
+        else if (f < 0) {
+            char text[96];
+            sg_log(sg_game_context(s->game), SG_LOG_INFO, "net: room %s is not on Steam, trying this network", s->st.code);
+            snprintf(text, sizeof text, "%s", s->st.text);
+            s->st.active = 0;
+            s->st.missed = 1;
+            s->st.plain = 1;
+            sg_net_join(s->game, text, 0);
+            s->st.plain = 0;
+        }
+    } else if (s->st.active == 2) {
+        uint64_t host;
+        uint32_t why;
+        int e = sg_net_steam_entered(&host, &why);
+        if (e > 0) st_join(s, host);
+        else if (e < 0 && s->st.again) s->st.active = 0;
+        else if (e < 0) join_failed(s, why);
+    } else st_watch(s);
 }
 
 static void sess_update(sg_game* game, void* state, double dt)
@@ -1048,13 +1132,7 @@ static void sess_update(sg_game* game, void* state, double dt)
         if (away) s->reason = why;                          /* a screen may say so while it goes on */
         if (s->join_wait > 0 && (s->clock - s->connecting_since > s->join_wait || (away && s->clock - s->turned_away > 4.0))) {
             sg_log(sg_game_context(game), SG_LOG_WARN, "net: no host after %.0f s (%u attempts, reason %u), giving up", s->clock - s->connecting_since, s->attempts, why);
-            s->reason = away ? why : SG_NETC_REASON_CONNECT_TIMEOUT;
-            sg_net_leave(game);
-            jn_reset(&s->jn);
-            s->jn.active = 0;
-            push(s, SG_NET_EV_FAILED, s->reason, 0);
-            s->state = SG_NET_STATE_FAILED;
-            s->connecting_since = 0;
+            join_failed(s, away ? why : s->st.missed == 2 ? SG_NETC_REASON_NO_STEAM : s->st.missed ? SG_NETC_REASON_NOT_FOUND : SG_NETC_REASON_CONNECT_TIMEOUT);
             return;
         }
     } else { s->connecting_since = 0; s->turned_away = 0; }
@@ -1272,7 +1350,7 @@ SG_API void sg_net_set_friends(sg_game* game, const sg_net_friend* friends, uint
 SG_API void sg_net_set_join_wait(sg_game* game, double seconds)
 {
     sess* s = get(game);
-    if (s) s->join_wait = seconds > 0 ? seconds : 0;
+    if (s && !getenv("SGPU_NET_JOIN_WAIT")) s->join_wait = seconds > 0 ? seconds : 0;      /* (the player sets it at every start) */
 }
 
 SG_API uint32_t sg_net_lan_list(sg_game* game, sg_net_lan_game* out, uint32_t max)
