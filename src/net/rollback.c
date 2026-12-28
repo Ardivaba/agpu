@@ -8,7 +8,7 @@
  *             Several a frame when they don't fit one; only the first carries acks (nack 0 in the others).
  *   2 PING    u8 type · u8 0 · u16 0 · u32 client ms                                   (client → host, every 100 ms)
  *   3 PONG    u8 type · u8 0 · u16 0 · u32 echoed ms · u32 host frontier tick          (host → client)
- *   4 HASHES  u8 type · u8 n · u16 forced · n × (u32 tick · u32 lo · u32 hi)            (host → clients, newest settled; forced: the
+ *   4 HASHES  u8 type · u8 n · u16 forced · n × (u32 tick · u32 lo · u32 hi) · u32 who     (host → clients, newest settled; who: a number made of who sits where since when; forced: the
  *             FORCED messages this client was sent before: it compares nothing until it has heard them all)
  *   5 FRAG    u8 type · u8 0 · u16 seat · u32 tick · u16 index · u16 count · data      (an input bigger than a datagram:
  *             its pieces, sent like INPUTS blocks (unacknowledged ticks, oldest first, again every frame until acked);
@@ -87,6 +87,8 @@ struct rb_session {
     uint64_t     corr_applied;    /* client: newest applied */
     int          mismatch_open;   /* client: a mismatch is waiting for a correction */
     int          roster_known;    /* client: the host has said who sits where */
+    uint32_t     who_told;        /* client: who_sits as the host had it when it made its newest hashes, 0: it doesn't say */
+    double       who_since;       /* since when it is another here (ms, 0: it isn't) */
     uint16_t     forced_told, forced_heard;   /* client: FORCED messages the host had sent when it made its newest hashes, and those that have come */
     double       corr_req_ms;
     uint64_t     last_corr_tick;  /* host: last correction recorded */
@@ -295,6 +297,20 @@ void rb_destroy(rb_session* s)
 
 /* ------------------------------------------------------------------ roster */
 
+/* who sits where since when, as one number: the same on the host and on a client that has heard of all of it */
+static uint32_t who_sits(const rb_session* s)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i = 0; i < s->seat_cap; i++) {
+        const rb_seat* e = &s->seats[i];
+        if (!e->present && e->leave == RB_NEVER) continue;
+        const uint64_t v[3] = { i, e->join, e->leave };
+        for (int k = 0; k < 3; k++) { h ^= v[k]; h *= 1099511628211ull; h ^= h >> 29; }
+    }
+    uint32_t r = (uint32_t)(h ^ h >> 32);
+    return r ? r : 1;
+}
+
 static void send_roster(rb_session* s, int32_t to, int only, uint32_t slot)
 {
     uint32_t n = 0;
@@ -324,6 +340,9 @@ uint64_t rb_host_seat_join(rb_session* s, uint32_t slot)
     rb_seat* e = seat_get(s, slot);
     if (!e || s->cfg.role != RB_ROLE_HOST) return RB_NONE;
     uint64_t t = s->frontier + 1;
+    /* Somebody sat here until a moment ago, and their inputs reach a little into the future (up to e->leave). The others have those already and would take them for
+       the new one's: so the new one begins where the old one ends. */
+    if (e->leave != RB_NEVER && e->leave > t) t = e->leave;
     e->present = 1;
     e->join = t;
     e->leave = RB_NEVER;
@@ -458,7 +477,8 @@ static void send_inputs_to(rb_session* s, uint32_t to)
 static void send_hashes(rb_session* s)
 {
     if (!s->sent_n || !s->hash_dirty) return;
-    uint8_t p[4 + RB_HASH_SEND * 12];
+    uint8_t p[4 + RB_HASH_SEND * 12 + 4];
+    put32(p + 4 + s->sent_n * 12, who_sits(s));
     p[0] = PK_HASHES; p[1] = (uint8_t)s->sent_n;
     for (uint32_t i = 0; i < s->sent_n; i++) {
         put32(p + 4 + i * 12, (uint32_t)s->sent_hash[i]);
@@ -469,7 +489,7 @@ static void send_hashes(rb_session* s)
         if (s->seats[c].present && s->seats[c].leave == RB_NEVER && !is_local(s, c) && s->cb.send) {
             /* these hashes were made with the inputs the host has forced on this seat so far; its owner may not have heard of all of them yet */
             put16(p + 2, s->seats[c].forced);
-            s->cb.send(s->cb.user, c, p, 4 + s->sent_n * 12);
+            s->cb.send(s->cb.user, c, p, 4 + s->sent_n * 12 + 4);
         }
     s->hash_dirty = 0;
 }
@@ -583,6 +603,7 @@ void rb_receive(rb_session* s, uint32_t slot, const void* bytes, uint32_t len)
             uint32_t n = p[1];
             if (4 + n * 12 > len) return;
             if ((int16_t)(uint16_t)(get16(p + 2) - s->forced_told) > 0) s->forced_told = (uint16_t)get16(p + 2);
+            s->who_told = 4 + n * 12 + 4 <= len ? get32(p + 4 + n * 12) : 0;
             for (uint32_t i = 0; i < n; i++) {
                 uint64_t t = ext_tick(near, get32(p + 4 + i * 12));
                 uint64_t h = (uint64_t)get32(p + 8 + i * 12) | ((uint64_t)get32(p + 12 + i * 12) << 32);
@@ -666,6 +687,13 @@ static void settle(rb_session* s)
     /* The host has closed ticks of ours whose inputs came too late, and its word on them (reliable, so perhaps sent again) is still
        on its way, while its hashes (datagrams) are here already. Until then our own inputs stand in those ticks: nothing to compare. */
     if (s->cfg.role == RB_ROLE_CLIENT && (int16_t)(uint16_t)(s->forced_told - s->forced_heard) > 0) return;
+    /* The same with who came and went: the host's word on it is reliable and may be late, its hashes know of it already. (Two seconds at most: should the
+       two never agree, a real difference must still be seen.) */
+    if (s->cfg.role == RB_ROLE_CLIENT) {
+        if (!s->who_told || s->who_told == who_sits(s)) s->who_since = 0;
+        else if (s->who_since <= 0) { s->who_since = s->now_ms > 0 ? s->now_ms : 1; return; }
+        else if (s->now_ms - s->who_since < 2000.0) return;
+    }
     while (s->settle_next < limit) {
         uint64_t t = s->settle_next, k = t & (s->hist - 1);
         if (!hash_valid(s, t)) {

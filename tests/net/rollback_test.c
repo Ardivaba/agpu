@@ -555,8 +555,55 @@ static int back(int budget, int say)
     return all != 0;
 }
 
+/* --gone: three players, and the third drops out and comes back every two and a half seconds: is anybody's state ever another than the host's? (Two ways it was: a guest
+   compared before it had heard who came, and it kept the old one's inputs for the new one.) */
+static int gone(int runs)
+{
+    static const struct { const char* what; double latency, jitter, loss, stop, guest; } line[] = {
+        { "30 ms", 30, 4, 0.005, 0, 0 }, { "30 ms, the third at 6 pictures a second", 30, 4, 0.005, 0, 6 }, { "500 ms, uneven", 500, 100, 0.01, 0, 0 }, { "30 ms, 900 ms of nothing each second", 30, 4, 0.005, 900, 0 } };
+    uint64_t all = 0;
+    g_budget = 16; hold_for = 1; g_burst = 0; g_rel_loss = 0.05;
+    for (int k = 0; k < 4; k++) {
+        uint64_t wrong = 0, checks = 0;
+        g_latency = line[k].latency; g_jitter = line[k].jitter; g_loss = line[k].loss; g_stop = line[k].stop;
+        for (int run = 0; run < runs; run++) {
+            double at[3] = { 0, 3, 5 }, acc[3] = { 0, 0, 0 };
+            rng_state = 99 + (uint32_t)(run * 31 + k) * 7919u; g_now = 0;
+            for (int i = 0; i < g_qn; i++) free(g_q[i].data);
+            g_qn = 0; memset(g_rel_at, 0, sizeof g_rel_at); memset(g_back, 0, sizeof g_back); memset(&g_jumps, 0, sizeof g_jumps);
+            for (int i = 0; i < PEERS; i++) g_peers[i].on = 0;
+            for (int i = 0; i < 3; i++) peer_start(i, 0);
+            while (g_now < 20000) {
+                g_now += 1.0;
+                rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)(g_jitter / 2));
+                if ((int)g_now % 2500 == 1200) { rb_stats c; rb_stats_get(g_peers[2].rb, &c); wrong += c.hash_mismatches; checks += c.hash_checks; rb_host_seat_leave(g_peers[0].rb, 2); g_peers[2].on = 0; }
+                if ((int)g_now % 2500 == 1500) {      /* (what was meant for the one who went doesn't reach the one who comes: the session's token) */
+                    int w = 0;
+                    for (int q = 0; q < g_qn; q++) if (g_q[q].to == 2 || g_q[q].from == 2) free(g_q[q].data); else g_q[w++] = g_q[q];
+                    g_qn = w; peer_start(2, 0); at[2] = g_now; acc[2] = 0;
+                }
+                for (int i = 0; i < 3; i++) {
+                    if (g_now < at[i] || !g_peers[i].on) continue;
+                    double took = 1000.0 / (i == 2 && line[k].guest > 0 && g_now < 10000 ? line[k].guest : 100);
+                    uint32_t due = 0;
+                    at[i] += took; acc[i] += took;
+                    while (acc[i] >= 1000.0 / 60) { acc[i] -= 1000.0 / 60; if (due < 16) due++; }
+                    deliver();
+                    engine_frame(&g_peers[i], due);
+                }
+            }
+            for (int i = 1; i < 3; i++) { rb_stats c; rb_stats_get(g_peers[i].rb, &c); wrong += c.hash_mismatches; checks += c.hash_checks; }
+        }
+        printf("  %-42s %llu differences in %llu checks\n", line[k].what, (unsigned long long)wrong, (unsigned long long)checks);
+        all += wrong;
+    }
+    printf(all ? "rollback core (one drops out and comes back): DIFFERENT\n" : "rollback core (one drops out and comes back): ok\n");
+    return all != 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--gone") == 0) return gone(argc > 2 ? atoi(argv[2]) : 10);
     if (argc > 1 && strcmp(argv[1], "--back") == 0) {
         int budget = argc > 2 ? atoi(argv[2]) : 16, was = back(budget, 1);
         printf(was ? "rollback core (%d ticks a picture): THE PICTURE GOES BACK\n" : "rollback core (%d ticks a picture): no picture ever goes back\n", budget);
