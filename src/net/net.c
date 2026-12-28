@@ -2088,6 +2088,7 @@ uint32_t sg_netc_max_players(const sg_netc* n) { return n ? n->cap : 0; }
 static void fill_peer(const netc_peer* p, sg_netc_stats* s)
 {
     s->rtt_ms = (uint32_t)(p->rtt_ms + 0.5f);
+    s->rtt_known = p->rtt_valid != 0;
     s->loss_in = p->loss_in;
     s->loss_out = p->loss_out;
     s->bytes_in_per_sec = p->rate_in;

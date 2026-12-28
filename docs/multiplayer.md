@@ -185,7 +185,7 @@ Two who found each other on Steam (a friend, an invitation, a code) don't have t
 its home network and in Tailscale, both knock there at once, and what answers first is played over by plain UDP. When nothing answers within two seconds it goes over
 Steam. `"steamDirect": false` in `sgpu.net` (or `SGPU_NET_STEAM_DIRECT=0`) turns it off. Files of the host don't come over this way (they come to an address one has joined).
 
-While somebody else is in the game, the log has a line every ten seconds, and one for the whole session at its end: ping, loss, bytes, how many ticks a second ran, the
+While somebody else is in the game, the log has a line every ten seconds, and one for the whole session at its end: ping (the usual and the worst; both programs look for post once a picture, so it is some milliseconds more than the wire's), loss, bytes, how many ticks a second ran, the
 input delay, how often and how far the game was set back, corrections, the longest picture, and over Steam what waits in its queue ("lets out": bytes a second Steam
 sends at most). No names and no addresses. It tells a bad line (loss, ping), Steam's queue (waiting) and a PC that can't keep up (long pictures, few ticks) apart.
 

@@ -133,7 +133,9 @@ typedef struct sess {
         int      on, role, others;
         double   began, since, next, frame;               /* seconds; frame: when the last picture was */
         double   longest, longest_all;                    /* the longest picture since the last line, and of the session */
-        uint32_t ping, ping_all;
+        uint32_t ping, ping_all;                          /* the worst since the last line, and of the session */
+        double   pings, pings_all;                        /* all of them (a picture each), and how many: the usual one */
+        uint32_t many, many_all;
         float    loss_in, loss_out;
         rb_stats rb0, rb1, rb;                            /* at the beginning, at the last line, now */
         sg_netc_stats net0, net1, net;
@@ -233,9 +235,9 @@ static void measured_line(sess* s, int all)
     if (!all && sg_net_steam_measured(&l))
         snprintf(steam, sizeof steam, "; Steam %s, ping %d, arrives %.1f %%, lets out %d KB/s, waiting %.1f KB for %.1f ms", l.relayed ? "over a relay" : "directly", l.ping, l.quality * 100.0,
                  l.rate / 1024, l.waiting / 1024.0, l.queue_ms);
-    sg_log(NULL, SG_LOG_INFO, "net: %s%.0f s as %s with %d: ping %u ms, lost %.1f %% in %.1f %% out, %.1f KB/s in %.1f out; %.1f ticks/s, input delay %u, set back %.0f times by %.1f ticks (most %u), pictures that went back %.0f, "
+    sg_log(NULL, SG_LOG_INFO, "net: %s%.0f s as %s with %d: ping %.0f ms (at worst %u), lost %.1f %% in %.1f %% out, %.1f KB/s in %.1f out; %.1f ticks/s, input delay %u, set back %.0f times by %.1f ticks (most %u), pictures that went back %.0f, "
            "held %.0f, late inputs %.0f; corrections %.0f (%u KB), differences %.0f of %.0f; longest picture %.0f ms%s",
-           all ? "in all " : "", sec, s->m.role == SG_NETC_ROLE_HOST ? "host" : "guest", s->m.others, all ? s->m.ping_all : s->m.ping, s->m.loss_in * 100.0, s->m.loss_out * 100.0,
+           all ? "in all " : "", sec, s->m.role == SG_NETC_ROLE_HOST ? "host" : "guest", s->m.others, all ? s->m.pings_all / (s->m.many_all + !s->m.many_all) : s->m.pings / (s->m.many + !s->m.many), all ? s->m.ping_all : s->m.ping, s->m.loss_in * 100.0, s->m.loss_out * 100.0,
            SINCE(*d, *c, bytes_in) / 1024.0 / sec, SINCE(*d, *c, bytes_out) / 1024.0 / sec, SINCE(*b, *a, tick) / sec, b->input_delay, back, back > 0 ? SINCE(*b, *a, resim_ticks) / back : 0.0,
            all ? b->max_depth : s->m.depth, SINCE(*b, *a, pictures_back), SINCE(*b, *a, stalls), SINCE(*b, *a, late_inputs), SINCE(*b, *a, corrections), d->last_snapshot_wire / 1024,
            SINCE(*b, *a, hash_mismatches), SINCE(*b, *a, hash_checks), (all ? s->m.longest_all : s->m.longest) * 1000.0, steam);
@@ -260,20 +262,21 @@ static void measure(sess* s, sg_game* game, sg_netc* n, int role, int connected)
         if (took > s->m.longest_all) s->m.longest_all = took;
         if (rb.rollbacks != s->m.rb.rollbacks && rb.last_depth > s->m.depth) s->m.depth = rb.last_depth;
         s->m.frame = t; s->m.rb = rb; s->m.net = st; s->m.others = (int)st.player_count - 1;
-        uint32_t ping = st.rtt_ms;
+        uint32_t ping = role == SG_NETC_ROLE_CLIENT && st.rtt_known ? st.rtt_ms : 0;
         s->m.loss_in = st.loss_in; s->m.loss_out = st.loss_out;
         for (uint32_t k = 1; role == SG_NETC_ROLE_HOST && k < SG_NETC_MAX_PLAYERS; k++) {        /* (of several guests the worst) */
             sg_netc_stats p = { .size = sizeof p };
             if (sg_netc_peer_stats(n, k, &p) != SG_OK) continue;
-            if (p.rtt_ms > ping) ping = p.rtt_ms;
+            if (p.rtt_known && p.rtt_ms > ping) ping = p.rtt_ms;
             if (p.loss_in > s->m.loss_in) s->m.loss_in = p.loss_in;
             if (p.loss_out > s->m.loss_out) s->m.loss_out = p.loss_out;
         }
+        if (ping) { s->m.pings += ping; s->m.pings_all += ping; s->m.many++; s->m.many_all++; }      /* (nothing before it has been measured) */
         if (ping > s->m.ping) s->m.ping = ping;
         if (ping > s->m.ping_all) s->m.ping_all = ping;
         if (t >= s->m.next) {
             measured_line(s, 0);
-            s->m.next = t + 10.0; s->m.since = t; s->m.rb1 = rb; s->m.net1 = st; s->m.longest = 0; s->m.ping = 0; s->m.depth = 0;
+            s->m.next = t + 10.0; s->m.since = t; s->m.rb1 = rb; s->m.net1 = st; s->m.longest = 0; s->m.ping = 0; s->m.depth = 0; s->m.pings = 0; s->m.many = 0;
         }
     } else if (s->m.on) { measured_line(s, 1); s->m.on = 0; }
 }

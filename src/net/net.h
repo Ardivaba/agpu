@@ -133,6 +133,7 @@ typedef struct sg_netc_stats {
     uint32_t last_snapshot_bytes;     /* raw size of the last snapshot sent/received */
     uint32_t last_snapshot_wire;      /* its encoded (delta + compressed) size */
     uint64_t last_snapshot_tick;
+    uint32_t rtt_known;               /* 0: rtt_ms is only where the reckoning begins, nothing has been measured yet */
 } sg_netc_stats;
 
 /* client: how long nothing has come from the host, ms (0 while not connected) */
