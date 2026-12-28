@@ -8,13 +8,15 @@
 //   wrong     a code nobody has: it says so, tries the network, and gives up with "not found"
 //   nosteam   a friend's room, but Steam isn't running: it says so at once
 //   full      the lobby is full: it says so at once
+//   other     the joiner has another version of the game: it is told so and gives up after some seconds, though it would wait longer for a host
+//   otherinvited  the same for a game that Steam started, which never gives up by itself: it isn't let in, the host plays on
 //   stranger  somebody who isn't in the lobby knocks: the host doesn't let them in
 //   rough     5 % of the datagrams get lost, 50 to 66 ms each way
 //   breaks    Steam loses the way between the two for two seconds: they find each other again and play on
 //   kicked    the host's connection to Steam breaks, its lobby is gone: it opens another, the game goes on, and somebody new gets in
 //   again     the host's game is killed and started anew: the guest finds the new room by itself
 // --player: the sgpu-player.exe and sgpu.dll of another build (an older one: which of these it doesn't pass).
-// Prints "SGPU_NET_STEAM {json}"; exit 0 when all did. Half a minute: six at once, and a host ends with its guests.
+// Prints "SGPU_NET_STEAM {json}"; exit 0 when all did. Not a minute: six at once, and a host ends with its guests.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,12 +31,14 @@ const out = path.join(ROOT, "build", "tests"), dll = path.join(out, "steam_fake.
 fs.mkdirSync(out, { recursive: true });
 const b = spawnSync(path.join(ROOT, ".toolchain", "zig", "zig.exe"), ["cc", "-target", "x86_64-windows-gnu", "-shared", "-O1", "-Wall", "-Wno-deprecated-declarations", "-o", dll, path.join(HERE, "steam_fake.c"), "-lws2_32"], { stdio: "inherit" });
 if (b.status !== 0) process.exit(1);
-const project = path.join(HERE, "rollback_project");
+const project = path.join(HERE, "rollback_project"), another = path.join(out, "rollback_project_other");
+fs.rmSync(another, { recursive: true, force: true }); fs.cpSync(project, another, { recursive: true, filter: (f) => path.basename(f) !== ".sgpu" });
+fs.appendFileSync(path.join(another, "gameplay.glsl"), "\n// another version\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const player = (id, dir, seconds, more, extra = {}) => {
   const env = { ...process.env, SGPU_AUDIO_BACKEND: "null", SGPU_AUDIO_SILENT: "1", SGPU_NET_STEAM: "809710", SGPU_STEAM_DLL: dll, FAKE_STEAM_ID: id, FAKE_STEAM_DIR: dir, SGPU_ROLLBACK_REPORT: "1", SGPU_SAVE_DIR: path.join(dir, "pc-" + id), ...extra };      // (a PC of its own: a host has one seat for each)
   fs.mkdirSync(env.SGPU_SAVE_DIR, { recursive: true });
-  const p = spawn(path.join(folder, "sgpu-player.exe"), [project, "--tools", path.join(ROOT, ".toolchain"), "--headless", "--realtime", "--width", "64", "--height", "36", "--frames", String(seconds * 60), "--dt", "0.0166667", ...more], { env });
+  const p = spawn(path.join(folder, "sgpu-player.exe"), [extra.PROJECT ?? project, "--tools", path.join(ROOT, ".toolchain"), "--headless", "--realtime", "--width", "64", "--height", "36", "--frames", String(seconds * 60), "--dt", "0.0166667", ...more], { env });
   p.text = ""; p.stdout.on("data", (d) => p.text += d); p.stderr.on("data", (d) => p.text += d);
   p.done = new Promise((r) => p.on("close", r));
   const guard = setTimeout(() => p.kill(), (seconds + 25) * 1000);      // (one that hangs doesn't stay)
@@ -66,6 +70,14 @@ async function run(name) {
   else if (name === "wrong") { const g = join(["--join", "HHHH"], 11, { SGPU_NET_JOIN_WAIT: "9" }); await g.done; r.ok = text(/not on Steam, trying this network/, g) && text(/giving up/, g) && text(/net: joining failed \(reason 11\)/, g) && !checks(g); }
   else if (name === "nosteam") { const g = join(["--join", "steam:" + HOST], 4, { FAKE_STEAM_ID: "0" }); await g.done; r.ok = text(/net: joining failed \(reason 13\)/, g) && !checks(g); }
   else if (name === "full") { const g = join(["--join", code], 6, { FAKE_STEAM_ENTER: "4" }); await g.done; r.ok = text(/it is full/, g) && text(/net: joining failed \(reason 5\)/, g) && !checks(g); }
+  else if (name === "other") {
+    const g = join(["--join", code], 12, { PROJECT: another }), from = Date.now();
+    r.told = !!await until(g, /runs another version of the game/, 9000); r.over = await said(g, /net: joining failed \(reason 7\)/, 11000) ? (Date.now() - from) / 1000 : null;
+    await g.done; r.ok = r.told && !!r.over && !checks(g) && !text(/player 1 .*joined/, host);
+  } else if (name === "otherinvited") {
+    const g = join(["+connect_lobby", lobby], 12, { PROJECT: another, SGPU_NET_JOIN_WAIT: "0" });
+    await g.done; r.link = text(/Steam connects us with/, g); r.ok = r.link && !checks(g) && !text(/player 1 .*joined/, host) && !text(/giving up/, g);
+  }
   else if (name === "stranger") { const g = join(["--join", code], 8, { FAKE_STEAM_ENTER: "0", SGPU_NET_JOIN_WAIT: "0" }); await g.done; r.checks = checks(g); r.ok = !checks(g) && !text(/player 1 .*joined/, host) && await said(host, /is not in the room wanted in/, 6000); }
   else if (name === "rough") { const g = join(["--join", code], 11, rough); await g.done; r.checks = checks(g); r.ok = played(g, 200); }
   else if (name === "breaks") {
@@ -93,7 +105,7 @@ async function run(name) {
   fs.rmSync(dir, { recursive: true, force: true });
   return r;
 }
-const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "stranger"];
+const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "other", "otherinvited", "stranger"];
 const names = args.length ? args : all, result = {}, waiting = [...names];
 if (names.some((n) => !all.includes(n))) { console.error("there are: " + all.join(" ")); process.exit(1); }
 await Promise.all(Array.from({ length: 6 }, async () => { for (let n; (n = waiting.shift());) result[n] = await run(n); }));      // (each with accounts of its own)
