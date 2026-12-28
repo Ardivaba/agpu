@@ -305,6 +305,7 @@ static void leave_first(sg_game* game, bool wanted)
 {
     if (wanted) { sg_game_save_over(game); sv_hosting(false); mt_close(); }      /* closed by the player: a run that was kept says so, and the next start opens nothing by itself */
     sg_net_leave(game);
+    sv_settle();         /* what was saved last is on the disk, whatever ends the process from here on (exit_watch) */
     const char* hold = getenv("SGPU_EXIT_HOLD_MS");   /* tests: an end that takes this long */
     if (hold) Sleep((DWORD)atoi(hold));
 }

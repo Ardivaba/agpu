@@ -15,11 +15,17 @@
  *   - headless runs (tests) never touch that folder: they stay beside the project
  * SGPU_SAVE_DIR=<folder> is used instead of either, by every run.
  *
- * A file is written beside the old one and exchanged for it: a crash in the middle leaves the old one.
+ * A file is written beside the old one, sent to the disk, and only then exchanged for it: a crash in the middle leaves the old one. (Without the second
+ * step a PC that dies in the seconds after it finds the new name with nothing but zeros in it: the system writes the name down before the content.)
+ * Of a save slot the one before is kept as save<slot>.txt.before. One that can't be read when the game starts is taken from there, and the game is told:
+ * a property SaveLost of the same component has bit <slot> when the one before was taken, and bit 8 + <slot> when that can't be read either.
+ * The slots are written by a thread of their own, for the disk may take its time, and strictly in the order in which the game gave them out: a game that
+ * needs two files for one thing can rely on it. Whoever reads them (sv_load) and the program's end wait for it.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <io.h>
 #include <shlobj.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,21 +72,90 @@ static bool plain(const char* s)
     return true;
 }
 
+/* one save slot's line: seven numbers */
+typedef struct line { unsigned word[3]; float number[4]; } line;
+static bool reads(const char* text, line* l)
+{
+    return sscanf(text, "%u %u %u %f %f %f %f", &l->word[0], &l->word[1], &l->word[2], &l->number[0], &l->number[1], &l->number[2], &l->number[3]) == 7;
+}
+
+static bool whole(const wchar_t* path, char* out, size_t cap)
+{
+    FILE* f = _wfopen(path, L"rb");
+    if (!f) return false;
+    size_t n = fread(out, 1, cap - 1, f);
+    fclose(f);
+    out[n] = 0;
+    return true;
+}
+
+/* what path holds now is kept as path.before, if it can be read. As a second name for the same file: path itself is there all the time */
+static void keep(const wchar_t* path)
+{
+    wchar_t before[CAP], link[CAP];
+    char text[256];
+    line l;
+    if (!whole(path, text, sizeof text) || !reads(text, &l)) return;
+    _snwprintf(before, CAP, L"%ls.before", path); before[CAP - 1] = 0;
+    _snwprintf(link, CAP, L"%ls.%lu.link", path, GetCurrentProcessId()); link[CAP - 1] = 0;
+    DeleteFileW(link);
+    if (!CreateHardLinkW(link, path, NULL) && !CopyFileW(path, link, FALSE)) return;
+    MoveFileExW(link, before, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    DeleteFileW(link);
+}
+
+static bool write_to(const wchar_t* path, const void* bytes, size_t n, bool slot)
+{
+    wchar_t beside_it[CAP];
+    _snwprintf(beside_it, CAP, L"%ls.%lu.new", path, GetCurrentProcessId()); beside_it[CAP - 1] = 0;
+    FILE* f = _wfopen(beside_it, L"wb");
+    if (!f) return false;
+    bool ok = fwrite(bytes, 1, n, f) == n;
+    ok = fflush(f) == 0 && _commit(_fileno(f)) == 0 && ok;       /* on the disk before it gets its name */
+    ok = fclose(f) == 0 && ok;
+    if (ok && slot) keep(path);
+    ok = ok && MoveFileExW(beside_it, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (!ok) DeleteFileW(beside_it);
+    return ok;
+}
+
 bool sv_write(const wchar_t* name, const void* bytes, size_t n)
 {
     if (!g_dir[0]) return false;
     CreateDirectoryW(g_dir, NULL);
-    wchar_t path[CAP], beside_it[CAP], tmp[64];
+    wchar_t path[CAP];
     in_dir(g_dir, name, path);
-    _snwprintf(tmp, 64, L"%ls.%lu.new", name, GetCurrentProcessId()); tmp[63] = 0;
-    in_dir(g_dir, tmp, beside_it);
-    FILE* f = _wfopen(beside_it, L"wb");
-    if (!f) return false;
-    bool ok = fwrite(bytes, 1, n, f) == n;
-    ok = fclose(f) == 0 && ok;
-    ok = ok && MoveFileExW(beside_it, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-    if (!ok) DeleteFileW(beside_it);
-    return ok;
+    return write_to(path, bytes, n, false);
+}
+
+/* the slots that wait for the disk, in their order */
+#define WAITING 64
+static struct { wchar_t path[CAP]; char text[200]; uint32_t slot; } g_wait[WAITING];
+static uint32_t g_in, g_out;           /* how many were given out, how many are written */
+static SRWLOCK g_lock = SRWLOCK_INIT;
+static CONDITION_VARIABLE g_more = CONDITION_VARIABLE_INIT, g_done = CONDITION_VARIABLE_INIT;
+static HANDLE g_writer;
+
+static DWORD WINAPI writer(void* none)
+{
+    (void)none;
+    AcquireSRWLockExclusive(&g_lock);
+    for (;;) {
+        while (g_in == g_out) SleepConditionVariableSRW(&g_more, &g_lock, INFINITE, 0);
+        uint32_t i = g_out % WAITING;          /* (nobody touches it before g_out has gone past it) */
+        ReleaseSRWLockExclusive(&g_lock);
+        if (!write_to(g_wait[i].path, g_wait[i].text, strlen(g_wait[i].text), true)) printf("sgpu: save %u could not be written\n", g_wait[i].slot);
+        AcquireSRWLockExclusive(&g_lock);
+        g_out++;
+        WakeAllConditionVariable(&g_done);
+    }
+}
+
+void sv_settle(void)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    while (g_writer && g_in != g_out) if (!SleepConditionVariableSRW(&g_done, &g_lock, 5000, 0)) break;      /* (a disk that doesn't answer must not hold the program for ever) */
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 static bool put(const wchar_t* name, const char* text) { return sv_write(name, text, strlen(text)); }
@@ -98,12 +173,7 @@ bool sv_read(const wchar_t* name, char* out, size_t cap)
 {
     wchar_t path[CAP];
     in_dir(g_dir, name, path);
-    FILE* f = g_dir[0] ? _wfopen(path, L"rb") : NULL;
-    if (!f) return false;
-    size_t n = fread(out, 1, cap - 1, f);
-    fclose(f);
-    out[n] = 0;
-    return true;
+    return g_dir[0] && whole(path, out, cap);
 }
 
 /* what lies in this copy's .sgpu comes along, once */
@@ -129,7 +199,11 @@ static void take_over(const wchar_t* from)
         any = true;
         CreateDirectoryW(g_dir, NULL);
         in_dir(g_dir, name, b);
-        if (CopyFileW(a, b, TRUE)) printf("sgpu: %ls was taken over from %ls\n", name, from);       /* (TRUE: never over one that is there) */
+        if (CopyFileW(a, b, TRUE)) {
+            FILE* f = _wfopen(b, L"r+b");
+            if (f) { _commit(_fileno(f)); fclose(f); }
+            printf("sgpu: %ls was taken over from %ls\n", name, from);       /* (TRUE: never over one that is there) */
+        }
     }
     if (any) { strcat(list, me); strcat(list, "\n"); put(L"taken.txt", list); }
     free(list);
@@ -156,6 +230,7 @@ void sv_open(const char* project, bool headless)
 {
     wchar_t own[CAP], *w = NULL;
     char folder[128];
+    sv_settle();
     beside(project, own);
     wcscpy(g_dir, own);
     if (GetEnvironmentVariableW(L"SGPU_SAVE_DIR", g_dir, CAP) > 0) return;
@@ -172,35 +247,61 @@ void sv_open(const char* project, bool headless)
 void sv_event(const sg_event* e)
 {
     char text[200];
-    wchar_t name[32];
-    slot_name(e->type - 1100u, name);
+    wchar_t name[32], path[CAP];
+    const uint32_t slot = e->type - 1100u;
+    if (!g_dir[0]) { printf("sgpu: save %u could not be written\n", slot); return; }
+    slot_name(slot, name);
+    in_dir(g_dir, name, path);
+    CreateDirectoryW(g_dir, NULL);
     snprintf(text, sizeof text, "%u %u %u %.9g %.9g %.9g %.9g\n", e->a, e->b, e->c, e->x, e->y, e->z, e->w);
-    if (!put(name, text)) printf("sgpu: save %u could not be written\n", e->type - 1100u);
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_writer) { g_writer = CreateThread(NULL, 0, writer, NULL, 0, NULL); if (g_writer) atexit(sv_settle); }
+    while (g_writer && g_in - g_out == WAITING) SleepConditionVariableSRW(&g_done, &g_lock, INFINITE, 0);
+    if (g_writer) {
+        wcscpy(g_wait[g_in % WAITING].path, path);
+        strcpy(g_wait[g_in % WAITING].text, text);
+        g_wait[g_in % WAITING].slot = slot;
+        g_in++;
+        WakeConditionVariable(&g_more);
+    }
+    bool alone = !g_writer;
+    ReleaseSRWLockExclusive(&g_lock);
+    if (alone && !write_to(path, text, strlen(text), true)) printf("sgpu: save %u could not be written\n", slot);
 }
 
 void sv_load(sg_game* game)
 {
-    char entity[32], type[128];
+    char entity[32], type[128], value[48];
     if (sg_game_project_value(game, "sgpu.save.type", type, sizeof type) <= 0 || !type[0]) return;
     if (sg_game_project_value(game, "sgpu.save.entity", entity, sizeof entity) <= 0) return;
+    sv_settle();
+    unsigned lost = 0;
     for (uint32_t slot = 0; slot < SLOTS; slot++) {
         char text[256];
-        wchar_t name[32];
+        wchar_t name[32], before[48];
+        line l;
         slot_name(slot, name);
         if (!sv_read(name, text, sizeof text)) continue;
-        unsigned word[3];
-        float number[4];
-        if (sscanf(text, "%u %u %u %f %f %f %f", &word[0], &word[1], &word[2], &number[0], &number[1], &number[2], &number[3]) != 7) {
-            printf("sgpu: %ls\\%ls is damaged and was not loaded\n", g_dir, name);
-            continue;
+        if (!reads(text, &l)) {
+            _snwprintf(before, 48, L"%ls.before", name); before[47] = 0;
+            if (!sv_read(before, text, sizeof text) || !reads(text, &l)) {
+                printf("sgpu: %ls\\%ls is damaged and was not loaded\n", g_dir, name);
+                lost |= 256u << slot;
+                continue;
+            }
+            printf("sgpu: %ls\\%ls is damaged: the one before it was taken\n", g_dir, name);
+            lost |= 1u << slot;
+            sv_write(name, text, strlen(text));
         }
         for (int i = 0; i < 7; i++) {
-            char field[16], value[48];
+            char field[16];
             snprintf(field, sizeof field, "Save%u%c", slot, "ABCXYZW"[i]);
-            if (i < 3) snprintf(value, sizeof value, "%d", (int)word[i]); else snprintf(value, sizeof value, "%.9g", number[i - 3]);
+            if (i < 3) snprintf(value, sizeof value, "%d", (int)l.word[i]); else snprintf(value, sizeof value, "%.9g", l.number[i - 3]);
             if (sg_game_initialize_component_value(game, (uint32_t)atoi(entity), type, 0, field, value) != SG_OK) { printf("sgpu: save %u: %s\n", slot, sg_last_error()); break; }
         }
     }
+    snprintf(value, sizeof value, "%u", lost);
+    if (lost && sg_game_initialize_component_value(game, (uint32_t)atoi(entity), type, 0, "SaveLost", value) != SG_OK) printf("sgpu: the game isn't told (no SaveLost): %s\n", sg_last_error());
 }
 
 /* e: sgEmit( 1112, letters 0..23, 0 ends it: 4 each in a b c, 3 each in x y z w ) */

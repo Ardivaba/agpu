@@ -14,7 +14,9 @@ bool sv_read(const wchar_t* name, char* out, size_t cap);
 bool sv_write(const wchar_t* name, const void* bytes, size_t n);
 /* The game emitted 1100..1107: what its save slot holds from now on. */
 void sv_event(const sg_event* e);
-/* Puts the saves into the component project.json "sgpu.save" names, before the first tick. */
+/* Waits until every slot the game gave out is on the disk (the program's end does it by itself). */
+void sv_settle(void);
+/* Puts the saves into the component project.json "sgpu.save" names, before the first tick; one that can't be read from the one before it, and says so (SaveLost). */
 void sv_load(sg_game* game);
 /* The player's name on the network. e: event 1112, a new one (or an empty one, for none); NULL: the kept one is read. */
 void sv_name(sg_game* game, const sg_event* e);
