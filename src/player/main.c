@@ -1423,6 +1423,9 @@ load:
     uint64_t events_total = 0;
     sg_event evs[256];
 
+    /* a run without a window keeps nothing, or a test would go on where the last one stopped; one that tests just that asks for it, in a folder of its own */
+    const char* sh = getenv("SGPU_HEADLESS_SAVES");
+    const bool saves = sh && sh[0] == '1' && getenv("SGPU_SAVE_DIR");
     if (o->headless) {
         r = sg_view_create_offscreen(a->ctx, o->width, o->height, &a->view);
         if (r != SG_OK) { outf(1, "sgpu: %s\n", sg_last_error()); return 1; }
@@ -1559,6 +1562,7 @@ load:
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1111u) a->quit = true;               /* the game asks to quit */
+                    if (t >= 1100u && t < 1108u && saves) sv_event(&evs[i]);
                     if (t == 1113u) sh_event(&evs[i]);
                     dy_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);

@@ -13,7 +13,7 @@
  *   - what lies in a copy's .sgpu is taken over, by copying, for what isn't there yet; once a copy (taken.txt lists them),
  *     so that a save deleted on purpose doesn't come back from an old copy
  *   - headless runs (tests) never touch that folder: they stay beside the project
- * SGPU_SAVE_DIR=<folder> is used instead of either, by every run.
+ * SGPU_SAVE_DIR=<folder> is used instead of either, by every run. A headless run reads there and writes nothing, unless SGPU_HEADLESS_SAVES=1 asks for it.
  *
  * A file is written beside the old one, sent to the disk, and only then exchanged for it: a crash in the middle leaves the old one. (Without the second
  * step a PC that dies in the seconds after it finds the new name with nothing but zeros in it: the system writes the name down before the content.)
