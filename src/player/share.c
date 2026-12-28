@@ -1470,7 +1470,7 @@ static bool bring(fetch* f, const char* game)
             book_free(mine);
             say("[warn] files: this copy is worked on (compilers or git): it isn't changed\n");
             if (!must) { join = true; goto out; }
-            why = "This is a copy of the game that is worked on, so a host never changes it. The versions differ: bring them to the same state yourself.";
+            why = "The host has another version, and something is changed in this copy that isn't committed yet, so nothing in it was touched.\n\nClose the game, commit your changes, bring this copy up to date and start it again.";
             goto tell;
         }
         if (f->engine != (uint64_t)SGPU_ENGINE_STAMP) {
