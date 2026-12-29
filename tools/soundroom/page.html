@@ -40,7 +40,7 @@ canvas { width: 100%; height: 62px; background: var(--box); border-radius: 6px; 
 </section>
 <div id="said" role="status"></div>
 <script>
-const $ = q => document.querySelector(q), T = new URLSearchParams(location.search).get("t"), player = window.webkit?.messageHandlers?.soundroom;
+const $ = q => document.querySelector(q), T = new URLSearchParams(location.search).get("t"); let player = window.webkit?.messageHandlers?.soundroom;      // (a Mac's; on Windows the page and the game talk through the server)
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k === "class" ? e.className = v : k in e ? e[k] = v : e.setAttribute(k, v); e.append(...kids.filter(k => k != null && k !== false)); return e; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let S, heard = { now: 0, list: [] }, span = 3, chosen = null, variant = null, live = false, onlyNoted = false, tab = "heard", turn = null, many = [], busy = new Map(), forms = {}, words = {};
@@ -156,8 +156,8 @@ $("#say").onkeydown = tried(async e => { if (e.key !== "Enter" || e.shiftKey || 
 $("#stop").onclick = tried(() => api("quiet", {})); $("#anew").onclick = tried(async () => { await api("anew", {}); S.chat = []; think(false); drawChat(); });
 
 // ---- the player: it hands over what was heard, and takes what was changed
-window.soundroom = { heard(h, isLive) { heard = h; live = isLive; $("#pause").textContent = live ? "The game goes on." : "The game stands still."; $("#live").textContent = live ? "Stand still" : "Go on"; api("heard", h).catch(() => {}); if (S && !source) drawHeard(); }, hidden() { turn = null; hush(); } };
-if (player) { $("#live").hidden = $("#close").hidden = false; $("#live").onclick = () => toPlayer({ live: !live }); $("#close").onclick = () => toPlayer({ close: true }); } else $("#pause").textContent = "";
+window.soundroom = { heard(h, isLive) { heard = h; live = isLive; $("#pause").textContent = live ? "The game goes on." : "The game stands still."; $("#live").textContent = live ? "Stand still" : "Go on"; if (!S?.piped) api("heard", h).catch(() => {}); if (S && !source) drawHeard(); }, hidden() { turn = null; hush(); } };
+function withPlayer() { if (!player) return void ($("#pause").textContent = ""); $("#live").hidden = $("#close").hidden = false; $("#live").onclick = () => toPlayer({ live: !live }); $("#close").onclick = () => toPlayer({ close: true }); }
 $("#volume").value = localStorage.volume ?? .8; $("#volume").oninput = () => { localStorage.volume = $("#volume").value; if (gain) gain.gain.value = $("#volume").value; };
 document.querySelectorAll("[data-span]").forEach(b => b.onclick = () => { span = +b.dataset.span; drawHeard(); }); document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => open(b.dataset.tab)); $("#replay").onclick = again; $("#search").oninput = drawAll; $("#noted").onclick = () => { onlyNoted = !onlyNoted; drawAll(); };
 document.addEventListener("keydown", e => { const ways = { ArrowDown: () => step(1), ArrowUp: () => step(-1), ArrowRight: () => other(1), ArrowLeft: () => other(-1) }; if (e.target.id === "search" && (e.key === "Enter" || e.key === "ArrowDown")) { e.preventDefault(); e.target.blur(); chosen = null; return step(1); } if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range") { if (e.key === "Escape") e.target.blur(); return; } if (ways[e.key] && e.target.type !== "range") { e.preventDefault(); return ways[e.key](); } if (e.key === "Escape") toPlayer({ close: true }); else if (e.key === " " && variant && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); play({ name: variant }); } });
@@ -166,10 +166,11 @@ function listen() {
     const e = new EventSource("/events?t=" + T), on = (w, f) => e.addEventListener(w, m => f(JSON.parse(m.data)));
     on("take", t => { S.takes.push(t); if (t.family === chosen) drawOpen(); }); on("busy", b => { busy.set(b.id, b); if (b.family === chosen) drawOpen(); }); on("done", b => { const f = busy.get(b.id)?.family; busy.delete(b.id); if (f === chosen) drawOpen(); });
     on("made", m => { S.made = m; drawList(); drawOpen(); }); on("play", o => { choose(o.family, o.name); play(o.take ? { take: o.take } : { name: o.name }); }); on("notes", n => { S.notes = n; drawList(); if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) drawOpen(); }); on("credits", c => { S.credits = c; drawCredits(); });
-    on("swap", s => { version[s.name] = Date.now(); toPlayer({ swap: s.i, path: s.path }); drawOpen(); });
+    on("swap", s => { version[s.name] = Date.now(); if (!S.piped) toPlayer({ swap: s.i, path: s.path }); drawOpen(); });
+    on("heard", h => soundroom.heard({ now: h.now, list: h.list }, h.live)); on("hidden", () => { soundroom.hidden(); $("#pause").textContent = "The game goes on. F10 in the game opens this again."; });
     on("line", l => { S.chat.push(l); if (S.chat.length === 1) $("#chat").replaceChildren(); const d = el("div", { class: l.who }, l.text); d.dataset.id = l.id; const dots = $("#dots"); dots ? dots.before(d) : $("#chat").append(d); down(); });
     on("thinking", think);
 }
-tried(async () => { S = await api("state"); document.title = S.name + ": sound room"; listen(); open("heard"); drawChat(); think(S.thinking); drawCredits(); toPlayer({ ready: true }); })();
+tried(async () => { S = await api("state"); if (S.piped) player = { postMessage: m => api("player", m).catch(e => tell(e.message, true)) }; withPlayer(); document.title = S.name + ": sound room"; listen(); open("heard"); drawChat(); think(S.thinking); drawCredits(); toPlayer({ ready: true }); })();
 </script>
 </html>

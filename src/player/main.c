@@ -61,6 +61,7 @@
 #include "pointers.h"
 #include "share.h"
 #include "signals.h"
+#include "soundroom.h"
 #include "meet.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
@@ -403,6 +404,7 @@ typedef struct options {
     float    display_scale, safe[4];
     uint32_t orientation;
     int64_t  suspend_at, suspend_frames;
+    uint32_t sound_room;            /* --sound-room N: F10 at frame N (tests) */
     bool     baked;
     char     data_dir[1024];
     char     save_dir[1024];        /* --save-dir: where a run is kept (sg_game_save_enable) and its progress; without a window only with it */
@@ -502,6 +504,7 @@ static bool parse_args(options* o, int argc, char** argv)
                            : !strcmp(next, "portrait-upside-down") ? SG_ORIENTATION_PORTRAIT_UPSIDE_DOWN
                            : !strcmp(next, "landscape-right") ? SG_ORIENTATION_LANDSCAPE_RIGHT : (uint32_t)atoi(next);
         }
+        else if (!strcmp(a, "--sound-room")) { NEED(); o->sound_room = (uint32_t)atoi(next); }
         else if (!strcmp(a, "--suspend-at")) { NEED(); o->suspend_at = atoll(next); const char* c = strchr(next, ':'); o->suspend_frames = c ? atoll(c + 1) : 30; }
         else if (!strcmp(a, "--baked")) o->baked = true;
         else if (!strcmp(a, "--data-dir")) { NEED(); snprintf(o->data_dir, sizeof o->data_dir, "%s", next); }
@@ -728,6 +731,7 @@ typedef struct app {
     const options* opts;
     uint32_t    rec_key;        /* virtual key: start / pause / resume recording, 0 = off */
     uint32_t    save_key;       /* virtual key: stop and save, 0 = off */
+    bool        sound_key;      /* F10 is down, and it was the sound room's */
     uint32_t    rec_key_down;   /* the recorder key whose press it took: swallow the release too */
     char        rec_dir[1024];
     bool        fps_visible, debug_dirty, debug_unavailable;
@@ -1107,6 +1111,11 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         }
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) { a->quit = true; return 0; }
+        /* F10: the sound room (soundroom.c), for a game with a list of sounds; else the key is the game's */
+        if (a->game && wp == VK_F10 && !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000)) {
+            if (lp & (1 << 30)) return 0;
+            if (sr_toggle()) { a->sound_key = true; set_lock(a, false); return 0; }
+        }
         if (!a->ui_typing && !a->no_window_keys && (wp == VK_NEXT || wp == VK_PRIOR) && !(lp & 0x40000000)) { switch_scene(a, wp == VK_NEXT ? 1 : -1); return 0; }
         /* N (or Home): the scene again from its start, in this window (a recording goes on); not while a menu is up,
            where N is a letter to type */
@@ -1122,6 +1131,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KEYUP: case WM_SYSKEYUP:
         if (fb_key(msg, wp, lp)) return 0;
+        if (wp == VK_F10 && a->sound_key) { a->sound_key = false; return 0; }
         if (a->rec_key_down && wp == a->rec_key_down) { a->rec_key_down = 0; return 0; }
         if ((wp == VK_F8 || wp == VK_F9) && (a->debug_keys_down & (1u << (wp - VK_F8)))) {
             a->debug_keys_down &= ~(1u << (wp - VK_F8));
@@ -1457,6 +1467,7 @@ load:
         }
         fb_init(a->game, NULL, o->project);
         cu_init(a->game, o->project);
+        sr_init(a->game, o->project, NULL);
         double game_clock = 0;     /* seconds of game time fed to sg_game_update */
         double prev_start = 0;     /* wall time the previous frame started */
         bool behind_warned = false;
@@ -1537,6 +1548,8 @@ load:
                     else sg_input_key(a->game, actions[i].key, actions[i].down);
                 }
             /* --suspend-at F[:N]: in the background before frame F for N frames (update and render do nothing meanwhile) */
+            if (o->sound_room && f == o->sound_room) sr_toggle();
+            sr_frame();
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
             sg_game_update(a->game, frame_dt);
@@ -1626,6 +1639,7 @@ load:
         }
         fb_init(a->game, a->hwnd, o->project);
         cu_init(a->game, o->project);
+        sr_init(a->game, o->project, a->hwnd);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1664,6 +1678,9 @@ load:
                 outf(reset != SG_OK, reset == SG_OK ? "[info] player: the scene starts again\n" : "[warn] player: the scene would not start again: %s\n", sg_last_error());
             }
             sg_game_update(a->game, dt);
+            if (o->sound_room && shown_frames == o->sound_room) sr_toggle();
+            sr_frame();
+            if (sr_pauses()) { Sleep(8); continue; }         /* (the last picture stays; nothing of the game goes on) */
             {
                 /* a cold start: the game's code is still compiling; the title says how far it is */
                 static int was_loading = 0;
@@ -1779,6 +1796,7 @@ load:
         HANDLE watch = CreateThread(NULL, 0, exit_watch, NULL, 0, NULL);
         if (watch) CloseHandle(watch);
     }
+    sr_end();
     sh_close(a->game);
     sg_view_destroy(a->view);
     sg_game_destroy(a->game);
