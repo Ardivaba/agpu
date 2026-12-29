@@ -866,6 +866,12 @@ its GLSL as a `[Glsl( "template" )]`, so the API is data and `gsc --api` prints 
   tracing off (nothing hidden, no reverb). Slots are 0 ..
   `sgpu.events.voices` - 1 (default 32). Each listed sound is decoded once, on its first play, and kept
   (`sgpu.events.preload: true` decodes them all when the game starts).
+* What a frame costs, for a page of the game itself (`src/game/perf.c`, test `tests/perf`): `Perf.Watch( what )` (0 nothing, 1 the
+  frames and the line, 2 the parts too; may be said every frame), `Perf.Frames` and `Perf.Frame( back, which )` (ms of a frame, 0 the
+  newest: 0 whole, 1 GPU, 2 CPU, 3 the CPU's waiting; 4: 1 when it was measured part by part, which costs a little: leave it out
+  of a curve), `Perf.Count` / `All` / `Total` / `Name( i )` / `Ms( i )` / `Most( i )` (the GPU's scopes, each without what lies inside it,
+  the dearest first, anew twice a second; with 14 listed the last one is all the others, without a name), `Perf.Net( which )` (KB in
+  and out a second, input delay in ticks, loss 0..1). This machine's own numbers: display data, never for the simulation.
 * Acoustics ([`audio.md`](audio.md)): `Sound.SetSource( slot, radius, directivity, sharpness, simulate, priority )` (a
   slot's size in inches, 0 omni .. 0.5 cardioid .. 1 dipole, its power, reflections on / off, budget priority 0..255;
   sticky), `Sound.Orient( slot, rotation )` (the way it faces), `Acoustics.SetMaterial( gameObject, "carpet" )` (or an
