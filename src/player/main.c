@@ -262,10 +262,20 @@ static LRESULT CALLBACK splash_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, RGB(220, 232, 240));
         unsigned s = (unsigned)((GetTickCount64() - g_splash_t0) / 1000);
-        wchar_t t[512];
-        if (g_splash_total) swprintf(t, 512, L"Loading %ls\n\nGetting ready for your graphics card: %ld of %ld\n\nThe first start after an update can take a few minutes.", g_splash_name, g_splash_done, g_splash_total);
-        else swprintf(t, 512, L"Loading %ls\n\nCompiling shaders\x2026  %u s\n\nThe first start after an update takes a minute or two.", g_splash_name, s);
-        rc.top += 24;
+        wchar_t t[512], count[64] = L"";
+        /* the time runs and a mark moves in every case: the last large program can take the driver minutes, and where nothing
+           moves people think it hangs */
+        if (g_splash_total) swprintf(count, 64, L": %ld of %ld", g_splash_done, g_splash_total);
+        swprintf(t, 512, L"Loading %ls\n\nYour graphics card prepares the game%ls\n%u:%02u\n\nThe first time after an update this can take a few minutes. Please leave it open.",
+                 g_splash_name, count, s / 60, s % 60);
+        int mid = (rc.left + rc.right) / 2, low = rc.bottom - 24, lit = (int)((GetTickCount64() - g_splash_t0) / 250 % 3);
+        for (int i = 0; i < 3; i++) {
+            RECT mark = { mid - 20 + i * 16, low, mid - 12 + i * 16, low + 8 };
+            HBRUSH b = CreateSolidBrush(i == lit ? RGB(220, 232, 240) : RGB(56, 72, 88));
+            FillRect(dc, &mark, b);
+            DeleteObject(b);
+        }
+        rc.top += 20;
         DrawTextW(dc, t, -1, &rc, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
         EndPaint(h, &ps);
         return 0;
@@ -320,7 +330,7 @@ static DWORD WINAPI splash_thread(LPVOID unused)
     wc.lpszClassName = L"SgpuLoadingSplash";
     wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_APPSTARTING);
     RegisterClassW(&wc);
-    int w = 560, h = 170;
+    int w = 560, h = 180;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
     HWND hw = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"A&GPU \x2014 loading", WS_POPUP | WS_BORDER | WS_VISIBLE,
                               x, y, w, h, NULL, NULL, wc.hInstance, NULL);
