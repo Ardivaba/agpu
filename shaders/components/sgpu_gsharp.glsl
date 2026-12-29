@@ -210,6 +210,20 @@ vec3 sgSoundListenerSbox(vec3 p)
 #endif
     return vec3(-dot(d, sgRotate(q, vec3(0.0, 1.0, 0.0))), dot(d, sgRotate(q, vec3(0.0, 0.0, 1.0))), dot(d, sgRotate(q, vec3(1.0, 0.0, 0.0))));
 }
+/* Acoustics.SetEar: what the acoustics carry is heard from p, upright, turned as the camera is (src/audio/audio.h) */
+#ifdef SG_EVENT_ACOUSTIC_EAR
+void sgAcousticEarSbox(vec3 p)
+{
+    vec3 l = sgSoundListenerSbox(p);
+#ifdef SGPU_SCENE_GLSL
+    vec4 q = sgCameraRotationSbox();
+#else
+    vec4 q = vec4(0.0, 0.0, 0.0, 1.0);
+#endif
+    vec3 up = vec3(-sgRotate(q, vec3(0.0, 1.0, 0.0)).z, sgRotate(q, vec3(0.0, 0.0, 1.0)).z, sgRotate(q, vec3(1.0, 0.0, 0.0)).z);
+    sgEmit(SG_EVENT_ACOUSTIC_EAR, floatBitsToUint(l.x), floatBitsToUint(l.y), floatBitsToUint(l.z), vec4(up, 0.0));
+}
+#endif
 bool sgSoundAudible_(vec3 l, float range) { return range <= 0.0 || dot(l, l) < range * range; }
 /* How a source at p reaches the camera (src/audio/audio.h), into sg_sound_hidden and sg_sound_bounce.
 

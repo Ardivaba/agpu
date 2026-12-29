@@ -37,6 +37,10 @@ Nothing, for a game that already plays positional sounds: the simulation is on a
 | `doppler` | true | pitch shift of moving sources and listeners |
 | `transmission` | true | sound through walls (false: what is hidden is silent unless it comes round) |
 
+| `start` | `"on"` | `"off"`: it begins asleep, until the game says `Acoustics.SetActive( true )` (a setting of the player's) |
+| `even` | 0 (off) | metres: the direct sound gives way to the room's answer beyond about this distance, so that both together are as loud as the sound's range says (a mix made without rooms keeps its loudness); in the open nothing gives way |
+| `scene` | everything | `"marked"`: only entities with an `"acoustic"` key are in the acoustic scene |
+
 `"acoustics": false` turns the simulation off and gives the earlier, cheaper model (a few rays for occlusion and a
 room estimate, one shared reverb): the baseline our listening tests compare against.
 
@@ -110,12 +114,27 @@ float bass = Acoustics.ReverbTimeBand( 1 );    // per octave band 0..7 (62.5 Hz 
 bool on = Acoustics.Enabled; int q = Acoustics.Quality; int heard = Acoustics.ActiveSources;
 ```
 
+**As a player's setting** (Cinderdeep): asleep, nothing is simulated or dispatched, and every new sound takes the plain
+path, exactly as with `"acoustics": false`; what already sounds in the renderer ends in it. `SetEnabled( false )` is not
+that: it keeps simulating, for comparisons.
+
+```csharp
+Acoustics.SetActive( profile.Echoing != 0 );   // as often as you like: only a change does something
+Acoustics.SetEar( Hero.WorldPosition );         // every frame: heard from here instead of from the camera
+```
+
+`SetEar` is for a camera that looks from afar (from above, over a shoulder): the ear is upright and turned as the camera
+is. How loud a sound's `range` leaves it is still counted from the camera, so the mix keeps its balance.
+
 The read-backs come from a small buffer the acoustics module writes every frame (binding 29, only in projects with
 acoustics on; elsewhere they read 0).
 
 **In the editor**: select an entity: the inspector's **Acoustic** block shows the material it resolves to and why
 ("from material 'floor'", "by the entity's name 'Brick Wall'"), and its picker sets the entity's own (Inherit clears
 it). Palette / scripts: `entity.acoustic [id] <material | inherit>`.
+
+An entity with `"acousticOnly": true` is heard though it is invisible (`"visible": false`), wherever its component puts it:
+the plain box of a wall for a room of a thousand pieces, or for rooms that change while the game runs.
 
 Geometry needs nothing: every rigid mesh in the scene is part of the acoustic scene (simplified to ~15-50 cm, which is
 what sound at audible wavelengths resolves), and it follows whatever moves it (physics, components, a door's

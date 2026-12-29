@@ -19,6 +19,7 @@
 #define AC_MAX_MATERIALS  64
 #define AC_MAT_NONE       0xFFFFu
 #define AC_SKIP_BIT       0x20000u   /* instance material word: "acoustic": "none", not in the acoustic scene */
+#define AC_MARKED_BIT     0x40000u   /* "acousticOnly": true: heard and never seen, so it counts though it is invisible */
 #define AC_MAX_BINS       512        /* histogram bins internally (5 ms: 2.56 s); audio-dsp gets <= 64 */
 #define AC_TAPS           32         /* early specular candidates per source on the GPU */
 #define AC_MAX_PATHS      12
@@ -30,7 +31,7 @@
 #define SG_AUDIO_EVENT_ACOUSTIC_MATERIAL 8u
 #define SG_AUDIO_EVENT_ACOUSTIC_SOURCE   9u
 #define SG_AUDIO_EVENT_ACOUSTIC_ORIENT   10u
-#define SG_AUDIO_EVENT_ACOUSTIC_CONTROL  11u   /* a = 1 simulate / 0 free field (A/B) / other keep, b = quality 0..3 / other keep */
+#define SG_AUDIO_EVENT_ACOUSTIC_CONTROL  11u   /* a = 1 simulate / 0 free field (A/B) / 2 asleep / 3 awake (audio.h) / other keep, b = quality 0..3 / other keep */
 /* b bit of a sound record whose a bits 20..31 the acoustics kernel set to the record's acoustic index */
 #ifndef SG_AUDIO_ACOUSTIC
 #define SG_AUDIO_ACOUSTIC               (1u << 28)   /* audio.h (audio-dsp) defines these; kept here until it does */

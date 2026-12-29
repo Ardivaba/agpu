@@ -46,11 +46,12 @@ void main()
     uint tid = gl_LocalInvocationID.x;
     if (tid == 0u) count = 0u;
     barrier();
-    vec3 L = camPosition.xyz;
+    vec3 L = sources[AC_LISTENER].pos.xyz;   /* (acoustics_events.comp has just put it there: the camera, or the game's ear) */
     /* 1. gather: slots into scratch, AABBs into the leaf node area later */
     for (uint i = tid; i < pc.instCap; i += uint(AC_WG)) {
         SgInstanceRec inst = instances[i];
-        if ((inst.flags & 3u) != 3u || inst.mesh >= pc.meshCount) continue;
+        if ((inst.flags & 1u) == 0u || inst.mesh >= pc.meshCount) continue;
+        if ((inst.flags & 2u) == 0u && (instMat[i].x & 0x40000u) == 0u) continue;   /* invisible, unless it is there for the ear only */
         if ((inst.flags & 32u) != 0u) continue;   /* editor-only */
         if ((instMat[i].x & 0x10000u) != 0u) continue;   /* baked into the static world (mesh pc.meshCount) */
         if ((instMat[i].x & 0x20000u) != 0u) continue;   /* "acoustic": "none" (a proxy stands in for it) */

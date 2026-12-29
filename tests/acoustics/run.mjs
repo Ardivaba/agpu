@@ -10,6 +10,11 @@
 //              Schroeder T20 of the room's own response against Eyring, a deterministic report
 // hole         a concrete wall between source and listener: the direct path through a 1 x 1 m hole is open, through
 //              the wall it carries the wall's transmission per band
+// ear          a camera far above a closed room, the ear inside it (Acoustics.SetEar): heard from the ear; the room is
+//              invisible ("acousticOnly"), and what is not marked ("scene": "marked") hides nothing
+// ownecho      the response at the ear itself (what a new sound begins with), 10 m from the world's middle: no echo above 1
+// asleep       "start": "off": nothing is simulated until the game wakes it (Acoustics.SetActive), and nothing after it is
+//              put to sleep again
 // perf         GPU time of an update (rays, bounces, 1 / 16 / 64 sources) on the shoebox
 //
 // Every player run takes one of the team's heavy-job slots (editor-rs/tools/slot), one at a time.
@@ -72,7 +77,7 @@ function scene(entities, listener, materials) {
   };
 }
 // GLSL: one looping sound per source, every frame, at its listener-space place (inches; camera looks down -Z)
-function passGlsl(listener, sources) {
+function passGlsl(listener, sources, more = "") {
   const lines = sources.map((s, i) => {
     const l = [(s[0] - listener[0]) / INCH, (s[1] - listener[1]) / INCH, -(s[2] - listener[2]) / INCH];
     return `        sgSoundLoop(${i}, 0, vec3(${l.map(v => v.toFixed(3)).join(", ")}), 1.0, 1.0, 0.0);`;
@@ -82,15 +87,16 @@ function passGlsl(listener, sources) {
     fragColor = vec4(0.0);
     if (int(fragCoord.x) == 0 && int(fragCoord.y) == 0) {
 ${lines.join("\n")}
+${more}
     }
 }
 `;
 }
-function writeProject(name, sc, listener, sources, acoustics) {
+function writeProject(name, sc, listener, sources, acoustics, more) {
   const dir = path.join(TMP, name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "scene.json"), JSON.stringify(sc, null, 1));
-  fs.writeFileSync(path.join(dir, "emit.glsl"), passGlsl(listener, sources));
+  fs.writeFileSync(path.join(dir, "emit.glsl"), passGlsl(listener, sources, more));
   fs.writeFileSync(path.join(dir, "image.glsl"), "void mainImage(out vec4 c, in vec2 p) { c = texture(iChannel0, p / iResolution.xy); }\n");
   const project = {
     info: { name },
@@ -108,7 +114,9 @@ function run(dir, frames, extraEnv = {}) {
   fs.rmSync(report, { force: true });
   const args = ["perl", "-e", "alarm 300; exec @ARGV", PLAYER, dir, "--headless", "--frames", String(frames),
     "--dt", String(1 / 60), "--width", "64", "--height", "64"];
-  const r = spawnSync(SLOT, args, { env: { ...process.env, SGPU_AUDIO_REPORT: report, ...extraEnv }, encoding: "utf8", timeout: 4 * 3600 * 1000 });
+  /* (Windows starts no shell script and has no perl: the player itself, the time limit is spawnSync's) */
+  const win = process.platform === "win32";
+  const r = spawnSync(win ? PLAYER : SLOT, win ? args.slice(4) : args, { env: { ...process.env, SGPU_AUDIO_REPORT: report, ...extraEnv }, encoding: "utf8", timeout: win ? 300 * 1000 : 4 * 3600 * 1000 });
   const out = (r.stdout || "") + (r.stderr || "");
   const m = /SGPU_RESULT (\{.*\})/.exec(out);
   const res = m ? JSON.parse(m[1]) : null;
@@ -287,6 +295,40 @@ const cases = {
     check("livedoor", "door shut again (10 s): the path is cut", c.path.len === 0, c.path.len);
     check("livedoor", "window open (14 s): a path through the window", d.path.len > 0, d.path.len);
     check("livedoor", "both shut (16.5 s): back to closed", e.path.len === 0 && Math.abs(e.energy[4] - a.energy[4]) < 0.5 * a.energy[4] + 1e-6, `${e.path.len} ${e.energy[4]}`);
+  },
+
+  ear() {
+    const lo = [-3, 0, -4], hi = [3, 3, 4], cam = [0, 20, 10], E = [-0.9, 1.6, 2], S = [1.2, 1.5, -2];
+    const V = 6 * 3 * 8, Sa = 2 * (6 * 3 + 6 * 8 + 3 * 8);
+    const shell = room(lo, hi, 0.3, "wood", 1).map(e => ({ ...e, visible: false, acoustic: "wood", acousticOnly: true }));
+    const screen = box(20, "Screen", [0.15, 1.5, 0], [5, 3, 0.2], "wood");      // stands between, but nobody marked it
+    const l = [(E[0] - cam[0]) / INCH, (E[1] - cam[1]) / INCH, -(E[2] - cam[2]) / INCH];
+    const ear = `        sgEmit(12u, floatBitsToUint(${l[0].toFixed(3)}), floatBitsToUint(${l[1].toFixed(3)}), floatBitsToUint(${l[2].toFixed(3)}), vec4(0.0, 1.0, 0.0, 0.0));`;
+    const dir = writeProject("ear", scene([...shell, screen], cam, ["wood"]), cam, [S], { quality: "high", updateHz: 30, smoothing: 1, scene: "marked" }, ear);
+    const r = run(dir, 30);
+    check("ear", "player ran", r.status === 0 && r.res, r.res ? "" : r.out.slice(-600));
+    const u = r.updates.at(-1), s = u && u.sources[0];
+    if (!s) { check("ear", "source simulated", false); return; }
+    check("ear", "distance is counted from the ear", Math.abs(s.dist - Math.hypot(S[0] - E[0], S[1] - E[1], S[2] - E[2])) < 0.02, s.dist);
+    check("ear", "inside the invisible room: closed, mean free path 4V/S within 8%", u.listener.escape < 0.002 && Math.abs(pct(u.listener.lfree, 4 * V / Sa)) < 8, `${u.listener.escape}, ${u.listener.lfree} vs ${(4 * V / Sa).toFixed(3)}`);
+    check("ear", "what is not marked hides nothing", s.visible > 0.99, s.visible);
+  },
+
+  ownecho() {
+    const L = [-0.9, 1.6, 10], sc = scene(room([-3, 0, 4], [3, 3, 12], 0.3, "wood", 1), L, ["wood"]);
+    const r = run(writeProject("ownecho", sc, L, [[1.2, 1.5, 6]], { quality: "medium", updateHz: 30, smoothing: 1 }), 30), u = r.updates.at(-1);
+    check("ownecho", "the listener's own echoes: there, and none louder than what made it", u && u.listener.echo > 0.5 && u.listener.echo <= 1.001, u && u.listener.echo);
+  },
+
+  asleep() {
+    const lo = [-3, 0, -4], hi = [3, 3, 4], L = [-0.9, 1.6, 2], S = [1.2, 1.5, -2];
+    const sc = scene(room(lo, hi, 0.3, "wood", 1), L, ["wood"]), q = { quality: "medium", updateHz: 30, smoothing: 1, start: "off" };
+    const a = run(writeProject("asleep", sc, L, [S], q), 60);
+    check("asleep", "begins asleep: runs, and nothing is simulated", a.status === 0 && a.res && a.updates.length === 0, a.updates.length);
+    const b = run(writeProject("woken", sc, L, [S], q, "        sgEmit(11u, iFrame < 60 ? 3u : 2u, 0xFFFFFFFFu, 0u, vec4(0.0));"), 120);
+    const last = b.updates.at(-1);
+    check("asleep", "woken: simulated, the source in sight", last && last.sources[0] && last.sources[0].visible > 0.99, b.updates.length);
+    check("asleep", "asleep again after a second: no more updates", last && last.t < 1.2, last && last.t);
   },
 
   perf() {
