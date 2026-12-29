@@ -1254,15 +1254,26 @@ bool sg_timeline_reached(sg_context* ctx, uint64_t value)
     return v >= value;
 }
 
+static _Thread_local double tls_waited;
+double sg_waited(void) { return tls_waited; }
+void   sg_wait_add(double seconds) { if (seconds > 0) tls_waited += seconds; }
+
 sg_result sg_timeline_wait(sg_context* ctx, uint64_t value)
 {
     if (!value) return SG_OK;
-    if (SG_FENCE_TIMELINE) return pending_done(ctx, value, true) ? SG_OK : sg_fail(SG_ERROR, "vkWaitForFences failed (device lost?)");
+    double t0 = sg_time_seconds();
+    if (SG_FENCE_TIMELINE) {
+        bool done = pending_done(ctx, value, true);
+        sg_wait_add(sg_time_seconds() - t0);
+        return done ? SG_OK : sg_fail(SG_ERROR, "vkWaitForFences failed (device lost?)");
+    }
     VkSemaphoreWaitInfo wi = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
         .pSemaphores = &ctx->core->timeline, .pValues = &value,
     };
-    SG_VK(vkWaitSemaphores(ctx->device, &wi, UINT64_MAX));
+    VkResult wr = vkWaitSemaphores(ctx->device, &wi, UINT64_MAX);
+    sg_wait_add(sg_time_seconds() - t0);
+    if (wr != VK_SUCCESS) return sg_fail(SG_ERROR, "vkWaitSemaphores failed: %d", (int)wr);
     return SG_OK;
 }
 

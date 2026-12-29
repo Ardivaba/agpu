@@ -547,6 +547,30 @@ namespace Sandbox.Gpu
 	}
 
 	/// <summary>
+	/// What a frame costs on this machine, for a page of the game itself (docs/gsharp.md). Display data: every machine has other
+	/// numbers, so never let the simulation read them.
+	/// </summary>
+	public static class Perf
+	{
+		/// <summary>What is wanted: 0 nothing, 1 the frames and the line, 2 the parts of a frame too (every tenth frame is measured part by part, and is a little slower for it). It may be said every frame.</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfWatch({0})" )] public static void Watch( int what ) { }
+		/// <summary>How many frames back one can look (up to 252).</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfFrames()" )] public static int Frames => 0;
+		/// <summary>A frame, 0 the newest: which 0 its whole time, 1 what the graphics card worked in it, 2 what the processor worked, 3 how long the processor waited (for the card, the display, its turn), all in milliseconds; 4: 1 when it was measured part by part (leave it out of a curve).</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfFrame({0}, {1})" )] public static float Frame( int back, int which ) => 0;
+		/// <summary>The parts on the graphics card, the dearest first, anew twice a second: how many are listed (up to 14: are there more, the last one is all the others together, without a name), how many there are, and the sum of all in milliseconds.</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfCount()" )] public static int Count => 0;
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfAll()" )] public static int All => 0;
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfTotal()" )] public static float Total => 0;
+		/// <summary>A part as the engine calls it ("scene.shadows", "screen:Hud", "Sim.Act"; "frame": what has no name), its milliseconds a frame without the parts inside it, and the most in one frame.</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfName({0})" )] public static string Name( int part ) => null;
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfMs({0})" )] public static float Ms( int part ) => 0;
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfMost({0})" )] public static float Most( int part ) => 0;
+		/// <summary>The line: which 0 KB in a second, 1 KB out, 2 the input delay in ticks, 3 what gets lost (0..1).</summary>
+		[Include( "sgpu_perf.glsl" ), Glsl( "sgPerfNet({0})" )] public static float Net( int which ) => 0;
+	}
+
+	/// <summary>
 	/// The acoustic simulation (docs/audio.md): what surfaces are made of, as sound hears them. A GameObject's acoustic
 	/// material comes from its scene entry (<c>"acoustic": "carpet"</c>), else its render material's, else from the names
 	/// of its material, mesh or GameObject (a "Concrete Wall" is concrete), else "generic".

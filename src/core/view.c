@@ -527,7 +527,9 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
             if (r) return r;
         }
         for (int attempt = 0; attempt < 2; attempt++) {
+            double t0 = sg_time_seconds();
             VkResult ar = vkAcquireNextImageKHR(ctx->device, v->swapchain, UINT64_MAX, f->acquire, VK_NULL_HANDLE, &v->image_index);
+            sg_wait_add(sg_time_seconds() - t0);
             if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) {
                 if (ar == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE) v->needs_recreate = true;
                 v->acquired = true;
@@ -623,7 +625,9 @@ sg_result sg_view_end(sg_view* v, uint64_t* out_value)
             .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &v->present_sems[v->image_index],
             .swapchainCount = 1, .pSwapchains = &v->swapchain, .pImageIndices = &v->image_index,
         };
+        double t0 = sg_time_seconds();
         VkResult pr = vkQueuePresentKHR(ctx->queue, &pi);
+        sg_wait_add(sg_time_seconds() - t0);
         v->acquired = false;
         if (pr == VK_ERROR_OUT_OF_DATE_KHR || (pr == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE)) v->needs_recreate = true;
         else if (pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) return sg_fail(SG_ERROR, "vkQueuePresentKHR failed: %d", (int)pr);
@@ -758,7 +762,7 @@ void sg_view_pace(sg_view* v)
     if (v->next_due <= 0 || now - v->next_due > interval * 2.0) v->next_due = now;
     double wait = v->next_due - now;
     /* a millisecond early: the swapchain's FIFO wait lands the frame on its vsync */
-    if (wait > 0.0015) Sleep((DWORD)((wait - 0.001) * 1000.0));
+    if (wait > 0.0015) { Sleep((DWORD)((wait - 0.001) * 1000.0)); sg_wait_add(sg_time_seconds() - now); }
     v->next_due += interval;
 }
 

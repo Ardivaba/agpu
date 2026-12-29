@@ -211,6 +211,10 @@ int       sg_run_process_ex(const char* cmdline, char** output, void* volatile* 
    and renamed). slot NULL: stop publishing. */
 void      sg_compile_thread_child(void* volatile* slot);
 double    sg_time_seconds(void);   /* monotonic */
+/* seconds this thread has spent waiting so far: for the GPU, for the display, for its turn (src/game/perf.c takes the
+   difference from one frame to the next) */
+double    sg_waited(void);
+void      sg_wait_add(double seconds);
 
 /* ------------------------------------------------------------ ABI (sgpu.h structs that start with uint32_t size) */
 /* Copies count caller records into a malloc'd array of full-size records: the caller's stride and valid bytes are the

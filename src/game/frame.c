@@ -85,7 +85,9 @@ sg_result game_create_static_resources(sg_game* g)
         if (rs) return rs;
     }
     const char* profile = getenv("SGPU_GPU_PROFILE");
-    g->profile_enabled = profile && strcmp(profile, "1") == 0;
+    g->profile_always = profile && strcmp(profile, "1") == 0;
+    g->profile_enabled = g->profile_always;
+    g->can_profile = false;
     const char* counters = getenv("SGPU_GPU_STATS");
     g->profile_counters = g->profile_enabled && counters && strcmp(counters, "1") == 0;
     if (g->profile_enabled) {
@@ -97,7 +99,7 @@ sg_result game_create_static_resources(sg_game* g)
         if ((r = sg_buffer_create(ctx, g->readback_size, 0, SG_MEM_READBACK, &g->ring[i].readback))) return r;
         if (ctx->props.limits.timestampComputeAndGraphics && ctx->props.limits.timestampPeriod > 0) {
             VkQueryPoolCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP,
-                                        .queryCount = 2 + (g->profile_enabled ? SG_PROFILE_CAP * 2 : 0) };
+                                        .queryCount = 2 + SG_PROFILE_CAP * 2 };   /* (the scopes' too: a game may ask for them while it runs, perf.c) */
             if (vkCreateQueryPool(ctx->device, &qi, NULL, &g->ring[i].timestamps) != VK_SUCCESS) g->ring[i].timestamps = VK_NULL_HANDLE;
         }
         g->ring[i].pipeline_stats = VK_NULL_HANDLE;
@@ -108,10 +110,9 @@ sg_result game_create_static_resources(sg_game* g)
                     | VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT | VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT };
             if (vkCreateQueryPool(ctx->device, &qi, NULL, &g->ring[i].pipeline_stats) != VK_SUCCESS) g->ring[i].pipeline_stats = VK_NULL_HANDLE;
         }
-        if (g->profile_enabled) {
-            g->ring[i].profile_spans = calloc(SG_PROFILE_CAP, sizeof *g->ring[i].profile_spans);
-            if (!g->ring[i].profile_spans) return sg_fail(SG_ERROR, "out of memory (GPU profiler frame)");
-        }
+        g->ring[i].profile_spans = calloc(SG_PROFILE_CAP, sizeof *g->ring[i].profile_spans);
+        if (!g->ring[i].profile_spans) return sg_fail(SG_ERROR, "out of memory (GPU profiler frame)");
+        g->can_profile = g->ring[i].timestamps != VK_NULL_HANDLE;
         g->ring[i].pending_timestamps = false;
         g->ring[i].value = 0;
         g->ring[i].pending_events = g->ring[i].pending_sound = false;
@@ -177,7 +178,8 @@ void game_destroy_resources(sg_game* g)
     g->sound_prev = NULL;
     free(g->profile_stats);
     g->profile_stats = NULL;
-    g->profile_enabled = false;
+    g->profile_enabled = g->profile_always = g->can_profile = false;
+    sg_perf_free(g);
     g->profile_stat_count = g->profile_frames = 0;
     g->profile_gpu_sum = 0;
 }
@@ -696,9 +698,8 @@ static module_inst* sound_consumer(sg_game* g)
    unavailable, or that was never closed, is skipped instead of taking the whole frame with it */
 static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, const uint64_t* counters)
 {
-    if (!g->profile_enabled || !g->profile_stats) return;
+    if (!slot->profiled) return;
     double scale = g->ctx->props.limits.timestampPeriod / 1e6;
-    g->profile_gpu_sum += (double)(t[2] - t[0]) * scale;
     /* inclusive ms per span, then each span's time comes off its parent's self time (-1: not measured) */
     static double span_ms[SG_PROFILE_CAP], span_self[SG_PROFILE_CAP];
     for (uint32_t i = 0; i < slot->profile_count; i++) {
@@ -716,6 +717,11 @@ static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, cons
         int32_t p = slot->profile_spans[i].parent;
         if (span_ms[i] >= 0 && p >= 0 && span_ms[p] >= 0) span_self[p] -= span_ms[i];
     }
+    for (uint32_t i = 0; i < slot->profile_count; i++)
+        if (span_ms[i] >= 0) sg_perf_part(g, slot->profile_spans[i].name, span_self[i] > 0 ? span_self[i] : 0);
+    sg_perf_parts_done(g, (double)(t[2] - t[0]) * scale);
+    if (!g->profile_always || !g->profile_stats) return;
+    g->profile_gpu_sum += (double)(t[2] - t[0]) * scale;
     for (uint32_t i = 0; i < slot->profile_count; i++) {
         if (span_ms[i] < 0) continue;
         uint32_t k = 0;
@@ -781,6 +787,7 @@ void game_collect_readbacks(sg_game* g, bool wait)
                                                 VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
             if ((qr == VK_SUCCESS || qr == VK_NOT_READY) && t[1] && t[3] && t[2] >= t[0]) {
                 g->gpu_ms = (double)(t[2] - t[0]) * g->ctx->props.limits.timestampPeriod / 1e6;
+                sg_perf_gpu(g, s->perf_index, g->gpu_ms);
                 {
                     /* SGPU_GPU_FRAMES=1: the mean and the worst GPU frame of every 120, with no scopes in the frame
                        (the scopes of SGPU_GPU_PROFILE cost time themselves: this is what a frame costs without them) */
@@ -990,11 +997,14 @@ sg_result game_render(sg_game* g, sg_view* view)
     slot->profile_count = 0;
     slot->profile_open = -1;
     slot->profile_frame = g->frame;
+    g->profile_enabled = sg_perf_frame(g) || g->profile_always;
+    slot->profiled = g->profile_enabled;
+    slot->perf_index = sg_perf_index(g);
     slot->stats_count = 0;
     slot->stats_open = false;
     if (slot->pipeline_stats) vkCmdResetQueryPool(cmd, slot->pipeline_stats, 0, SG_PROFILE_CAP);
     if (slot->timestamps) {
-        vkCmdResetQueryPool(cmd, slot->timestamps, 0, 2 + (g->profile_enabled ? SG_PROFILE_CAP * 2 : 0));
+        vkCmdResetQueryPool(cmd, slot->timestamps, 0, 2 + (slot->profiled ? SG_PROFILE_CAP * 2 : 0));
         vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_NONE, slot->timestamps, 0);
     }
     slot->upload_used = 0;

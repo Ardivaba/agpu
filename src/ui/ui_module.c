@@ -49,7 +49,8 @@ void        sg_net_ui_fill(sg_game* game, uint32_t* words, uint32_t n);  /* src/
 /* the net region (sgpu_net_ui.glsl): the session for screens, filled each frame by src/net/net_api.c; sized from the
    project's player count (no fixed cap) when the module activates */
 #define OFF_NET    UI_HEADER
-#define OFF_GLYPH  (UI_HEADER + st->net_words)
+#define OFF_PERF   (UI_HEADER + st->net_words)   /* what a frame costs (sgpu_perf.glsl), filled by src/game/perf.c */
+#define OFF_GLYPH  (OFF_PERF + SG_PERF_WORDS)
 #define OFF_CTX    (OFF_GLYPH + UI_FONTS_MAX * 256u * 8u)
 #define OFF_PANEL  (OFF_CTX + UI_CTXCAP * 256u)
 #define OFF_SPRIM  (OFF_PANEL + UI_PANELCAP * 16u)
@@ -142,8 +143,8 @@ static bool file_uses_ui(const char* path, bool gs)
     /* Network's session members (names, room code, LAN list, SetInputWord) read the UI buffer's net region */
     static const char* const net_gs[] = { "Network.State", "Network.FailReason", "Network.RoomCode", "Network.JoinLink", "Network.Lan",
                                           "Network.IsLanOnly", "Network.SetInputWord", "Network.Player(", "Network.Join(", "Network.SetName",
-                                          "Network.SetViewer", "Radius =" };
-    bool uses = gs ? (strstr(text, "Ui.") != NULL) : (strstr(text, "sgpu_ui.glsl") != NULL || strstr(text, "sgpu_gsx.glsl") != NULL || strstr(text, "sgpu_net_ui.glsl") != NULL);
+                                          "Network.SetViewer", "Radius =", "Perf." };
+    bool uses = gs ? (strstr(text, "Ui.") != NULL) : (strstr(text, "sgpu_ui.glsl") != NULL || strstr(text, "sgpu_gsx.glsl") != NULL || strstr(text, "sgpu_net_ui.glsl") != NULL || strstr(text, "sgpu_perf.glsl") != NULL);
     if (gs && !uses) for (size_t i = 0; i < sizeof net_gs / sizeof *net_gs && !uses; i++) uses = strstr(text, net_gs[i]) != NULL;
     free(text);
     return uses;
@@ -676,13 +677,24 @@ static void ui_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
         uint32_t n = cpu_end - at < 16384u ? cpu_end - at : 16384u;
         vkCmdUpdateBuffer(cmd, st->buf.buffer, (VkDeviceSize)(OFF_NET + at) * 4u, (VkDeviceSize)n * 4u, st->net_fill + at);
     }
+    static uint32_t perf_words[SG_PERF_WORDS];
+    uint32_t perf_hdr[2] = { OFF_PERF, SG_PERF_WORDS };
+    uint32_t perf_n = sg_perf_fill(game, perf_words);   /* (only its header while no game asks for it) */
+    vkCmdUpdateBuffer(cmd, st->buf.buffer, 37u * 4u, sizeof perf_hdr, perf_hdr);
+    vkCmdUpdateBuffer(cmd, st->buf.buffer, (VkDeviceSize)OFF_PERF * 4u, (VkDeviceSize)perf_n * 4u, perf_words);
     prof_stamp(st, cmd, 6);
     st->expanded = false;
+}
+
+static void ui_events(sg_game* game, void* state, const sg_event* events, uint32_t count)
+{
+    (void)state;
+    for (uint32_t i = 0; i < count; i++) if (events[i].type == 1129u) sg_perf_watch(game, events[i].a);   /* Perf.Watch */
 }
 
 static const sg_module ui_module_desc = {
     .name = "ui", .order = 24,   /* before the components (25): the header is fresh when their OnUpdate runs */
     .layout = ui_layout, .create = ui_create, .destroy = ui_destroy, .update = ui_update, .bind = ui_bind,
-    .pre_frame = ui_pre_frame,
+    .pre_frame = ui_pre_frame, .events = ui_events,
 };
 SG_MODULE_REGISTER(ui_module_desc)

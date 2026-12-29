@@ -115,6 +115,8 @@ typedef struct ring_slot {
     uint32_t     profile_count;
     int32_t      profile_open;    /* innermost scope begun and not ended while recording, or -1 */
     uint64_t     profile_frame;
+    bool         profiled;        /* scopes were recorded into this frame (SGPU_GPU_PROFILE: every one; perf.c: some) */
+    uint64_t     perf_index;      /* its number for perf.c */
     uint32_t     sound_generation;
 } ring_slot;
 
@@ -236,7 +238,10 @@ struct sg_game {
     uint32_t         sound_generation; /* bumped by reset: older blocks are dropped */
     uint64_t         sound_frames;     /* sample frames pushed to the audio stream */
     double           gpu_ms;           /* GPU time of the last finished frame (timestamp queries) */
-    bool             profile_enabled, profile_counters;
+    bool             profile_enabled, profile_counters;   /* enabled: this frame's scopes are recorded */
+    bool             profile_always;   /* SGPU_GPU_PROFILE=1: every frame's, and they are logged */
+    bool             can_profile;      /* there are queries for scopes */
+    struct sg_perf*  perf;             /* perf.c */
     gpu_profile_stat* profile_stats;
     uint32_t         profile_stat_count, profile_frames;
     double           profile_gpu_sum;
@@ -251,6 +256,23 @@ sg_result game_render(sg_game* g, sg_view* view);
 void      game_collect_readbacks(sg_game* g, bool wait);
 void      game_destroy_resources(sg_game* g);
 sg_result game_create_static_resources(sg_game* g);
+/* perf.c: what a frame costs, for the game's own page */
+#define SG_PERF_RING   256u     /* a power of two; the layout is sgpu_perf.glsl's */
+#define SG_PERF_PARTS  14u
+#define SG_PERF_NAME   12u
+#define SG_PERF_HEADER 16u
+#define SG_PERF_FRAME  5u
+#define SG_PERF_PART   (4u + SG_PERF_NAME)
+#define SG_PERF_WORDS  (SG_PERF_HEADER + SG_PERF_RING * SG_PERF_FRAME + SG_PERF_PARTS * SG_PERF_PART)
+void      sg_perf_watch(sg_game* g, uint32_t what);
+bool      sg_perf_frame(sg_game* g);
+uint64_t  sg_perf_index(sg_game* g);
+void      sg_perf_gpu(sg_game* g, uint64_t index, double ms);
+void      sg_perf_part(sg_game* g, const char* name, double self_ms);
+void      sg_perf_parts_done(sg_game* g, double whole_ms);
+uint32_t  sg_perf_fill(sg_game* g, uint32_t* words);
+void      sg_perf_free(sg_game* g);
+void      sg_net_perf(sg_game* g, float out[4]);   /* src/net/net_api.c: KB in, KB out a second, input delay (ticks), lost (0..1) */
 /* game.c */
 void      game_push_event(sg_game* g, const sg_event* e);
 

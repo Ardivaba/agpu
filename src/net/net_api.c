@@ -114,6 +114,22 @@ static uint32_t fail_reason(uint32_t r)
     }
 }
 
+/* the line, for the game's own page (src/game/perf.c): KB in and out a second, input delay in ticks, what gets lost (0..1) */
+sg_netc* net_module_netc(sg_game* game);   /* net_module.c */
+void sg_net_perf(sg_game* game, float out[4]);
+void sg_net_perf(sg_game* game, float out[4])
+{
+    rb_stats rb = { 0 };
+    sg_netc* net = net_module_netc(game);
+    sg_netc_stats st = { .size = sizeof st };
+    if (net && sg_netc_stats_get(net, &st) == SG_OK) {
+        out[0] = st.bytes_in_per_sec / 1024.0f;
+        out[1] = st.bytes_out_per_sec / 1024.0f;
+        out[3] = st.loss_in > st.loss_out ? st.loss_in : st.loss_out;
+    }
+    if (net && rbm_stats(game, &rb)) out[2] = (float)rb.input_delay;
+}
+
 void sg_net_ui_fill(sg_game* game, uint32_t* w, uint32_t n)
 {
     if (!w || n < NET_UI_HEADER) return;
