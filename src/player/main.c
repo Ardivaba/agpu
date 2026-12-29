@@ -996,6 +996,33 @@ static uint32_t js_key(WPARAM vk, LPARAM lp)
     }
 }
 
+/* What the hand doesn't hold is never held. A key's way up can get lost although the window keeps the focus: an overlay that draws into it (Steam's,
+   Shift+Tab) takes the messages for itself from the moment it opens. The game had SHIFT down for two minutes then, and its hero dashed whenever they
+   could. So what went down in the window is compared with the keyboard itself: up there for a tenth of a second, and the game hears it. Only keys the
+   keyboard had down when their message came: a test that posts messages has none, nor has a mouse whose buttons are swapped. */
+static struct { uint8_t down[256]; ULONGLONG up_at[256]; } g_real;
+static void real_key(WPARAM vk, bool down)
+{
+    vk &= 255;
+    g_real.down[vk] = down && (GetAsyncKeyState((int)vk) & 0x8000) ? 1 : 0;
+    g_real.up_at[vk] = 0;
+}
+static void keys_true(app* a)
+{
+    ULONGLONG now = GetTickCount64();
+    for (int vk = 1; vk < 256; vk++) {
+        if (!g_real.down[vk]) continue;
+        if (GetAsyncKeyState(vk) & 0x8000) { g_real.up_at[vk] = 0; continue; }
+        if (!g_real.up_at[vk]) { g_real.up_at[vk] = now; continue; }      /* (its message may be on the way) */
+        if (now - g_real.up_at[vk] < 100) continue;
+        g_real.down[vk] = 0;
+        if (!a->game) continue;
+        if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON) sg_input_mouse_button(a->game, vk == VK_LBUTTON ? 0 : vk == VK_RBUTTON ? 1 : 2, 0);
+        else sg_input_key(a->game, js_key((WPARAM)vk, 0), 0);
+        outf(0, "[info] player: key %d is up, though the window was never told: let go\n", vk);
+    }
+}
+
 static void set_lock(app* a, bool on)
 {
     if (a->soft) { a->soft = false; sg_input_set_soft_cursor(a->game, 0); }
@@ -1096,6 +1123,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_KILLFOCUS:
         if (a->game) sg_input_focus_lost(a->game);
         signals_lost();
+        memset(&g_real, 0, sizeof g_real);
         a->debug_keys_down = 0;
         set_lock(a, false);
         return 0;
@@ -1127,9 +1155,11 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             a->debug_keys_down |= 1u << (wp - VK_F8);
             return 0;
         }
-        if (a->game && !(lp & (1 << 30))) sg_input_key(a->game, js_key(wp, lp), 1);
+        if (a->game && !(lp & (1 << 30))) { real_key(wp, true); sg_input_key(a->game, js_key(wp, lp), 1); }
         return 0;
     case WM_KEYUP: case WM_SYSKEYUP:
+        { static int lose = -1; if (lose < 0) { const char* s = getenv("SGPU_LOSE_KEY_UP"); lose = s ? atoi(s) : 0; } if (lose && (int)wp == lose) return 0; }      /* (a test: as an overlay does it) */
+        real_key(wp, false);
         if (fb_key(msg, wp, lp)) return 0;
         if (wp == VK_F10 && a->sound_key) { a->sound_key = false; return 0; }
         if (a->rec_key_down && wp == a->rec_key_down) { a->rec_key_down = 0; return 0; }
@@ -1152,6 +1182,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         SetCapture(hwnd);
         if (a->game) {
             if (!a->soft) sg_input_mouse_move(a->game, (float)(short)LOWORD(lp), (float)a->height - (float)(short)HIWORD(lp));
+            real_key(b == 0 ? VK_LBUTTON : b == 1 ? VK_RBUTTON : VK_MBUTTON, true);
             sg_input_mouse_button(a->game, b, 1);
         }
         return 0;
@@ -1159,6 +1190,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
         int b = msg == WM_LBUTTONUP ? 0 : msg == WM_RBUTTONUP ? 1 : 2;
         ReleaseCapture();
+        real_key(b == 0 ? VK_LBUTTON : b == 1 ? VK_RBUTTON : VK_MBUTTON, false);
         if (a->game) sg_input_mouse_button(a->game, b, 0);
         fb_refocus();
         return 0;
@@ -1657,6 +1689,7 @@ load:
                 DispatchMessageW(&msg);
             }
             if (a->quit) break;
+            keys_true(a);
             QueryPerformanceCounter(&now);
             double dt = (double)(now.QuadPart - last.QuadPart) / (double)freq.QuadPart;
             last = now;

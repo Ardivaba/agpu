@@ -601,8 +601,66 @@ static int gone(int runs)
     return all != 0;
 }
 
+/* --keys: the round trip jumps, and with it the input delay (1 to 5 ticks and back), while eight keys are pressed and let go as hands do it. What the game
+   gets for each tick has to be what the hands did: every press once, none torn in two, nothing held that nobody holds. */
+static uint8_t g_hand[65536], g_got[65536];
+static void keys(void)
+{
+    enum { TICKS = 60 * 600 };
+    rb_config c = { .role = RB_ROLE_HOST, .local_slot = 0, .input_bytes = 8, .seats = 2, .window = 12, .input_delay = -1, .max_input_delay = 6, .hash_interval = 0, .tick_rate = 60 };
+    rb_callbacks cb = { .send = send_dg, .send_reliable = send_rel };
+    peer p = { 0 };
+    cb.user = &p;
+    p.rb = rb_create(&c, &cb);
+    int left[8] = { 0 }, n = 0, m = 0, jumps = 0, least = 99, most = 0;
+    uint32_t was = 0;
+    uint8_t now = 0;
+    int down[8] = { 0 }, up[8] = { 0 };
+    for (int f = 0; f < TICKS; f++) {
+        g_now += 1000.0 / 60;
+        int part = f / 400 % 4;
+        rb_set_link(p.rb, part == 0 ? 40 : part == 1 ? 250 : part == 2 ? 120 : 330, part == 1 ? 25 : 4);
+        rb_plan plan;
+        rb_frame_plan(p.rb, g_now, 1, &plan);
+        if (plan.stall) continue;
+        for (int k = 0; k < 8; k++) if (--left[k] <= 0) { now ^= (uint8_t)(1 << k); left[k] = 2 + (int)(rnd() % 40); }      /* (two ticks at least: 33 ms) */
+        uint8_t in[8] = { now }, out[8];
+        in[1] = (uint8_t)f;                                     /* the pointer, never the same */
+        g_hand[n++] = now;
+        rb_capture(p.rb, in, 8);
+        uint64_t t = rb_tick(p.rb);
+        uint32_t flags = rb_input(p.rb, 0, t, out);
+        CHECK(!(flags & RB_SLOT_PREDICTED) || t < 8, "tick %llu: one's own input is guessed", (unsigned long long)t);
+        g_got[m++] = out[0];
+        rb_simulated(p.rb, t, 0);
+        rb_stats s;
+        rb_stats_get(p.rb, &s);
+        if (s.input_delay != was) { jumps++; was = s.input_delay; }
+        if ((int)was < least) least = (int)was;
+        if ((int)was > most) most = (int)was;
+        rb_flush(p.rb);
+    }
+    for (int k = 0; k < 8; k++) {
+        for (int i = 1; i < n - 20; i++) if ((g_hand[i] >> k & 1) && !(g_hand[i - 1] >> k & 1)) down[k]++;
+        for (int i = 1; i < m; i++) if ((g_got[i] >> k & 1) && !(g_got[i - 1] >> k & 1)) up[k]++;
+        CHECK(abs(down[k] - up[k]) <= 2, "key %d: pressed %d times, the game heard %d", k, down[k], up[k]);
+        /* never longer than the hand held it, but for the one tick a growing delay repeats */
+        int held = 0, longest = 0;
+        for (int i = 0; i < m; i++) { held = g_got[i] >> k & 1 ? held + 1 : 0; if (held > longest) longest = held; }
+        CHECK(longest <= 41 + 2, "key %d is held for %d ticks, the hand never did longer than 41", k, longest);
+    }
+    CHECK(least <= 1 && most >= 5, "the delay went from %d to %d only", least, most);
+    printf("  %d ticks, the delay changed %d times between %d and %d; key 0 pressed %d times, heard %d times\n", n, jumps, least, most, down[0], up[0]);
+    rb_destroy(p.rb);
+}
+
 int main(int argc, char** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--keys") == 0) {
+        keys();
+        printf(g_fail ? "rollback core (keys): %d FAILED\n" : "rollback core (keys): ok\n", g_fail);
+        return g_fail ? 1 : 0;
+    }
     if (argc > 1 && strcmp(argv[1], "--gone") == 0) return gone(argc > 2 ? atoi(argv[2]) : 10);
     if (argc > 1 && strcmp(argv[1], "--back") == 0) {
         int budget = argc > 2 ? atoi(argv[2]) : 16, was = back(budget, 1);
