@@ -8252,6 +8252,7 @@ struct comp_save {
     bool            own;                         /* the player's, not the game's: kept on a machine that joined, too, and through a reset */
     uint8_t*        kept; size_t kept_size;      /* own: what the file holds */
     bool            over;                        /* the player ends the game (sg_game_save_over): the file says so */
+    bool            unread;                      /* "load": false: written like any other, but a start doesn't put it back */
     bool            applied, local, guest;       /* guest: as of the last frame (at the end the network is gone before this module is) */
     sg_buffer       buf;
     VkCommandBuffer cmd;
@@ -8633,11 +8634,14 @@ static void save_apply(comp_state* st)
     s->applied = true;
     if (!s->file) return;
     if (!save_guest(st)) {
-        save_in in = { s->file + 12, s->file_size - 12, false };
-        uint32_t parts = in_u32(&in), seats = in_u32(&in), found = 0;
-        for (uint32_t k = 1; k <= seats && !in.bad; k++) { char name[COMP_NAME_MAX]; in_str(&in, name, sizeof name); sg_netc_expect(k, name); }
-        for (uint32_t k = 0; k < parts && !in.bad; k++) found += save_apply_type(st, &in);
-        sg_log(st->ctx, SG_LOG_INFO, "save: %u component(s) as they were (%s)", found, s->path);
+        if (s->unread) sg_log(st->ctx, SG_LOG_INFO, "save: the game begins afresh, as its project says (%s)", s->path);
+        else {
+            save_in in = { s->file + 12, s->file_size - 12, false };
+            uint32_t parts = in_u32(&in), seats = in_u32(&in), found = 0;
+            for (uint32_t k = 1; k <= seats && !in.bad; k++) { char name[COMP_NAME_MAX]; in_str(&in, name, sizeof name); sg_netc_expect(k, name); }
+            for (uint32_t k = 0; k < parts && !in.bad; k++) found += save_apply_type(st, &in);
+            sg_log(st->ctx, SG_LOG_INFO, "save: %u component(s) as they were (%s)", found, s->path);
+        }
         /* (what was there before this start stays beside it until the next one) */
         char before[1240];
         snprintf(before, sizeof before, "%s.before", s->path);
@@ -8752,6 +8756,7 @@ static sg_result save_open(comp_state* st, const cJSON* c, const char* where, ui
     s->every = cJSON_IsNumber(every) && every->valuedouble > 0.05 ? every->valuedouble : 1.0;
     s->version = cJSON_IsNumber(version) ? (uint32_t)version->valueint : 1;
     s->local = !cJSON_IsFalse(jget(c, "local"));
+    s->unread = !s->own && cJSON_IsFalse(jget(c, "load"));
     if (cJSON_IsString(resumed)) {
         const char* dot = strchr(resumed->valuestring, '.');
         if (dot) {

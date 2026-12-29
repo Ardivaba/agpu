@@ -506,6 +506,8 @@ the same for every copy of the game on the PC (`src/player/saves.c`); without `f
   What a number *means* nobody can check: when the ids in a table are given out anew, raise `version`, then the old file is put aside (`run.sav.old`).
 - **`resumed`** is a number the program sets to 1 once everything is back. The game then does what a new start needs: here it stands still until everybody who was in is there again.
 - **Seats**: the players' names are in the file. Who joins under a name that was there gets that seat, also without a new start; a stranger gets one that was nobody's, as long as there is one.
+- **`"load": false`**: the file is written, but never put back. For a game whose run is over when it is closed, and that still wants the file
+  for its tools: so nothing of an old run can get into a new one. `resumed` stays 0. Without the word everything is as before; the player's own files (`own`) are always put back.
 - **Only at the host.** A machine that joined somebody else's game neither reads nor writes one. Two games open at once: the second keeps nothing.
 - `run.sav.before` is the state the last start began with: to look at when something went wrong.
 - Tests: `--save-dir DIR` (without a window nothing is kept otherwise), `--no-save`.

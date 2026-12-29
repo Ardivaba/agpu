@@ -1008,7 +1008,8 @@ SG_API sg_result sg_game_initialize_component_value(sg_game* game, uint32_t enti
    one instance: that one). A new field keeps its default. An array that grew keeps its beginning; one written as [Size( Rows * Things )]
    finds every row again. "resumed" names an int [State] field ("Game.Resumed", or one element of an array: "Game.Flags[7]") that is
    then set to 1 (2: the player had ended the game, sg_game_save_over). The players' names go along: whoever joins under a name that was there gets that seat again. On a machine that
-   joined somebody else's game nothing is read or written. A file of another "version" is moved aside to <file>.old; the one a start
+   joined somebody else's game nothing is read or written. "load": false: the file is written all the same (for tools that look at a
+   run), but no start puts it back: the game always begins as its scene says. A file of another "version" is moved aside to <file>.old; the one a start
    began with stays as <file>.before. dir NULL: SGPU_SAVE_DIR. SG_OK also when the project names no file (does nothing). */
 SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir);
 /* "save": { ..., "own": [ { "file": "builds.sav", "only": ["Builds"], "every": 1, "version": 1 } ] }: up to four files of their own that
