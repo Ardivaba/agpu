@@ -5678,6 +5678,16 @@ static void save_update(comp_state* st, double dt);
 static void save_close(comp_state* st);
 static sg_result comp_start(comp_state* st, const st_project* proj, void** state);
 
+/* From the first error on: what is printed of it has room for about a thousand letters, and warnings stand before it. A version for Steam stopped on 29 December
+   2026 with "sin( x ) * a large constant isn't deterministic", a warning of long ago; the error behind it (33 functions of 32) nobody saw. */
+static const char* first_error(const char* diag)
+{
+    const char* e = strstr(diag, ": error");
+    if (!e) return diag;
+    while (e > diag && e[-1] != '\n') e--;
+    return e;
+}
+
 static sg_result comp_create(sg_game* game, const cJSON* project, void** state)
 {
     *state = NULL;
@@ -5720,7 +5730,7 @@ static sg_result comp_start(comp_state* st, const st_project* proj, void** state
                                               st->pending ? " (progressive: pipelines still compiling)" : "");
     }
     if (r) {
-        sg_fail(r, "%s", diag.data ? diag.data : "component compile failed");
+        sg_fail(r, "%s", diag.data ? first_error(diag.data) : "component compile failed");
         sg_str_free(&diag);
         textures_destroy(st);
         free(st);

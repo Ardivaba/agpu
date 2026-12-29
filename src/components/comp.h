@@ -17,7 +17,7 @@
 #define COMP_MAX_BUFFER_SCALARS (64u * 1024u * 1024u)   /* scalars of one [Buffer] field (per instance: 256 MB) */
 #define COMP_MAX_BUFFER_BYTES   (1024ull * 1024ull * 1024ull)   /* all [Buffer] blocks of one type */
 #define COMP_MAX_SHARED_BYTES   32768u  /* [Shared] fields of one type: workgroup memory of its kernels */
-#define COMP_MAX_KERNELS        32      /* [Kernel] functions per type (a static array per type; the ragdoll brain splits its think into many) */
+#define COMP_MAX_KERNELS        64      /* [Kernel] functions per type (a static array per type; the ragdoll brain splits its think into many) */
 
 /* OnPhysicsStep: inside the physics solver, every substep before velocity integration (sg_physics_set_substep_hook),
    for enabled instances whose GameObject has a body; push constants COMP_STEP_PUSH_BYTES (bodies address, h, substep) */
@@ -81,7 +81,7 @@ typedef struct comp_field {
 } comp_field;
 
 /* Attributed functions: [Message], [Rpc(To)], [Draw(...)] */
-#define COMP_MAX_METHODS   32
+#define COMP_MAX_METHODS   96     /* (the kernels among them: COMP_MAX_KERNELS) */
 #define COMP_MAX_PARAMS    8
 #define COMP_MSG_ARG_WORDS 11     /* packed argument words of one message record */
 #define COMP_MSG_WORDS     16     /* one inbox record: 64 bytes (comp_codegen.c, "Messages") */
