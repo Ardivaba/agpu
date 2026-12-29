@@ -32,6 +32,7 @@
 /* the game's audio player, opened on first use when open != 0 (NULL: no audio module state, or it failed) */
 sg_audio* sg_audio_module_get(sg_game* game, int open);
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
