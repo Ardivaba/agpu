@@ -4,6 +4,7 @@
 //
 //   node tests/ownfiles/run.mjs        about half a minute
 //
+// afresh    "load": false: the run's file is written, but the next start begins with a new run; the player's own is back all the same
 // round     1920 words, every bit of them, are back after a new start; a run's file beside them holds none of it
 // guest     a player who joined keeps and gets its own; the host's stay the host's
 // grown     a later version with more and longer rows finds every row again
@@ -77,7 +78,19 @@ const differs = (r, b) => `exit ${r.exit}, ${r.kept ? `${r.kept.length} words, f
 const file = (saves, name) => path.join(OUT, saves, name);
 const folder = (name) => { fs.mkdirSync(path.join(OUT, name), { recursive: true }); return name; };
 
+// ("load": false: a run's file that is written, and never put back)
+const afreshSave = { file: "run.sav", every: 1, version: 1, only: ["Clock"], local: false, load: false, own: [{ file: "mine.sav", only: ["Mine"], every: 0.2, version: 1 }] };
 const small = project("small", 40, 48), large = project("large", 50, 64), port = 27900 + Math.floor(Math.random() * 60);
+async function afresh() {
+  const dir = project("afresh", 40, 48), at = path.join(dir, "project.json"), p = JSON.parse(fs.readFileSync(at, "utf8")), s = folder("s-afresh"), all = wanted(40, 48, 0);
+  p.sgpu.save = afreshSave; fs.writeFileSync(at, JSON.stringify(p));
+  const first = await play(dir, s, 150, { press: 60 }), was = fs.existsSync(file(s, "run.sav")) ? fs.readFileSync(file(s, "run.sav")) : Buffer.alloc(0);
+  check(was.includes("Clock") && first.ticks > 100, "afresh: the run's file is written", `${was.length} bytes, ticks ${first.ticks}`);
+  const again = await play(dir, s, 60);
+  check(again.ticks > 0 && again.ticks < 100, "afresh: the next start begins with a new run", `ticks ${again.ticks}`);
+  check(same(again.kept, all), "afresh: the player's own is back all the same", differs(again, all));
+  check(fs.existsSync(file(s, "run.sav.before")) && fs.readFileSync(file(s, "run.sav.before")).equals(was) && !fs.readFileSync(file(s, "run.sav")).equals(was), "afresh: the old run lies beside the new one");
+}
 async function round() {
   const s = folder("s-round"), all = wanted(40, 48, 0);
   const first = await play(small, s, 150, { press: 60 });
@@ -118,6 +131,6 @@ async function reset() {
   check(r.ticks < 120, "reset: the scene did start again", `ticks ${r.ticks}`);
   check(same(r.kept, all), "reset: what the player keeps is still there", differs(r, all));
 }
-await Promise.all([round(), guest(), reset()]);
+await Promise.all([round(), afresh(), guest(), reset()]);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);
