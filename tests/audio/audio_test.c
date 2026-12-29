@@ -59,6 +59,18 @@ int main(int argc, char** argv)
     sg_audio_stream_push(a, pcm, 4800, 48000);
     CHECK(sg_audio_stream_queued(a) == 4800, "stream queued %u", sg_audio_stream_queued(a));
 
+    /* a sound that comes from another file from now on (the sound room): its next play opens that one */
+    sg_audio_stop_all(a);
+    CHECK(sg_audio_replace(a, 3, "no/such/file.wav") == 1, "replace");
+    sg_audio_event(a, &ev);
+    CHECK(sg_audio_active_voices(a) == 0, "the new path is what is opened (voices %u)", sg_audio_active_voices(a));
+    char own[1200];
+    snprintf(own, sizeof own, "%s/sounds/tone.wav", assets);
+    CHECK(sg_audio_replace(a, 3, own) == 1, "replace again");
+    sg_audio_event(a, &ev);
+    CHECK(sg_audio_active_voices(a) == 1, "the replaced sound plays (voices %u)", sg_audio_active_voices(a));
+    CHECK(!sg_audio_replace(a, 0, own) && !sg_audio_replace(a, 99, own), "no such sound");
+
     sg_audio_stop_all(a);
     CHECK(sg_audio_active_voices(a) == 0, "stop_all voices=%u", sg_audio_active_voices(a));
 

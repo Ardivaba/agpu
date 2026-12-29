@@ -684,6 +684,18 @@ static const sound_def* def_get(sg_audio* a, int sound)
     return a->defs[sound].valid ? &a->defs[sound] : NULL;
 }
 
+int sg_audio_replace(sg_audio* a, uint32_t sound, const char* path)
+{
+    if (!a || !path || !sound || sound >= a->def_count || strlen(path) >= SG_AUDIO_PATH) return 0;
+    sound_def* d = &a->defs[sound];
+    snprintf(d->files[0], SG_AUDIO_PATH, "%s", path);
+    d->file_count = 1;
+    d->next = 0;
+    d->sized[0] = d->cached[0] = d->stream[0] = 0;
+    d->valid = 1;
+    return 1;
+}
+
 /* Keeps file i of d decoded in memory: the resource manager holds its data buffer while it is registered, so voices
    (MA_SOUND_FLAG_DECODE, the same name) share it and only the first play (or the preload) decodes. */
 static void cache_file(sg_audio* a, sound_def* d, int i)

@@ -1322,6 +1322,20 @@ SG_API sg_result sg_audio_acoustics_debug(sg_game* game, uint32_t index, sg_acou
    fn NULL clears it. Set and clear wait until no call is in flight, so after sg_audio_set_tap(NULL, NULL) returns the
    old user pointer is no longer used. One tap at a time: sg_view_record_start sets it too. (The function pointer type
    is spelled out so this declaration matches src/audio/audio.h's sg_audio_tap_fn.) */
+/* What the game played lately (tools: "which sound was that?"). One entry per one-shot, and one per stretch a loop
+   sounded without a break. `sound` is the game's id (its place in sgpu.events.sounds). Times are seconds of the audio's own
+   clock, which stands still while the game does; *now is that clock. Oldest first; returns how many there are. */
+typedef struct sg_heard {
+    uint32_t sound;
+    uint32_t flags;         /* 1: a loop, 2: flat (no place in the world) */
+    double   from, to;      /* a one-shot: both when it began */
+    float    volume, pitch; /* as the game asked for it, before distance */
+} sg_heard;
+SG_API uint32_t sg_game_sounds_heard(sg_game* game, double seconds, sg_heard* out, uint32_t max, double* now);
+/* From its next play on, sound `sound` of the list comes from the file `path` (absolute); NULL: from its own again. A new
+   path for each new content: the one before stays decoded. */
+SG_API sg_result sg_game_sound_replace(sg_game* game, uint32_t sound, const char* path);
+
 SG_API void sg_audio_set_tap(void (*fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate), void* user);
 
 /* ---------------------------------------------------------------- audio: what the listener hears (append-only) */
