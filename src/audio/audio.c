@@ -1117,6 +1117,40 @@ static float metres_of(sg_audio* a, float x, float y, float z)
     return sqrtf(x * x + y * y + z * z) * a->unit_size * 0.0254f;
 }
 
+static float shot_loudness(const sg_audio* a, const shot_voice* v);
+
+/* how loud what sounds through renderer source idx is now; 0: nobody does, a loop: louder than anything */
+static float spatial_held(const sg_audio* a, int idx)
+{
+    float most = 0.0f;
+    for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
+        const shot_voice* s = &a->shots[i];
+        if (!s->used || s->sp != idx) continue;
+        const float l = shot_loudness(a, s) + 1e-6f;
+        if (l > most) most = l;
+    }
+    for (uint32_t k = 0; k < a->voice_count; k++)
+        if ((a->voices[k].loop_active || a->voices[k].loop_fading) && a->voices[k].loop_sp == idx) return 1e9f;
+    for (uint32_t k = 0; k < a->slot_count; k++)
+        if ((a->slots[k].loop_active || a->slots[k].loop_fading) && a->slots[k].loop_sp == idx) return 1e9f;
+    return most;
+}
+
+/* a renderer-local source (free field): one that is free, else the one whose sound is the quietest now (*held) */
+static int spatial_local(sg_audio* a, float* held)
+{
+    const int count = SG_SPATIAL_SOURCES - SG_SPATIAL_MAX_SOURCES;
+    int best = SG_SPATIAL_MAX_SOURCES;
+    float least = 2e9f;
+    for (int n = 0; n < count && least > 0.0f; n++) {
+        const int idx = SG_SPATIAL_MAX_SOURCES + (int)(a->sp_local++ % (uint32_t)count);
+        const float h = spatial_held(a, idx);
+        if (h < least) { least = h; best = idx; }
+    }
+    if (held) *held = least;
+    return best;
+}
+
 /* the renderer's source index for a record: the simulation's (b bit 28: a >> 20, gen in bits 29..31), else one of the
    renderer-local ones (free field) */
 static int spatial_index(sg_audio* a, const sg_event* ev, uint32_t* gen3, int* acoustic)
@@ -1131,7 +1165,7 @@ static int spatial_index(sg_audio* a, const sg_event* ev, uint32_t* gen3, int* a
             return (int)idx;
         }
     }
-    return SG_SPATIAL_MAX_SOURCES + (int)(a->sp_local++ % (SG_SPATIAL_SOURCES - SG_SPATIAL_MAX_SOURCES));
+    return spatial_local(a, NULL);
 }
 
 /* the ma_sound of what holds a renderer source now */
@@ -1265,6 +1299,17 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
         uint32_t gen3;
         int acoustic;
         int idx = spatial_index(a, ev, &gen3, &acoustic);
+        /* The simulation hands its indices to one-shots in turn (acoustics_events.comp), so in a crowd the next one's is
+           still sounding: 48 voice slots leave 16 of them, and every sound of a fight was cut off by the sixteenth after
+           it. Who sounds keeps the place; the newcomer is heard without a simulation of its own from a free one, or
+           takes the place of whoever is quietest. */
+        const float held = slot < 0 && acoustic ? spatial_held(a, idx) : 0.0f;
+        if (held > 0.0f) {
+            float other;
+            const int local = spatial_local(a, &other);
+            if (other < held) { idx = local; gen3 = 0; acoustic = 0; }
+            if (trace) fprintf(stderr, "[audio] t %.3f place taken: %s\n", a->now, other <= 0.0f ? "a free one" : "from a sounding one");
+        }
         v->sp_serial = spatial_take(a, &v->sound, idx, gen3, acoustic, x, y, z);
         v->sp = idx;
         v->sp_range = range;
@@ -1383,7 +1428,7 @@ static shot_voice* owned_shot(sg_audio* a, slot_voice* v, int owner)
 }
 
 /* A renderer source is taken by a new voice: whatever held it leaves the renderer (straight to the mix, centred) and
-   fades out over 30 ms, as a slot's one-shot does when the next one starts. */
+   fades out over 60 ms: softer than a slot's one-shot, for here nobody meant to end it. */
 static void spatial_evict(sg_audio* a, int idx)
 {
     for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) {
@@ -1393,7 +1438,7 @@ static void spatial_evict(sg_audio* a, int idx)
         s->sp = -1;
         ma_sound_set_volume(&s->sound, s->base * s->sp_gain);
         ma_node_attach_output_bus((ma_node*)&s->sound, 0, stereo_out(a), 0);
-        if (s->free_at <= 0) shot_stop(a, s, 0.03f);
+        if (s->free_at <= 0) shot_stop(a, s, 0.06f);
     }
     for (uint32_t k = 0; k < a->voice_count; k++) {
         slot_voice* v = &a->voices[k];

@@ -75,10 +75,38 @@ static void asleep_is_gone(const char* assets, const char* out)
     for (int m = 0; m < 6; m++) free(b[m]);
 }
 
+/* A fight: 40 sounds within half a second, awake. The simulation hands its places to one-shots in turn, and with 48 voice slots there are 16 of them: until
+   29 December 2026 each sound was cut off by the sixteenth after it. None may be cut now, for with the renderer's own places there is room for 48. */
+static void nobody_is_cut(const char* assets)
+{
+    const char* sounds[] = { NULL, "sounds/tone.wav" };
+    sg_audio_desc d = { assets, ".", sounds, 2, 2, 1.0f, 1 };
+    d.voices = 48;
+    d.acoustics = 1;
+    d.hrtf = 1;
+    sg_audio* a = NULL;
+    CHECK(sg_audio_create(&d, &a) == SG_OK && a, "create (a fight)");
+    if (!a) return;
+    const float slow = 0.25f;                       /* long enough: nobody ends by itself meanwhile */
+    uint32_t pitch;
+    memcpy(&pitch, &slow, 4);
+    const uint32_t reach = (2000u / 4u) << SG_AUDIO_RANGE_SHIFT;
+    for (uint32_t k = 0; k < 40; k++) {
+        const uint32_t place = 48u + k % 16u, gen = (k / 16u) & 7u;
+        sg_event e = { SG_EVENT_SOUND, 1u | (place << SG_AUDIO_SLOT_SHIFT), reach | SG_AUDIO_ACOUSTIC | (gen << SG_AUDIO_ACOUSTIC_GEN_SHIFT), pitch, (float)((int)k - 20) * 5.0f, 0, 80, .3f };
+        sg_audio_event(a, &e);
+        if (k % 4 == 3) for (int i = 0; i < 3; i++) sg_audio_update(a, 1.0 / 60);
+    }
+    for (int i = 0; i < 12; i++) sg_audio_update(a, 1.0 / 60);     /* (whoever was cut has faded by now) */
+    CHECK(sg_audio_active_voices(a) == 40, "of 40 sounds in a fight %u still sound", sg_audio_active_voices(a));
+    sg_audio_destroy(a);
+}
+
 int main(int argc, char** argv)
 {
     const char* assets = argc > 1 ? argv[1] : "fixtures";
     asleep_is_gone(assets, argc > 2 ? argv[2] : "capture_test.wav");
+    nobody_is_cut(assets);
     const char* sounds[] = { NULL, "sounds/loop.sound", "sounds/shot.sound", "sounds/tone.wav", "missing.sound" };
     sg_audio_desc d = { assets, ".", sounds, 5, 2, 20.0f, 1 };
     sg_audio* a = NULL;
@@ -156,7 +184,7 @@ int main(int argc, char** argv)
         sg_audio_event(a, &lp);
         sg_audio_update(a, 0.3);   /* one long frame right after a record */
         CHECK(sg_audio_voice_looping(a, 3, NULL), "a long frame doesn't cut a refreshed loop");
-        for (int i = 0; i < 2; i++) sg_audio_update(a, 1.0 / 60);
+        for (int i = 0; i < 6; i++) sg_audio_update(a, 1.0 / 60);   /* (SG_AUDIO_LOOP_UPDATES: so many updates and a tenth of a second) */
         CHECK(!sg_audio_voice_looping(a, 3, NULL), "loop without records fades out");
         for (int i = 0; i < 30; i++) sg_audio_update(a, 1.0 / 60);
         CHECK(sg_audio_active_voices(a) == 0, "faded loop released, voices=%u", sg_audio_active_voices(a));
