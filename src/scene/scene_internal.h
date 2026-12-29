@@ -449,6 +449,7 @@ struct sg_scene {
     uint32_t  draw_lists, draw_variants;  /* allocated lists; variants requested (sg_scene_set_draw_variants) */
     sg_buffer claims;  uint32_t claims_cap;   /* per instance slot: variant << 24 | user index, 0 = the scene draws it */
     uint32_t  draw_cap;
+    uint32_t  mesh_parts_max;   /* the most submeshes any mesh has: draws one instance can take */
     sg_buffer lines_gpu;  uint32_t lines_gpu_cap;
     sg_buffer readback;                   /* host-visible: 16-byte slots per view (async picks), [0] sync */
     sg_image  shadow;

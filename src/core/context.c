@@ -857,8 +857,15 @@ static VkResult init_vulkan_loader(void) { return volkInitialize(); }
 static char g_process_tool_dir[1024];
 const char* sg_process_tool_dir(void) { return g_process_tool_dir; }
 
+#if defined(__APPLE__)
+void sg_metal_keep_calls(void);   /* metal_calls.m: before the first program, the stored ones included */
+#endif
+
 SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out)
 {
+#if defined(__APPLE__)
+    sg_metal_keep_calls();
+#endif
     if (!out) return sg_fail(SG_ERROR_INVALID_ARG, "sg_context_create: out is NULL");
     *out = NULL;
     sg_context_desc d = { 0 };

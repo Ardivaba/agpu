@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sound room</title>
+<style>
+:root { --back: rgba(9, 14, 20, .93); --box: #121b25; --box2: #1a2632; --line: #2a3a49; --text: #e6e2d6; --dim: #93a0ab; --gold: #e0b465; --teal: #4fc3b5; --red: #e07a6a; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: transparent; }
+body { background: var(--back); color: var(--text); font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; display: grid; grid-template: auto 1fr / 310px 1fr 320px; gap: 0 1px; overflow: hidden; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-bottom: 1px solid var(--line); }
+header b { font-size: 15px; color: var(--gold); } header .fill { flex: 1; } .state { display: flex; flex-wrap: wrap; gap: 0 14px; } .tools { display: flex; align-items: center; gap: 12px; }
+section { min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: 12px; overflow: hidden; } section + section { border-left: 1px solid var(--line); }
+button, input, textarea, select { font: inherit; color: inherit; } button { cursor: pointer; background: var(--box2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; white-space: nowrap; }
+button:hover { border-color: var(--gold); } button:disabled { opacity: .45; cursor: default; } button.main { background: var(--gold); border-color: var(--gold); color: #1b1408; font-weight: 600; } button.on { border-color: var(--teal); color: var(--teal); } button.plain { background: none; border: 0; padding: 2px 5px; color: var(--dim); } button.plain:hover, button.plain.gold { color: var(--gold); }
+input, textarea { background: #0c131a; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; user-select: text; -webkit-user-select: text; } input:focus, textarea:focus, button:focus-visible, .row:focus-visible { outline: 1px solid var(--teal); outline-offset: 0; } textarea { resize: none; display: block; } input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--gold); } input[type=checkbox] { width: auto; accent-color: var(--gold); }
+h2 { font-size: 12px; font-weight: 600; margin: 0; color: var(--dim); } .bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; } .bar .fill { flex: 1; } .scroll { overflow-y: auto; min-height: 0; flex: 1; margin: 0 -6px; padding: 0 6px; } .dim { color: var(--dim); } .gold { color: var(--gold); }
+.row { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 9px; margin-bottom: 3px; border-radius: 6px; background: var(--box); border: 1px solid transparent; cursor: pointer; overflow: hidden; } .row:hover { border-color: var(--line); } .row.chosen { border-color: var(--gold); } .row.sounding { border-color: var(--teal); }
+.row .life { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--gold); } .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row .count { font-weight: 700; color: var(--gold); min-width: 26px; text-align: right; } .mark { font-size: 11px; color: var(--red); } .mark.new { color: var(--teal); }
+.tabs button { flex: 1; } .keys { font-size: 11px; padding-top: 6px; } .tri { color: var(--gold); font-size: 10px; } .sub { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; } .row .name { white-space: normal; } .group { display: flex; justify-content: space-between; width: 100%; position: sticky; top: 0; z-index: 2; background: var(--box2); border: 0; padding: 5px 9px; margin: 4px 0; color: var(--gold); font-weight: 600; } .big { padding: 7px 18px; } .chips { align-items: center; } [hidden] { display: none !important; }
+#work { overflow-y: auto; } #none { margin: auto; text-align: center; max-width: 330px; color: var(--dim); } #title { font-size: 21px; font-weight: 600; } .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; } .chips button { padding: 2px 9px; }
+canvas { width: 100%; height: 62px; background: var(--box); border-radius: 6px; display: block; cursor: pointer; } .card { background: var(--box); border-radius: 8px; padding: 11px; margin-top: 11px; } .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 7px 14px; margin: 9px 0; } .fields label { font-size: 12px; color: var(--dim); } .fields output { float: right; color: var(--text); }
+.take { display: flex; gap: 9px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); } .take:first-child { border: 0; } .take .what { flex: 1; min-width: 0; } .take .what div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .play { width: 32px; padding: 4px 0; text-align: center; } .busy { padding: 7px 0; color: var(--teal); }
+#chat { display: flex; flex-direction: column; gap: 7px; padding-bottom: 8px; } #chat div { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } .you { background: #2a3b34; align-self: flex-end; max-width: 88%; } .agent { background: var(--box); align-self: flex-start; max-width: 96%; } #chat .does { padding: 0 4px; color: var(--dim); font: 11px/1.4 ui-monospace, Menlo, monospace; } .error { background: #3a201d; } .hints { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; } .hints button { white-space: normal; text-align: left; }
+#said { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #23303c; border: 1px solid var(--line); border-radius: 8px; padding: 9px 15px; max-width: 70%; display: none; z-index: 5; } #said.bad { border-color: var(--red); }
+</style>
+<!--style-->
+<header><b>Sound room</b><div class="state"><div class="dim" id="pause">The game stands still.</div><div class="dim" id="credits"></div></div><span class="fill"></span><div class="tools"><label class="dim">Volume <input type="range" id="volume" min="0" max="1" step=".01" style="width:90px;vertical-align:middle"></label><button id="live" hidden></button><button id="close" hidden>Back to the game</button></div></header>
+<section>
+  <div class="bar tabs"><button data-tab="heard">Just played</button><button data-tab="all">All sounds</button></div>
+  <div class="bar" id="heardbar"><button id="replay"></button><span class="fill"></span><button class="plain" data-span="3">3 s</button><button class="plain" data-span="10">10 s</button><button class="plain" data-span="30">30 s</button></div>
+  <div class="bar" id="allbar" hidden><input id="search" placeholder="Search: door, coin, boss, ember"><button id="noted" title="Only those with a note">Noted</button></div>
+  <div class="scroll" id="list"></div>
+  <div class="dim keys">↑ ↓ play the next, ← → its variants, space once more</div>
+</section>
+<section id="work"><div id="none">Click a sound on the left, or press ↓: it plays, and opens here.<br><br>The newest are at the top. The number says how often each one played.</div><div id="open" hidden></div></section>
+<section>
+  <div class="bar"><h2>Codex</h2><span class="fill"></span><button class="plain" id="stop" hidden>Stop</button><button class="plain" id="anew">New conversation</button></div>
+  <div class="scroll" id="talk"><div id="chat"></div></div>
+  <textarea id="say" rows="3" placeholder="What is wrong with it? Enter sends."></textarea>
+</section>
+<div id="said" role="status"></div>
+<script>
+const $ = q => document.querySelector(q), T = new URLSearchParams(location.search).get("t"), player = window.webkit?.messageHandlers?.soundroom;
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k === "class" ? e.className = v : k in e ? e[k] = v : e.setAttribute(k, v); e.append(...kids.filter(k => k != null && k !== false)); return e; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let S, heard = { now: 0, list: [] }, span = 3, chosen = null, variant = null, live = false, onlyNoted = false, tab = "heard", turn = null, many = [], busy = new Map(), forms = {}, words = {};
+let told; function tell(text, bad) { const s = $("#said"); s.textContent = text; s.className = bad ? "bad" : ""; s.style.display = "block"; clearTimeout(told); told = setTimeout(() => s.style.display = "none", bad ? 7000 : 2600); }
+async function api(what, body) { const r = await fetch("/api/" + what, { method: body ? "POST" : "GET", headers: { "x-soundroom": T, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
+const tried = f => async (...a) => { try { return await f(...a); } catch (e) { tell(e.message, true); } };
+const toPlayer = m => player?.postMessage(m);
+
+// ---- playing
+let sound, gain, source, sounding = null; const decoded = new Map(), version = {};
+const address = o => o.take ? `/audio?t=${T}&take=${o.take}` : `/audio?t=${T}&sound=${encodeURIComponent(o.name)}${o.before ? "&before=1" : ""}&v=${version[o.name] || 0}`;
+function audio() { if (!sound) { sound = new AudioContext(); gain = sound.createGain(); gain.gain.value = $("#volume").value; gain.connect(sound.destination); } sound.resume(); return sound; }
+async function buffer(o) { const a = address(o); if (!decoded.has(a)) { if (decoded.size > 60) decoded.delete(decoded.keys().next().value); decoded.set(a, fetch(a).then(r => { if (!r.ok) throw new Error("that sound isn't there"); return r.arrayBuffer(); }).then(b => audio().decodeAudioData(b)).catch(e => { decoded.delete(a); throw e; })); } return decoded.get(a); }
+function hush() { for (const s of many.splice(0)) try { s.stop(); } catch { } const s = source; source = null; sounding = null; try { s?.stop(); } catch { } marks(); }
+const play = tried(async (o, volume = 1, pitch = 1, inATurn = false) => {
+    if (!inATurn) turn = null;
+    const what = address(o); if (sounding === what && source && source.buffer.duration > 4) return hush();
+    hush(); sounding = what; const b = await buffer(o); if (sounding !== what) return;
+    const s = source = audio().createBufferSource(), g = sound.createGain(); g.gain.value = clamp(volume, .05, 2); s.buffer = b; s.playbackRate.value = pitch; s.connect(g).connect(gain); s.onended = () => { if (source === s) { source = null; sounding = null; marks(); } }; s.start(); marks();
+});
+function marks() { document.querySelectorAll("#list .row").forEach(e => e.classList.toggle("sounding", !!sounding && of(e.dataset.family).some(s => address({ name: s.name }) === sounding))); document.querySelectorAll("[data-plays]").forEach(e => e.classList.toggle("on", e.dataset.plays === sounding)); }
+
+// ---- what was heard, and all there is: two lists on one place, for quick listening
+const of = f => S.sounds.filter(s => s.family === f), marksOf = f => [S.notes[f] && el("span", { class: "mark", title: S.notes[f] }, "note"), of(f).some(s => S.made[s.name]) && el("span", { class: "mark new" }, "new")];
+function rows() {
+    const r = new Map();
+    for (const h of heard.list) { const ago = heard.now - h.to, s = S.sounds[h.sound]; if (!s || ago > span || h.flags & 1 && h.volume < .02) continue; const o = r.get(s.family) || { family: s.family, count: 0, ago: 1e9, loop: false }; o.count++; if (ago <= o.ago) { o.ago = ago; o.name = s.name; o.volume = h.volume; o.pitch = h.pitch; } o.loop ||= !!(h.flags & 1); r.set(s.family, o); }
+    return [...r.values()].sort((a, b) => a.loop - b.loop || a.ago - b.ago);
+}
+/** a click plays it; the next click on the same one plays its next variant */
+function row(f, first, volume, pitch, ...right) {
+    const s = S.sounds.find(k => k.family === f), e = el("div", { class: "row" + (f === chosen ? " chosen" : ""), title: first ? "Click: play. Click again: the next variant" : "" }, el("span", { class: "tri" }, "▶"), el("span", { class: "name" }, el("div", {}, s.says || f), s.says && el("div", { class: "sub" }, f)), ...marksOf(f), ...right);
+    e.dataset.family = f; e.go = again => { const v = of(f), n = again || f !== chosen ? first || v[0].name : v[(v.findIndex(k => k.name === variant) + 1) % v.length].name; choose(f, n); play({ name: n }, n === first ? volume : 1, n === first ? pitch : 1); }; e.onclick = () => e.go(); return e;
+}
+function drawHeard() {
+    if (tab !== "heard") return;
+    document.querySelectorAll("[data-span]").forEach(b => b.classList.toggle("gold", +b.dataset.span === span));
+    const list = rows(), box = $("#list"), top = box.scrollTop; $("#replay").disabled = !list.some(o => !o.loop); $("#replay").textContent = `Hear the ${span} s again`;
+    box.replaceChildren(...(list.length ? list.map(o => { const e = row(o.family, o.name, o.volume, o.pitch, el("span", { class: "sub" }, o.loop ? "loop" : o.ago.toFixed(1) + " s"), el("span", { class: "count" }, o.loop ? "" : "×" + o.count), el("span", { class: "life", style: `width:${o.loop ? 100 : 100 * (1 - o.ago / span)}%` })); e.style.opacity = o.loop ? .75 : 1 - .5 * o.ago / span; return e; }) : [el("div", { class: "dim" }, player ? "Nothing in this time." : "Open it from the game (F10) to see what it just played.")])); box.scrollTop = top; marks();
+}
+const shut = new Set();
+function drawAll() {
+    if (tab !== "all") return;
+    const q = $("#search").value.trim().toLowerCase().split(/\s+/).filter(Boolean), groups = new Map(), seen = new Set();
+    for (const s of S.sounds) { if (seen.has(s.family)) continue; seen.add(s.family); const t = `${s.family} ${s.says || ""} ${s.group || ""}`.toLowerCase(); if (q.some(w => !t.includes(w)) || onlyNoted && !S.notes[s.family]) continue; const g = s.group || "Sounds"; groups.set(g, (groups.get(g) || []).concat(s)); }
+    $("#noted").classList.toggle("on", onlyNoted); const box = $("#list"), top = box.scrollTop, kids = [];
+    for (const [g, list] of groups) {
+        const closed = shut.has(g) && !q.length && !onlyNoted; kids.push(el("button", { class: "group", onclick: () => { shut.has(g) ? shut.delete(g) : shut.add(g); drawAll(); } }, el("span", {}, (closed ? "▸ " : "▾ ") + g), el("span", { class: "sub" }, list.length)));
+        if (!closed) for (const s of list) { const n = of(s.family).length; kids.push(row(s.family, null, 1, 1, n > 1 && el("span", { class: "sub" }, "×" + n))); }
+    }
+    box.replaceChildren(...(kids.length ? kids : [el("div", { class: "dim" }, "No sound like that.")])); box.scrollTop = top; marks();
+}
+const drawList = () => { drawHeard(); drawAll(); };
+function open(t) { tab = t; for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("on", b.dataset.tab === t); $("#heardbar").hidden = t !== "heard"; $("#allbar").hidden = t !== "all"; $("#list").scrollTop = 0; drawList(); $(".row.chosen")?.scrollIntoView({ block: "nearest" }); }
+/** up and down through the list, each one plays */
+function step(by) { const all = [...document.querySelectorAll("#list .row")]; if (!all.length) return; const at = all.findIndex(e => e.dataset.family === chosen), to = at < 0 ? 0 : clamp(at + by, 0, all.length - 1), f = all[to].dataset.family; all[to].go(true); [...document.querySelectorAll("#list .row")].find(e => e.dataset.family === f)?.scrollIntoView({ block: "nearest" }); }
+function other(by) { const v = of(chosen); if (!v.length) return; const n = v[(v.findIndex(s => s.name === variant) + by + v.length) % v.length].name; choose(chosen, n); play({ name: n }); }
+/** all variants one after the other */
+const inTurn = tried(async f => { const mine = turn = {}; for (const s of of(f)) { if (turn !== mine || chosen !== f) return; choose(f, s.name); await play({ name: s.name }, 1, 1, true); await new Promise(r => setTimeout(r, Math.min(4000, (source?.buffer.duration || .3) * 1000 + 180))); } });
+/** the last seconds once more, as they were: each sound at its time, as loud and as high */
+const again = tried(async () => {
+    hush(); const mine = turn = {}, list = heard.list.filter(h => !(h.flags & 1) && heard.now - h.to <= span && S.sounds[h.sound]); if (!list.length) return;
+    const ready = await Promise.all(list.map(h => buffer({ name: S.sounds[h.sound].name }).catch(() => null))); if (turn !== mine) return;
+    const start = Math.min(...list.map(h => h.from)), t0 = audio().currentTime + .1;
+    list.forEach((h, i) => { if (!ready[i]) return; const s = sound.createBufferSource(), g = sound.createGain(), f = S.sounds[h.sound].family; g.gain.value = clamp(h.volume, 0, 2); s.buffer = ready[i]; s.playbackRate.value = h.pitch; s.connect(g).connect(gain); s.start(t0 + h.from - start); many.push(s); setTimeout(() => { if (turn !== mine) return; const e = [...document.querySelectorAll("#list .row")].find(k => k.dataset.family === f); e?.classList.add("sounding"); setTimeout(() => e?.classList.remove("sounding"), 220); }, 100 + (h.from - start) * 1000); });
+});
+
+// ---- the one that is open
+function choose(f, n) { chosen = f; variant = n; api("heard", { selected: n }).catch(() => {}); drawList(); drawOpen(); }
+function wave(canvas, o) {
+    const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = 62 * devicePixelRatio, c = canvas.getContext("2d");
+    buffer(o).then(b => { const x = b.getChannelData(0), step = x.length / w; c.fillStyle = "#4fc3b5"; for (let i = 0; i < w; i++) { let p = 0; for (let k = Math.floor(i * step), e = Math.min(x.length, k + Math.ceil(step)), j = Math.max(1, Math.floor(step / 60)); k < e; k += j) p = Math.max(p, Math.abs(x[k])); c.fillRect(i, h / 2 - p * h / 2, 1, Math.max(1, p * h)); } c.fillStyle = "#93a0ab"; c.font = 11 * devicePixelRatio + "px system-ui"; c.fillText(b.duration.toFixed(2) + " s", 6 * devicePixelRatio, h - 6 * devicePixelRatio); }).catch(() => {});
+}
+const slider = (label, key, o, min, max, step, unit) => { const out = el("output", {}, o[key] + unit), i = el("input", { type: "range", min, max, step, value: o[key], oninput: () => { o[key] = +i.value; out.textContent = i.value + unit; o.changed?.(); } }); return el("label", {}, label, out, i); };
+function drawOpen() {
+    $("#none").hidden = !!chosen; const box = $("#open"); box.hidden = !chosen; if (!chosen) return;
+    const top = $("#work").scrollTop, f = chosen, v = S.sounds.filter(s => s.family === f), s = v.find(k => k.name === variant) || v[0], was = S.made[s.name]; variant = s.name;
+    const kids = [el("div", { class: "bar" }, el("div", {}, el("div", { id: "title" }, s.says || s.name), s.says && el("div", { class: "dim" }, `${s.name}${s.group ? ", " + s.group.toLowerCase() : ""}`)), el("span", { class: "fill" }), was && el("button", { onclick: () => play({ name: s.name, before: 1 }) }, "Hear the old one"), was && el("button", { onclick: tried(async () => { await api("undo", { sound: s.name }); tell("The old one is back."); }) }, "Bring it back"))];
+    const loudly = el("button", { class: "big", onclick: () => play({ name: s.name }) }, "▶ Play"); loudly.dataset.plays = address({ name: s.name });
+    kids.push(el("div", { class: "chips" }, loudly, v.length > 1 && el("button", { class: "big", onclick: () => inTurn(f) }, `▶ All ${v.length} in turn`), ...(v.length < 2 ? [] : v).map(k => { const b = el("button", { onclick: () => { choose(f, k.name); play({ name: k.name }); } }, k.name.slice(f.length) + (S.made[k.name] ? " new" : "")); if (k === s) b.style.borderColor = "var(--gold)"; b.dataset.plays = address({ name: k.name }); return b; })));
+    const c = el("canvas", { onclick: () => play({ name: s.name }), title: "Play" }); kids.push(c);
+    const n = el("input", { value: S.notes[f] || "", placeholder: "Note what is wrong with it, for later", onchange: tried(async () => { await api("note", { sound: s.name, text: n.value }); tell(n.value.trim() ? "Noted." : "The note is gone."); }) }); n.style.marginTop = "8px"; kids.push(n);
+    if (s.music) kids.push(el("p", { class: "dim" }, "Music can be listened to and noted here, not made."));
+    else {
+        const m = forms[f] ??= { prompt: was?.prompt || S.takes.findLast(t => t.family === f && t.prompt)?.prompt || "", seconds: 1, count: 3, influence: .5, hall: S.hall, loop: heard.list.some(h => h.flags & 1 && S.sounds[h.sound]?.family === f) };
+        const cost = el("span", { class: "dim" }), go = el("button", { class: "main", disabled: !S.key, onclick: tried(async () => { await api("make", { sound: variant, prompt: m.prompt, seconds: m.seconds, count: m.count, influence: m.influence, hall: m.hall, loop: m.loop }); }) }, "Make new ones");
+        m.changed = () => { cost.textContent = S.key ? `about ${Math.ceil(m.seconds * m.count * S.perSecond)} credits` : "There is no ElevenLabs key on this computer."; }; m.changed();
+        const p = el("textarea", { rows: 2, value: m.prompt, placeholder: "What should it sound like? For example: small icicle snapping, one crisp glassy tick", oninput: () => m.prompt = p.value, onkeydown: e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go.click(); } } });
+        const loop = el("input", { type: "checkbox", checked: m.loop, onchange: () => m.loop = loop.checked });
+        kids.push(el("div", { class: "card wish" }, p, el("div", { class: "fields" }, slider("Length", "seconds", m, .5, 10, .1, " s"), slider("How many", "count", m, 1, 6, 1, ""), slider("By the word", "influence", m, 0, 1, .05, ""), slider("Echo of the hall", "hall", m, 0, 1, .05, "")), el("div", { class: "bar", style: "margin:0" }, go, cost, el("span", { class: "fill" }), el("label", { class: "dim" }, loop, " loops"))));
+        const list = S.takes.filter(t => t.family === f).slice().reverse(), waits = [...busy.values()].filter(b => b.family === f), w = words[f] ??= { of: null };
+        if (w.of && !list.some(t => t.id === w.of)) w.of = null;
+        if (list.length || waits.length) kids.push(el("div", { class: "card" }, ...waits.map(b => el("div", { class: "busy" }, `Making ${b.count}${b.by !== "you" ? " for Codex" : ""}…`)), ...list.slice(0, 30).map(t => {
+            const b = el("button", { class: "play", title: "Play", onclick: () => play({ take: t.id }) }, "▶"); b.dataset.plays = address({ take: t.id });
+            return el("div", { class: "take" }, b, el("div", { class: "what", title: [t.prompt, t.rework].filter(Boolean).join("\n") }, el("div", {}, t.rework || t.prompt), el("div", { class: "dim" }, `${t.seconds} s, by ${t.by}, for ${t.sound}`)), el("button", { class: w.of === t.id ? "on" : "", onclick: () => { w.of = w.of === t.id ? null : t.id; drawOpen(); } }, "Change"), el("button", { class: "main", onclick: tried(async () => { await api("use", { take: t.id, sound: variant }); tell(`${variant} is this one now, in the game too.`); }) }, v.length > 1 ? "Use as " + variant.slice(f.length) : "Use"));
+        })));
+        const r = w.form ??= { gain: 0, pitch: 0, speed: 1, from: 0, to: 0, low: 0, high: 0, fade: 0 };
+        const send = async then => { const { changed, ...o } = r, t = await api("rework", { ...o, sound: variant, take: w.of }); w.form = null; w.of = null; if (then) await then(t); else play({ take: t.id }); drawOpen(); };
+        kids.push(el("details", { class: "card", open: !!w.open || !!w.of, ontoggle: e => w.open = e.target.open }, el("summary", { style: "cursor:pointer" }, w.of ? "Change the chosen take" : "Change the sound itself (louder, shorter, deeper…), costs nothing"), el("div", { class: "fields" }, slider("Loudness", "gain", r, -18, 18, .5, " dB"), slider("Pitch", "pitch", r, -12, 12, .5, " half tones"), slider("Speed", "speed", r, .5, 2, .05, "×"), slider("Cut the beginning", "from", r, 0, 3, .01, " s"), slider("End it at (0: not)", "to", r, 0, 10, .05, " s"), slider("Fade out", "fade", r, 0, 5, .05, " s"), slider("Cut lows below", "low", r, 0, 2000, 10, " Hz"), slider("Cut highs above (0: not)", "high", r, 0, 16000, 100, " Hz")), el("div", { class: "bar", style: "margin:0" }, el("button", { onclick: tried(() => send()) }, "Try it"), el("button", { class: "main", onclick: tried(() => send(async t => { await api("use", { take: t.id, sound: variant }); tell(`${variant} is changed, in the game too.`); play({ name: variant }); })) }, "Change it in the game"))));
+    }
+    box.replaceChildren(...kids.filter(Boolean)); wave(c, { name: s.name }); $("#work").scrollTop = top; marks();
+}
+
+// ---- Codex
+const down = () => { const t = $("#talk"); t.scrollTop = t.scrollHeight; };
+function drawChat() {
+    const c = $("#chat"); c.replaceChildren(...S.chat.map(l => { const e = el("div", { class: l.who }, l.text); e.dataset.id = l.id; return e; }));
+    if (!S.chat.length) c.append(el("div", { class: "agent" }, "Tell me which sound bothers you and how it should be instead. I see what the game just played, make new ones and put the one you pick into the game."), el("div", { class: "hints" }, ...["Which of the sounds that just played is the harsh one?", "This one is too loud and too long.", "Make this one deeper and heavier."].map(t => el("button", { onclick: () => { $("#say").value = t; $("#say").focus(); } }, t))));
+    down();
+}
+function think(on) { S.thinking = on; $("#stop").hidden = !on; let e = $("#dots"); if (on && !e) $("#chat").append(el("div", { id: "dots", class: "does" }, "thinking…")); if (!on) e?.remove(); down(); }
+$("#say").onkeydown = tried(async e => { if (e.key !== "Enter" || e.shiftKey || e.isComposing) return; e.preventDefault(); const t = $("#say").value.trim(); if (!t || S.thinking) return; $("#say").value = ""; try { await api("talk", { text: t }); } catch (x) { $("#say").value = t; throw x; } });
+$("#stop").onclick = tried(() => api("quiet", {})); $("#anew").onclick = tried(async () => { await api("anew", {}); S.chat = []; think(false); drawChat(); });
+
+// ---- the player: it hands over what was heard, and takes what was changed
+window.soundroom = { heard(h, isLive) { heard = h; live = isLive; $("#pause").textContent = live ? "The game goes on." : "The game stands still."; $("#live").textContent = live ? "Stand still" : "Go on"; api("heard", h).catch(() => {}); if (S && !source) drawHeard(); }, hidden() { turn = null; hush(); } };
+if (player) { $("#live").hidden = $("#close").hidden = false; $("#live").onclick = () => toPlayer({ live: !live }); $("#close").onclick = () => toPlayer({ close: true }); } else $("#pause").textContent = "";
+$("#volume").value = localStorage.volume ?? .8; $("#volume").oninput = () => { localStorage.volume = $("#volume").value; if (gain) gain.gain.value = $("#volume").value; };
+document.querySelectorAll("[data-span]").forEach(b => b.onclick = () => { span = +b.dataset.span; drawHeard(); }); document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => open(b.dataset.tab)); $("#replay").onclick = again; $("#search").oninput = drawAll; $("#noted").onclick = () => { onlyNoted = !onlyNoted; drawAll(); };
+document.addEventListener("keydown", e => { const ways = { ArrowDown: () => step(1), ArrowUp: () => step(-1), ArrowRight: () => other(1), ArrowLeft: () => other(-1) }; if (e.target.id === "search" && (e.key === "Enter" || e.key === "ArrowDown")) { e.preventDefault(); e.target.blur(); chosen = null; return step(1); } if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range") { if (e.key === "Escape") e.target.blur(); return; } if (ways[e.key] && e.target.type !== "range") { e.preventDefault(); return ways[e.key](); } if (e.key === "Escape") toPlayer({ close: true }); else if (e.key === " " && variant && e.target.tagName !== "BUTTON" && e.target.tagName !== "SUMMARY") { e.preventDefault(); play({ name: variant }); } });
+const drawCredits = () => $("#credits").textContent = S.credits ? S.credits.left.toLocaleString("en") + " credits left" : "";
+function listen() {
+    const e = new EventSource("/events?t=" + T), on = (w, f) => e.addEventListener(w, m => f(JSON.parse(m.data)));
+    on("take", t => { S.takes.push(t); if (t.family === chosen) drawOpen(); }); on("busy", b => { busy.set(b.id, b); if (b.family === chosen) drawOpen(); }); on("done", b => { const f = busy.get(b.id)?.family; busy.delete(b.id); if (f === chosen) drawOpen(); });
+    on("made", m => { S.made = m; drawList(); drawOpen(); }); on("play", o => { choose(o.family, o.name); play(o.take ? { take: o.take } : { name: o.name }); }); on("notes", n => { S.notes = n; drawList(); if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) drawOpen(); }); on("credits", c => { S.credits = c; drawCredits(); });
+    on("swap", s => { version[s.name] = Date.now(); toPlayer({ swap: s.i, path: s.path }); drawOpen(); });
+    on("line", l => { S.chat.push(l); if (S.chat.length === 1) $("#chat").replaceChildren(); const d = el("div", { class: l.who }, l.text); d.dataset.id = l.id; const dots = $("#dots"); dots ? dots.before(d) : $("#chat").append(d); down(); });
+    on("thinking", think);
+}
+tried(async () => { S = await api("state"); document.title = S.name + ": sound room"; listen(); open("heard"); drawChat(); think(S.thinking); drawCredits(); toPlayer({ ready: true }); })();
+</script>
+</html>

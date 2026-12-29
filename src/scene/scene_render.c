@@ -842,10 +842,27 @@ static void cull_dispatch(sg_scene* s, VkCommandBuffer cmd, const sg_bind* binds
     sg_cmd_dispatch(cmd, &s->cull, binds, nb, push, push_bytes, (s->capacity + 63) / 64, 1, 1);
 }
 
+/* The most records a general list can hold: one per submesh of every slot in use (GPU pool slots count as used), and
+   none where no material has the list's flag. Where draws take no GPU count (Metal), every record up to the maximum
+   is walked, empty or not, about 50 ns each, so the whole capacity is not a harmless upper limit there. */
+static uint32_t list_max(const sg_scene* s, uint32_t list)
+{
+    if (list == LIST_TWO_SIDED || list == LIST_TRANSLUCENT) {
+        uint32_t flag = list == LIST_TRANSLUCENT ? SG_MATERIAL_TRANSLUCENT : SG_MATERIAL_TWO_SIDED;
+        bool any = false;
+        for (uint32_t i = 0; i < s->material_count && !any; i++) any = (s->materials[i].gpu.flags & flag) != 0;
+        if (!any) return 0;
+    }
+    uint64_t most = (uint64_t)(s->capacity - s->free_count) * (s->mesh_parts_max ? s->mesh_parts_max : 1);
+    return most < s->draw_cap ? (uint32_t)most : s->draw_cap;
+}
+
 static void draw_list(sg_scene* s, VkCommandBuffer cmd, uint32_t list)
 {
+    uint32_t max_draws = list_max(s, list);
+    if (!max_draws) return;
     sg_cmd_draw_indexed_indirect_count(s->ctx, cmd, s->draws.buffer, (VkDeviceSize)list * s->draw_cap * DRAW_STRIDE, s->counts.buffer,
-                                       (VkDeviceSize)list * 4, s->draw_cap, DRAW_STRIDE);
+                                       (VkDeviceSize)list * 4, max_draws, DRAW_STRIDE);
 }
 
 /* empties the draw lists before a cull (and the records themselves where draws can't take a GPU count) */

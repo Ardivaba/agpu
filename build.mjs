@@ -82,9 +82,9 @@ const STRICT_DIRS = ["src/core", "src/shadertoy", "src/game"];
 const DLL_LIBS = ["-luser32", "-lgdi32", "-lws2_32", "-lwinmm", "-lole32", "-lshell32"];
 const EXE_LIBS = ["-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32", "-lbcrypt", "-loleaut32", "-luuid"];
 const fw = names => names.flatMap(n => ["-framework", n]);
-const MAC_DYLIB_LIBS = [...fw(["CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo",
+const MAC_DYLIB_LIBS = [...fw(["Metal", "CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo",
   "CoreText", "CoreGraphics"]), "-lpthread", "-lm"];
-const MAC_EXE_LIBS = fw(["Cocoa", "QuartzCore", "Metal"]);
+const MAC_EXE_LIBS = fw(["Cocoa", "QuartzCore", "Metal", "WebKit"]);
 
 // Native WebRTC data channels (src/net/net_rtc.c): libdatachannel + libjuice + usrsctp + Mbed TLS, built per target into
 // .toolchain/datachannel/<target> by `node tools/fetch-toolchain.mjs --net` (tools/build-datachannel.mjs). When a target's

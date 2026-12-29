@@ -17,6 +17,7 @@
  * an edit), Cmd+Q or closing the window quits. P records the window with its sound to an .mp4 on the Desktop (again:
  * pause / resume), O saves it; the top right shows REC / PAUSED / Saved. Headless: --record-start F / --record-stop F
  * record frames on the --dt clock, --record-dir chooses the folder.
+ * F10 pauses the game and opens the sound room over it (soundroom.m, --sound-room N: at frame N).
  * F1, Control+T or Cmd+E opens the code editor over the game (editor.m): the project's component files with what the engine
  * generates from them beside, Cmd+S saves and hot-reloads. It is part of the frame, so recordings show it. Keys reach the game as JavaScript key codes, the mouse with a bottom-left origin, as on Windows.
  *
@@ -38,6 +39,7 @@
 
 #include "sgpu.h"
 #import "editor.h"
+#import "soundroom.h"
 
 /* kind: 0 a key, 1 raw mouse motion, 2 the pointer (top-left view px), 3 a finger, 4 gravity (device motion), 5 text */
 typedef struct key_action { uint64_t frame; uint32_t key; int down; bool motion; float dx, dy; int kind; uint32_t id; int phase; float gz; char text[24]; } key_action;
@@ -51,6 +53,7 @@ typedef struct options {
     uint64_t frames;
     double dt;
     bool headless, validation, fullscreen, pixels, no_lock, editor, background, touch;
+    long long sound_room;          /* --sound-room N: opens it at frame N (tests) */
     float display_scale, safe[4];
     uint32_t orientation;          /* --orientation: SG_ORIENTATION_* */
     long long suspend_at, suspend_frames;   /* --suspend-at F[:N]: suspended before frame F for N frames (headless) */
@@ -155,6 +158,7 @@ static bool parse_args(options* o, int argc, char** argv)
         else if (!strcmp(a, "--safe-area")) { if (!v) return false; sscanf(v, "%f,%f,%f,%f", &o->safe[0], &o->safe[1], &o->safe[2], &o->safe[3]); i++; }
         else if (!strcmp(a, "--pixels")) o->pixels = true;
         else if (!strcmp(a, "--no-pointer-lock")) o->no_lock = true;
+        else if (!strcmp(a, "--sound-room")) { if (!v) return false; o->sound_room = atoll(v); i++; }
         else if (!strcmp(a, "--editor")) o->editor = true;            /* open the code editor at start */
         else if (!strcmp(a, "--background")) o->background = true;    /* don't take the keyboard focus (tests) */
         else if (!strcmp(a, "--quit-after")) { if (!v) return false; o->quit_after = atoll(v); i++; }
@@ -587,12 +591,60 @@ static int run_headless(options* o)
 
 /* ------------------------------------------------------------------ window */
 
+/* The project's own pointers (docs/player-cursors.md; Windows: src/player/cursors.c), as true system cursors. */
+enum { CURSORS_MOST = 32 };
+static struct { NSImage* image; float x, y, size, w, h; } g_cursors[CURSORS_MOST];
+static int g_cursor_count, g_cursor_want = -1, g_cursor_on = -1;
+static CFTimeInterval g_cursor_told;      /* 0.15 s without a word from the game: the arrow */
+static CGFloat g_cursor_rows;             /* the view's height the made one is for */
+static NSCursor* g_cursor_made;
+
+static float cursor_number(int i, const char* key, float other)
+{
+    char path[80], v[40];
+    snprintf(path, sizeof path, "sgpu.cursors.%d.%s", i, key);
+    return sg_game_project_value(g_game, path, v, sizeof v) ? (float)atof(v) : other;
+}
+
+static void cursors_load(const char* dir)
+{
+    for (int i = 0; i < CURSORS_MOST; i++) {
+        char path[80], file[400], full[1500];
+        snprintf(path, sizeof path, "sgpu.cursors.%d.file", i);
+        if (!sg_game_project_value(g_game, path, file, sizeof file)) break;
+        g_cursor_count = i + 1;
+        snprintf(full, sizeof full, "%s/%s", dir, file);
+        NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:full]];
+        NSBitmapImageRep* rep = data ? [NSBitmapImageRep imageRepWithData:data] : nil;
+        if (!rep || rep.pixelsWide < 1 || rep.pixelsHigh < 1) { fprintf(stderr, "[warn] cursors: %s can't be read: the arrow stands in for it\n", file); continue; }
+        g_cursors[i].w = (float)rep.pixelsWide; g_cursors[i].h = (float)rep.pixelsHigh;
+        g_cursors[i].x = cursor_number(i, "x", 0); g_cursors[i].y = cursor_number(i, "y", 0);
+        g_cursors[i].size = fminf(fmaxf(cursor_number(i, "size", 32), 8), 128);
+        g_cursors[i].image = [[NSImage alloc] initWithSize:NSMakeSize(g_cursors[i].w, g_cursors[i].h)];
+        [g_cursors[i].image addRepresentation:rep];
+    }
+}
+
+static NSCursor* cursor_now(NSView* view)
+{
+    if (g_cursor_on < 0) return [NSCursor arrowCursor];
+    CGFloat rows = view.bounds.size.height;
+    if (g_cursor_made && g_cursor_rows == rows) return g_cursor_made;
+    CGFloat wide = g_cursors[g_cursor_on].size * fmax(rows / 1080.0, 0.6), k = wide / g_cursors[g_cursor_on].w;
+    NSImage* image = [g_cursors[g_cursor_on].image copy];
+    image.size = NSMakeSize(wide, g_cursors[g_cursor_on].h * k);
+    g_cursor_made = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(g_cursors[g_cursor_on].x * k, g_cursors[g_cursor_on].y * k)];
+    g_cursor_rows = rows;
+    return g_cursor_made;
+}
+
 @interface SgView : NSView
 @end
 @implementation SgView
 - (BOOL)wantsUpdateLayer { return YES; }
 - (CALayer*)makeBackingLayer { return [CAMetalLayer layer]; }
 - (BOOL)acceptsFirstResponder { return YES; }
+- (void)resetCursorRects { if (soundroom_is_open()) return; if (g_cursor_count) [self addCursorRect:self.bounds cursor:cursor_now(self)]; else [super resetCursorRects]; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { (void)e; return YES; }
 @end
 
@@ -603,7 +655,7 @@ static int run_headless(options* o)
 - (void)windowDidResignKey:(NSNotification*)n { (void)n; set_lock(false); if (g_game) sg_input_focus_lost(g_game); }
 /* minimized: what a phone does in the background (sgpu.h sg_game_set_suspended): no frames, the audio device stopped */
 - (void)windowDidMiniaturize:(NSNotification*)n { (void)n; if (g_game) sg_game_set_suspended(g_game, 1); }
-- (void)windowDidDeminiaturize:(NSNotification*)n { (void)n; if (g_game) sg_game_set_suspended(g_game, 0); }
+- (void)windowDidDeminiaturize:(NSNotification*)n { (void)n; if (g_game && !soundroom_pauses()) sg_game_set_suspended(g_game, 0); }
 - (void)toggleEditor:(id)sender { (void)sender; toggle_editor(); }
 - (void)saveEditor:(id)sender { (void)sender; editor_save(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a { (void)a; fprintf(stderr, "[sgpu info] quit requested\n"); g_running = false; return NSTerminateCancel; }
@@ -715,6 +767,11 @@ static int run_window(options* o)
             size_t n = strlen(dir);
             if (n > 5 && !strcasecmp(dir + n - 5, ".json")) { char* sl = strrchr(dir, '/'); if (sl) *sl = 0; else snprintf(dir, sizeof dir, "."); }
             editor_create(window, view, dir);
+            soundroom_create(window, view, dir, g_game);
+            cursors_load(dir);
+            /* "pointerLock": false: a game played with the cursor, no click takes the mouse */
+            char lock[16];
+            if (sg_game_project_value(g_game, "sgpu.pointerLock", lock, sizeof lock) && !strcmp(lock, "false")) o->no_lock = true;
         }
 
         CGFloat scale = o->pixels ? window.backingScaleFactor : 1.0;
@@ -748,6 +805,11 @@ static int run_window(options* o)
                     bool editor_key = e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp
                         ? (e.keyCode == 122 || (e.keyCode == 17 /* T */ && (e.modifierFlags & NSEventModifierFlagControl) &&
                                                 !(e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagOption)))) : false;
+                    if (soundroom_here() && !editor_is_open() && (e.type == NSEventTypeKeyDown || e.type == NSEventTypeKeyUp) && e.keyCode == 109 /* F10 */) {
+                        if (e.type == NSEventTypeKeyDown && !e.isARepeat) { set_lock(false); soundroom_toggle(); }
+                        continue;
+                    }
+                    if (soundroom_is_open()) { [NSApp sendEvent:e]; continue; }   /* its page has the keyboard and the mouse */
                     if (editor_key) { if (e.type == NSEventTypeKeyDown && !e.isARepeat) toggle_editor(); continue; }
                     if (editor_is_open()) {
                         /* the editor has the keyboard and the mouse: the events are AppKit's, none are the game's */
@@ -789,7 +851,8 @@ static int run_window(options* o)
                     case NSEventTypeRightMouseDown: case NSEventTypeRightMouseUp:
                     case NSEventTypeOtherMouseDown: case NSEventTypeOtherMouseUp: {
                         NSPoint p = [view convertPoint:e.locationInWindow fromView:nil];
-                        if (e.window != window || !NSPointInRect(p, view.bounds)) break;
+                        bool up = e.type == NSEventTypeLeftMouseUp || e.type == NSEventTypeRightMouseUp || e.type == NSEventTypeOtherMouseUp;
+                        if (!up && (e.window != window || !NSPointInRect(p, view.bounds))) break;   /* (a button let go outside is let go) */
                         bool down = e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeOtherMouseDown;
                         if (down && !g_locked && !o->no_lock) { set_lock(true); break; }   /* the click that takes the mouse isn't the game's */
                         int button = e.buttonNumber == 0 ? 0 : e.buttonNumber == 1 ? 1 : 2;
@@ -797,6 +860,9 @@ static int run_window(options* o)
                         sg_input_mouse_button(g_game, button, down);
                         break;
                     }
+                    case NSEventTypeScrollWheel:
+                        if (e.window == window) sg_input_mouse_wheel(g_game, (float)(e.hasPreciseScrollingDeltas ? e.scrollingDeltaY / 40.0 : e.scrollingDeltaY));
+                        break;
                     default: break;
                     }
                     [NSApp sendEvent:e];
@@ -805,7 +871,7 @@ static int run_window(options* o)
 
                 /* Cocoa's view origin is bottom-left already, as iMouse wants */
                 NSPoint m = [view convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
-                if (!g_locked && !editor_is_open() && NSPointInRect(m, view.bounds)) sg_input_mouse_move(g_game, (float)(m.x * scale), (float)(m.y * scale));
+                if (!g_locked && !editor_is_open() && !soundroom_is_open() && NSPointInRect(m, view.bounds)) sg_input_mouse_move(g_game, (float)(m.x * scale), (float)(m.y * scale));
 
                 scale = o->pixels ? window.backingScaleFactor : 1.0;
                 uint32_t nw = (uint32_t)(view.bounds.size.width * scale), nh = (uint32_t)(view.bounds.size.height * scale);
@@ -820,6 +886,12 @@ static int run_window(options* o)
                 double dt = now - last;
                 last = now;
                 if (dt > 0.25) dt = 0.25;   /* a stall (resize, debugger) is not game time */
+                {
+                    static long long shown;
+                    if (o->sound_room && ++shown == o->sound_room && soundroom_here() && !soundroom_is_open()) soundroom_toggle();
+                }
+                soundroom_frame();
+                if (soundroom_pauses()) { [NSThread sleepForTimeInterval:0.008]; continue; }
                 if (window.miniaturized || !window.visible) { [NSThread sleepForTimeInterval:0.05]; continue; }
                 {   /* --input in a window too (tests of the live device path: keys by frame, as headless) */
                     static key_action wactions[4096];
@@ -843,6 +915,25 @@ static int run_window(options* o)
                 }
                 sg_game_update(g_game, dt);
                 net_frame(o, 0, NULL);
+                {   /* what the game says to its player (src/player/main.c): to end, the whole screen, which pointer */
+                    sg_event evs[256];
+                    uint32_t n = 0;
+                    while (sg_game_poll_events(g_game, evs, 256, &n) == SG_OK && n) {
+                        for (uint32_t i = 0; i < n; i++) {
+                            if (evs[i].type == 1111u) g_running = false;
+                            else if (evs[i].type == 1114u) { if (((window.styleMask & NSWindowStyleMaskFullScreen) != 0) != (evs[i].a != 0)) [window toggleFullScreen:nil]; }
+                            else if (evs[i].type == 1118u) { g_cursor_want = (int)evs[i].a; g_cursor_told = CACurrentMediaTime(); }
+                        }
+                        if (n < 256) break;
+                    }
+                    int on = g_cursor_want >= 0 && g_cursor_want < g_cursor_count && g_cursors[g_cursor_want].image && CACurrentMediaTime() - g_cursor_told < 0.15 ? g_cursor_want : -1;
+                    if (g_cursor_count && (on != g_cursor_on || (g_cursor_made && g_cursor_rows != view.bounds.size.height))) {
+                        g_cursor_on = on;
+                        g_cursor_made = nil;
+                        [window invalidateCursorRectsForView:view];
+                        if (!g_locked && !editor_is_open() && !soundroom_is_open() && window.isKeyWindow && NSPointInRect(m, view.bounds)) [cursor_now(view) set];
+                    }
+                }
                 if (o->quit_after && ++frames_run >= o->quit_after) g_running = false;
                 if (sg_game_render(g_game, g_view) != SG_OK) {   /* FIFO present paces the loop */
                     fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
@@ -852,6 +943,7 @@ static int run_window(options* o)
             }
         }
         set_lock(false);
+        soundroom_end();
         if (recording(NULL)) sg_view_record_stop(g_view, 1);   /* closing the window saves what was recorded */
         if (!code && o->screenshot[0] && sg_view_screenshot(g_view, o->screenshot) != SG_OK) fprintf(stderr, "sgpu-player: %s\n", sg_last_error());
         unload();
