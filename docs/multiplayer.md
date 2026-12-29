@@ -300,6 +300,7 @@ service is involved unless the project names one.
 
 | GPU# | |
 |---|---|
+| `Network.SimulateLag( slot, ms, jitter = 0, loss = 0 )`, `Network.Measured( NetMeasure )` | a worse line than there is, while the game runs, and how the line does (set back how often and how far, corrections, pictures that went back...) |
 | `Network.Host( maxPlayers = 0 )`, `Join( string code )`, `Join( lo, hi, length )`, `JoinLan( i )`, `RefreshLan()`, `QuickMatch()`, `Leave()` | requests from `OnUpdate` / GSX handlers (user events 1120..1127, handled by `src/net/net_api.c`; never sent from a re-simulated tick) |
 | `Network.SetRoomState( RoomState.Lobby / Match / Closed )`, `Network.SetName( name )` | what LAN lists show; this player's name |
 | `Network.State` (`Offline`, `Connecting`, `Connected`, `Failed`), `Network.FailReason` | the session, for screens |

@@ -101,6 +101,10 @@ namespace Sandbox.Gpu
 	/// <summary>The platform a player runs on.</summary>
 	public enum NetPlatform { Mac = 0, Web = 1, Android = 2, Ios = 3, Windows = 4, Headless = 5, Linux = 6 }
 
+	/// <summary>What <see cref="Network.Measured"/> counts: ticks played; how often the game was set back, and by how many ticks in all; corrections; pictures that showed an older tick than the one before;
+	/// frames held; the farthest it was set back (ticks); jitter (ms).</summary>
+	public enum NetMeasure { Ticks = 0, SetBack = 1, SetBackTicks = 2, Corrections = 3, PicturesBack = 4, Held = 5, Deepest = 6, Jitter = 7 }
+
 	/// <summary>One player slot (GLSL: the slot, int). Display data: not part of the simulation.</summary>
 	[GlslType( "int" )]
 	public struct NetPlayer
@@ -219,6 +223,11 @@ namespace Sandbox.Gpu
 		/// <summary>Join an open room on the local network, or host one when there is none.</summary>
 		[Glsl( "sgEmit(1123u, 0u, 0u, 0u, vec4(0.0))" )] public static void QuickMatch() { }
 		[Glsl( "sgEmit(1122u, 0u, 0u, 0u, vec4(0.0))" )] public static void Leave() { }
+		/// <summary>A worse line than there is, to try a game with, while it runs: what this machine sends to that player (slot below 0: to everybody; a guest only sends to the host) comes so many milliseconds later,
+		/// up to jitter more by chance, and loss (0..1) of it never. For a whole ping of 100 more in both directions alike each side takes 50. All 0: as the line is. It stays until it is set anew, through a new session as well.</summary>
+		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetSimulate({0}, {1}, {2}, {3})" )] public static void SimulateLag( int slot, int milliseconds, int jitter = 0, float loss = 0f ) { }
+		/// <summary>How the line does, counted since the session began (display data; 0 while nobody is connected).</summary>
+		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetMeasured(int({0}))" )] public static int Measured( NetMeasure what ) => 0;
 		[Glsl( "sgEmit(1126u, uint({0}), 0u, 0u, vec4(0.0))" )] public static void SetRoomState( RoomState state ) { }
 		/// <summary>This player's name (up to 12 characters from GPU code; the host app can set longer ones).</summary>
 		[Include( "sgpu_net_ui.glsl" ), Glsl( "sgNetSetNameText({0})" )] public static void SetName( string name ) { }

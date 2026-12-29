@@ -2,7 +2,7 @@
  * net_api.c — the game-facing side of multiplayer (docs/multiplayer.md): what GPU# / GSX code asks for and sees.
  *
  *   requests: GPU user events from Network.Host / Join / Leave / QuickMatch / JoinLan / RefreshLan / SetRoomState /
- *             SetName (sgpu_net_ui.glsl sgEmit 1120..1127, never from a re-simulated tick) -> the session API
+ *             SetName / SimulateLag (sgpu_net_ui.glsl sgEmit 1120..1128, never from a re-simulated tick) -> the session API
  *             (sg_net_host_room, sg_net_join_room, ... in sgpu.h: transport)
  *   display:  the UI buffer's net region (layout: shaders/components/sgpu_net.glsl), filled every frame by the ui
  *             module through sg_net_ui_fill: state, room code, share link, per-slot names / platforms / round trips,
@@ -15,6 +15,8 @@
 #include "net/net_config.h"
 #include "net/net.h"
 #include "net/net_qr.h"
+#include "net/rollback.h"
+#include "net/rollback_module.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +28,7 @@
 #endif
 
 enum { EV_HOST = 1120, EV_JOIN = 1121, EV_LEAVE = 1122, EV_QUICK = 1123, EV_JOIN_LAN = 1124, EV_REFRESH_LAN = 1125,
-       EV_ROOM_STATE = 1126, EV_NAME = 1127 };
+       EV_ROOM_STATE = 1126, EV_NAME = 1127, EV_SIMULATE = 1128 };
 
 #define NET_UI_HEADER  64u
 #define NET_UI_ROW     16u
@@ -166,6 +168,18 @@ void sg_net_ui_fill(sg_game* game, uint32_t* w, uint32_t n)
         r[6] = (uint32_t)L;
         put_text(r + 8, 8, pi.name);
     }
+    /* how the line does, counted since the session began (Network.Measured); w[56..63] are the GPU's own */
+    rb_stats rb = { 0 };
+    if (stats.net_role && rbm_stats(game, &rb)) {
+        w[48] = (uint32_t)rb.tick;
+        w[49] = (uint32_t)rb.rollbacks;
+        w[50] = (uint32_t)rb.resim_ticks;
+        w[51] = (uint32_t)rb.corrections;
+        w[52] = (uint32_t)rb.pictures_back;
+        w[53] = (uint32_t)rb.stalls;
+        w[54] = rb.max_depth;
+        w[55] = rb.jitter_ms;
+    }
     netapi_state* st = sg_game_module_state(game, "netapi");
     sg_net_lan_game lan[NET_UI_LAN_MAX];
     uint32_t count = st && st->lan ? sg_net_lan_list(game, lan, NET_UI_LAN_MAX) : 0;   /* (the first call starts listening) */
@@ -200,7 +214,7 @@ static void on_events(sg_game* game, void* state, const sg_event* ev, uint32_t c
     netapi_state* st = state;
     for (uint32_t i = 0; i < count; i++) {
         const sg_event* e = &ev[i];
-        if (e->type < EV_HOST || e->type > EV_NAME) continue;
+        if (e->type < EV_HOST || e->type > EV_SIMULATE) continue;
         if (e->type == EV_QUICK || e->type == EV_JOIN_LAN || e->type == EV_REFRESH_LAN) st->lan = true;
         switch (e->type) {
         case EV_HOST: {
@@ -249,6 +263,16 @@ static void on_events(sg_game* game, void* state, const sg_event* ev, uint32_t c
             sg_log(NULL, SG_LOG_WARN, "Network: rooms and LAN lists need the session layer (net_lobby), not in this build");
             break;
 #endif
+        /* a: 0 every link, else 1 + the seat (a guest has one link, to the host: 0); b: ms on what this machine sends, << 16 up to so many more
+           by chance; c: how many of 1000 packets are lost. Nothing at all: as the line is */
+        case EV_SIMULATE: {
+            sg_net_sim sim = { .size = sizeof sim, .latency_ms = e->b & 0xFFFFu, .jitter_ms = e->b >> 16, .loss = (float)(e->c > 1000u ? 1000u : e->c) / 1000.0f };
+            if (sim.latency_ms > 2000u) sim.latency_ms = 2000u;
+            if (sim.jitter_ms > 2000u) sim.jitter_ms = 2000u;
+            sg_net_set_sim(game, (int32_t)e->a - 1, e->b || e->c ? &sim : NULL);
+            sg_log(NULL, SG_LOG_INFO, "net: the game simulates %u ms, up to %u more, %.1f %% lost on what is sent to %s", sim.latency_ms, sim.jitter_ms, sim.loss * 100.0f, e->a ? "one player" : "everybody");
+            break;
+        }
         case EV_NAME: {
             char name[13] = { 0 };
             uint32_t words[3] = { e->a, e->b, e->c };

@@ -39,6 +39,16 @@ bool sgNetViewerOf(int slot, out vec3 position)
     return true;
 }
 
+// ---- how the line does: counted since the session began (net_api.c, header words 48 to 55). what: 0 ticks played, 1 how often the game was set
+// back, 2 by how many ticks in all, 3 corrections, 4 pictures that showed an older tick than the one before, 5 frames held, 6 the farthest it was
+// set back (ticks), 7 jitter (ms). 0 while nobody is connected
+int  sgNetMeasured(int what) { return what >= 0 && what < 8 ? int(sgNetW(48u + uint(what))) : 0; }
+// ---- a worse line than there is, to try the game with: what this machine sends comes later, and some of it never. slot < 0: to everybody
+void sgNetSimulate(int slot, int ms, int jitter, float loss)
+{
+    sgEmit(1128u, uint(max(slot, -1) + 1), uint(clamp(ms, 0, 2000)) | (uint(clamp(jitter, 0, 2000)) << 16u), uint(clamp(loss, 0.0, 1.0) * 1000.0 + 0.5), vec4(0.0));
+}
+
 // ---- the join link's QR code (net_api.c encodes it; header word 15 = its offset: size, -, one bit a module)
 int  sgNetQrSize() { uint q = sgNetW(15u); return q == 0u ? 0 : int(sgNetW(q)); }
 bool sgNetQrDark(int x, int y)
