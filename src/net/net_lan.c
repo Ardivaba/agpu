@@ -435,6 +435,10 @@ static int use_own_mdns(void)
 
 sg_net_lan* sg_net_lan_open(void)
 {
+    /* SGPU_NET_LAN=0: this one is on nobody's list and looks for nobody (hidden games of a test: people took them for strangers playing).
+       Hosting and joining by an address go on as ever. */
+    const char* off = getenv("SGPU_NET_LAN");
+    if (off && off[0] == '0') return NULL;
     sg_net_lan* l = (sg_net_lan*)calloc(1, sizeof *l);
     if (!l) return NULL;
     /* SGPU_NET_LAN_NO_BROADCAST=1: Bonjour only (what an iOS app without the multicast entitlement gets; tests) */
