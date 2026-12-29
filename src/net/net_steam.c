@@ -27,7 +27,7 @@
 #define SEND_RATE     (4 << 20)                       /* bytes a second. Above what net.c sends at most (its "bandwidth"), which paces itself */
 #define SEND_BUFFER   (2 << 20)
 
-enum { CB_JOIN_REQUESTED = 333, CB_LOBBY_ENTER = 504, CB_LOBBY_DATA = 505, CB_LOBBY_CHAT = 506, CB_LOBBY_LIST = 510, CB_LOBBY_KICKED = 512, CB_LOBBY_CREATED = 513,
+enum { CB_OVERLAY = 331, CB_JOIN_REQUESTED = 333, CB_LOBBY_ENTER = 504, CB_LOBBY_DATA = 505, CB_LOBBY_CHAT = 506, CB_LOBBY_LIST = 510, CB_LOBBY_KICKED = 512, CB_LOBBY_CREATED = 513,
        CB_CALL_DONE = 703, CB_SESSION_REQUEST = 1251, CB_SESSION_FAILED = 1252 };
 
 #pragma pack(push, 1)
@@ -571,6 +571,9 @@ uint64_t sg_net_steam_invited(void)
 
 /* ------------------------------------------------------------------ callbacks */
 
+static uint32_t g_overlay_turns;
+uint32_t sg_net_steam_overlay(void) { return g_overlay_turns; }
+
 static void on_callback(const callback_msg* m)
 {
     if (m->id == CB_CALL_DONE && m->size >= (int32_t)sizeof(call_done)) {
@@ -649,6 +652,8 @@ static void on_callback(const callback_msg* m)
         }
     } else if (m->id == CB_JOIN_REQUESTED && m->size >= 8) {
         memcpy(&S.invited, m->data, 8);
+    } else if (m->id == CB_OVERLAY && m->size >= 1) {
+        g_overlay_turns++;
     }
 }
 
@@ -752,6 +757,7 @@ void sg_net_steam_transport(sg_net_transport* t)
 int  sg_net_steam_open(uint32_t app_id) { (void)app_id; return 0; }
 const char* sg_net_steam_name(void) { return NULL; }
 void sg_net_steam_poll(void) {}
+uint32_t sg_net_steam_overlay(void) { return 0; }
 void sg_net_steam_transport(sg_net_transport* t) { memset(t, 0, sizeof *t); }
 void sg_net_steam_addr(uint64_t id, sg_net_addr* a) { (void)id; memset(a, 0, sizeof *a); }
 void sg_net_steam_host(const sg_net_steam_room* room, int hidden) { (void)room; (void)hidden; }

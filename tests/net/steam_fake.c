@@ -134,7 +134,14 @@ static void pump(void)
         fl = sizeof f;
     }
 }
-API void SteamAPI_ManualDispatch_RunFrame(int32_t p) { (void)p; pump(); went_wrong(); }
+API void SteamAPI_ManualDispatch_RunFrame(int32_t p)
+{
+    /* FAKE_STEAM_WINDOW: so many frames after the start Steam's own window opens, 60 later it closes */
+    static int frames;
+    int at = number("FAKE_STEAM_WINDOW", 0);
+    (void)p; pump(); went_wrong(); frames++;
+    if (at && (frames == at || frames == at + 60)) { uint8_t d[12] = { frames == at }; post(331, d, sizeof d); }
+}
 API bool SteamAPI_ManualDispatch_GetNextCallback(int32_t p, cbmsg* m)
 {
     (void)p; if (!qn) return false;

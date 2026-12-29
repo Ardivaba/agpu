@@ -18,6 +18,9 @@ int  sg_net_steam_open(uint32_t app_id);
 const char* sg_net_steam_name(void);
 /* Its callbacks: once per frame while open. */
 void sg_net_steam_poll(void);
+/* How often Steam's own window over the game has opened or closed (Shift + Tab). It takes the keyboard and the mouse, and what was down in the game when it
+   opened never comes up there: whoever has keys lets go of them each time this grows. */
+uint32_t sg_net_steam_overlay(void);
 void sg_net_steam_transport(sg_net_transport* t);
 void sg_net_steam_addr(uint64_t steam_id, sg_net_addr* a);
 /* A word between the two that isn't the game's: which addresses each has at home and in a VPN, so that they can try to play without Steam between them. It goes the

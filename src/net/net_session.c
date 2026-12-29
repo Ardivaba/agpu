@@ -1231,7 +1231,12 @@ static void st_watch(sess* s)
 static void st_update(sess* s)
 {
     if (!s->cfg.steam_app) return;
+    uint32_t turns = sg_net_steam_overlay();
     sg_net_steam_poll();
+    if (sg_net_steam_overlay() != turns) {
+        sg_input_focus_lost(s->game);
+        sg_log(NULL, SG_LOG_INFO, "net: Steam's window over the game opened or closed: every key is let go");
+    }
     uint64_t lobby = sg_net_steam_invited();
     if (lobby) {
         char t[40];

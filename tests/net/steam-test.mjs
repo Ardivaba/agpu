@@ -17,6 +17,7 @@
 //   rough     5 % of the datagrams get lost, 50 to 66 ms each way
 //   breaks    Steam loses the way between the two for two seconds: they find each other again and play on
 //   kicked    the host's connection to Steam breaks, its lobby is gone: it opens another, the game goes on, and somebody new gets in
+//   window    Steam's own window opens over the game and closes again (Shift + Tab): both times every key is let go, and they play on
 //   again     the host's game is killed and started anew: the guest finds the new room by itself
 // --player: the sgpu-player.exe and sgpu.dll of another build (an older one: which of these it doesn't pass).
 // Prints "SGPU_NET_STEAM {json}"; exit 0 when all did. Not a minute: six at once, and a host ends with its guests.
@@ -87,6 +88,7 @@ async function run(name) {
     await g.done; r.checks = checks(g); r.straight = text(/punched through to/, g); r.ok = r.straight === (name === "direct") && text(name === "direct" ? /room Steam/ : /nobody answers at their addresses/, g) && played(g);
   }
   else if (name === "stranger") { const g = join(["--join", code], 8, { FAKE_STEAM_ENTER: "0", SGPU_NET_JOIN_WAIT: "0" }); await g.done; r.checks = checks(g); r.ok = !checks(g) && !text(/player 1 .*joined/, host) && await said(host, /is not in the room wanted in/, 6000); }
+  else if (name === "window") { const g = join(["--join", code], 8, { FAKE_STEAM_WINDOW: "120" }); await g.done; r.let = [...g.text.matchAll(/window over the game opened or closed/g)].length; r.ok = r.let === 2 && !text(/window over the game/, host) && played(g); }
   else if (name === "rough") { const g = join(["--join", code], 11, rough); await g.done; r.checks = checks(g); r.ok = played(g, 200); }
   else if (name === "breaks") {
     const g = join(["--join", code], 18); await g.done;
@@ -114,7 +116,7 @@ async function run(name) {
   fs.rmSync(dir, { recursive: true, force: true });
   return r;
 }
-const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "other", "otherinvited", "direct", "nodirect", "againdirect", "stranger"];
+const all = ["again", "kicked", "breaks", "code", "friend", "rough", "invited", "none", "wrong", "nosteam", "full", "other", "otherinvited", "direct", "nodirect", "againdirect", "stranger", "window"];
 const names = args.length ? args : all, result = {}, waiting = [...names];
 if (names.some((n) => !all.includes(n))) { console.error("there are: " + all.join(" ")); process.exit(1); }
 await Promise.all(Array.from({ length: 6 }, async () => { for (let n; (n = waiting.shift());) result[n] = await run(n); }));      // (each with accounts of its own)
