@@ -141,6 +141,10 @@ typedef struct ac_state {
     /* live control (GPU# Acoustics.SetEnabled / SetQuality, event 11) and what GPU# reads back (binding 29) */
     int         bypass;          /* 1: the simulation runs, but every source is posted free field (dry, no occlusion) */
     int         quality;         /* preset index 0..3 */
+    int         asleep;          /* 1: nothing is simulated and nothing dispatched (Acoustics.SetActive( false ), "start": "off") */
+    float       closed;          /* how closed the room is, smoothed (sg_audio_set_closed) */
+    int         woke;            /* it was just woken: forget the sources of before */
+    int         marked;          /* "scene": "marked": only entities with an "acoustic" key are in the acoustic scene */
     sg_buffer   info;            /* AC_INFO_BINDING: vec4[4] */
 } ac_state;
 
@@ -172,8 +176,15 @@ static const char k_glsl[] =
     "    sgEmit(SG_EVENT_ACOUSTIC_SOURCE, uint(slot), b, 0u, vec4(radius, 0.0, 0.0, 0.0));\n"
     "}\n"
     "void sgSoundOrient(int slot, vec4 q) { sgEmit(SG_EVENT_ACOUSTIC_ORIENT, uint(slot), 0u, 0u, q); }\n"
+    "#ifdef SGPU_SCENE_GLSL\n"   /* with its slot + 1, so that the kernel has nothing to search */
+    "void sgAcousticMaterial(uint entity, int material) { uint s = sgSceneFindEntity(entity); sgEmit(SG_EVENT_ACOUSTIC_MATERIAL, entity, uint(max(material, 0)), s == SG_NONE ? 0u : s + 1u, vec4(0.0)); }\n"
+    "#else\n"
     "void sgAcousticMaterial(uint entity, int material) { sgEmit(SG_EVENT_ACOUSTIC_MATERIAL, entity, uint(max(material, 0)), 0u, vec4(0.0)); }\n"
+    "#endif\n"
     "// on: 1 simulate, 0 free field (A/B), -1 keep; quality 0..3 (low .. ultra), -1 keep\n"
+    "// on: 3 awake, 2 asleep (nothing simulated, every sound on the plain path, no cost)\n"
+    "void sgAcousticActive(bool on) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, on ? 3u : 2u, 0xFFFFFFFFu, 0u, vec4(0.0)); }\n"
+    "#define SG_EVENT_ACOUSTIC_EAR 12u\n"
     "void sgAcousticControl(int on, int quality) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, uint(on), uint(quality), 0u, vec4(0.0)); }\n";
 static const char k_glsl_info[] =
     "layout(std430, set = 0, binding = 29) readonly buffer SG_AcousticsInfo { vec4 sg_acoustics_info[4]; };\n"
@@ -257,6 +268,8 @@ static sg_result ac_create(sg_game* game, const cJSON* project, void** out)
     if (qs) qi = !strcmp(qs, "low") ? 0 : !strcmp(qs, "high") ? 2 : !strcmp(qs, "ultra") ? 3 : 1;
     st->q = k_quality[qi];
     st->quality = qi;
+    st->asleep = cJSON_IsString(obj(cfg, "start")) && !strcmp(obj(cfg, "start")->valuestring, "off");
+    st->marked = cJSON_IsString(obj(cfg, "scene")) && !strcmp(obj(cfg, "scene")->valuestring, "marked");
     st->q.rays = (uint32_t)num(cfg, "rays", st->q.rays);
     st->q.bounces = (uint32_t)num(cfg, "bounces", st->q.bounces);
     st->q.rain = (uint32_t)num(cfg, "rain", st->q.rain);
@@ -425,6 +438,7 @@ static void sync_geometry(ac_state* st, sg_scene* s)
             const sg_scene_entity* e = &s->entities[i].pub;
             if (e->mesh >= n) continue;
             const cJSON* a = obj((const cJSON*)e->json, "acoustic");
+            if (!a && st->marked) continue;
             if (cJSON_IsFalse(a) || (cJSON_IsString(a) && !strcmp(a->valuestring, "none"))) continue;
             st->wanted[e->mesh] = 1;
         }
@@ -680,12 +694,12 @@ static void sync_instances(ac_state* st, sg_scene* s, uint32_t cap)
         uint32_t over = AC_MAT_NONE, fall = AC_MAT_NONE;
         const cJSON* a = obj((const cJSON*)e->json, "acoustic");
         /* "acoustic": "none" (or false): drawn, but not in the acoustic scene (a detailed mesh with a simple proxy) */
-        if (cJSON_IsFalse(a) || (cJSON_IsString(a) && !strcmp(a->valuestring, "none"))) { w[e->slot * 2] = AC_MAT_NONE | AC_SKIP_BIT; continue; }
+        if ((!a && st->marked) || cJSON_IsFalse(a) || (cJSON_IsString(a) && !strcmp(a->valuestring, "none"))) { w[e->slot * 2] = AC_MAT_NONE | AC_SKIP_BIT; continue; }
         if (cJSON_IsString(a)) over = ac_material_find(&st->mt, a->valuestring);
         if (over == AC_MAT_NONE && e->material != UINT32_MAX) over = material_of(st, s, e->material);
         if (e->mesh < s->mesh_count) fall = ac_material_keyword(&st->mt, s->meshes[e->mesh].key);
         if (fall == AC_MAT_NONE) fall = ac_material_keyword(&st->mt, e->name);
-        w[e->slot * 2] = over | (e->mesh < st->mesh_count && entity_static(st, e) ? AC_STATIC_BIT : 0u);
+        w[e->slot * 2] = over | (e->mesh < st->mesh_count && entity_static(st, e) ? AC_STATIC_BIT : 0u) | (cJSON_IsTrue(obj((const cJSON*)e->json, "acousticOnly")) ? AC_MARKED_BIT : 0u);
         w[e->slot * 2 + 1] = fall;
     }
     upload_pools(st, s, w, cap);
@@ -710,6 +724,8 @@ static uint32_t binds(ac_state* st, sg_scene_gpu* g, sg_bind* b)
     return B_COUNT;
 }
 
+static void ac_reset(sg_game* game, void* state, VkCommandBuffer cmd);
+
 static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
 {
     ac_state* st = (ac_state*)state;
@@ -719,6 +735,14 @@ static void ac_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     sg_scene_gpu g;
     sg_scene_get_gpu(s, &g);
     if (!g.instances || !g.camera) return;
+    if (st->asleep) {   /* only what GPU# reads back: not on */
+        float info[16] = { 0 };
+        info[8] = 1.0f; info[10] = (float)st->quality; info[15] = (float)st->q.sources;
+        vkCmdUpdateBuffer(cmd, st->info.buffer, 0, sizeof info, info);
+        sg_cmd_barrier(cmd);
+        return;
+    }
+    if (st->woke) { st->woke = 0; ac_reset(game, st, cmd); sg_cmd_barrier(cmd); }
     sync_geometry(st, s);
     sync_instances(st, s, g.instance_capacity);
     {   /* what GPU# reads back this frame (binding 29): the room's decay, on / off, quality, sources */
@@ -885,6 +909,8 @@ static void process(ac_state* st, uint32_t k)
     const ac_source_gpu* srcs = (const ac_source_gpu*)(base + st->hist_bytes + st->out_bytes + st->stats_bytes);
     double sim_time = st->rb_time[k];
     room_from_stats(st, stats);
+    st->closed += 0.25f * ((st->room_valid ? 1.0f - st->escape : 0.0f) - st->closed);
+    sg_audio_set_closed(sg_audio_module_get(st->game, 0), st->closed);
     {   /* sample rays for the overlay: the listener, then where each segment ends (AcRec: o, p, n, t0, t1, g0, g1) */
         const float* recs = (const float*)(base + st->hist_bytes + st->out_bytes + st->stats_bytes + st->src_bytes);
         uint32_t B = st->q.bounces + 1;
@@ -1184,7 +1210,9 @@ static void process(ac_state* st, uint32_t k)
             for (uint32_t i = 0; i < bins; i++) e[i] = st->src[AC_MAX_SOURCES].hist[(i * 8 + b) * 4];
             decay_fit(e, bins, st->bin_s, &edt[b], &t20[b]);
         }
-        fprintf(f, "\"edt\":[");
+        float own = 0;   /* the strongest of the listener's own echoes: an amplitude, so at most 1 */
+        for (int t = 0; t < AC_TAPS; t++) if (st->src[AC_MAX_SOURCES].taps[t].key) for (int b = 0; b < 8; b++) own = fmaxf(own, st->src[AC_MAX_SOURCES].taps[t].gain[b]);
+        fprintf(f, "\"echo\":%.4f,\"edt\":[", own);
         for (int b = 0; b < 8; b++) fprintf(f, "%s%.4f", b ? "," : "", edt[b]);
         fprintf(f, "],\"t20\":[");
         for (int b = 0; b < 8; b++) fprintf(f, "%s%.4f", b ? "," : "", t20[b]);
@@ -1376,6 +1404,15 @@ static void ac_events(sg_game* game, void* state, const sg_event* events, uint32
     if (!st) return;
     for (uint32_t i = 0; i < count; i++) {
         if (events[i].type == SG_AUDIO_EVENT_ACOUSTIC_CONTROL) {
+            if (events[i].a == 2u || events[i].a == 3u) {   /* (a game may say it again and again: only a change does anything) */
+                int asleep = events[i].a == 2u;
+                if (asleep == st->asleep) continue;
+                st->asleep = asleep;
+                st->woke = !asleep;
+                if (asleep) { for (int k = 0; k < AC_RB_SLOTS; k++) st->rb_pending[k] = 0; st->live_count = 0; }
+                sg_log(st->ctx, SG_LOG_INFO, "acoustics: %s", asleep ? "asleep" : "awake");
+                continue;
+            }
             if (events[i].a <= 1u) st->bypass = events[i].a == 0u;
             sg_log(st->ctx, SG_LOG_INFO, "acoustics: control %d %d -> %s", (int)events[i].a, (int)events[i].b, st->bypass ? "free field" : "simulated");
             if (events[i].b <= 3u && (int)events[i].b != st->quality) set_quality(st, (int)events[i].b);

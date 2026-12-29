@@ -115,6 +115,8 @@ static sg_result audio_open(sg_game* game, audio_state* st)
     const cJSON* sg = obj(project, "sgpu");
     const int has_scene = obj(sg, "scene") != NULL || obj(sg, "scenes") != NULL;
     d.acoustics = cJSON_IsFalse(ac) ? 0 : (cJSON_IsTrue(ac) || cJSON_IsObject(ac) || (cJSON_IsArray(modern_sounds) && has_scene));
+    d.asleep = cJSON_IsString(obj(ac, "start")) && !strcmp(obj(ac, "start")->valuestring, "off");
+    d.even = cJSON_IsNumber(obj(ac, "even")) ? (float)obj(ac, "even")->valuedouble : 0.0f;
     d.hrtf = !cJSON_IsFalse(obj(ac, "hrtf"));
     d.no_doppler = cJSON_IsFalse(obj(ac, "doppler"));
     d.ir_seconds = cJSON_IsNumber(obj(ac, "irSeconds")) ? (float)obj(ac, "irSeconds")->valuedouble : 0.0f;

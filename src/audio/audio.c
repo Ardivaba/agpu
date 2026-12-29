@@ -211,6 +211,10 @@ struct sg_audio {
     sg_spatial* spatial;
     struct spatial_node* snode;
     int         doppler;
+    int         sp_asleep;        /* the game has switched it off (SG_AUDIO_EVENT_CONTROL): new sounds take the plain path */
+    float       ear[3], ear_up[3];   /* where the renderer hears from, and up, in the camera's listener space (SG_AUDIO_EVENT_EAR) */
+    double      ear_until;
+    float       sp_even, sp_closed;  /* sg_audio_desc.even; how closed the room is (sg_audio_set_closed) */
     uint32_t    sp_local;         /* round robin over the renderer-local indices 64..95 */
 #if SG_AUDIO_OWN_DEVICE
     ma_context  dev_ctx;
@@ -1089,7 +1093,12 @@ static void spatial_make(sg_audio* a, const sg_audio_desc* desc, int synchronous
     if (a->reverb) ma_node_attach_output_bus(&n->base, 1, &a->reverb->base, 0);
     a->snode = n;
     a->doppler = !desc->no_doppler;
+    a->sp_asleep = desc->asleep;
+    a->sp_even = desc->even;
+    a->sp_closed = 1.0f;
 }
+
+void sg_audio_set_closed(sg_audio* a, float closed) { if (a) a->sp_closed = closed < 0.0f ? 0.0f : closed > 1.0f ? 1.0f : closed; }
 
 sg_spatial* sg_audio_spatial(struct sg_audio* a)
 {
@@ -1128,13 +1137,42 @@ static int spatial_index(sg_audio* a, const sg_event* ev, uint32_t* gen3, int* a
 /* the ma_sound of what holds a renderer source now */
 static void spatial_evict(sg_audio* a, int idx);
 
-/* where a spatial voice's position goes: listener-space position units -> head frame metres */
-static float spatial_place(sg_audio* a, int idx, const sound_def* d, float x, float y, float z, float range, float send)
+/* does a positional sound that begins now go into the spatial renderer? */
+static int spatial_on(const sg_audio* a) { return a->spatial && !a->sp_asleep; }
+
+/* listener space (the camera's) -> head frame metres: the camera's own, or the ear's, upright and turned as the camera is */
+static void spatial_head(const sg_audio* a, float x, float y, float z, float out[3])
 {
     const float k = a->unit_size * 0.0254f;
-    const float pos[3] = { x * k, y * k, z * k };
+    out[0] = x * k; out[1] = y * k; out[2] = z * k;
+    if (a->now >= a->ear_until) return;
+    const float* u = a->ear_up;
+    float f[3] = { -u[0] * u[2], -u[1] * u[2], 1.0f - u[2] * u[2] };   /* ahead, laid flat */
+    float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-3f) {   /* it looks straight down (or up): the top of the picture is ahead */
+        f[0] = -u[0] * u[1]; f[1] = 1.0f - u[1] * u[1]; f[2] = -u[2] * u[1];
+        fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+        if (fl < 1e-3f) return;
+    }
+    for (int i = 0; i < 3; i++) f[i] /= fl;
+    const float r[3] = { u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0] };
+    const float d[3] = { x - a->ear[0], y - a->ear[1], z - a->ear[2] };
+    out[0] = k * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]);
+    out[1] = k * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]);
+    out[2] = k * (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]);
+}
+
+/* where a spatial voice's position goes; how loud its distance leaves it is counted from the camera */
+static float spatial_place(sg_audio* a, int idx, const sound_def* d, float x, float y, float z, float range, float send)
+{
+    float pos[3];
+    spatial_head(a, x, y, z, pos);
     const float len = sqrtf(x * x + y * y + z * z);
-    const float g = distance_gain(a, d, len, range);
+    float g = distance_gain(a, d, len, range);
+    if (a->sp_even > 0.0f) {   /* the room answers alike wherever the source is, the direct sound falls: their sum stays */
+        const float far_ = a->sp_closed * sqrtf(pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2]) / a->sp_even;
+        g /= sqrtf(1.0f + far_ * far_);
+    }
     sg_spatial_voice_set(a->spatial, (uint32_t)idx, pos, g, send, a->now);
     return g;
 }
@@ -1143,7 +1181,8 @@ static float spatial_place(sg_audio* a, int idx, const sound_def* d, float x, fl
 static uint32_t spatial_take(sg_audio* a, ma_sound* snd, int idx, uint32_t gen3, int acoustic, float x, float y, float z)
 {
     spatial_evict(a, idx);
-    const float k = a->unit_size * 0.0254f, pos[3] = { x * k, y * k, z * k };
+    float pos[3];
+    spatial_head(a, x, y, z, pos);
     uint32_t serial = sg_spatial_voice_begin_at(a->spatial, (uint32_t)idx, gen3, acoustic, a->doppler, pos);
     ma_sound_set_pan(snd, 0.0f);
     ma_node_attach_output_bus((ma_node*)snd, 0, &a->snode->base, (ma_uint32)idx);
@@ -1221,7 +1260,7 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
     v->flat = flat || d->ui;
     v->base = v->level * gain;
     slot_voice* shaped = voice_of(a, slot);
-    if (a->spatial && ev && !v->flat) {
+    if (spatial_on(a) && ev && !v->flat) {
         /* into the spatial renderer: its level as the game asks, distance and direction are the renderer's */
         uint32_t gen3;
         int acoustic;
@@ -1272,7 +1311,7 @@ static void loop_release(sg_audio* a, slot_voice* v)
 static void loop_follow(sg_audio* a, slot_voice* v, int sound, sound_def* def, int flat, float x, float y, float z,
                         float range, float volume, float pitch, const sg_event* ev, float send)
 {
-    const int spatial = a->spatial && ev && !flat && !def->ui;
+    const int spatial = spatial_on(a) && ev && !flat && !def->ui;
     /* a slot whose loop changes between the renderer and the legacy path, or whose simulated index / generation
        changed, starts its loop afresh */
     if (v->loop_active && spatial != (v->loop_sp >= 0)) loop_release(a, v);
@@ -1964,6 +2003,20 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
         memcpy(&a->listener_fwd[2], &ev->c, 4);
         return;
     }
+    if (ev->type == SG_AUDIO_EVENT_CONTROL) {
+        if (ev->a == 2u || ev->a == 3u) a->sp_asleep = ev->a == 2u;
+        return;
+    }
+    if (ev->type == SG_AUDIO_EVENT_EAR) {
+        const float up = sqrtf(ev->x * ev->x + ev->y * ev->y + ev->z * ev->z);
+        if (up < 1e-6f) return;
+        memcpy(&a->ear[0], &ev->a, 4);
+        memcpy(&a->ear[1], &ev->b, 4);
+        memcpy(&a->ear[2], &ev->c, 4);
+        a->ear_up[0] = ev->x / up; a->ear_up[1] = ev->y / up; a->ear_up[2] = ev->z / up;
+        a->ear_until = a->now + SG_AUDIO_EAR_HOLD;
+        return;
+    }
     uint32_t k = ev->a >> SG_AUDIO_SLOT_SHIFT;
     slot_voice* v = k < a->voice_count ? &a->voices[k] : NULL;
     if (ev->type == SG_AUDIO_EVENT_STOP) {
@@ -2042,7 +2095,7 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
         v->seen = a->now;
         v->idle = 0;
         if (def && a->engine_ok && ev->w > 0) {
-            if (!flat && !a->spatial) { v->off = metres; slot_shape(a, v, (int)k, through, cut, send); }
+            if (!flat && !spatial_on(a)) { v->off = metres; slot_shape(a, v, (int)k, through, cut, send); }
             loop_follow(a, v, sound, def, flat, x, y, z, range, ev->w, pitch, ev, send);
         }
         else loop_stop(a, v, 0.2f);

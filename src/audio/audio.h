@@ -36,6 +36,8 @@ typedef struct sg_audio_desc {
        propagation delay and Doppler, per-band filtering, HRTF, early reflections convolved from the acoustic
        simulation and a late reverb. 0 = the legacy pan + strips + room reverb ("sgpu.audio.acoustics": false). */
     int                acoustics;
+    int                asleep;       /* 1: the spatial renderer begins asleep ("acoustics": { "start": "off" }) */
+    float              even;         /* metres ("acoustics": { "even" }, 0 = off): beyond about this far the direct sound gives way to the room's answer, so the two together stay as loud as the range says */
     int                hrtf;         /* 1 binaural (default), 0 stereo ("acoustics": { "hrtf": false }, SGPU_AUDIO_HRTF) */
     int                no_doppler;   /* 1 = no Doppler shift ("acoustics": { "doppler": false }) */
     float              ir_seconds;   /* early part convolved per source (0 = 0.15 s; "acoustics": { "irSeconds" }) */
@@ -109,6 +111,14 @@ enum {
    A record for a slot that was not shaped of late, or whose one-shot has only just begun, takes hold at once. */
 #define SG_AUDIO_EVENT_SHAPE    6u
 #define SG_AUDIO_EVENT_ROOM     7u
+/* The spatial renderer while it runs (acoustics.h SG_AUDIO_EVENT_ACOUSTIC_CONTROL, 11): a = 2 puts it to sleep (new sounds
+   take the plain path, as with "sgpu.audio.acoustics": false; what sounds in it ends in it), a = 3 wakes it.
+   SG_AUDIO_EVENT_EAR: the spatial renderer hears from here instead of from the camera, upright and turned as the camera is:
+   a, b, c (float bits) = the ear in listener space, x,y,z = the world's up in listener space. It lapses 0.5 s after the last.
+   How loud distance leaves a sound (its range) is counted from the camera all the same, so a mix keeps its balance. */
+#define SG_AUDIO_EVENT_CONTROL 11u
+#define SG_AUDIO_EVENT_EAR     12u
+#define SG_AUDIO_EAR_HOLD      0.5
 /* Written back into positional sound records by the GPU acoustics (src/audio/acoustics*, docs/audio-design.md): bit 28
    set = a bits 20..31 hold the acoustic source index (for voice-slot records it equals the slot), bits 29..31 the low
    three bits of that index's generation (incremented on every reassignment). CHANNEL and FLAT records are never
@@ -211,6 +221,9 @@ void     sg_audio_tune(sg_audio* audio, uint32_t sound, float volume, float pitc
 float    sg_audio_limiter_min_gain(sg_audio* audio);
 /* Files kept decoded in memory (each is decoded once, at create with preload or on its first play). */
 uint32_t sg_audio_cached_files(sg_audio* audio);
+/* How closed the room is that the simulation heard last, 0 (open air: nothing answers) .. 1 (acoustics_module.c; for sg_audio_desc.even) */
+void sg_audio_set_closed(sg_audio* a, float closed);
+
 /* The volume a one-shot of `sound` would get at listener-space x, y, z with `range` (gain x falloff x front/back). */
 float    sg_audio_gain_at(sg_audio* audio, uint32_t sound, float x, float y, float z, float range);
 

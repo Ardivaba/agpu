@@ -2,14 +2,83 @@
 #include "../../src/audio/audio.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+/* One second and a half of the same sounds round the listener (one-shots, a loop that wanders, a voice in a slot, one without a
+   place) into a WAV; mode 0: without acoustics, 1: with them, asleep, 2: awake, 3: awake and put to sleep before anything
+   sounds, 4: awake, with the ear at (0, 0, 60) */
+static unsigned char* mix_of(const char* assets, const char* path, int mode, long* size)
+{
+    const char* sounds[] = { NULL, "sounds/tone.wav" };
+    sg_audio_desc d = { assets, ".", sounds, 2, 2, 1.0f, 1 };
+    d.capture_path = path;
+    d.voices = 8;
+    d.acoustics = mode > 0;
+    d.asleep = mode == 1;
+    d.hrtf = 1;
+    sg_audio* a = NULL;
+    *size = 0;
+    if (sg_audio_create(&d, &a) != SG_OK || !a) return NULL;
+    if (mode == 3) { sg_event off = { SG_AUDIO_EVENT_CONTROL, 2u }; sg_audio_event(a, &off); }
+    const float one = 1.0f;
+    uint32_t pitch;
+    memcpy(&pitch, &one, 4);
+    for (int i = 0; i < 90; i++) {
+        const uint32_t reach = (2000u / 4u) << SG_AUDIO_RANGE_SHIFT;
+        if (mode == 4) {
+            sg_event ear = { SG_AUDIO_EVENT_EAR, 0, 0, 0, 0, 1, 0, 0 };
+            const float ahead = 60.0f;
+            memcpy(&ear.c, &ahead, 4);
+            sg_audio_event(a, &ear);
+        }
+        if (i % 15 == 2) { sg_event e = { SG_EVENT_SOUND, 1, reach | (3u << SG_AUDIO_HIDDEN_SHIFT), pitch, (float)(i - 40) * 3.0f, 0, 80, .6f }; sg_audio_event(a, &e); }
+        if (i == 20) { sg_event e = { SG_EVENT_SOUND, 1, SG_AUDIO_FLAT, pitch, 0, 0, 0, .4f }; sg_audio_event(a, &e); }
+        if (i == 30) { sg_event e = { SG_EVENT_SOUND, 1u | (3u << SG_AUDIO_SLOT_SHIFT), reach | SG_AUDIO_SLOT, pitch, 50, 10, -70, .5f }; sg_audio_event(a, &e); }
+        sg_event l = { SG_AUDIO_EVENT_LOOP, 1u | (2u << SG_AUDIO_SLOT_SHIFT), reach, pitch, 100.0f - 2.0f * (float)i, 0, 120, .3f };
+        sg_audio_event(a, &l);
+        sg_audio_update(a, 1.0 / 60);
+    }
+    sg_audio_destroy(a);
+    FILE* fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    fseek(fp, 0, SEEK_END);
+    *size = ftell(fp);
+    rewind(fp);
+    unsigned char* b = malloc((size_t)*size + 1);
+    if (fread(b, 1, (size_t)*size, fp) != (size_t)*size) *size = 0;
+    fclose(fp);
+    return b;
+}
+
+static void asleep_is_gone(const char* assets, const char* out)
+{
+    unsigned char* b[6];
+    long n[6];
+    char path[600];
+    for (int m = 0; m < 6; m++) {   /* the sixth: the first once more */
+        snprintf(path, sizeof path, "%s.mix%d.wav", out, m);
+        b[m] = mix_of(assets, path, m == 5 ? 0 : m, &n[m]);
+        CHECK(b[m] && n[m] > 1000, "mix %d", m);
+        if (!b[m]) return;
+    }
+#define SAME(x, y) (n[x] == n[y] && !memcmp(b[x], b[y], (size_t)n[x]))
+    CHECK(SAME(0, 5), "the mix is not the same twice");
+    CHECK(SAME(0, 1), "acoustics asleep: not the mix without them");
+    CHECK(SAME(0, 3), "acoustics put to sleep: not the mix without them");
+    CHECK(!SAME(0, 2), "acoustics awake change nothing");
+    CHECK(!SAME(2, 4), "an ear of its own changes nothing");
+#undef SAME
+    for (int m = 0; m < 6; m++) free(b[m]);
+}
+
 int main(int argc, char** argv)
 {
     const char* assets = argc > 1 ? argv[1] : "fixtures";
+    asleep_is_gone(assets, argc > 2 ? argv[2] : "capture_test.wav");
     const char* sounds[] = { NULL, "sounds/loop.sound", "sounds/shot.sound", "sounds/tone.wav", "missing.sound" };
     sg_audio_desc d = { assets, ".", sounds, 5, 2, 20.0f, 1 };
     sg_audio* a = NULL;
