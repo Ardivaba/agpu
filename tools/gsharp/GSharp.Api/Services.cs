@@ -572,6 +572,18 @@ namespace Sandbox.Gpu
 		/// <summary>The quality preset while it plays: 0 low, 1 medium, 2 high, 3 ultra (docs/audio.md); the project's own
 		/// overrides of rays, bounces and so on are replaced by the preset's.</summary>
 		[Glsl( "sgAcousticControl(-1, {0})" )] public static void SetQuality( int quality ) { }
+		/// <summary>
+		/// The simulation while it plays, for a settings menu: false puts it to sleep. Nothing is simulated, it costs nothing,
+		/// and every new sound takes the plain path, exactly as with <c>"sgpu.audio.acoustics": false</c>; true wakes it. Say it
+		/// as often as you like, only a change does something. A game that is to begin without it: <c>"acoustics": { "start": "off" }</c>.
+		/// </summary>
+		[Glsl( "sgAcousticActive({0})" )] public static void SetActive( bool on ) { }
+		/// <summary>
+		/// Where one hears from while the simulation is awake, instead of the camera: for a camera that looks from afar (from
+		/// above, over a shoulder). The ear is upright and turned as the camera is; how loud a sound's range leaves it is still
+		/// counted from the camera, so the mix keeps its balance. Call it every frame: half a second after the last it is the camera again.
+		/// </summary>
+		[Glsl( "sgAcousticEarSbox({0})" )] public static void SetEar( Vector3 position ) { }
 		/// <summary>The simulation is on and not bypassed (a frame or two after <see cref="SetEnabled"/>).</summary>
 		[Glsl( "sgAcousticsOn()" )] public static bool Enabled => false;
 		/// <summary>The quality preset in use (0 low .. 3 ultra).</summary>

@@ -130,6 +130,7 @@ float acBand(vec4 lo, vec4 hi, int b) { return b < 4 ? lo[b] : hi[b - 4]; }
 /* source directivity (energy) towards unit direction w leaving the source */
 float acDirectivity(uint s, vec3 w)
 {
+    if (s == AC_LISTENER) return 1.0;   /* (its params hold where it was, not a pattern: read as one, an ear at y 1.6, z 8 had echoes 400 times too strong) */
     vec4 p = sources[s].params;
     if (p.y <= 0.0) return 1.0;
     vec3 fwd = acRotate(sources[s].orient, vec3(0.0, 0.0, -1.0));

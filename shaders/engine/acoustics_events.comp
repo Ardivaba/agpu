@@ -9,7 +9,7 @@
 
 layout(local_size_x = 1) in;
 
-const uint EV_SOUND = 1u, EV_LOOP = 4u, EV_STOP = 5u, EV_SHAPE = 6u, EV_MAT = 8u, EV_SRC = 9u, EV_ORIENT = 10u;
+const uint EV_SOUND = 1u, EV_LOOP = 4u, EV_STOP = 5u, EV_SHAPE = 6u, EV_MAT = 8u, EV_SRC = 9u, EV_ORIENT = 10u, EV_EAR = 12u;
 const uint F_FLAT = 1u, F_WORLD = 2u, F_SLOT = 4u, F_CHANNEL = 8u, F_ACOUSTIC = 1u << 28;
 
 vec3 toWorld(vec3 l)
@@ -84,14 +84,20 @@ void main()
             sources[a].params.y = float((b >> 16) & 0xFFu) / 255.0;
             sources[a].params.z = max(float(b >> 24) / 16.0, 0.0625);
             sources[a].state.x = (sources[a].state.x & ~0xFF02u) | (b & 0xFF00u) | ((b & 1u) == 0u ? 2u : 0u);   /* priority in bits 8..15 */
+        } else if (type == EV_EAR) {
+            /* the game's own ear, kept beside the one-shot ring: heard from there, upright, turned as the camera is */
+            sources[AC_SLOTS].pos = vec4(toWorld(uintBitsToFloat(uvec3(a, b, e.head.w))), 1.0);
+            sources[AC_SLOTS].state.z = floatBitsToUint(pc.time);
         } else if (type == EV_ORIENT) {
             if (a >= AC_MAX_SOURCES) continue;
             /* s&box quaternion -> engine: (x, y, z, w) -> (-y, z, -x, w) */
             vec4 q = vec4(-e.data.y, e.data.z, -e.data.x, e.data.w);
             sources[a].orient = dot(q, q) > 1e-12 ? normalize(q) : vec4(0.0, 0.0, 0.0, 1.0);
         } else if (type == EV_MAT) {
-            for (uint k = 0u; k < pc.instCap; k++)
-                if (instances[k].entityId == a) { instMatGpu[k] = b > 0xFFFEu ? AC_MAT_NONE : b; break; }
+            /* its slot + 1 stands in c (one thread through 20000 instances took 3 ms a record) */
+            uint k = e.head.w - 1u;
+            if (k >= pc.instCap || instances[k].entityId != a) for (k = 0u; k < pc.instCap; k++) if (instances[k].entityId == a) break;
+            if (k < pc.instCap) instMatGpu[k] = b > 0xFFFEu ? AC_MAT_NONE : b;
         }
     }
     /* the listener: the game camera */
@@ -99,6 +105,14 @@ void main()
     l.params.xyz = l.pos.xyz;   /* previous position (velocity on the CPU) */
     l.pos = vec4(camPosition.xyz, 0.0);
     l.orient = camRotation;
+    AcSource ear = sources[AC_SLOTS];
+    if (ear.pos.w > 0.5 && pc.time - uintBitsToFloat(ear.state.z) < 0.5) {   /* audio.h SG_AUDIO_EAR_HOLD */
+        l.pos.xyz = ear.pos.xyz;
+        vec3 f = acRotate(camRotation, vec3(0.0, 0.0, -1.0));
+        if (dot(f.xz, f.xz) < 1e-6) f = acRotate(camRotation, vec3(0.0, 1.0, 0.0));   /* straight down: the top of the picture */
+        float half_ = 0.5 * atan(-f.x, -f.z);
+        l.orient = vec4(0.0, sin(half_), 0.0, cos(half_));
+    }
     l.state.x = 1u;
     l.state.z = floatBitsToUint(pc.time);
     sources[AC_LISTENER] = l;
