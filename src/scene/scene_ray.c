@@ -202,17 +202,22 @@ static bool table_upload(sg_scene* s, VkCommandBuffer cmd, sg_buffer* b, const v
     return true;
 }
 
-static uint64_t mix64(uint64_t h, uint64_t v) { return sg_hash64(&v, sizeof v, h); }
-/* has a table changed since the last frame? Eight bytes at a time (sg_hash64 takes one), never kept on disk. Each step is
-   reversible, so tables that differ in one word never give the same */
+/* one number into a signature. Every render makes one for every mesh and each of its submeshes, so it is a step and not a
+   whole sg_hash64 with its call and its closing rounds. Compared with what this run kept, never kept on disk. Each step is
+   reversible: what differs in one number never gives the same */
+static inline uint64_t mix64(uint64_t h, uint64_t v)
+{
+    h = (h ^ v) * 0x9E3779B97F4A7C15ull;
+    return h ^ h >> 32;
+}
+/* has a table changed since the last frame? The same steps */
 static uint64_t table_hash(const void* data, size_t bytes, uint64_t h)
 {
     const uint8_t* p = data;
     for (; bytes >= 8; p += 8, bytes -= 8) {
         uint64_t v;
         memcpy(&v, p, 8);
-        h = (h ^ v) * 0x9E3779B97F4A7C15ull;
-        h ^= h >> 32;
+        h = mix64(h, v);
     }
     return bytes ? sg_hash64(p, bytes, h) : h;
 }

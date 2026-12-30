@@ -20,12 +20,18 @@ typedef struct node {
     sg_sched_res dep_a, dep_b;
 } node;
 
+/* what a node touches at a glance: a bit for each (kind, root) it touches at all, and one for each it writes. Two nodes
+   without a common bit of a write on one side and anything on the other have no conflict; with one they may have. */
+typedef struct marks { uint64_t any[4], write[4], all; } marks;   /* all: opaque, in conflict with every other node, even one that touches nothing */
+
 struct sg_sched {
     sg_game* game;
     VkCommandBuffer cmd;
     bool open;
     node* nodes; uint32_t count, cap;
     sg_sched_res* res; uint32_t res_count, res_cap;
+    sg_sched_res* half; uint32_t half_cap;   /* sorting scratch */
+    marks* mark;                /* each node's, in an array of their own: every node looks at all before it */
     uint32_t* order;            /* emission scratch */
     uint32_t* level;            /* flush scratch: each node's level, close together (every node looks at all before it) */
     uint64_t seen[64];          /* SGPU_SCHED_TRACE: batch shapes already logged */
@@ -67,6 +73,8 @@ void sg_sched_destroy(sg_sched* s)
     if (!s) return;
     free(s->nodes);
     free(s->res);
+    free(s->half);
+    free(s->mark);
     free(s->order);
     free(s->level);
     free(s);
@@ -106,14 +114,55 @@ void sg_sched_begin(sg_sched* s, sg_game* game, VkCommandBuffer cmd)
     s->res_count = 0;
 }
 
-static int cmp_res(const void* a, const void* b)
+static inline bool before(const sg_sched_res* x, const sg_sched_res* y)
 {
-    const sg_sched_res* x = a, *y = b;
-    if (x->kind != y->kind) return x->kind < y->kind ? -1 : 1;
-    if (x->root != y->root) return x->root < y->root ? -1 : 1;
-    if (x->l1 != y->l1) return x->l1 < y->l1 ? -1 : 1;
-    if (x->l2 != y->l2) return x->l2 < y->l2 ? -1 : 1;
-    return 0;
+    if (x->kind != y->kind) return x->kind < y->kind;
+    if (x->root != y->root) return x->root < y->root;
+    if (x->l1 != y->l1) return x->l1 < y->l1;
+    return x->l2 < y->l2;
+}
+
+/* sorted by (kind, root, l1, l2), equal ones in the order they came: short runs by insertion, then merged. (Not qsort:
+   every dispatch of every frame comes through here, and its calls for each comparison were a sixth of the frame.) */
+static void sort_res(sg_sched_res* a, uint32_t n, sg_sched_res* half)
+{
+    enum { RUN = 12 };
+    for (uint32_t lo = 0; lo < n; lo += RUN) {
+        uint32_t hi = lo + RUN < n ? lo + RUN : n;
+        for (uint32_t i = lo + 1; i < hi; i++) {
+            if (!before(&a[i], &a[i - 1])) continue;
+            sg_sched_res x = a[i];
+            uint32_t k = i;
+            do { a[k] = a[k - 1]; k--; } while (k > lo && before(&x, &a[k - 1]));
+            a[k] = x;
+        }
+    }
+    for (uint32_t w = RUN; w < n; w *= 2)
+        for (uint32_t lo = 0; lo + w < n; lo += 2 * w) {
+            uint32_t mid = lo + w, hi = mid + w < n ? mid + w : n;
+            if (!before(&a[mid], &a[mid - 1])) continue;   /* in order already */
+            memcpy(half, a + lo, w * sizeof *a);
+            uint32_t i = 0, j = mid, k = lo;
+            while (i < w && j < hi) a[k++] = before(&a[j], &half[i]) ? a[j++] : half[i++];
+            while (i < w) a[k++] = half[i++];
+        }
+}
+
+static void mark_res(marks* m, const sg_sched_res* a, uint32_t n)
+{
+    memset(m, 0, sizeof *m);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t h = (a[i].root * 2654435761u ^ a[i].kind * 0x9E3779u) * 2246822519u >> 24;
+        m->any[h >> 6] |= 1ull << (h & 63);
+        if (a[i].flags & SG_ACC_WRITE) m->write[h >> 6] |= 1ull << (h & 63);
+    }
+}
+
+static inline bool may_conflict(const marks* a, const marks* b)
+{
+    uint64_t x = a->all | b->all;
+    for (int i = 0; i < 4; i++) x |= (a->write[i] & b->any[i]) | (a->any[i] & b->write[i]);
+    return x != 0;
 }
 
 void sg_sched_add(sg_sched* s, sg_sched_record_fn record, void* user, const void* payload, uint32_t payload_bytes,
@@ -135,16 +184,22 @@ void sg_sched_add(sg_sched* s, sg_sched_record_fn record, void* user, const void
         node* p = realloc(s->nodes, cap * sizeof *p);
         uint32_t* o = realloc(s->order, cap * sizeof *o);
         uint32_t* l = realloc(s->level, cap * sizeof *l);
+        marks* m = realloc(s->mark, cap * sizeof *m);
         if (p) s->nodes = p;
         if (o) s->order = o;
         if (l) s->level = l;
-        if (p && o && l) s->cap = cap; else fail = true;
+        if (m) s->mark = m;
+        if (p && o && l && m) s->cap = cap; else fail = true;
     }
     if (!fail && s->res_count + res_count > s->res_cap) {
         uint32_t cap = s->res_cap ? s->res_cap : 256;
         while (cap < s->res_count + res_count) cap *= 2;
         sg_sched_res* p = realloc(s->res, cap * sizeof *p);
         if (p) { s->res = p; s->res_cap = cap; } else fail = true;
+    }
+    if (!fail && res_count > s->half_cap) {
+        sg_sched_res* p = realloc(s->half, res_count * sizeof *p);
+        if (p) { s->half = p; s->half_cap = res_count; } else fail = true;
     }
     if (fail) {
         /* out of memory: keep correctness, record everything so far and this node in order */
@@ -166,7 +221,9 @@ void sg_sched_add(sg_sched* s, sg_sched_record_fn record, void* user, const void
     n->res0 = s->res_count;
     n->res_count = res_count;
     if (res_count) memcpy(s->res + s->res_count, res, res_count * sizeof *res);
-    qsort(s->res + n->res0, res_count, sizeof *res, cmp_res);
+    sort_res(s->res + n->res0, res_count, s->half);
+    mark_res(&s->mark[s->count - 1], s->res + n->res0, res_count);
+    s->mark[s->count - 1].all = opaque;
     s->res_count += res_count;
 }
 
@@ -221,7 +278,7 @@ void sg_sched_flush(sg_sched* s)
         else
             for (uint32_t j = i; j-- > 0;) {
                 sg_sched_res x, y;
-                if (s->level[j] + 1 > level && conflict(s, &s->nodes[j], a, &x, &y)) { level = s->level[j] + 1; a->dep = j; a->dep_a = x; a->dep_b = y; }
+                if (s->level[j] + 1 > level && may_conflict(&s->mark[j], &s->mark[i]) && conflict(s, &s->nodes[j], a, &x, &y)) { level = s->level[j] + 1; a->dep = j; a->dep_a = x; a->dep_b = y; }
             }
         a->level = s->level[i] = level;
         if (level + 1 > levels) levels = level + 1;
