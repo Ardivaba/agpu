@@ -357,6 +357,11 @@ typedef struct comp_state {
     sg_sched*     sched;
     bool          sched_dirty;
     uint32_t      sh_msg[3];
+    uint32_t*     sh_own;            /* every name hash that is a component's block, open addressing (0 = free); NULL: walk the types */
+    uint32_t      sh_own_mask;
+    bool          sh_own_zero;       /* 0 itself is one of them */
+    const struct comp_rt* sh_own_types;   /* the types it was made from */
+    uint32_t      sh_own_count;
     uint32_t      sh_instances, sh_slot, sh_frame_user;
     uint32_t      sched_window;      /* resolving a Prelude kernel: its type's frame invariants window + 1 (0 = none) */   /* "sg_instances" (the scene's per-entity records), "_sgSlot" */
     uint8_t*      share;             /* [type][type]: the two types have an instance on one GameObject */
@@ -2533,7 +2538,7 @@ static void sched_hash_type(comp_rt* rt)
     }
 }
 
-static bool sched_comp_block(comp_state* st, uint32_t root)
+static bool sched_comp_walk(const comp_state* st, uint32_t root)
 {
     if (root == st->sh_msg[0] || root == st->sh_msg[1] || root == st->sh_msg[2]) return true;
     for (uint32_t t = 0; t < st->type_count; t++) {
@@ -2541,6 +2546,45 @@ static bool sched_comp_block(comp_state* st, uint32_t root)
         if (root == rt->sh_buf || root == rt->sh_lbuf) return true;
         for (uint32_t k = 0; k < rt->f.field_count && k < COMP_MAX_FIELDS; k++) if (rt->sh_bfield[k] == root) return true;
     }
+    return false;
+}
+
+static void sched_own_add(comp_state* st, uint32_t hash)
+{
+    if (!hash) { st->sh_own_zero = true; return; }
+    uint32_t i = hash & st->sh_own_mask;
+    while (st->sh_own[i] && st->sh_own[i] != hash) i = (i + 1) & st->sh_own_mask;
+    st->sh_own[i] = hash;
+}
+
+/* the same answer as sched_comp_walk without the walk. It is asked for every access of every dispatch, several times a
+   frame: with 131 types the walk took more than half of the main thread's time */
+static void sched_own_make(comp_state* st)
+{
+    uint32_t most = 3, size = 64;
+    for (uint32_t t = 0; t < st->type_count; t++) most += 2 + st->types[t].f.field_count;
+    while (size < most * 2) size *= 2;
+    free(st->sh_own);
+    st->sh_own = calloc(size, sizeof *st->sh_own);
+    st->sh_own_mask = size - 1;
+    st->sh_own_zero = false;
+    st->sh_own_types = st->types;
+    st->sh_own_count = st->type_count;
+    if (!st->sh_own) return;
+    for (int i = 0; i < 3; i++) sched_own_add(st, st->sh_msg[i]);
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        const comp_rt* rt = &st->types[t];
+        sched_own_add(st, rt->sh_buf);
+        sched_own_add(st, rt->sh_lbuf);
+        for (uint32_t k = 0; k < rt->f.field_count && k < COMP_MAX_FIELDS; k++) sched_own_add(st, rt->sh_bfield[k]);
+    }
+}
+
+static bool sched_comp_block(const comp_state* st, uint32_t root)
+{
+    if (!st->sh_own || st->sh_own_types != st->types || st->sh_own_count != st->type_count) return sched_comp_walk(st, root);
+    if (!root) return st->sh_own_zero;
+    for (uint32_t i = root & st->sh_own_mask; st->sh_own[i]; i = (i + 1) & st->sh_own_mask) if (st->sh_own[i] == root) return true;
     return false;
 }
 
@@ -2606,6 +2650,7 @@ static void sched_prepare(comp_state* st)
             st->share[a * st->share_n + b] = st->share[b * st->share_n + a] = shared;
         }
     for (uint32_t t = 0; t < st->type_count; t++) { sched_hash_type(&st->types[t]); st->types[t].tex_dynamic = st->types[t].tex_n > COMP_SCHED_TEX_FIELDS; }
+    sched_own_make(st);
     for (uint32_t t = 0; t < st->type_count; t++) {
         const comp_rt* w = &st->types[t];
         const sg_pipeline* ps[COMP_EV_COUNT + COMP_MAX_KERNELS];
@@ -5838,6 +5883,7 @@ static void comp_destroy(sg_game* game, void* state)
     sg_sched_destroy(st->sched);
     st->sched = NULL;
     free(st->share);
+    free(st->sh_own);
     st->share = NULL;
     sg_pipeline_destroy(st->ctx, &st->copy_pipe);
     sg_buffer_destroy(st->ctx, &st->gate);
