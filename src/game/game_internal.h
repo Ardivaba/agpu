@@ -195,6 +195,7 @@ struct sg_game {
     uint32_t         step_ticks;
     uint64_t         rewind_from;     /* sg_game_rewind in begin_frame: the tick the frame re-simulates up to (0 = none) */
     bool             rewinding;
+    bool             broken;           /* sg_game_broken */
     uint32_t         resim_limit;     /* sg_game_set_resim_limit: re-simulated ticks this frame at most (0 = all) */
     bool             resimulating;    /* the ticks being recorded re-simulate (sg_game_resimulating) */
     uint64_t         ticks_dropped;   /* backlog dropped by the tickBacklog guard (sg_game_update) */

@@ -5382,6 +5382,7 @@ static void pending_scan_job(const pipe_job* j, void* user)
 
 /* every frame while a progressive load runs (comp_update / comp_begin_frame, between frames): the types whose programs
    all exist go live; when every pipeline is done the load ends */
+static const char* first_error(const char* diag);
 static void pending_poll(comp_state* st)
 {
     comp_pending* p = st->pending;
@@ -5456,6 +5457,8 @@ static void pending_poll(comp_state* st)
         j->st = st;
         j->t0 = sg_time_seconds();
         j->r = load_types(st, sg_game_st_project(st->game), &j->types, &j->count, j->link, &j->draws, &j->diag, &j->groups);
+        /* (the whole new set takes it back: reload_finish) */
+        sg_game_set_broken(st->game, j->r == SG_OK ? "some programs couldn't be made at the first try" : j->diag.data ? first_error(j->diag.data) : sg_last_error());
         reload_finish(st, j);
     }
 }
@@ -6624,6 +6627,7 @@ static void reload_finish(comp_state* st, reload_job* j)
         free(j);
         return;
     }
+    sg_game_set_broken(st->game, NULL);   /* a whole new set: whatever was missing is there */
     reload_apply(st, j->types, j->count, j->link, &j->draws, &j->groups, &j->diag, j->t0);
     free(j);
 }
@@ -7411,7 +7415,12 @@ static char* dump_json(sg_game* game, const char* only, bool buffers)
         if (!rt->count) continue;
         if (only && strcmp(rt->f.name, only) != 0) continue;
         uint8_t* data = malloc((size_t)rt->count * rt->f.struct_size);
-        if (!data || sg_immediate_download(st->ctx, &rt->buf, 0, data, (VkDeviceSize)rt->count * rt->f.struct_size) != SG_OK) { free(data); continue; }
+        if (!data || sg_immediate_download(st->ctx, &rt->buf, 0, data, (VkDeviceSize)rt->count * rt->f.struct_size) != SG_OK) {
+            /* (never without a word: a dump that lacks a component looks like a game that lacks it) */
+            sg_log(st->ctx, SG_LOG_ERROR, "components: %s can't be read, it is left out: %s", rt->f.name, data ? sg_last_error() : "out of memory");
+            free(data);
+            continue;
+        }
         uint8_t* ldata = NULL;
         if (rt->f.local_size && rt->lbuf.buffer) {
             ldata = malloc((size_t)rt->count * rt->f.local_size);

@@ -456,6 +456,9 @@ own silence, and a client the host already dropped is told at once and rejoins.
   what the player wants. A game that broke off while others were in it is open again at the next start, so they find their way back.
 * A join the player asks for in such a start is given up after 20 seconds (`sg_net_set_join_wait`), or after four when the host turns it away: `State` is `Failed` until something
   new is begun, and `FailReason` says why.
+* `"sgpu": { "require": "components" }`: a finished game that is nothing without its own code. When its components don't start, or a program
+  of theirs can't be made (twice), the player says so in a window and ends (headless: exit code 2); without this line it goes on with an
+  empty world, so that a mended file starts it (`sg_game_broken`, test `tests/required`).
 * `"sgpu": { "splash": "game" }`: the small window "Loading" stays over the game's until the game sends event 1119 (it shows something itself), with how many programs are ready.
 
 ### Files for the others

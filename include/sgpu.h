@@ -184,6 +184,10 @@ SG_API sg_result sg_game_reload(sg_game* game);
 SG_API sg_result sg_game_reset(sg_game* game);   /* clears all state, iFrame = iTick = 0 */
 /* Compiler/runtime diagnostics of the last load/reload ("file:line: message" lines). Valid until next call. */
 SG_API const char* sg_game_diagnostics(sg_game* game);
+/* 1 while the game runs without its own code, or without some of it: its components didn't start, or a program of theirs couldn't
+   be made after the first load. (A game being written goes on like that, so that a mended file starts it; a player of a finished
+   one stands in an empty world: "sgpu": { "require": "components" } makes the player say so and end.) */
+SG_API int32_t   sg_game_broken(sg_game* game);
 
 SG_API void      sg_game_set_paused(sg_game* game, int32_t paused);
 /* How fast game time runs: 1 as the clock, 0 holds time, ticks and Time.Delta still while frames (and the interface)

@@ -364,6 +364,14 @@ static void splash_close(void)
 }
 
 /* once a frame while it stays: may it go? shown: the game has said that it shows something */
+/* What a player can do about it stands first; what it was, for whoever they ask, below. */
+static void said_broken(const char* what)
+{
+    char text[2400];
+    snprintf(text, sizeof text, "The game couldn't start all of its parts, so it would not work.\n\nPlease start it once more. If this comes again, send this text to whoever made the game:\n\n%.1900s", what ? what : "");
+    MessageBoxA(NULL, text, "The game didn't start", MB_ICONERROR | MB_SETFOREGROUND);
+}
+
 static void splash_frame(sg_game* game, bool shown)
 {
     if (!g_splash_stays) return;
@@ -1407,6 +1415,11 @@ load:
     else splash_close();
     a->soft_wanted = getenv("SGPU_SOFT_CURSOR") != NULL;
     if (a->game && a->soft_wanted && o->headless) sg_input_set_soft_cursor(a->game, 1);   /* tests: the drawn pointer without a window */
+    /* "sgpu": { "require": "components" }: without its own code this game is an empty world, so it doesn't start then */
+    char require[64] = "";
+    if (r == SG_OK) sg_game_project_value(a->game, "sgpu.require", require, sizeof require);
+    const bool requires_code = !strcmp(require, "components");
+    if (requires_code && sg_game_broken(a->game)) r = SG_ERROR_COMPILE;
     if (r != SG_OK && sh_load_failed()) {                       /* what a host gave doesn't start here: the version before */
         sg_game_destroy(a->game);
         a->game = NULL;
@@ -1416,7 +1429,7 @@ load:
     if (r != SG_OK) {
         const char* d = a->game ? sg_game_diagnostics(a->game) : "";
         outf(1, "sgpu: couldn't load %s (%d)\n%s\n", o->project, r, d && d[0] ? d : sg_last_error());
-        if (!o->headless) MessageBoxA(NULL, d && d[0] ? d : sg_last_error(), "A&GPU: the game didn't load", MB_ICONERROR);
+        if (!o->headless) said_broken(d && d[0] ? d : sg_last_error());
         sg_game_destroy(a->game);
         sg_context_destroy(a->ctx);
         return 2;
@@ -1809,6 +1822,11 @@ load:
             { sg_net_info i = { .size = sizeof i }; sv_hosting(sg_net_get_info(a->game, &i) == SG_OK && i.role == 1); }
             mt_frame(a->game);
             splash_frame(a->game, shown);
+            if (requires_code && sg_game_broken(a->game)) {   /* a program couldn't be made after all, and not at the second try either */
+                splash_close();
+                said_broken(sg_game_diagnostics(a->game));
+                break;
+            }
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }

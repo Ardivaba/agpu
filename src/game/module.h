@@ -243,6 +243,8 @@ uint32_t     sg_game_external_binds(sg_game* game, VkCommandBuffer cmd, sg_buffe
 const struct st_project* sg_game_st_project(sg_game* game);
 /* a first load still creating programs (the passes read it as iLoadDone / iLoadTotal); 0, 0 when it is over */
 void sg_game_set_load_progress(sg_game* game, uint32_t done, uint32_t total);
+/* the components are not, or not all, there (why: added to sg_game_diagnostics; NULL: they are again) */
+void sg_game_set_broken(sg_game* game, const char* why);
 /* All modules' GLSL for a project (malloc'd) and the binding table of every pass pipeline (see program.c). */
 char*        game_module_glsl(const cJSON* project);
 /* What project passes get: game_module_glsl plus every module's glsl_dir(project, project_dir). */

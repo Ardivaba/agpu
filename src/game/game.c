@@ -49,6 +49,7 @@ static void create_modules(sg_game* g)
     const sg_module* list[SG_MAX_MODULES];
     uint32_t n = sg_module_list(list, SG_MAX_MODULES);
     g->module_count = 0;
+    g->broken = false;
     for (uint32_t i = 0; i < n; i++) {
         module_inst* m = &g->modules[g->module_count];
         m->m = list[i];
@@ -61,6 +62,7 @@ static void create_modules(sg_game* g)
                 sg_str_appendf(&g->diagnostics, "%s:0: error: module %s: %s\n", g->prog->proj->path,
                                list[i]->name ? list[i]->name : "?", sg_last_error());
                 m->state = NULL;
+                if (list[i]->name && !strcmp(list[i]->name, "components")) g->broken = true;
             }
         }
         g->module_count++;
@@ -289,6 +291,15 @@ SG_API sg_result sg_game_reset(sg_game* g)
     for (int i = 0; i < ST_MAX_BUFFERS; i++) { g->buffers[i].needs_clear = true; g->buffers[i].front = 0; }
     for (uint32_t i = 0; i < g->module_count; i++) g->modules[i].reset_pending = true;
     return SG_OK;
+}
+
+SG_API int32_t sg_game_broken(sg_game* g) { return g && g->broken ? 1 : 0; }
+
+void sg_game_set_broken(sg_game* g, const char* why)
+{
+    if (!g) return;
+    g->broken = why != NULL;
+    if (why) sg_str_appendf(&g->diagnostics, "error: components: %s\n", why);
 }
 
 SG_API const char* sg_game_diagnostics(sg_game* g)
