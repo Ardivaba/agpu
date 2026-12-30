@@ -268,7 +268,7 @@ bool sr_toggle(void)
 {
     if (!R.game || !R.sounds) return false;
     if (R.open) { close_room(true); return true; }
-    if (GetFileAttributesW(R.script) == INVALID_FILE_ATTRIBUTES) { tell(L"The sound room (F10) is only there when the game runs from its own folder, with the engine beside it."); return true; }
+    if (GetFileAttributesW(R.script) == INVALID_FILE_ATTRIBUTES) { tell(L"The sound room, the workshop for new sounds, needs the engine's folder beside the game. F10 itself works everywhere."); return true; }
     if (!R.process && !start_server()) return true;
     R.open = true;
     sg_input_focus_lost(R.game);
