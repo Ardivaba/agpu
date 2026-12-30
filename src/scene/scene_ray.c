@@ -203,6 +203,19 @@ static bool table_upload(sg_scene* s, VkCommandBuffer cmd, sg_buffer* b, const v
 }
 
 static uint64_t mix64(uint64_t h, uint64_t v) { return sg_hash64(&v, sizeof v, h); }
+/* has a table changed since the last frame? Eight bytes at a time (sg_hash64 takes one), never kept on disk. Each step is
+   reversible, so tables that differ in one word never give the same */
+static uint64_t table_hash(const void* data, size_t bytes, uint64_t h)
+{
+    const uint8_t* p = data;
+    for (; bytes >= 8; p += 8, bytes -= 8) {
+        uint64_t v;
+        memcpy(&v, p, 8);
+        h = (h ^ v) * 0x9E3779B97F4A7C15ull;
+        h ^= h >> 32;
+    }
+    return bytes ? sg_hash64(p, bytes, h) : h;
+}
 
 /* where a mesh's traced geometry lives: the scene's buffers (ordinary meshes, a virtual mesh's retained fallback), or a
    proxy upload of a virtual mesh's CPU source. false = nothing to trace. */
@@ -547,7 +560,7 @@ record:
     r->mesh_count = total;
     r->mesh_cpu_count = total;
     /* tables: always compared content (cheap per mesh, nothing per instance) */
-    uint64_t gh = sg_hash64(r->geom_cpu, (size_t)r->geom_cpu_count * sizeof *r->geom_cpu, 7), bh = sg_hash64(r->blas_cpu, (size_t)n * 8u, 9);
+    uint64_t gh = table_hash(r->geom_cpu, (size_t)r->geom_cpu_count * sizeof *r->geom_cpu, 7), bh = table_hash(r->blas_cpu, (size_t)n * 8u, 9);
     bool gchanged = changed || gh != r->geom_hash, bchanged = changed || bh != r->blas_hash;
     r->geom_hash = gh; r->blas_hash = bh;
     if (!table_upload(s, cmd, &r->meshes_gpu, r->mesh_cpu, (VkDeviceSize)total * sizeof *r->mesh_cpu, changed)) return false;
@@ -570,7 +583,7 @@ static bool update_overrides(sg_scene* s, struct scene_ray* r, VkCommandBuffer c
         uint32_t* o = &r->over_cpu[d->slot * 4u];
         o[0] = (uint32_t)d->address; o[1] = (uint32_t)(d->address >> 32); o[2] = s->mesh_count + k; o[3] = 2u;   /* world space */
     }
-    uint64_t h = sg_hash64(r->over_cpu, (size_t)slots * 16u, slots);
+    uint64_t h = table_hash(r->over_cpu, (size_t)slots * 16u, slots);
     bool changed = h != r->over_hash || slots != r->over_slots;
     r->over_hash = h;
     r->over_slots = slots;
