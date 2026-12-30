@@ -27,6 +27,7 @@ struct sg_sched {
     node* nodes; uint32_t count, cap;
     sg_sched_res* res; uint32_t res_count, res_cap;
     uint32_t* order;            /* emission scratch */
+    uint32_t* level;            /* flush scratch: each node's level, close together (every node looks at all before it) */
     uint64_t seen[64];          /* SGPU_SCHED_TRACE: batch shapes already logged */
     uint32_t seen_count;
     sg_sched_name_fn namer;
@@ -67,6 +68,7 @@ void sg_sched_destroy(sg_sched* s)
     free(s->nodes);
     free(s->res);
     free(s->order);
+    free(s->level);
     free(s);
 }
 
@@ -132,9 +134,11 @@ void sg_sched_add(sg_sched* s, sg_sched_record_fn record, void* user, const void
         uint32_t cap = s->cap ? s->cap * 2 : 64;
         node* p = realloc(s->nodes, cap * sizeof *p);
         uint32_t* o = realloc(s->order, cap * sizeof *o);
+        uint32_t* l = realloc(s->level, cap * sizeof *l);
         if (p) s->nodes = p;
         if (o) s->order = o;
-        if (p && o) s->cap = cap; else fail = true;
+        if (l) s->level = l;
+        if (p && o && l) s->cap = cap; else fail = true;
     }
     if (!fail && s->res_count + res_count > s->res_cap) {
         uint32_t cap = s->res_cap ? s->res_cap : 256;
@@ -216,17 +220,16 @@ void sg_sched_flush(sg_sched* s)
         if (!g_enabled) level = i;
         else
             for (uint32_t j = i; j-- > 0;) {
-                node* b = &s->nodes[j];
                 sg_sched_res x, y;
-                if (b->level + 1 > level && conflict(s, b, a, &x, &y)) { level = b->level + 1; a->dep = j; a->dep_a = x; a->dep_b = y; }
+                if (s->level[j] + 1 > level && conflict(s, &s->nodes[j], a, &x, &y)) { level = s->level[j] + 1; a->dep = j; a->dep_a = x; a->dep_b = y; }
             }
-        a->level = level;
+        a->level = s->level[i] = level;
         if (level + 1 > levels) levels = level + 1;
     }
     /* counting sort by level, program order inside a level */
     uint32_t k = 0;
     for (uint32_t l = 0; l < levels; l++)
-        for (uint32_t i = 0; i < n; i++) if (s->nodes[i].level == l) s->order[k++] = i;
+        for (uint32_t i = 0; i < n; i++) if (s->level[i] == l) s->order[k++] = i;
     uint32_t prev = 0;
     for (uint32_t i = 0; i < n; i++) {
         const node* a = &s->nodes[s->order[i]];
