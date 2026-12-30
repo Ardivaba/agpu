@@ -252,11 +252,26 @@ static bool conflict(const sg_sched* s, const node* a, const node* b, sg_sched_r
         }
         /* the runs of this (kind, root) on both sides */
         const sg_sched_res* xr = x, *yr = y;
-        while (xr < xe && xr->kind == x->kind && xr->root == x->root) xr++;
-        while (yr < ye && yr->kind == y->kind && yr->root == y->root) yr++;
-        for (const sg_sched_res* p = x; p < xr; p++)
-            for (const sg_sched_res* q = y; q < yr; q++)
-                if (overlap(s, p, q)) { *why_a = *p; *why_b = *q; return true; }
+        uint8_t xf = 0, yf = 0;
+        while (xr < xe && xr->kind == x->kind && xr->root == x->root) xf |= xr++->flags;
+        while (yr < ye && yr->kind == y->kind && yr->root == y->root) yf |= yr++->flags;
+        if ((xf | yf) & SG_ACC_WRITE) {
+            /* both runs are sorted by l1, and two parts overlap only when they are the same one or either is all (0, at the
+               front): each of x is held against y's 0s and against its own l1, not against every other */
+            const sg_sched_res* all = y, *same;
+            while (all < yr && !all->l1) all++;
+            same = all;
+            for (const sg_sched_res* p = x; p < xr; p++) {
+                if (!((p->flags | yf) & SG_ACC_WRITE)) continue;
+                const sg_sched_res* end = p->l1 ? all : yr;
+                for (const sg_sched_res* q = y; q < end; q++)
+                    if (overlap(s, p, q)) { *why_a = *p; *why_b = *q; return true; }
+                if (!p->l1) continue;
+                while (same < yr && same->l1 < p->l1) same++;
+                for (const sg_sched_res* q = same; q < yr && q->l1 == p->l1; q++)
+                    if (overlap(s, p, q)) { *why_a = *p; *why_b = *q; return true; }
+            }
+        }
         x = xr;
         y = yr;
     }

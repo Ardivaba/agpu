@@ -106,6 +106,8 @@ typedef struct rbm {
     uint64_t     st_checks, st_mismatch;
     rbm_io       cio[RBM_IO_SLOTS];  /* host: corrections (ring slots) being read back */
     rbm_io       cup[RBM_IO_SLOTS];
+    uint8_t*     block;              /* a tick's rows while they are made: the upload buffer is slow to read (often write-combined), and their hash reads all of them */
+    size_t       block_cap;
     uint64_t*    block_sum;          /* this frame's blocks' hashes: a tick whose rows equal what the images hold copies nothing */
     uint64_t     img_sum[2];         /* the block each tick image (variants 1, 2) holds now (0 = unknown) */  /* client: staging for corrections' ring slots (never waited for) */
     /* desync diagnosis: this machine's saved tick (read back) next to the host's correction of the same tick */
@@ -1047,7 +1049,7 @@ static void rbm_destroy(sg_game* game, void* state)
     io_destroy(s, s->cio);
     io_destroy(s, s->cup);
     io_destroy(s, s->up);
-    free(s->slot_tick); free(s->sec); free(s->corr); free(s->local_override); free(s->trace_last); free(s->block_sum);
+    free(s->slot_tick); free(s->sec); free(s->corr); free(s->local_override); free(s->trace_last); free(s->block_sum); free(s->block);
     free(s);
 }
 
@@ -1255,7 +1257,12 @@ rewind_done:
        game's own upload just rewrote them with this machine's seat alone, and Network.PlayerCount flickered */
     uint32_t blocks = count ? count : first > 0 ? 1 : 0;
     uint64_t base = count ? first : first - 1;
-    s->ucur = blocks ? io_free(s, s->up) : NULL;
+    if (blocks && s->block_cap < s->block_bytes) {
+        free(s->block);
+        s->block = malloc((size_t)s->block_bytes);
+        s->block_cap = s->block ? (size_t)s->block_bytes : 0;
+    }
+    s->ucur = blocks && s->block ? io_free(s, s->up) : NULL;
     if (s->ucur && io_reserve(s, s->ucur, s->block_bytes * blocks, SG_MEM_UPLOAD, 0)) {
         rb_stats fst;
         rb_stats_get(s->rb, &fst);
@@ -1264,7 +1271,7 @@ rewind_done:
         free(s->block_sum);
         s->block_sum = calloc(blocks, sizeof *s->block_sum);
         for (uint32_t k = 0; k < blocks; k++) {
-            uint8_t* b = (uint8_t*)s->ucur->buf.mapped + s->block_bytes * k;
+            uint8_t* b = s->block;
             build_block(s, base + k, b, &fst, nd);
             /* shown once already: who came and went is news only on the tick's own frame */
             if (!count)
@@ -1273,6 +1280,7 @@ rewind_done:
                     *f = (float)((uint32_t)*f & ~(uint32_t)(RB_SLOT_JOINED | RB_SLOT_LEFT));
                 }
             if (s->block_sum) s->block_sum[k] = sg_hash64(b, (size_t)s->block_bytes, 0x5247u);
+            memcpy((uint8_t*)s->ucur->buf.mapped + s->block_bytes * k, b, (size_t)s->block_bytes);
         }
         s->img_sum[0] = s->img_sum[1] = 0;   /* the game's own upload rewrote both tick images this frame */
         s->up_first = first;
