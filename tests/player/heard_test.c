@@ -26,6 +26,7 @@ const wchar_t* fb_face_of(int k) { (void)k; return L"Segoe UI"; }
 char* fb_read(const wchar_t* n, size_t* z) { (void)n; (void)z; return NULL; }
 bool fb_write(const wchar_t* n, const void* b, size_t z) { (void)n; (void)b; (void)z; return true; }
 bool sr_there(void) { return false; }
+const char* sr_lacks(void) { return NULL; }
 bool sr_toggle(void) { return true; }
 
 /* ---- the machines */

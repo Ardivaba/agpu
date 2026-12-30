@@ -31,6 +31,7 @@ static struct {
     sg_game* game;
     HWND     hwnd;
     wchar_t  project[1100], script[1100];
+    const char* lacks;
     bool     packed, may;                         /* a finished game; there: Node and a key are on this PC */
     bool     sounds, open, live, ready, page;     /* page: one is open in the browser */
     char     url[256];
@@ -338,7 +339,9 @@ void sr_init(sg_game* game, const char* project_dir, HWND hwnd)
         wchar_t node[MAX_PATH];
         GetFullPathNameW(exe, 1100, R.script, NULL);
         R.packed = true;
-        R.may = R.sounds && find_node(node) && has_key();
+        const bool runs = find_node(node), key = has_key();
+        R.may = R.sounds && runs && key;
+        R.lacks = runs == key ? NULL : runs ? "Sound room: no ElevenLabs key found" : "Sound room: Node isn't installed";
         if (R.sounds) own_sounds();
         return;
     }
@@ -362,6 +365,7 @@ bool sr_toggle(void)
 }
 
 bool sr_there(void) { if (R.packed) return R.game && R.may; return R.game && R.sounds && R.script[0] && GetFileAttributesW(R.script) != INVALID_FILE_ATTRIBUTES; }
+const char* sr_lacks(void) { return R.packed && R.sounds ? R.lacks : NULL; }
 bool sr_pauses(void) { return R.open && !R.live; }
 
 void sr_frame(void)
