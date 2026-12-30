@@ -7,6 +7,7 @@
 #include "sgpu.h"
 void sr_init(sg_game* game, const char* project_dir, HWND hwnd);   /* hwnd NULL (no window): nothing is ever opened but by sr_toggle (tests) */
 bool sr_toggle(void);                                               /* F10. false: this game has no list of sounds, so the key is its own */
+bool sr_there(void);                                                /* the room lies beside this program (it needs Node, too) */
 bool sr_pauses(void);                                               /* it is open and nobody else plays: the game stands still */
 void sr_frame(void);                                                /* once a frame, also while the game stands still */
 void sr_end(void);

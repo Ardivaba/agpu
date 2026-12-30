@@ -1337,6 +1337,17 @@ typedef struct sg_heard {
     float    volume, pitch; /* as the game asked for it, before distance */
 } sg_heard;
 SG_API uint32_t sg_game_sounds_heard(sg_game* game, double seconds, sg_heard* out, uint32_t max, double* now);
+/* The same, and how each one-shot reached the listener and what became of it. */
+enum { SG_FATE_PLAYED = 0, SG_FATE_CUT = 1 /* by the next one on its voice */, SG_FATE_LOUDER = 2 /* a louder one took its voice */, SG_FATE_NO_ROOM = 3, SG_FATE_NO_FILE = 4 };
+enum { SG_HALL_NONE = 0, SG_HALL_LATE = 1 /* raytraced, but only the hall's late echo */, SG_HALL_TRACED = 2 };
+typedef struct sg_sound_told {
+    sg_heard base;
+    uint32_t fate, hall;
+    float    metres, gain, pan;   /* how far away as it began; what its distance left of it (0..1); -1 left .. 1 right */
+} sg_sound_told;
+SG_API uint32_t sg_game_sounds_told(sg_game* game, double seconds, sg_sound_told* out, uint32_t max, double* now);
+/* One sound by itself, also while the game stands still; a new one ends the last. sound UINT32_MAX: only end it. */
+SG_API sg_result sg_game_sound_preview(sg_game* game, uint32_t sound, float volume, float pitch, float pan, float hall);
 /* From its next play on, sound `sound` of the list comes from the file `path` (absolute); NULL: from its own again. A new
    path for each new content: the one before stays decoded. */
 SG_API sg_result sg_game_sound_replace(sg_game* game, uint32_t sound, const char* path);

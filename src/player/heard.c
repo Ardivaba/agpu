@@ -1,0 +1,724 @@
+/* heard.c — "which sound was that?": F10 opens a page over the game with every sound it just played, newest first: what it is in plain words, how often,
+ * how far away, how loud it came to the ear, whether something cut it off. A click plays it by itself, a second button as it was heard; and one can say
+ * "good" or "rework", with a line about what should change. No other program is needed for it, and nothing but the game's own list of sounds.
+ *
+ * Alone the game stands still meanwhile; with others in it it goes on, and so does the list.
+ *
+ * What a sound is called: a .json file, { family: { "says": "Enemy ice bolt is thrown", "group": "Enemy attacks" } }, named in the project's soundroom.json as
+ * "sounds" (the sound room of the editor reads the same). `ember1` to `ember4` are one family, "ember", with four variants. A family that isn't in there goes by its name.
+ *
+ * What is said about a sound stands in sound-marks.json, beside feedback.json on the host's PC (fb_write):
+ *   { "marks": [ { "id", "family", "says", "group", "file", "number", "verdict": "good|rework", "text", "player", "time", "game",
+ *                  "times", "metres", "loud": percent, "cut", "nothing": how often it wasn't played at all } ] }, the oldest first
+ * A guest's goes to the host as a message: HD_MESSAGE, 1, 0, 0, then the mark as JSON; the host says who it was and when.
+ * And each is one line of the players' talk, too (said.json, board.c), so that whoever keeps the tasks sees it at once and can answer there:
+ *   [sound 517, Shaman's fire, room 8] rework: too thin
+ *
+ * The window is the program's own (GDI), as the board's: a game's texts are fixed when it is compiled, these aren't. U( n ): 1080 of them from top to bottom.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "heard.h"
+#include "board.h"
+#include "feedback.h"
+#include "find.h"
+#include "soundroom.h"
+#include <windowsx.h>
+#include "../../third_party/cjson/cJSON.h"
+
+#define SOUNDS 4096                    /* of the game's list */
+#define TOLD   4096                    /* what the engine remembers */
+#define ROWS   1024
+#define GROUPS 40
+#define AREAS  256
+enum { BIG, BOLD, TEXT, SMALL_, FONTS_ };
+enum { A_NONE, A_CLOSE, A_TIME, A_GROUP, A_PLAY, A_AS, A_GOOD, A_REWORK, A_SEND, A_LEAVE, A_ROOM, A_ALL };
+
+typedef struct family { char key[48], says[160], group[48]; int first; } family;      /* first: a sound of it (its place in the list) */
+typedef struct row { int fam, last, times, cut, nothing, good; double at, loudest; } row;    /* last: into H.told, the newest of it; good: 1 good, 2 rework, said in this session */
+
+static struct {
+    sg_game*  game;
+    HWND      owner, w, find, edit;
+    WNDPROC   edit_proc;
+    HFONT     font[FONTS_];
+    int       px;                      /* how tall the page is, in pixels */
+    bool      sounds, open, shown, live;
+    char      project[1100];
+    int       n, fams, of[SOUNDS];     /* of: a sound's family */
+    char*     file[SOUNDS];            /* its file's name, without folder and ending */
+    family*   fam;
+    char*     said;                    /* by family: 1 good, 2 rework */
+    sg_sound_told* told;
+    uint32_t  many;
+    double    now;                     /* the audio's clock at the last look */
+    row*      rows;
+    int       shown_rows, groups, group_n[GROUPS];
+    char      group[GROUPS][48];
+    int       pick, span, up, limit;   /* which group (-1 all), which stretch of time, scrolled by so many rows */
+    int       asks;                    /* the family one writes about, -1 none */
+    int       plays;                   /* the family that played last */
+    double    looked, note_until;
+    uint32_t  room;                    /* the game's own word (HD_EVENT) */
+    char      note[200];
+    struct { RECT r; int what, n; } area[AREAS];
+    int       areas, hot;
+} H = { .pick = -1, .span = 1, .asks = -1, .plays = -1 };
+
+static const double SPAN[] = { 10.0, 60.0, 600.0 };
+static const char* const SPANS[] = { "last 10 seconds", "last minute", "last 10 minutes" };
+
+static double now_s(void) { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart / (double)f.QuadPart; }
+static void again(void) { if (H.w) InvalidateRect(H.w, NULL, FALSE); }
+
+/* ------------------------------------------------------------------ what the sounds are */
+
+static char* whole_file(const char* path)
+{
+    wchar_t w[1400];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1400)) return NULL;
+    FILE* f = _wfopen(w, L"rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    rewind(f);
+    char* s = n >= 0 && n < (64 << 20) ? malloc((size_t)n + 1) : NULL;
+    if (s) { n = (long)fread(s, 1, (size_t)n, f); s[n] = 0; }
+    fclose(f);
+    return s;
+}
+static void text_of(const cJSON* o, const char* key, char* out, size_t cap)
+{
+    const cJSON* v = cJSON_GetObjectItemCaseSensitive(o, key);
+    snprintf(out, cap, "%s", cJSON_IsString(v) ? v->valuestring : "");
+}
+static cJSON* names(void)
+{
+    char path[1400], file[300] = "";
+    snprintf(path, sizeof path, "%s/soundroom.json", H.project);
+    char* s = whole_file(path);
+    cJSON* j = s ? cJSON_Parse(s) : NULL;
+    free(s);
+    text_of(j, "sounds", file, sizeof file);
+    cJSON_Delete(j);
+    if (!file[0] || strstr(file, "..") || strchr(file, ':')) return NULL;      /* (a file of the project) */
+    snprintf(path, sizeof path, "%s/%s", H.project, file);
+    s = whole_file(path);
+    j = s ? cJSON_Parse(s) : NULL;
+    free(s);
+    return j;
+}
+static void learn(void)
+{
+    if (H.fam) return;
+    H.fam = calloc(SOUNDS, sizeof *H.fam);
+    H.said = calloc(SOUNDS, 1);
+    H.told = calloc(TOLD, sizeof *H.told);
+    H.rows = calloc(ROWS, sizeof *H.rows);
+    if (!H.fam || !H.said || !H.told || !H.rows) { free(H.fam); H.fam = NULL; return; }
+    cJSON* j = names();
+    for (H.n = 0; H.n < SOUNDS; H.n++) {
+        char key[64], v[600];
+        snprintf(key, sizeof key, "sgpu.events.sounds.%d", H.n);
+        if (!sg_game_project_value(H.game, key, v, sizeof v)) break;
+        char* base = v;
+        for (char* c = v; *c; c++) if (*c == '/' || *c == '\\') base = c + 1;
+        base[strcspn(base, ".")] = 0;
+        H.file[H.n] = _strdup(base);
+        size_t len = strlen(base);
+        while (len > 1 && base[len - 1] >= '0' && base[len - 1] <= '9') len--;
+        base[len] = 0;
+        int f = 0;
+        while (f < H.fams && strcmp(H.fam[f].key, base)) f++;
+        if (f == H.fams) {
+            family* x = &H.fam[H.fams++];
+            snprintf(x->key, sizeof x->key, "%s", base);
+            const cJSON* o = j ? cJSON_GetObjectItemCaseSensitive(j, x->key) : NULL;
+            text_of(o, "says", x->says, sizeof x->says);
+            text_of(o, "group", x->group, sizeof x->group);
+            if (!x->says[0]) snprintf(x->says, sizeof x->says, "%s", x->key);
+            if (!x->group[0]) snprintf(x->group, sizeof x->group, "%s", "Other");
+            x->first = H.n;
+        }
+        H.of[H.n] = f;
+    }
+    cJSON_Delete(j);
+}
+
+/* ------------------------------------------------------------------ what was heard */
+
+static int by_time(const void* a, const void* b) { const row* x = a, *y = b; return x->at < y->at ? 1 : x->at > y->at ? -1 : x->fam - y->fam; }
+
+static void look(void)
+{
+    char find[80] = "";
+    H.looked = now_s();
+    if (!H.fam) return;
+    if (H.find) { wchar_t w[60]; GetWindowTextW(H.find, w, 60); WideCharToMultiByte(CP_UTF8, 0, w, -1, find, sizeof find, NULL, NULL); }
+    H.many = sg_game_sounds_told(H.game, SPAN[H.span], H.told, TOLD, &H.now);      /* newest first */
+    static int at[SOUNDS];
+    for (int i = 0; i < H.fams; i++) at[i] = -1;
+    int n = 0;
+    H.groups = 0;
+    for (uint32_t k = 0; k < H.many; k++) {
+        const sg_sound_told* t = &H.told[k];
+        if (t->base.sound >= (uint32_t)H.n) continue;
+        const int f = H.of[t->base.sound];
+        if (at[f] < 0) {
+            if (n == ROWS) continue;
+            at[f] = n;
+            H.rows[n++] = (row){ .fam = f, .last = (int)k, .at = t->base.to, .good = H.said[f] };
+        }
+        row* r = &H.rows[at[f]];
+        r->times++;
+        if (t->fate == SG_FATE_CUT || t->fate == SG_FATE_LOUDER) r->cut++;
+        if (t->fate == SG_FATE_NO_ROOM || t->fate == SG_FATE_NO_FILE) r->nothing++;
+        const double loud = t->base.volume * t->gain;
+        if (loud > r->loudest) r->loudest = loud;
+    }
+    /* the groups count what the search leaves; the list has only the one that is picked */
+    int m = 0;
+    char picked[48];
+    snprintf(picked, sizeof picked, "%s", H.pick >= 0 ? H.group[H.pick] : "");
+    int pick = -1;
+    for (int i = 0; i < n; i++) {
+        const family* x = &H.fam[H.rows[i].fam];
+        const char* texts[3] = { x->says, x->key, x->group };
+        if (find[0] && !fd_fits(find, texts, 3)) continue;
+        int g = 0;
+        while (g < H.groups && strcmp(H.group[g], x->group)) g++;
+        if (g == H.groups) { if (g == GROUPS) g = GROUPS - 1; else { snprintf(H.group[g], sizeof H.group[g], "%s", x->group); H.group_n[g] = 0; H.groups++; } }
+        H.group_n[g]++;
+        if (picked[0] && !strcmp(picked, x->group)) pick = g;
+        if (picked[0] && strcmp(picked, x->group)) continue;
+        H.rows[m++] = H.rows[i];
+    }
+    if (picked[0] && pick < 0) { H.pick = -1; look(); return; }      /* (nothing of that kind any more) */
+    H.pick = pick;
+    H.shown_rows = m;
+    qsort(H.rows, (size_t)m, sizeof *H.rows, by_time);
+    again();
+}
+
+static void play(int fam, bool as_it_was)
+{
+    const sg_sound_told* t = NULL;
+    for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) t = &H.told[H.rows[i].last];
+    if (!t) return;
+    H.plays = fam;
+    /* by itself: as loud as its file, in the middle, without the hall. As it was: what the way left of it, from its side, and the hall with it */
+    if (as_it_was) sg_game_sound_preview(H.game, t->base.sound, t->base.volume * t->gain, t->base.pitch, t->pan, (t->base.flags & 2u) ? 0.0f : 0.35f);
+    else sg_game_sound_preview(H.game, t->base.sound, 1.0f, 1.0f, 0.0f, 0.0f);
+    again();
+}
+
+/* ------------------------------------------------------------------ what is said about one */
+
+static int role(uint32_t* slot) { sg_net_info i = { .size = sizeof i }; if (sg_net_get_info(H.game, &i) != SG_OK) return 0; if (slot) *slot = i.local_slot; return i.role; }
+static bool company(void) { sg_net_info i = { .size = sizeof i }; return sg_net_get_info(H.game, &i) == SG_OK && i.role && i.player_count > 1; }
+static void say(const char* s) { snprintf(H.note, sizeof H.note, "%s", s); H.note_until = now_s() + 5.0; again(); }
+
+/* into the file, on this PC: who said it and when stand in there too */
+static bool keep(cJSON* mark, uint32_t from)
+{
+    char who[80] = "", when[32], id[64];
+    sg_net_player_info p = { .size = sizeof p };
+    if (sg_net_player_info_get(H.game, from, &p) == SG_OK) snprintf(who, sizeof who, "%s", p.name);
+    time_t t = time(NULL);
+    strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
+    static unsigned nth;
+    snprintf(id, sizeof id, "%lld-%u-%u", (long long)t, (unsigned)from, nth++);
+    size_t n = 0;
+    char* s = fb_read(L"sound-marks.json", &n);
+    cJSON* j = s ? cJSON_Parse(s) : NULL;
+    if (s && n && !j) { free(s); printf("[warn] sounds: sound-marks.json can't be read, nothing is written over it\n"); return false; }
+    free(s);
+    if (!j) j = cJSON_CreateObject();
+    cJSON* list = cJSON_GetObjectItemCaseSensitive(j, "marks");
+    if (!cJSON_IsArray(list)) { cJSON_DeleteItemFromObjectCaseSensitive(j, "marks"); list = cJSON_AddArrayToObject(j, "marks"); }
+    cJSON* o = cJSON_Duplicate(mark, 1);
+    cJSON_DeleteItemFromObjectCaseSensitive(o, "id"); cJSON_DeleteItemFromObjectCaseSensitive(o, "player"); cJSON_DeleteItemFromObjectCaseSensitive(o, "time");
+    cJSON_AddStringToObject(o, "id", id);
+    cJSON_AddStringToObject(o, "player", who[0] ? who : "alone");
+    cJSON_AddStringToObject(o, "time", when);
+    cJSON_AddItemToArray(list, o);
+    char* out = cJSON_Print(j);
+    bool ok = out && fb_write(L"sound-marks.json", out, strlen(out));
+    free(out);
+    cJSON_Delete(j);
+    return ok;
+}
+
+static void mark(int fam, bool good, const char* text)
+{
+    const row* r = NULL;
+    for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) r = &H.rows[i];
+    if (!r) return;
+    const sg_sound_told* t = &H.told[r->last];
+    const family* x = &H.fam[fam];
+    char name[160] = "";
+    sg_game_project_value(H.game, "info.name", name, sizeof name);
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "family", x->key); cJSON_AddStringToObject(o, "says", x->says); cJSON_AddStringToObject(o, "group", x->group);
+    cJSON_AddStringToObject(o, "file", H.file[t->base.sound] ? H.file[t->base.sound] : ""); cJSON_AddNumberToObject(o, "number", t->base.sound);
+    cJSON_AddStringToObject(o, "verdict", good ? "good" : "rework"); cJSON_AddStringToObject(o, "text", text); cJSON_AddStringToObject(o, "game", name);
+    cJSON_AddNumberToObject(o, "times", r->times); cJSON_AddNumberToObject(o, "metres", floor(t->metres * 10.0 + 0.5) / 10.0); cJSON_AddNumberToObject(o, "loud", (int)(t->base.volume * t->gain * 100.0f + 0.5f));
+    if (H.room) cJSON_AddNumberToObject(o, "room", H.room);
+    cJSON_AddNumberToObject(o, "cut", r->cut); cJSON_AddNumberToObject(o, "nothing", r->nothing);
+    uint32_t slot = 0;
+    const int me = role(&slot);
+    bool ok = true;
+    if (me == 2) {
+        char* s = cJSON_PrintUnformatted(o);
+        size_t n = s ? strlen(s) + 1 : 0;
+        uint8_t* m = s ? malloc(4 + n) : NULL;
+        if (m) { m[0] = HD_MESSAGE; m[1] = 1; m[2] = m[3] = 0; memcpy(m + 4, s, n); ok = sg_net_app_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK; } else ok = false;
+        free(m);
+        free(s);
+    } else ok = keep(o, me ? slot : 0);
+    cJSON_Delete(o);
+    if (ok) {
+        char talk[1800], room[32] = "";
+        if (H.room) snprintf(room, sizeof room, ", room %u", H.room);
+        snprintf(talk, sizeof talk, "[sound %u, %s%s] %s%s%s", t->base.sound, x->says, room, good ? "good" : "rework", text[0] ? ": " : "", text);
+        bd_say(H.game, talk);
+    }
+    if (ok) { H.said[fam] = good ? 1 : 2; for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) H.rows[i].good = H.said[fam]; }
+    say(!ok ? "That couldn't be written down. Please try once more." : good ? "Noted as good." : "Noted: it will be reworked.");
+}
+
+void hd_event(const sg_event* e) { if (e->type == HD_EVENT) H.room = e->a < 100000u ? e->a : 0; }
+
+void hd_message(uint32_t from, const uint8_t* m, uint32_t len)
+{
+    if (len < 6 || len > 8192 || m[1] != 1 || m[len - 1] || role(NULL) != 1) return;
+    cJSON* o = cJSON_Parse((const char*)m + 4);
+    char v[16];
+    text_of(o, "verdict", v, sizeof v);
+    if (cJSON_IsObject(o) && (!strcmp(v, "good") || !strcmp(v, "rework"))) keep(o, from);
+    cJSON_Delete(o);
+}
+
+/* ------------------------------------------------------------------ the page */
+
+#define INK RGB(232, 228, 210)
+#define SOFT RGB(206, 206, 196)
+#define DIM RGB(150, 156, 158)
+#define GOLD RGB(232, 184, 92)
+#define GOOD RGB(120, 206, 140)
+#define TURN RGB(240, 150, 84)
+#define GROUND RGB(8, 17, 26)
+#define CARD RGB(18, 33, 46)
+#define CARDHOT RGB(30, 50, 66)
+#define FIELD RGB(16, 28, 40)
+#define EDGE RGB(150, 112, 58)
+
+static int U(double v) { return (int)(v * H.px / 1080.0 + 0.5); }
+static RECT box(int x, int y, int w, int h) { RECT r = { x, y, x + w, y + h }; return r; }
+static void fill(HDC dc, RECT r, COLORREF c) { SetDCBrushColor(dc, c); FillRect(dc, &r, GetStockObject(DC_BRUSH)); }
+static void frame_of(HDC dc, RECT r, COLORREF c) { SetDCBrushColor(dc, c); FrameRect(dc, &r, GetStockObject(DC_BRUSH)); }
+static void put(HDC dc, int font, COLORREF c, RECT r, const char* s, UINT how)
+{
+    wchar_t t[600];
+    if (!MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 600)) return;
+    SelectObject(dc, H.font[font]);
+    SetTextColor(dc, c);
+    DrawTextW(dc, t, -1, &r, how | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_END_ELLIPSIS);
+}
+static void spot(RECT r, int what, int n) { if (H.areas < AREAS) { H.area[H.areas].r = r; H.area[H.areas].what = what; H.area[H.areas++].n = n; } }
+static bool hot(int what, int n) { return H.hot == what * 10000 + n; }
+/* a box with its corners cut, as the board's */
+static void cut(HDC dc, RECT r, COLORREF in, COLORREF edge)
+{
+    const int c = U(8);
+    POINT p[8] = { { r.left + c, r.top }, { r.right - 1 - c, r.top }, { r.right - 1, r.top + c }, { r.right - 1, r.bottom - 1 - c }, { r.right - 1 - c, r.bottom - 1 }, { r.left + c, r.bottom - 1 }, { r.left, r.bottom - 1 - c }, { r.left, r.top + c } };
+    HPEN pen = CreatePen(PS_SOLID, 1, edge);
+    HGDIOBJ was = SelectObject(dc, pen), had = SelectObject(dc, GetStockObject(DC_BRUSH));
+    SetDCBrushColor(dc, in);
+    Polygon(dc, p, 8);
+    SelectObject(dc, was); SelectObject(dc, had);
+    DeleteObject(pen);
+}
+static int wide_of(HDC dc, int font, const char* s)
+{
+    wchar_t t[600];
+    RECT q = { 0, 0, 0, 0 };
+    if (!MultiByteToWideChar(CP_UTF8, 0, s, -1, t, 600)) return 0;
+    SelectObject(dc, H.font[font]);
+    DrawTextW(dc, t, -1, &q, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    return q.right;
+}
+#define DARK RGB(16, 22, 30)
+#define TAGS RGB(9, 19, 28)
+/* full: filled with this colour, its letters dark (what one has said already, the main thing to do); 0: not */
+static void button(HDC dc, RECT r, const char* s, COLORREF full, int what, int n)
+{
+    cut(dc, r, full ? full : hot(what, n) ? CARDHOT : FIELD, hot(what, n) || full ? EDGE : RGB(44, 58, 70));
+    put(dc, full ? BOLD : TEXT, full ? DARK : hot(what, n) ? INK : SOFT, r, s, DT_CENTER);
+    spot(r, what, n);
+}
+/* a plain line at the left: ground only where it is chosen or pointed at */
+static void choice(HDC dc, int y, const char* s, int many, bool on, int what, int n)
+{
+    const RECT r = box(U(60), U(y), U(250), U(36));
+    if (on || hot(what, n)) cut(dc, r, on ? CARD : FIELD, on ? EDGE : FIELD);
+    put(dc, TEXT, on ? GOLD : SOFT, box(U(72), U(y), U(180), U(36)), s, DT_LEFT);
+    if (many >= 0) { char t[16]; snprintf(t, sizeof t, "%d", many); put(dc, SMALL_, DIM, box(U(240), U(y), U(58), U(36)), t, DT_RIGHT); }
+    spot(r, what, n);
+}
+/* a small word with a ground of its own; how wide it was */
+static int tag(HDC dc, int x, int y, const char* s)
+{
+    const int w = wide_of(dc, SMALL_, s) + U(16);
+    fill(dc, box(x, y, w, U(24)), TAGS);
+    put(dc, SMALL_, TURN, box(x, y, w, U(24)), s, DT_CENTER);
+    return w + U(8);
+}
+static void often(char* s, size_t cap, const char* what, int n) { snprintf(s, cap, "%s %d time%s", what, n, n == 1 ? "" : "s"); }
+
+enum { TOP = 176, HIGH = 76, LEFT = 350, FOOT = 92 };
+static int fits(void) { return (1040 - TOP - FOOT) / HIGH; }
+
+static void paint_page(HDC dc)
+{
+    char s[400];
+    SetBkMode(dc, TRANSPARENT);
+    H.areas = 0;
+    fill(dc, box(0, 0, U(1920) + 2, U(1080) + 2), GROUND);
+    frame_of(dc, box(U(20), U(20), U(1880), U(1040)), EDGE);
+    put(dc, BIG, GOLD, box(U(60), U(44), U(900), U(52)), "Sounds you just heard", DT_LEFT);
+    put(dc, SMALL_, DIM, box(U(60), U(96), U(1100), U(30)), H.live ? "The game goes on, and the list with it. Click a sound to hear it by itself." : "The game waits. Click a sound to hear it by itself.", DT_LEFT);
+    button(dc, box(U(1690), U(50), U(170), U(44)), "Back (F10)", 0, A_CLOSE, 0);
+    if (H.w && sr_there()) button(dc, box(U(1490), U(50), U(184), U(44)), "Sound room", 0, A_ROOM, 0);
+
+    /* on the left: how far back, and what kind */
+    int y = TOP - 34;
+    put(dc, SMALL_, GOLD, box(U(72), U(y), U(200), U(28)), "WHEN", DT_LEFT);
+    y += 34;
+    for (int i = 0; i < 3; i++, y += 38) choice(dc, y, SPANS[i], -1, H.span == i, A_TIME, i);
+    y += 22;
+    put(dc, SMALL_, GOLD, box(U(72), U(y), U(200), U(28)), "WHAT", DT_LEFT);
+    y += 34;
+    int all = 0;
+    for (int g = 0; g < H.groups; g++) all += H.group_n[g];
+    choice(dc, y, "Everything", all, H.pick < 0, A_ALL, 0);
+    y += 38;
+    for (int g = 0; g < H.groups && y < 1010; g++, y += 38) choice(dc, y, H.group[g], H.group_n[g], H.pick == g, A_GROUP, g);
+
+    /* the list */
+    const int most = fits(), x = LEFT, w = 1860 - LEFT;
+    H.limit = H.shown_rows > most ? H.shown_rows - most : 0;
+    if (H.up > H.limit) H.up = H.limit;
+    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
+    for (int i = 0; i < most && H.up + i < H.shown_rows; i++) {
+        const row* r = &H.rows[H.up + i];
+        const family* f = &H.fam[r->fam];
+        const sg_sound_told* t = &H.told[r->last];
+        const int top = TOP + i * HIGH, end = x + w - 14, by = top + 14;
+        const RECT c = box(U(x), U(top), U(w), U(HIGH - 10));
+        const COLORREF stripe = H.plays == r->fam ? GOLD : r->good == 1 ? GOOD : r->good == 2 ? TURN : 0;
+        cut(dc, c, hot(A_PLAY, r->fam) ? CARDHOT : CARD, hot(A_PLAY, r->fam) ? EDGE : RGB(30, 44, 56));
+        if (stripe) fill(dc, box(c.left, c.top + U(8), U(5), c.bottom - c.top - 2 * U(8)), stripe);
+        spot(c, A_PLAY, r->fam);
+        put(dc, BOLD, INK, box(U(x + 20), U(top + 4), U(w - 480), U(32)), f->says, DT_LEFT);
+        const double ago = H.now - r->at;
+        int n = r->times > 1 ? snprintf(s, sizeof s, "%d times, ", r->times) : 0;
+        n += ago < 1.5 ? snprintf(s + n, sizeof s - (size_t)n, "just now") : ago < 90 ? snprintf(s + n, sizeof s - (size_t)n, "%.0f s ago", ago) : snprintf(s + n, sizeof s - (size_t)n, "%.0f min ago", ago / 60.0);
+        if (t->base.flags & 1u) snprintf(s + n, sizeof s - (size_t)n, ", goes on and on");
+        else if (t->metres > 0) snprintf(s + n, sizeof s - (size_t)n, ", %.0f m away", t->metres);
+        put(dc, SMALL_, DIM, box(U(x + 20), U(top + 35), U(w - 480), U(26)), s, DT_LEFT);
+        int tx = U(x + 20) + wide_of(dc, SMALL_, s) + U(14);
+        if (r->cut) { often(s, sizeof s, "cut off", r->cut); tx += tag(dc, tx, U(top + 36), s); }
+        if (r->nothing) { often(s, sizeof s, "not played", r->nothing); tag(dc, tx, U(top + 36), s); }
+        /* how loud, beside the buttons: one sees at once which one is loud */
+        const double loud = r->loudest > 1.0 ? 1.0 : r->loudest;
+        fill(dc, box(U(end - 448), U(top + 30), U(90), U(6)), FIELD);
+        fill(dc, box(U(end - 448), U(top + 30), (int)(U(90) * loud), U(6)), SOFT);
+        button(dc, box(U(end - 110), U(by), U(110), U(38)), "Rework", r->good == 2 || H.asks == r->fam ? TURN : 0, A_REWORK, r->fam);
+        button(dc, box(U(end - 204), U(by), U(84), U(38)), "Good", r->good == 1 ? GOOD : 0, A_GOOD, r->fam);
+        button(dc, box(U(end - 342), U(by), U(128), U(38)), "In the game", 0, A_AS, r->fam);
+    }
+    if (H.limit) {
+        const int rail = most * HIGH - 10, knob = rail * most / H.shown_rows;
+        fill(dc, box(U(1868), U(TOP), U(6), U(rail)), FIELD);
+        fill(dc, box(U(1868), U(TOP + (rail - knob) * H.up / H.limit), U(6), U(knob)), EDGE);
+    }
+
+    /* at the bottom: what one writes about one of them, or the last word */
+    const int fy = 1040 - FOOT + 14;
+    if (H.asks >= 0) {
+        snprintf(s, sizeof s, "What should change about \"%s\"?", H.fam[H.asks].says);
+        put(dc, SMALL_, GOLD, box(U(x), U(fy - 6), U(w - 300), U(26)), s, DT_LEFT);
+        fill(dc, box(U(x), U(fy + 22), U(w - 300), U(42)), FIELD);
+        frame_of(dc, box(U(x), U(fy + 22), U(w - 300), U(42)), EDGE);
+        button(dc, box(U(x + w - 284), U(fy + 22), U(134), U(42)), "Send", GOLD, A_SEND, 0);
+        button(dc, box(U(x + w - 140), U(fy + 22), U(126), U(42)), "Leave it", 0, A_LEAVE, 0);
+    } else if (now_s() < H.note_until) put(dc, TEXT, GOLD, box(U(x), U(fy + 14), U(w), U(40)), H.note, DT_LEFT);
+    fill(dc, box(U(x), U(130), U(520), U(34)), FIELD);
+    frame_of(dc, box(U(x), U(130), U(520), U(34)), RGB(74, 68, 56));
+}
+
+static void paint(HWND h, HDC to)
+{
+    RECT c;
+    GetClientRect(h, &c);
+    HDC dc = CreateCompatibleDC(to);
+    HBITMAP b = CreateCompatibleBitmap(to, c.right, c.bottom);
+    HGDIOBJ was = SelectObject(dc, b);
+    paint_page(dc);
+    BitBlt(to, 0, 0, c.right, c.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, was);
+    DeleteObject(b);
+    DeleteDC(dc);
+}
+
+static void no_edit(void)
+{
+    HWND e = H.edit;
+    H.edit = NULL;
+    H.asks = -1;
+    if (e) { DestroyWindow(e); if (H.w) SetFocus(H.w); }
+    again();
+}
+static void send_it(void)
+{
+    wchar_t w[400] = L"";
+    char s[1300] = "";
+    const int fam = H.asks;
+    if (H.edit) GetWindowTextW(H.edit, w, 400);
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s, sizeof s, NULL, NULL);
+    no_edit();
+    if (fam >= 0) mark(fam, false, s);
+}
+static LRESULT CALLBACK edit_proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_KEYDOWN && w == VK_RETURN) { if (h == H.edit) send_it(); return 0; }
+    if (m == WM_KEYDOWN && w == VK_ESCAPE) { if (h == H.edit) no_edit(); else if (GetWindowTextLengthW(h)) SetWindowTextW(h, L""); else hd_toggle(); return 0; }
+    if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && w == VK_F10) { if (!(l & (1 << 30))) hd_toggle(); return 0; }
+    if (m == WM_CHAR && (w == 13 || w == 27)) return 0;
+    if (m == WM_MOUSEWHEEL) return SendMessageW(H.w, m, w, l);
+    return CallWindowProcW(H.edit_proc, h, m, w, l);
+}
+static HWND field(RECT r, int font, int most)
+{
+    HWND e = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, r.left, r.top, r.right - r.left, r.bottom - r.top, H.w, NULL, GetModuleHandleW(NULL), NULL);
+    if (!e) return NULL;
+    H.edit_proc = (WNDPROC)SetWindowLongPtrW(e, GWLP_WNDPROC, (LONG_PTR)edit_proc);
+    SendMessageW(e, WM_SETFONT, (WPARAM)H.font[font], FALSE);
+    SendMessageW(e, EM_SETLIMITTEXT, (WPARAM)most, 0);
+    return e;
+}
+static void ask(int fam)
+{
+    no_edit();
+    H.asks = fam;
+    if (H.w) {
+        const int fy = 1040 - FOOT + 14;
+        H.edit = field(box(U(LEFT + 10), U(fy + 30), U(1860 - LEFT - 320), U(28)), TEXT, 380);
+        if (H.edit) SetFocus(H.edit);
+    }
+    again();
+}
+
+static void act(int what, int n)
+{
+    switch (what) {
+    case A_CLOSE: hd_toggle(); return;
+    case A_TIME: H.span = n; H.up = 0; look(); return;
+    case A_GROUP: H.pick = n; H.up = 0; look(); return;
+    case A_ALL: H.pick = -1; H.up = 0; look(); return;
+    case A_PLAY: play(n, false); return;
+    case A_AS: play(n, true); return;
+    case A_GOOD: mark(n, true, ""); return;
+    case A_REWORK: ask(n); return;
+    case A_SEND: send_it(); return;
+    case A_LEAVE: no_edit(); return;
+    case A_ROOM: hd_toggle(); sr_toggle(); return;
+    default: return;
+    }
+}
+
+static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); paint(h, dc); EndPaint(h, &ps); return 0; }
+    case WM_CTLCOLOREDIT: SetTextColor((HDC)w, INK); SetBkColor((HDC)w, FIELD); SetDCBrushColor((HDC)w, FIELD); return (LRESULT)GetStockObject(DC_BRUSH);
+    case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && (HWND)l == H.find) { H.up = 0; look(); } return 0;
+    case WM_MOUSEMOVE: case WM_LBUTTONDOWN: {
+        const POINT p = { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
+        int at = -1;
+        for (int i = 0; i < H.areas; i++) if (PtInRect(&H.area[i].r, p)) at = i;      /* (the last one lies on top) */
+        const int now = at < 0 ? 0 : H.area[at].what * 10000 + H.area[at].n;
+        if (now != H.hot) { H.hot = now; again(); }
+        if (m == WM_LBUTTONDOWN) { SetFocus(H.edit ? H.edit : h); if (at >= 0) act(H.area[at].what, H.area[at].n); }
+        return 0;
+    }
+    case WM_MOUSEWHEEL: { H.up -= GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 2; if (H.up > H.limit) H.up = H.limit; if (H.up < 0) H.up = 0; again(); return 0; }
+    case WM_KEYDOWN: case WM_SYSKEYDOWN:
+        if (w == VK_F10 || w == VK_ESCAPE) { if (!(l & (1 << 30))) hd_toggle(); return 0; }
+        if (w == VK_DOWN || w == VK_NEXT) { SendMessageW(h, WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)(short)(w == VK_DOWN ? -WHEEL_DELTA : -4 * WHEEL_DELTA)), 0); return 0; }
+        if (w == VK_UP || w == VK_PRIOR) { SendMessageW(h, WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)(short)(w == VK_UP ? WHEEL_DELTA : 4 * WHEEL_DELTA)), 0); return 0; }
+        break;
+    case WM_CHAR:      /* (whoever types searches) */
+        if (H.find && w >= 32) { SetFocus(H.find); SendMessageW(H.find, EM_SETSEL, 1000, 1000); SendMessageW(H.find, WM_CHAR, w, l); return 0; }
+        break;
+    case WM_CLOSE: hd_toggle(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+static void fonts(int high)
+{
+    static const short SIZE[FONTS_] = { 38, 23, 20, 18 };
+    H.px = high;
+    for (int i = 0; i < FONTS_; i++) {
+        if (H.font[i]) DeleteObject(H.font[i]);
+        const int px = U(SIZE[i]);
+        H.font[i] = CreateFontW(-(px < 9 ? 9 : px), 0, 0, 0, i == BOLD ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, fb_face_of(i == BIG ? 2 : i == BOLD ? 1 : 0));
+    }
+}
+/* the page as a picture (.bmp), without a window: tests */
+static void shot(const char* path)
+{
+    const int w = 1920, h = 1080;
+    BITMAPINFO bi = { .bmiHeader = { .biSize = sizeof(BITMAPINFOHEADER), .biWidth = w, .biHeight = h, .biPlanes = 1, .biBitCount = 24, .biCompression = BI_RGB } };
+    void* px = NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, NULL, 0);
+    if (!b) { DeleteDC(dc); return; }
+    HGDIOBJ was = SelectObject(dc, b);
+    fonts(h);
+    paint_page(dc);
+    GdiFlush();
+    const DWORD bytes = (DWORD)(w * 3 * h);
+    BITMAPFILEHEADER f = { .bfType = 0x4D42, .bfOffBits = sizeof f + sizeof bi.bmiHeader, .bfSize = sizeof f + sizeof bi.bmiHeader + bytes };
+    FILE* out = fopen(path, "wb");
+    if (out) { fwrite(&f, sizeof f, 1, out); fwrite(&bi.bmiHeader, sizeof bi.bmiHeader, 1, out); fwrite(px, 1, bytes, out); fclose(out); }
+    printf("[info] sounds: the page as a picture: %s\n", out ? path : "could not be written");
+    SelectObject(dc, was);
+    DeleteObject(b);
+    DeleteDC(dc);
+}
+
+/* where the game's window is, as large as fits: 16 to 9, as the board */
+static void settle(void)
+{
+    RECT c, now;
+    POINT at = { 0, 0 };
+    if (!H.owner || !GetClientRect(H.owner, &c)) return;
+    ClientToScreen(H.owner, &at);
+    if (c.bottom < 100) return;
+    const int high = c.right * 9 / 16 < c.bottom ? c.right * 9 / 16 : c.bottom, wide = high * 16 / 9, x = at.x + (c.right - wide) / 2, y = at.y + (c.bottom - high) / 2;
+    if (!H.w) {
+        static bool made;
+        if (!made) { WNDCLASSW k = { .lpfnWndProc = proc, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"SgpuHeard", .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) }; RegisterClassW(&k); made = true; }
+        H.w = CreateWindowExW(WS_EX_TOOLWINDOW, L"SgpuHeard", L"Sounds", WS_POPUP | WS_CLIPCHILDREN, x, y, wide, high, H.owner, NULL, GetModuleHandleW(NULL), NULL);
+        if (!H.w) return;
+    }
+    if (H.px != high) {
+        fonts(high);
+        no_edit();
+        if (H.find) { DestroyWindow(H.find); H.find = NULL; }
+        H.find = field(box(U(LEFT + 10), U(135), U(500), U(24)), SMALL_, 50);
+        if (H.find) SendMessageW(H.find, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)L"Search: fire, coin, boss");
+    }
+    GetWindowRect(H.w, &now);
+    if (!H.shown || now.left != x || now.top != y || now.right - now.left != wide || now.bottom - now.top != high) {
+        const bool front = GetForegroundWindow() == H.owner || GetForegroundWindow() == H.w;
+        SetWindowPos(H.w, NULL, x, y, wide, high, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+        if (!H.shown && front) SetFocus(H.w);
+        H.shown = true;
+        again();
+    }
+}
+
+/* ------------------------------------------------------------------ outside */
+
+void hd_init(sg_game* game, const char* project_dir, HWND hwnd)
+{
+    char v[400];
+    H.game = game;
+    H.owner = hwnd;
+    H.sounds = sg_game_project_value(game, "sgpu.events.sounds.0", v, sizeof v) != 0;
+    snprintf(H.project, sizeof H.project, "%s", project_dir && project_dir[0] ? project_dir : ".");
+    const size_t n = strlen(H.project);
+    if (n > 5 && !_stricmp(H.project + n - 5, ".json")) {      /* (a project may be named by its file) */
+        char *a = strrchr(H.project, '/'), *b = strrchr(H.project, '\\'), *cut = !a || (b && b > a) ? b : a;
+        if (cut) *cut = 0; else snprintf(H.project, sizeof H.project, ".");
+    }
+}
+bool hd_open(void) { return H.open; }
+
+bool hd_toggle(void)
+{
+    if (!H.game || !H.sounds) return false;
+    if (H.open) {
+        H.open = false;
+        no_edit();
+        sg_game_sound_preview(H.game, UINT32_MAX, 0, 0, 0, 0);
+        if (!H.live) sg_game_set_paused(H.game, 0);
+        if (H.w) { ShowWindow(H.w, SW_HIDE); H.shown = false; if (H.owner) SetFocus(H.owner); }
+        return true;
+    }
+    learn();
+    if (!H.fam) return true;
+    H.open = true;
+    H.live = company();
+    H.up = 0;
+    H.plays = -1;
+    sg_input_focus_lost(H.game);
+    if (!H.live) sg_game_set_paused(H.game, 1);
+    look();
+    settle();
+    return true;
+}
+
+/* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY" */
+static void aloud(void)
+{
+    printf("[info] sounds: %d kinds of %d in the %s\n", H.shown_rows, H.fams, SPANS[H.span]);
+    for (int i = 0; i < H.shown_rows; i++) {
+        const row* r = &H.rows[i];
+        const sg_sound_told* t = &H.told[r->last];
+        printf("[info] sound: %s | %s | %s | %d times | %.1f m | %.0f %% | cut %d | nothing %d | hall %u\n", H.fam[r->fam].key, H.fam[r->fam].says, H.fam[r->fam].group, r->times, t->metres, r->loudest * 100.0, r->cut, r->nothing, t->hall);
+    }
+    const char* e = getenv("SGPU_HEARD_DO");
+    char all[2000];
+    snprintf(all, sizeof all, "%s", e ? e : "");
+    for (char* p = strtok(all, "|"); p; p = strtok(NULL, "|")) {
+        char* fam = strchr(p, ':');
+        if (!fam) continue;
+        *fam++ = 0;
+        char* text = strchr(fam, ':');
+        if (text) *text++ = 0;
+        int f = 0;
+        while (f < H.fams && strcmp(H.fam[f].key, fam)) f++;
+        if (f == H.fams) { printf("[warn] sounds: no family %s\n", fam); continue; }
+        if (!strcmp(p, "good")) mark(f, true, ""); else if (!strcmp(p, "rework")) mark(f, false, text ? text : ""); else play(f, !strcmp(p, "as"));
+        printf("[info] sounds: %s %s: %s\n", p, fam, H.note);
+    }
+    const char* to = getenv("SGPU_HEARD_SHOT");
+    if (to && to[0]) shot(to);
+}
+
+void hd_frame(void)
+{
+    static bool told;
+    if (!H.open) { told = false; return; }
+    if (!H.live && company()) { H.live = true; sg_game_set_paused(H.game, 0); }      /* (somebody came in: they don't wait for it) */
+    if (H.owner) settle();
+    else if (!told) { told = true; aloud(); }
+    if (H.live && now_s() - H.looked > 0.5 && H.asks < 0) look();
+    if (H.note_until > 0 && now_s() > H.note_until) { H.note_until = 0; again(); }
+}
+
+void hd_end(void)
+{
+    if (H.w) DestroyWindow(H.w);
+    H.w = NULL;
+    H.open = false;
+}

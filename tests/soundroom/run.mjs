@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The sound room's helper with a player that has no page of its own (Windows, src/player/soundroom.c): what goes over its standard input and output,
-// and who it answers. No game and no browser is started, nothing is asked of ElevenLabs or Codex. A few seconds.
+// and who it answers. No game and no browser is started, nothing is asked of ElevenLabs. A few seconds.
 //
 //   node tests/soundroom/run.mjs [--player]      --player: the real player too, without a window (F10 at frame 60)
 import fs from "node:fs";
@@ -29,7 +29,7 @@ async function helper() {
     const stop = new AbortController(); let events = ""; (async () => { try { const r = await fetch(`${base}/events?t=${t}`, { signal: stop.signal }); for await (const d of r.body) events += Buffer.from(d).toString(); } catch { /* closed below */ } })(); await wait(() => events.includes("hello"));
     check(await wait(() => events.includes('"volume":0.7'), 2000), "helper: a page that comes later is told what was played before", events);
     p.stdin.write('{"now":5.5,"live":true,"list":[{"sound":1,"flags":0,"from":5.000,"to":5.000,"volume":0.800,"pitch":1.100}]}\n'); check(await wait(() => events.includes("event: heard") && events.includes('"live":true') && events.includes('"pitch":1.1')), "helper: what was played reaches the page", events);
-    check((await (await ask("heard?seconds=3")).json()).heard?.[0]?.family === "thud", "helper: and is there for Codex to ask");
+    check((await (await ask("heard?seconds=3")).json()).heard?.[0]?.family === "thud", "helper: and is there to be asked for");
     p.stdin.write('{"hidden":true}\n'); check(await wait(() => events.includes("event: hidden")), "helper: F10 once more reaches the page"); p.stdin.write("nonsense\n");
     for (const [m, l] of [[{ ready: true }, "ready"], [{ close: true }, "close"], [{ live: true }, "live 1"], [{ live: false }, "live 0"]]) { await ask("player", m); check(await wait(() => said.split(/\r?\n/).includes("PLAYER " + l), 2000), "helper: the page's word reaches the player: " + l, said); }
     const kept = path.join(GAME, ".sgpu", "soundroom"); const before = fs.existsSync(kept) && fs.readdirSync(kept, { recursive: true }); await ask("note", { sound: "ping", text: "too sharp" }); check(fs.readFileSync(path.join(GAME, "sounds-made", "notes.json"), "utf8").includes("too sharp"), "helper: a note is kept", String(before));

@@ -134,6 +134,7 @@ typedef struct shot_voice {
     uint32_t sp_serial;
     float    sp_range;
     float    sp_gain;          /* its distance gain as last placed (what it gets if it must leave the renderer) */
+    uint32_t serial;           /* its note (sg_audio_note) */
 } shot_voice;
 
 typedef struct slot_voice {
@@ -194,6 +195,10 @@ struct sg_audio {
     uint64_t    shots_stolen, shots_dropped;   /* the voice budget at work (shot_alloc) */
     sg_audio_counts counts, counted;           /* since the last sg_audio_counts_take, and the device's and the limiter's sums as they were then */
     uint64_t    limited_was, limit_frames_was;
+    sg_audio_note notes[SG_AUDIO_NOTES];       /* by serial */
+    uint32_t    serial;
+    ma_sound    preview;                       /* sg_audio_preview */
+    int         previews;
     float       listener_pos[3];
     float       listener_fwd[3];
     stream_source stream[SG_AUDIO_STREAMS];
@@ -1260,6 +1265,11 @@ static float shot_loudness(const sg_audio* a, const shot_voice* v)
 /* The voice budget: a free voice, else the quietest one if it is quieter than the newcomer (loudness x distance),
    else -1: the newcomer is the quietest and is not played. Two hundred footsteps at once keep the loudest
    SG_AUDIO_MAX_SHOTS; loops, streams and the rest of the mix are never touched. */
+static void fate_of(sg_audio* a, uint32_t serial, uint8_t fate)
+{
+    sg_audio_note* n = &a->notes[serial % SG_AUDIO_NOTES];
+    if (serial && n->serial == serial) n->fate = fate;
+}
 static int shot_alloc(sg_audio* a, float loud)
 {
     for (int i = 0; i < SG_AUDIO_MAX_SHOTS; i++) if (!a->shots[i].used) return i;
@@ -1272,6 +1282,7 @@ static int shot_alloc(sg_audio* a, float loud)
     if (victim < 0) { a->shots_dropped++; a->counts.no_room++; return -1; }
     a->shots_stolen++;
     a->counts.taken++;
+    fate_of(a, a->shots[victim].serial, SG_FATE_LOUDER);
     shot_free(a, &a->shots[victim]);
     return victim;
 }
@@ -1286,16 +1297,24 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
     if (trace < 0) { const char* e = getenv("SGPU_AUDIO_TRACE"); trace = e && e[0] == '1'; }
     if (trace) fprintf(stderr, "[audio] t %.3f one-shot %d%s at (%.0f %.0f %.0f) vol %.2f range %.0f slot %d\n", a->now, sound, d ? "" : " (no such sound)", x, y, z, volume, range, slot);
     a->counts.asked++;
+    if (++a->serial == 0) a->serial = 1;
+    sg_audio_note* note = &a->notes[a->serial % SG_AUDIO_NOTES];
+    *note = (sg_audio_note){ .serial = a->serial, .fate = SG_FATE_NO_FILE, .gain = 1.0f };
     if (!d || !a->engine_ok) { a->counts.no_file++; return -1; }
     float gain, pan;
     place(a, d, flat, x, y, z, range, &gain, &pan);
+    if (!flat && !d->ui) { note->metres = sqrtf(x * x + y * y + z * z) * a->unit_size * 0.0254f; note->gain = gain; note->pan = pan; }
+    note->fate = SG_FATE_NO_ROOM;
     int i = shot_alloc(a, d->volume * volume * (flat || d->ui ? 1.0f : gain) * (slot >= 0 ? 2.0f : 1.0f));
     if (i < 0) return -1;
+    note->fate = SG_FATE_NO_FILE;
     shot_voice* v = &a->shots[i];
     ma_uint32 flags = 0;
     const char* file = pick_file(a, d, &flags);
     if (!file || sound_init(a, file, NULL, flags, &v->sound) != MA_SUCCESS) { a->counts.no_file++; return -1; }
     v->used = 1;
+    v->serial = a->serial;
+    note->fate = SG_FATE_PLAYED;
     v->sp = -1;
     v->cut_at = 0;
     v->free_at = 0;
@@ -1327,10 +1346,12 @@ static int play_shot(sg_audio* a, int sound, int flat, float x, float y, float z
             if (trace) fprintf(stderr, "[audio] t %.3f place taken: %s\n", a->now, other <= 0.0f ? "a free one" : "from a sounding one");
         }
         a->counts.simulated += acoustic != 0;
+        note->hall = acoustic ? SG_HALL_TRACED : SG_HALL_LATE;
         v->sp_serial = spatial_take(a, &v->sound, idx, gen3, acoustic, x, y, z);
         v->sp = idx;
         v->sp_range = range;
         v->sp_gain = spatial_place(a, idx, d, x, y, z, range, send);
+        note->gain = v->sp_gain;
         v->base = v->level;
         ma_sound_set_volume(&v->sound, v->base * (shaped ? shape_gain_of(a, shaped) : 1.0f));
     } else if (shaped) {
@@ -1459,7 +1480,7 @@ static void spatial_evict(sg_audio* a, int idx)
         s->sp = -1;
         ma_sound_set_volume(&s->sound, s->base * s->sp_gain);
         ma_node_attach_output_bus((ma_node*)&s->sound, 0, stereo_out(a), 0);
-        if (s->free_at <= 0) { a->counts.pushed++; shot_stop(a, s, 0.06f); }
+        if (s->free_at <= 0) { a->counts.pushed++; fate_of(a, s->serial, SG_FATE_LOUDER); shot_stop(a, s, 0.06f); }
     }
     for (uint32_t k = 0; k < a->voice_count; k++) {
         slot_voice* v = &a->voices[k];
@@ -1915,6 +1936,7 @@ void sg_audio_stop_all(sg_audio* a)
 void sg_audio_destroy(sg_audio* a)
 {
     if (!a) return;
+    sg_audio_preview(a, 0, 0, 0, 0, 0);
     sg_audio_stop_all(a);
     if (a->snode) { ma_node_uninit(&a->snode->base, NULL); free(a->snode); a->snode = NULL; }
     for (uint32_t i = 0; a->voices && i < a->voice_count; i++)
@@ -2172,7 +2194,7 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
     if ((ev->b & SG_AUDIO_CHANNEL) && k > 0 && k < SG_AUDIO_CHANNELS) {
         /* a channel's new one-shot cuts the channel's previous one (60 ms fade) */
         int owner = SG_AUDIO_CHAN_SHOT + (int)k, prev = a->channel_shot[k];
-        if (prev >= 0 && a->shots[prev].used && a->shots[prev].slot == owner) { if (a->shots[prev].free_at <= 0) a->counts.cut++; shot_stop(a, &a->shots[prev], SG_AUDIO_CHAN_FADE); }
+        if (prev >= 0 && a->shots[prev].used && a->shots[prev].slot == owner) { if (a->shots[prev].free_at <= 0) { a->counts.cut++; fate_of(a, a->shots[prev].serial, SG_FATE_CUT); } shot_stop(a, &a->shots[prev], SG_AUDIO_CHAN_FADE); }
         a->channel_shot[k] = play_shot(a, sound, flat, x, y, z, range, volume, pitch, owner, through, cut, send, ev);
         return;
     }
@@ -2187,7 +2209,7 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
     if (!v) return;
     /* a voice slot's one-shot replaces the slot's last one (mono) */
     shot_voice* old = owned_shot(a, v, SG_AUDIO_SLOT_SHOT + (int)k);
-    if (old) { if (old->free_at <= 0) a->counts.cut++; shot_stop(a, old, 0.015f); }
+    if (old) { if (old->free_at <= 0) { a->counts.cut++; fate_of(a, old->serial, SG_FATE_CUT); } shot_stop(a, old, 0.015f); }
     v->shot = play_shot(a, sound, flat, x, y, z, range, volume, pitch, SG_AUDIO_SLOT_SHOT + (int)k, 1.0f, 20000.0f, send, ev);
     if (v->shot >= 0 && !flat && a->shots[v->shot].sp < 0) { v->off = metres; slot_shape(a, v, (int)k, through, cut, send); }
 }
@@ -2321,6 +2343,33 @@ void sg_audio_update(sg_audio* a, double dt)
         a->room_rays = a->room_hits = a->room_dist = 0.0f;
         a->room_at = a->now;
     }
+}
+
+uint32_t sg_audio_serial(sg_audio* a) { return a ? a->serial : 0; }
+const sg_audio_note* sg_audio_note_of(sg_audio* a, uint32_t serial)
+{
+    const sg_audio_note* n = a && serial ? &a->notes[serial % SG_AUDIO_NOTES] : NULL;
+    return n && n->serial == serial ? n : NULL;
+}
+
+int sg_audio_preview(sg_audio* a, uint32_t sound, float gain, float pitch, float pan, float send)
+{
+    if (!a || !a->engine_ok) return 0;
+    if (a->previews) { ma_sound_uninit(&a->preview); a->previews = 0; }
+    sound_def* d = sound ? (sound_def*)def_get(a, (int)sound) : NULL;
+    if (!d) return 0;
+    ma_uint32 flags = 0;
+    const char* file = pick_file(a, d, &flags);
+    if (!file || sound_init(a, file, NULL, flags, &a->preview) != MA_SUCCESS) return 0;
+    a->previews = 1;
+    ma_sound_set_pan_mode(&a->preview, ma_pan_mode_pan);
+    ma_sound_set_pan(&a->preview, pan < -1.0f ? -1.0f : pan > 1.0f ? 1.0f : pan);
+    shape_node* strip = send > 0.0f ? shared_strip(a, 20000.0f, send) : NULL;
+    if (strip) ma_node_attach_output_bus((ma_node*)&a->preview, 0, &strip->base, 0);
+    ma_sound_set_volume(&a->preview, d->volume * (gain < 0.0f ? 0.0f : gain > 4.0f ? 4.0f : gain));
+    ma_sound_set_pitch(&a->preview, d->pitch * (pitch > 0.0f ? pitch : 1.0f));
+    ma_sound_start(&a->preview);
+    return 1;
 }
 
 void sg_audio_counts_take(sg_audio* a, sg_audio_counts* out)

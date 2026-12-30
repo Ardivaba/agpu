@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// The sound room: what a game just played, each of its sounds, new ones from ElevenLabs, and Codex to talk it over with.
+// The sound room: what a game just played, each of its sounds, and new ones from ElevenLabs.
 // The player opens it with F10: on a Mac over the game (mac/player/soundroom.m), on Windows in a window of the browser (src/player/soundroom.c). Without a game: node tools/soundroom/server.mjs <project>, and open the address it says.
 //
 //   sounds-made/          in the project, belongs into git: every sound that was put into the game here (the file itself); made.json says how each was made,
 //                         notes.json what somebody noted about a sound. A tool that writes the project's sounds has to leave those in made.json alone.
 //   .sgpu/soundroom/      takes that were only tried, and each replaced sound as it was before
-//   soundroom.json        in the project, optional: { "hall": 0..1, "about": "what Codex should know about this game's sounds",
+//   soundroom.json        in the project, optional: { "hall": 0..1,
 //                         "sounds": "a .json file of the project, { family: { says, group } }: what each sound is, in plain words, and with which others it stands",
 //                         "style": "a .css file of the project, over the page's own: the look of the game's windows" }
 //
@@ -26,7 +26,6 @@ const PIPED = !!process.env.SOUNDROOM_PLAYER;
 const TOKEN = process.env.SOUNDROOM_TOKEN || crypto.randomBytes(16).toString("hex");
 const MADE = path.join(ROOT, "sounds-made"), ROOM = path.join(ROOT, ".sgpu", "soundroom"), TAKES = path.join(ROOM, "takes"), BEFORE = path.join(ROOM, "before");
 const SR = 48000, PER_SECOND = 11;      // (credits a second of sound costs, about)
-const AGENT_MAY = Number(process.env.SOUNDROOM_AGENT_CREDITS || 1500);      // credits Codex may spend in one conversation
 for (const d of [TAKES, BEFORE]) fs.mkdirSync(d, { recursive: true });
 
 const read = (f, other) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return other; } };
@@ -35,7 +34,7 @@ const fail = (code, text) => Object.assign(new Error(text), { code });
 const newId = () => Date.now().toString(36) + crypto.randomBytes(2).toString("hex");
 const project = read(path.join(ROOT, "project.json"), {});
 const NAME = project.info?.name || path.basename(ROOT), SLUG = NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const settings = { hall: 0.25, about: "", ...read(path.join(ROOT, "soundroom.json"), {}) };
+const settings = { hall: 0.25, ...read(path.join(ROOT, "soundroom.json"), {}) };
 const made = read(path.join(MADE, "made.json"), {}), notes = read(path.join(MADE, "notes.json"), {}), takes = read(path.join(ROOM, "takes.json"), []);
 let heard = { now: 0, list: [] }, selected = null;
 
@@ -122,7 +121,7 @@ function fft(re, im) {
         for (let u = k; u < n; u += len) { const v = u + len / 2, tr = re[v] * c - im[v] * s, ti = re[v] * s + im[v] * c; re[v] = re[u] - tr; im[v] = im[u] - ti; re[u] += tr; im[u] += ti; }
     }
 }
-/** what can be said about a sound without ears, for Codex has none */
+/** what can be said about a sound without ears */
 function measure(file) {
     const x = load(file).subarray(0, SR * 60 * 2), n = x.length / 2, size = 4096, re = new Float64Array(size), im = new Float64Array(size), power = new Float64Array(size / 2);
     for (let at = 0; at < Math.max(1, n - size); at += size / 2) {
@@ -160,18 +159,12 @@ function keep(x, take) {
 }
 const within = (v, lo, hi, other) => v !== "" && v != null && Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : other;
 
-let spent = 0;      // by Codex, in this conversation
 async function make({ sound, prompt, seconds, influence, count, loop = false, hall, by = "you" }) {
     const s = find(sound); prompt = String(prompt || "").trim();
     if (!prompt) throw fail(400, "say what it should sound like");
     if (prompt.length > 450) throw fail(400, "that description is too long (450 letters at most)");
     if (s.music) throw fail(400, "music isn't made here: listen to it, or note what is wrong with it");
     count = Math.round(within(count, 1, 6, 3)); seconds = within(seconds, .5, 22, 1); influence = within(influence, 0, 1, .5); hall = loop ? 0 : within(hall, 0, 1, settings.hall);
-    const cost = Math.ceil(count * seconds * PER_SECOND);
-    if (by === "Codex") {
-        if (spent + cost > AGENT_MAY) throw fail(402, `that would go over the ${AGENT_MAY} credits you may spend in one conversation (${spent} are spent). The user can press Make themselves, or begin a new conversation`);
-        spent += cost;
-    }
     const goal = loudness(load(original(s)), loop), busy = newId(); say("busy", { id: busy, family: s.family, count, by });
     try {
         const done = await Promise.allSettled(Array.from({ length: count }, async () => {
@@ -251,63 +244,6 @@ function list(part) {
     return Object.entries(by).map(([f, v]) => ({ family: f, says: find(f).says, variants: v.length, note: notes[f], replaced: v.filter(n => made[n]).length || undefined }));
 }
 
-// ------------------------------------------------------------------ Codex
-let codex = null, thinking = false, thread = read(path.join(ROOM, "thread.json"), null);
-let chat = read(path.join(ROOM, "talk.json"), []);
-const chatSaved = () => write(path.join(ROOM, "talk.json"), chat.slice(-200));
-const threadIs = id => { thread = id; write(path.join(ROOM, "thread.json"), id); };
-const thinks = on => { thinking = on; say("thinking", on); };
-const ABOUT = `You are the sound designer in the sound room of the game "${NAME}": a page that lies over the paused game (F10). The person beside you plays the game, hears something they don't like, and wants it better with as little effort as possible.
-You can't hear. You know a sound by what it is (list, info), by its numbers (info), by the code that plays it (grep for it in Code/; Sfx.X is the sound "x"), and by what the person says about it. Never claim to have listened: say what you made, and which take to try first and why.
-You change sounds only with the tools of "soundroom", and nothing else in the project: you may read files, not write them.
-A second of sound costs about ${PER_SECOND} credits; you may spend ${AGENT_MAY} in one conversation. Make 2 to 4 takes at a time. If only loudness, length, pitch or brightness is wrong, rework it instead of making it anew: that costs nothing.
-Put a take into the game (use) only when the person asked for it or picked it. A sound with variants needs new ones for each of them, alike but not the same. When you made something, play the one you would take.
-A good description for ElevenLabs is one short, physical sentence: what happens, of which material, how large, how it ends ("Small icicle snapping, one crisp glassy tick, dry, one-shot"). No names from the game, and never the word microphone. What is heard often is short and soft.
-Do what is asked right away instead of asking back, unless it can't be guessed. Don't announce what you are about to do. Answer in two or three plain sentences, no headings, no lists, and without the ids of takes: on the page the newest stand at the top, so say "the top one", "the second".
-${settings.about}`;
-/** the command codex. On Windows npm puts a .cmd there, which spawn can't start without a shell, and a shell would read the arguments anew: so the program behind it */
-function codexIs() {
-    if (process.platform !== "win32") return ["codex"];
-    for (const d of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
-        const js = path.join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
-        if (fs.existsSync(path.join(d, "codex.exe"))) return [path.join(d, "codex.exe")];
-        if (fs.existsSync(path.join(d, "codex.cmd")) && fs.existsSync(js)) return [process.execPath, js];
-    }
-    return ["codex"];
-}
-/** the model of the player's own Codex; its other settings (more tools, for one) are left out here */
-const MODEL = process.env.SOUNDROOM_MODEL || (() => { try { return fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), "utf8").split(/^\[/m)[0].match(/^model\s*=\s*"([^"]+)"/m)?.[1]; } catch { return null; } })();
-function line(who, text) { const l = { id: newId(), who, text }; chat.push(l); chatSaved(); say("line", l); return l; }
-function talk({ text }) {
-    text = String(text || "").trim(); if (!text) throw fail(400, "nothing to say");
-    if (thinking) throw fail(409, "it is still busy with the last one");
-    line("you", text); thinks(true);
-    const set = { sandbox_mode: "read-only", approval_policy: "never", model_reasoning_effort: "medium", developer_instructions: ABOUT, "mcp_servers.soundroom.command": process.execPath, "mcp_servers.soundroom.args": [path.join(HERE, "mcp.mjs")],
-        "mcp_servers.soundroom.env_vars": ["SOUNDROOM_URL", "SOUNDROOM_TOKEN"], "mcp_servers.soundroom.default_tools_approval_mode": "approve", "mcp_servers.soundroom.tool_timeout_sec": 180 };
-    const args = ["exec", ...(thread ? ["resume"] : []), "--json", "--ignore-user-config", "--skip-git-repo-check", ...(MODEL ? ["-m", MODEL] : []), ...Object.entries(set).flatMap(([k, v]) => ["-c", `${k}=${JSON.stringify(v)}`]), ...(thread ? [thread] : []), "-"];
-    const env = { ...process.env, SOUNDROOM_URL: `http://127.0.0.1:${server.address().port}`, SOUNDROOM_TOKEN: TOKEN }; delete env.ELEVENLABS_API_KEY;
-    const [command, ...before] = codexIs(), me = codex = spawn(command, [...before, ...args], { cwd: ROOT, env, stdio: ["pipe", "pipe", "pipe"] }); let rest = "", err = "", wrong = "";
-    me.stdout.setEncoding("utf8"); me.stdout.on("data", d => {
-        rest += d; let at;
-        while ((at = rest.indexOf("\n")) >= 0) { const l = rest.slice(0, at); rest = rest.slice(at + 1); if (l.trim() && me === codex) try { wrong = fromCodex(JSON.parse(l)) || wrong; } catch (e) { console.error("codex:", e.message); } }
-    });
-    me.stderr.on("data", d => { err = (err + d).slice(-600); });
-    me.stdin.on("error", () => {});
-    const over = why => { if (me !== codex) return; codex = null; if (why) line("error", why); thinks(false); };
-    me.on("error", e => over(e.code === "ENOENT" ? "Codex isn't installed here (there is no command \"codex\")." : e.message));
-    me.on("close", c => over(wrong || c ? "Codex stopped: " + (wrong || err.trim() || "code " + c).slice(0, 400) : ""));
-    me.stdin.end(`[The page now: selected sound: ${selected || "none"}. Heard in the last 3 seconds: ${justHeard(3).map(r => `${r.family} x${r.count}`).join(", ") || "nothing"}.]\n${text}`);
-}
-function fromCodex(j) {      // -> what went wrong, if something did
-    const i = j.item;
-    if (j.type === "thread.started") threadIs(j.thread_id);
-    else if (j.type === "item.completed" && i.type === "agent_message" && i.text.trim()) line("agent", i.text.trim());
-    else if (j.type === "item.started" && i.type === "mcp_tool_call") line("does", [i.tool, ...Object.entries(i.arguments || {}).map(([k, v]) => k === "sound" || k === "prompt" || k === "text" ? v : k === "take" ? "a take" : `${k} ${v}`)].join(" "));
-    else if (j.type === "item.started" && i.type === "command_execution") { if (chat.at(-1)?.text !== "reads the code") line("does", "reads the code"); }
-    else if (j.type === "turn.failed") return j.error?.message || "the turn failed";
-}
-function quiet() { const c = codex; codex = null; c?.kill(); thinks(false); }
-
 // ------------------------------------------------------------------ the page
 const listeners = new Set();
 function say(what, data) { for (const r of listeners) r.write(`event: ${what}\ndata: ${JSON.stringify(data)}\n\n`); }
@@ -316,9 +252,8 @@ function fromPlayer(line) { const m = JSON.parse(line); if (m.hidden) return say
 let gone = null, isLive = false;
 const does = {
     "POST /api/player": m => { if (m.ready) toPlayer("ready"); else if (m.close) toPlayer("close"); else if ("live" in m) toPlayer("live " + (m.live ? 1 : 0)); },
-    "GET /api/state": () => ({ name: NAME, sounds, made, notes, takes: takes.map(shown), chat, credits, key: !!key, hall: settings.hall, perSecond: PER_SECOND, thinking, piped: PIPED }),
-    "POST /api/make": make, "POST /api/rework": rework, "POST /api/use": use, "POST /api/undo": undo, "POST /api/note": note, "POST /api/talk": talk, "POST /api/quiet": quiet, "POST /api/play": play,
-    "POST /api/anew": () => { quiet(); threadIs(null); spent = 0; chat = []; chatSaved(); },
+    "GET /api/state": () => ({ name: NAME, sounds, made, notes, takes: takes.map(shown), credits, key: !!key, hall: settings.hall, perSecond: PER_SECOND, piped: PIPED }),
+    "POST /api/make": make, "POST /api/rework": rework, "POST /api/use": use, "POST /api/undo": undo, "POST /api/note": note, "POST /api/play": play,
     "POST /api/heard": b => { if (Array.isArray(b.list)) heard = { now: Number(b.now) || 0, list: b.list }; if ("selected" in b) selected = b.selected; },
     "GET /api/heard": b => ({ heard: justHeard(Number(b.seconds) || 3), selected }),
     "GET /api/list": b => list(b.part), "GET /api/info": b => info(b.sound),
@@ -349,7 +284,7 @@ const server = http.createServer(async (q, r) => {
     } catch (e) { const known = typeof e.code === "number"; if (!known) console.error(e); send(known ? e.code : 500, { error: e.message }); }
 });
 server.listen(Number(process.env.SOUNDROOM_PORT || 0), "127.0.0.1", () => { console.log(`SOUNDROOM http://127.0.0.1:${server.address().port}/?t=${TOKEN}`); askCredits(); });
-const end = () => { codex?.kill(); process.exit(0); };
+const end = () => process.exit(0);
 process.on("SIGTERM", end); process.on("SIGINT", end);
 if (PIPED) { let rest = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", d => { rest += d; let at; while ((at = rest.indexOf("\n")) >= 0) { const l = rest.slice(0, at); rest = rest.slice(at + 1); try { fromPlayer(l); } catch (e) { console.error("from the player: " + e.message); } } }); }
 if (process.env.SOUNDROOM_CHILD) { process.stdin.on("end", end); process.stdin.on("error", end); process.stdin.resume(); }      // (the player is gone: so is this)

@@ -62,6 +62,7 @@
 #include "share.h"
 #include "signals.h"
 #include "soundroom.h"
+#include "heard.h"
 #include "meet.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
@@ -295,6 +296,7 @@ static void messages(sg_game* game)
         sg_net_app_recv(game, &from, m, len);
         if (m[0] == PT_MESSAGE) pt_message(game, from, m, len);
         else if (m[0] == BD_MESSAGE) bd_message(game, from, m, len);
+        else if (m[0] == HD_MESSAGE) hd_message(from, m, len);
         else if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
         free(m);
     }
@@ -1157,10 +1159,10 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         }
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) { a->quit = true; return 0; }
-        /* F10: the sound room (soundroom.c), for a game with a list of sounds; else the key is the game's */
+        /* F10: what was just heard (heard.c; the sound room is a button in there), for a game with a list of sounds; else the key is the game's */
         if (a->game && wp == VK_F10 && !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000)) {
             if (lp & (1 << 30)) return 0;
-            if (sr_toggle()) { a->sound_key = true; set_lock(a, false); return 0; }
+            if (sr_pauses() ? sr_toggle() : hd_toggle()) { a->sound_key = true; set_lock(a, false); return 0; }
         }
         if (!a->ui_typing && !a->no_window_keys && (wp == VK_NEXT || wp == VK_PRIOR) && !(lp & 0x40000000)) { switch_scene(a, wp == VK_NEXT ? 1 : -1); return 0; }
         /* N (or Home): the scene again from its start, in this window (a recording goes on); not while a menu is up,
@@ -1523,6 +1525,7 @@ load:
         fb_init(a->game, NULL, o->project);
         cu_init(a->game, o->project);
         sr_init(a->game, o->project, NULL);
+        hd_init(a->game, o->project, NULL);
         double game_clock = 0;     /* seconds of game time fed to sg_game_update */
         double prev_start = 0;     /* wall time the previous frame started */
         bool behind_warned = false;
@@ -1604,7 +1607,9 @@ load:
                 }
             /* --suspend-at F[:N]: in the background before frame F for N frames (update and render do nothing meanwhile) */
             if (o->sound_room && f == o->sound_room) sr_toggle();
+            { static int at = -2; if (at == -2) { const char* e = getenv("SGPU_HEARD_AT"); at = e ? atoi(e) : -1; } if (at >= 0 && (int)f == at) hd_toggle(); }      /* (a test: F10 at this frame) */
             sr_frame();
+            hd_frame();
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
             sg_game_update(a->game, frame_dt);
@@ -1633,6 +1638,7 @@ load:
                     if (t >= 1100u && t < 1108u && saves) sv_event(&evs[i]);
                     if (t == 1113u) sh_event(&evs[i]);
                     dy_event(&evs[i]);
+                    if (t == HD_EVENT) hd_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t == 1118u) cu_event(&evs[i]);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
@@ -1695,6 +1701,7 @@ load:
         fb_init(a->game, a->hwnd, o->project);
         cu_init(a->game, o->project);
         sr_init(a->game, o->project, a->hwnd);
+        hd_init(a->game, o->project, a->hwnd);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1735,7 +1742,9 @@ load:
             }
             sg_game_update(a->game, dt);
             if (o->sound_room && shown_frames == o->sound_room) sr_toggle();
+            { static int at = -2; if (at == -2) { const char* e = getenv("SGPU_HEARD_AT"); at = e ? atoi(e) : -1; } if (at >= 0 && (int)shown_frames == at) hd_toggle(); }
             sr_frame();
+            hd_frame();
             if (sr_pauses()) { Sleep(8); continue; }         /* (the last picture stays; nothing of the game goes on) */
             {
                 /* a cold start: the game's code is still compiling; the title says how far it is */
@@ -1804,6 +1813,7 @@ load:
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
+                    else if (evs[i].type == HD_EVENT) hd_event(&evs[i]);
                     else if (evs[i].type == 1117u) bd_event(&evs[i], a->view, a->width, a->height);
                     else if (evs[i].type == 1118u) cu_event(&evs[i]);
                     else if (dy_event(&evs[i])) continue;
@@ -1858,6 +1868,7 @@ load:
         if (watch) CloseHandle(watch);
     }
     sr_end();
+    hd_end();
     sh_close(a->game);
     sg_view_destroy(a->view);
     sg_game_destroy(a->game);

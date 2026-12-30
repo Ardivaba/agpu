@@ -46,6 +46,7 @@ typedef struct audio_state {
     int       failed;      /* creating the player failed once: don't retry every frame */
     /* what was played (sg_game_sounds_heard): a ring, and where the loops that may still sound stand in it (+ 1) */
     sg_heard heard[HEARD_MOST];
+    uint32_t serial[HEARD_MOST];   /* each one's note in the player (sg_audio_note_of); 0: a loop */
     uint32_t heard_count, loop_at[HEARD_LOOPS], loop_slot[HEARD_LOOPS];
     double   clock;
     double   told;         /* when the log was last told what became of the sounds (audio_tell) */
@@ -251,6 +252,7 @@ static void heard_add(audio_state* st, const sg_event* e)
     }
     sg_heard h = { .sound = sound, .flags = (loop ? 1u : 0u) | (e->b & SG_AUDIO_FLAT ? 2u : 0u), .from = st->clock, .to = st->clock, .volume = e->w > 0 ? e->w : 1.0f, .pitch = 1.0f };
     if (e->c) memcpy(&h.pitch, &e->c, 4);
+    st->serial[st->heard_count % HEARD_MOST] = 0;
     st->heard[st->heard_count++ % HEARD_MOST] = h;
     if (loop) {   /* the place of the stretch that ended longest ago */
         uint32_t oldest = 0;
@@ -277,6 +279,31 @@ SG_API uint32_t sg_game_sounds_heard(sg_game* game, double seconds, sg_heard* ou
         }
     }
     return out ? n : most;
+}
+
+SG_API uint32_t sg_game_sounds_told(sg_game* game, double seconds, sg_sound_told* out, uint32_t max, double* now)
+{
+    audio_state* st = game ? (audio_state*)sg_game_module_state(game, "audio") : NULL;
+    if (now) *now = st ? st->clock : 0;
+    if (!st || !out) return 0;
+    uint32_t n = 0;
+    const uint32_t first = st->heard_count > HEARD_MOST ? st->heard_count - HEARD_MOST : 0;
+    for (uint32_t k = st->heard_count; k > first && n < max; k--) {   /* newest first */
+        const uint32_t at = (k - 1) % HEARD_MOST;
+        if (st->clock - st->heard[at].to > seconds) continue;
+        const sg_audio_note* note = sg_audio_note_of(st->audio, st->serial[at]);
+        out[n++] = (sg_sound_told){ .base = st->heard[at], .fate = note ? note->fate : SG_FATE_PLAYED, .hall = note ? note->hall : SG_HALL_NONE,
+                                    .metres = note ? note->metres : 0.0f, .gain = note ? note->gain : 1.0f, .pan = note ? note->pan : 0.0f };
+    }
+    return n;
+}
+
+SG_API sg_result sg_game_sound_preview(sg_game* game, uint32_t sound, float volume, float pitch, float pan, float hall)
+{
+    audio_state* st = game ? (audio_state*)sg_game_module_state(game, "audio") : NULL;
+    if (!st || !st->audio) return sg_fail(SG_ERROR_INVALID_ARG, "sg_game_sound_preview: no sound list");
+    if (sound == UINT32_MAX) { sg_audio_preview(st->audio, 0, 0, 0, 0, 0); return SG_OK; }
+    return sg_audio_preview(st->audio, sound + (st->sgpu_list ? 1u : 0u), volume, pitch, pan, hall) ? SG_OK : sg_fail(SG_ERROR_INVALID_ARG, "sg_game_sound_preview: no sound %u", sound);
 }
 
 SG_API sg_result sg_game_sound_replace(sg_game* game, uint32_t sound, const char* path)
@@ -331,7 +358,9 @@ static void audio_events(sg_game* game, void* state, const sg_event* events, uin
         if ((events[i].type == SG_EVENT_SOUND || events[i].type == SG_AUDIO_EVENT_LOOP) && st->sgpu_list) {
             sg_event e = events[i];
             e.a += 1;
+            const uint32_t was = sg_audio_serial(st->audio);
             sg_audio_event(st->audio, &e);
+            if (events[i].type == SG_EVENT_SOUND && st->heard_count && sg_audio_serial(st->audio) != was) st->serial[(st->heard_count - 1) % HEARD_MOST] = sg_audio_serial(st->audio);
         } else {
             sg_audio_event(st->audio, &events[i]);
         }

@@ -1,7 +1,7 @@
 # The sound room
 
-F10 in `sgpu-player` pauses the game and opens a page, on a Mac over the game, on Windows in a window of its own (Edge, else the browser there is): which sounds played in the last seconds, how often, and tools to
-make them better. With other players in the game it goes on, and the list with it. A game needs nothing for it but a sound list
+The workshop for a game's sounds, for whoever makes them: which sounds played in the last seconds, how often, and tools to
+make them better. On a Mac F10 in `sgpu-player` opens it over the game; on Windows F10 opens [what was just heard](player-heard.md), for everybody who plays, and the button *Sound room* in there opens this one, in a window of its own (Edge, else the browser there is). With other players in the game it goes on, and the list with it. A game needs nothing for it but a sound list
 (`sgpu.events.sounds`). It needs Node and `ffmpeg`.
 
 * **Just played**: the last 3, 10 or 30 seconds, newest on top, fading with their age. A click plays the sound as loud and as high as the game did, and opens it; the
@@ -12,9 +12,6 @@ make them better. With other players in the game it goes on, and the list with i
 * **Change** a take or the sound itself: loudness, pitch, speed, cuts, filters. Costs nothing.
 * **Use** puts a take into the game at once, while it runs. *Bring it back* undoes that.
 * **Notes**: what is wrong with a sound, for later. *Noted* shows only those.
-* **Codex**: a session of the player's own Codex (the command `codex`). It sees the selected sound and what just played, can read the project but not write in it,
-  and changes sounds only with the tools of `tools/soundroom/mcp.mjs`. It may spend 1500 credits in a conversation (`SOUNDROOM_AGENT_CREDITS`). The model is the one in
-  the player's `config.toml` (`SOUNDROOM_MODEL`).
 
 Without the game: `node tools/soundroom/server.mjs <project>`, and open the address it says.
 
@@ -24,8 +21,10 @@ Without the game: `node tools/soundroom/server.mjs <project>`, and open the addr
 |---|---|
 | `<project>/sounds-made/` | every sound that was put into the game here, `made.json` (how each was made) and `notes.json`: for git. A tool that writes the project's sounds has to put these over its own (Cinderdeep's `tools/sounds.py` does) |
 | `<project>/.sgpu/soundroom/` | takes, the conversation, and each replaced sound as it was before: on this computer only |
-| `<project>/soundroom.json` | optional: `hall` (0 to 1, how much echo new sounds get), `about` (what Codex should know about the game's sounds), `sounds` (a `.json` file, `{ family: { says, group } }`: what each sound is in plain words), `style` (a `.css` file of the project, the look of the game's windows) |
-| `~/.config/<the game's name>/elevenlabs.key` | the key; or `ELEVENLABS_API_KEY`, or the macOS Keychain (`elevenlabs-api-key`). The server never gives it to the page or to Codex |
+| `<project>/soundroom.json` | optional: `hall` (0 to 1, how much echo new sounds get), `sounds` (a `.json` file, `{ family: { says, group } }`: what each sound is in plain words), `style` (a `.css` file of the project, the look of the game's windows) |
+| `~/.config/<the game's name>/elevenlabs.key` | the key; or `ELEVENLABS_API_KEY`, or the macOS Keychain (`elevenlabs-api-key`). The server never gives it to the page |
+
+It had an AI program of its own beside it (Codex) until 30 December 2026; what is said about a sound now goes the way of the game's chat (player-heard.md).
 
 On Windows (`src/player/soundroom.c`) the player and the page talk through the server's standard input and output (`SOUNDROOM_PLAYER=1`; the lines stand at the top of that file). F10 once more, *Back to
 the game* or closing the page lets the game go on. The room is only there when `tools/soundroom` lies beside the engine's `build`, so not in a packed game: then F10 says so. The same when there is no Node.

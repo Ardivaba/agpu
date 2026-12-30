@@ -168,6 +168,21 @@ typedef struct sg_audio_counts {
 } sg_audio_counts;
 void sg_audio_counts_take(sg_audio* audio, sg_audio_counts* out);
 
+/* One one-shot, for whoever looks afterwards (sg_game_sounds_told): how it reached the listener as it began, and what
+   became of it. The last SG_AUDIO_NOTES of them are kept. */
+#define SG_AUDIO_NOTES 4096u
+typedef struct sg_audio_note {
+    uint32_t serial;           /* 1, 2, 3 ...: sg_audio_serial right after its record */
+    uint8_t  fate, hall;       /* SG_FATE_*, SG_HALL_* (sgpu.h) */
+    float    metres, gain, pan;   /* how far away; what its distance left of it; -1 left .. 1 right */
+} sg_audio_note;
+uint32_t sg_audio_serial(sg_audio* audio);
+const sg_audio_note* sg_audio_note_of(sg_audio* audio, uint32_t serial);   /* NULL: too long ago */
+
+/* A sound by itself, for a tool: also while the game stands still, one at a time (another one ends the last). gain 1 =
+   as loud as its file with its own volume. sound 0: only end it. */
+int sg_audio_preview(sg_audio* audio, uint32_t sound, float gain, float pitch, float pan, float send);
+
 sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out);
 void      sg_audio_destroy(sg_audio* audio);
 

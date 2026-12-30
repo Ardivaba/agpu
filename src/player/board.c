@@ -2417,6 +2417,14 @@ static void place(HWND owner)
 
 /* ------------------------------------------------------------------ outside */
 
+void bd_say(sg_game* game, const char* text)
+{
+    uint32_t slot = 0;
+    if (!text || !text[0] || strlen(text) > 2000) return;
+    B.game = game;
+    if (role(&slot) == 2) post(0, M_SAY, text, strlen(text) + 1, NULL, 0); else take_say(slot, text);
+}
+
 void bd_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
 {
     if (e->type != 1117u) return;

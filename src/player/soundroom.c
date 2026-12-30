@@ -1,4 +1,4 @@
-/* soundroom.c — the sound room on Windows. The room itself (the page, the sounds, ElevenLabs, Codex) is tools/soundroom/server.mjs, a program of
+/* soundroom.c — the sound room on Windows. The room itself (the page, the sounds, ElevenLabs) is tools/soundroom/server.mjs, a program of
    its own for Node, which this one starts and which ends with it. The Mac player shows the page inside its window; here the browser does, so the two
    talk through the helper's standard input and output, a line at a time:
 
@@ -279,6 +279,7 @@ bool sr_toggle(void)
     return true;
 }
 
+bool sr_there(void) { return R.game && R.sounds && R.script[0] && GetFileAttributesW(R.script) != INVALID_FILE_ATTRIBUTES; }
 bool sr_pauses(void) { return R.open && !R.live; }
 
 void sr_frame(void)

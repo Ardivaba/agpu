@@ -6,7 +6,7 @@
 :root { --back: rgba(9, 14, 20, .93); --box: #121b25; --box2: #1a2632; --line: #2a3a49; --text: #e6e2d6; --dim: #93a0ab; --gold: #e0b465; --teal: #4fc3b5; --red: #e07a6a; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: transparent; }
-body { background: var(--back); color: var(--text); font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; display: grid; grid-template: auto 1fr / 310px 1fr 320px; gap: 0 1px; overflow: hidden; }
+body { background: var(--back); color: var(--text); font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; display: grid; grid-template: auto 1fr / 360px 1fr; gap: 0 1px; overflow: hidden; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-bottom: 1px solid var(--line); }
 header b { font-size: 15px; color: var(--gold); } header .fill { flex: 1; } .state { display: flex; flex-wrap: wrap; gap: 0 14px; } .tools { display: flex; align-items: center; gap: 12px; }
 section { min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: 12px; overflow: hidden; } section + section { border-left: 1px solid var(--line); }
@@ -20,7 +20,6 @@ h2 { font-size: 12px; font-weight: 600; margin: 0; color: var(--dim); } .bar { d
 #work { overflow-y: auto; } #none { margin: auto; text-align: center; max-width: 330px; color: var(--dim); } #title { font-size: 21px; font-weight: 600; } .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; } .chips button { padding: 2px 9px; }
 canvas { width: 100%; height: 62px; background: var(--box); border-radius: 6px; display: block; cursor: pointer; } .card { background: var(--box); border-radius: 8px; padding: 11px; margin-top: 11px; } .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 7px 14px; margin: 9px 0; } .fields label { font-size: 12px; color: var(--dim); } .fields output { float: right; color: var(--text); }
 .take { display: flex; gap: 9px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); } .take:first-child { border: 0; } .take .what { flex: 1; min-width: 0; } .take .what div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .play { width: 32px; padding: 4px 0; text-align: center; } .busy { padding: 7px 0; color: var(--teal); }
-#chat { display: flex; flex-direction: column; gap: 7px; padding-bottom: 8px; } #chat div { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } .you { background: #2a3b34; align-self: flex-end; max-width: 88%; } .agent { background: var(--box); align-self: flex-start; max-width: 96%; } #chat .does { padding: 0 4px; color: var(--dim); font: 11px/1.4 ui-monospace, Menlo, monospace; } .error { background: #3a201d; } .hints { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; } .hints button { white-space: normal; text-align: left; }
 #said { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #23303c; border: 1px solid var(--line); border-radius: 8px; padding: 9px 15px; max-width: 70%; display: none; z-index: 5; } #said.bad { border-color: var(--red); }
 </style>
 <!--style-->
@@ -33,11 +32,6 @@ canvas { width: 100%; height: 62px; background: var(--box); border-radius: 6px; 
   <div class="dim keys">↑ ↓ play the next, ← → its variants, space once more</div>
 </section>
 <section id="work"><div id="none">Click a sound on the left, or press ↓: it plays, and opens here.<br><br>The newest are at the top. The number says how often each one played.</div><div id="open" hidden></div></section>
-<section>
-  <div class="bar"><h2>Codex</h2><span class="fill"></span><button class="plain" id="stop" hidden>Stop</button><button class="plain" id="anew">New conversation</button></div>
-  <div class="scroll" id="talk"><div id="chat"></div></div>
-  <textarea id="say" rows="3" placeholder="What is wrong with it? Enter sends."></textarea>
-</section>
 <div id="said" role="status"></div>
 <script>
 const $ = q => document.querySelector(q), T = new URLSearchParams(location.search).get("t"); let player = window.webkit?.messageHandlers?.soundroom;      // (a Mac's; on Windows the page and the game talk through the server)
@@ -133,7 +127,7 @@ function drawOpen() {
         kids.push(el("div", { class: "card wish" }, p, el("div", { class: "fields" }, slider("Length", "seconds", m, .5, 10, .1, " s"), slider("How many", "count", m, 1, 6, 1, ""), slider("By the word", "influence", m, 0, 1, .05, ""), slider("Echo of the hall", "hall", m, 0, 1, .05, "")), el("div", { class: "bar", style: "margin:0" }, go, cost, el("span", { class: "fill" }), el("label", { class: "dim" }, loop, " loops"))));
         const list = S.takes.filter(t => t.family === f).slice().reverse(), waits = [...busy.values()].filter(b => b.family === f), w = words[f] ??= { of: null };
         if (w.of && !list.some(t => t.id === w.of)) w.of = null;
-        if (list.length || waits.length) kids.push(el("div", { class: "card" }, ...waits.map(b => el("div", { class: "busy" }, `Making ${b.count}${b.by !== "you" ? " for Codex" : ""}…`)), ...list.slice(0, 30).map(t => {
+        if (list.length || waits.length) kids.push(el("div", { class: "card" }, ...waits.map(b => el("div", { class: "busy" }, `Making ${b.count}…`)), ...list.slice(0, 30).map(t => {
             const b = el("button", { class: "play", title: "Play", onclick: () => play({ take: t.id }) }, "▶"); b.dataset.plays = address({ take: t.id });
             return el("div", { class: "take" }, b, el("div", { class: "what", title: [t.prompt, t.rework].filter(Boolean).join("\n") }, el("div", {}, t.rework || t.prompt), el("div", { class: "dim" }, `${t.seconds} s, by ${t.by}, for ${t.sound}`)), el("button", { class: w.of === t.id ? "on" : "", onclick: () => { w.of = w.of === t.id ? null : t.id; drawOpen(); } }, "Change"), el("button", { class: "main", onclick: tried(async () => { await api("use", { take: t.id, sound: variant }); tell(`${variant} is this one now, in the game too.`); }) }, v.length > 1 ? "Use as " + variant.slice(f.length) : "Use"));
         })));
@@ -143,17 +137,6 @@ function drawOpen() {
     }
     box.replaceChildren(...kids.filter(Boolean)); wave(c, { name: s.name }); $("#work").scrollTop = top; marks();
 }
-
-// ---- Codex
-const down = () => { const t = $("#talk"); t.scrollTop = t.scrollHeight; };
-function drawChat() {
-    const c = $("#chat"); c.replaceChildren(...S.chat.map(l => { const e = el("div", { class: l.who }, l.text); e.dataset.id = l.id; return e; }));
-    if (!S.chat.length) c.append(el("div", { class: "agent" }, "Tell me which sound bothers you and how it should be instead. I see what the game just played, make new ones and put the one you pick into the game."), el("div", { class: "hints" }, ...["Which of the sounds that just played is the harsh one?", "This one is too loud and too long.", "Make this one deeper and heavier."].map(t => el("button", { onclick: () => { $("#say").value = t; $("#say").focus(); } }, t))));
-    down();
-}
-function think(on) { S.thinking = on; $("#stop").hidden = !on; let e = $("#dots"); if (on && !e) $("#chat").append(el("div", { id: "dots", class: "does" }, "thinking…")); if (!on) e?.remove(); down(); }
-$("#say").onkeydown = tried(async e => { if (e.key !== "Enter" || e.shiftKey || e.isComposing) return; e.preventDefault(); const t = $("#say").value.trim(); if (!t || S.thinking) return; $("#say").value = ""; try { await api("talk", { text: t }); } catch (x) { $("#say").value = t; throw x; } });
-$("#stop").onclick = tried(() => api("quiet", {})); $("#anew").onclick = tried(async () => { await api("anew", {}); S.chat = []; think(false); drawChat(); });
 
 // ---- the player: it hands over what was heard, and takes what was changed
 window.soundroom = { heard(h, isLive) { heard = h; live = isLive; $("#pause").textContent = live ? "The game goes on." : "The game stands still."; $("#live").textContent = live ? "Stand still" : "Go on"; if (!S?.piped) api("heard", h).catch(() => {}); if (S && !source) drawHeard(); }, hidden() { turn = null; hush(); } };
@@ -168,9 +151,7 @@ function listen() {
     on("made", m => { S.made = m; drawList(); drawOpen(); }); on("play", o => { choose(o.family, o.name); play(o.take ? { take: o.take } : { name: o.name }); }); on("notes", n => { S.notes = n; drawList(); if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) drawOpen(); }); on("credits", c => { S.credits = c; drawCredits(); });
     on("swap", s => { version[s.name] = Date.now(); if (!S.piped) toPlayer({ swap: s.i, path: s.path }); drawOpen(); });
     on("heard", h => soundroom.heard({ now: h.now, list: h.list }, h.live)); on("hidden", () => { soundroom.hidden(); $("#pause").textContent = "The game goes on. F10 in the game opens this again."; });
-    on("line", l => { S.chat.push(l); if (S.chat.length === 1) $("#chat").replaceChildren(); const d = el("div", { class: l.who }, l.text); d.dataset.id = l.id; const dots = $("#dots"); dots ? dots.before(d) : $("#chat").append(d); down(); });
-    on("thinking", think);
 }
-tried(async () => { S = await api("state"); if (S.piped) player = { postMessage: m => api("player", m).catch(e => tell(e.message, true)) }; withPlayer(); document.title = S.name + ": sound room"; listen(); open("heard"); drawChat(); think(S.thinking); drawCredits(); toPlayer({ ready: true }); })();
+tried(async () => { S = await api("state"); if (S.piped) player = { postMessage: m => api("player", m).catch(e => tell(e.message, true)) }; withPlayer(); document.title = S.name + ": sound room"; listen(); open("heard"); drawCredits(); toPlayer({ ready: true }); })();
 </script>
 </html>
