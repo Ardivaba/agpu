@@ -616,6 +616,7 @@ static void paint_page(HDC dc)
     button(dc, box(U(1690), U(50), U(170), U(44)), !H.together ? "Back (F10)" : H.done ? "Not yet (F10)" : "Done (F10)", 0, A_CLOSE, 0);
     if (host_may_end()) button(dc, box(U(1490), U(50), U(184), U(44)), "Close for all", TURN, A_OVER, 0);
     else if (!H.together && H.w && sr_there()) button(dc, box(U(1490), U(50), U(184), U(44)), "Sound room", 0, A_ROOM, 0);
+    else if (!H.together) put(dc, SMALL_, DIM, box(U(1170), U(62), U(500), U(28)), "Making new sounds isn't in this version yet.", DT_RIGHT);
 
     /* on the left: how far back, and what kind */
     int y = TOP - 34;
