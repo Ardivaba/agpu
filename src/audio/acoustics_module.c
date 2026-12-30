@@ -143,6 +143,8 @@ typedef struct ac_state {
     int         quality;         /* preset index 0..3 */
     int         asleep;          /* 1: nothing is simulated and nothing dispatched (Acoustics.SetActive( false ), "start": "off") */
     float       closed;          /* how closed the room is, smoothed (sg_audio_set_closed) */
+    float       bands[8];        /* "bands": how much of the room each octave keeps, as amplitude */
+    int         banded;          /* 1: not all of them are 1 */
     int         woke;            /* it was just woken: forget the sources of before */
     int         marked;          /* "scene": "marked": only entities with an "acoustic" key are in the acoustic scene */
     sg_buffer   info;            /* AC_INFO_BINDING: vec4[4] */
@@ -184,6 +186,7 @@ static const char k_glsl[] =
     "// on: 1 simulate, 0 free field (A/B), -1 keep; quality 0..3 (low .. ultra), -1 keep\n"
     "// on: 3 awake, 2 asleep (nothing simulated, every sound on the plain path, no cost)\n"
     "void sgAcousticActive(bool on) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, on ? 3u : 2u, 0xFFFFFFFFu, 0u, vec4(0.0)); }\n"
+    "void sgAcousticStrength(float s) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, 4u, 0xFFFFFFFFu, 0u, vec4(0.0, 0.0, 0.0, s)); }\n"
     "#define SG_EVENT_ACOUSTIC_EAR 12u\n"
     "void sgAcousticControl(int on, int quality) { sgEmit(SG_EVENT_ACOUSTIC_CONTROL, uint(on), uint(quality), 0u, vec4(0.0)); }\n";
 static const char k_glsl_info[] =
@@ -288,6 +291,12 @@ static sg_result ac_create(sg_game* game, const cJSON* project, void** out)
     st->unit = (float)num(cfg, "unit", 0.0254);
     st->hold = (float)num(cfg, "hold", 3.0);
     st->beta = (float)num(cfg, "smoothing", 0.35);
+    for (int b = 0; b < 8; b++) {
+        const cJSON* share = cJSON_GetArrayItem(obj(cfg, "bands"), b);
+        const float w = cJSON_IsNumber(share) ? (float)share->valuedouble : 1.0f;
+        st->bands[b] = w >= 0.0f && w < 1.0f ? w : 1.0f;
+        if (st->bands[b] < 1.0f) st->banded = 1;
+    }
     st->probes = !cJSON_IsFalse(obj(cfg, "probes"));
     st->box_below = (float)num(cfg, "boxBelow", 1.5);
     st->probe_slices = (uint32_t)num(cfg, "probeSlices", 4);
@@ -900,6 +909,16 @@ static void decay_fit(const float* e, uint32_t bins, float bin_s, float* edt, fl
     if (t5 >= 0 && t25 > t5) *t20 = (float)((t25 - t5) * 3.0);
 }
 
+/* "bands": what is posted (st->post, late: energies) by each octave's share */
+static void share_bands(ac_state* st, uint32_t bins, float late[8])
+{
+    for (int b = 0; b < 8; b++) {
+        const float e = st->bands[b] * st->bands[b];
+        for (uint32_t i = 0; i < bins; i++) for (int k = 0; k < 4; k++) st->post[(i * 8 + b) * 4 + k] *= e;
+        late[b] *= e;
+    }
+}
+
 static void process(ac_state* st, uint32_t k)
 {
     const uint8_t* base = (const uint8_t*)st->rb[k].mapped;
@@ -1086,6 +1105,10 @@ static void process(ac_state* st, uint32_t k)
             late[b] = (float)(e + tail * r / (1.0 - r));
         }
         (void)late; (void)sim_time; (void)np;
+        if (st->banded) {
+            share_bands(st, send_bins, late);
+            for (uint32_t i = 1; i < np; i++) for (int b = 0; b < 8; b++) paths[i].gain[b] *= st->bands[b];      /* (0: the direct sound) */
+        }
         if (st->bypass) {
             /* A/B (Acoustics.SetEnabled(false)): free field, what the engine did before the simulation on this Mac:
                the direct sound only, panned and by distance, nothing in the way, no openings, echoes or room */
@@ -1148,6 +1171,10 @@ static void process(ac_state* st, uint32_t k)
                 }
         }
         h = st->post;
+        if (st->banded) {
+            share_bands(st, send_bins, late);
+            for (uint32_t i = 0; i < ns; i++) for (int b = 0; b < 8; b++) spec[i].gain[b] *= st->bands[b];
+        }
         if (st->bypass) {   /* A/B off: no room for anyone (all zeros: spatial.c forgets it) */
             memset(st->post, 0, sizeof(float) * send_bins * 32);
             memset(late, 0, sizeof late);
@@ -1404,6 +1431,7 @@ static void ac_events(sg_game* game, void* state, const sg_event* events, uint32
     if (!st) return;
     for (uint32_t i = 0; i < count; i++) {
         if (events[i].type == SG_AUDIO_EVENT_ACOUSTIC_CONTROL) {
+            if (events[i].a == 4u) continue;      /* (how strong the room is: the renderer's, audio.c) */
             if (events[i].a == 2u || events[i].a == 3u) {   /* (a game may say it again and again: only a change does anything) */
                 int asleep = events[i].a == 2u;
                 if (asleep == st->asleep) continue;

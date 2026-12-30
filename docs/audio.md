@@ -39,6 +39,8 @@ Nothing, for a game that already plays positional sounds: the simulation is on a
 
 | `start` | `"on"` | `"off"`: it begins asleep, until the game says `Acoustics.SetActive( true )` (a setting of the player's) |
 | `even` | 0 (off) | metres: the direct sound gives way to the room's answer beyond about this distance, so that both together are as loud as the sound's range says (a mix made without rooms keeps its loudness); in the open nothing gives way |
+| `strength` | 1 | how strong the room is, 0 to 1 as amplitude: 0.25 is 12 dB less of echoes and reverb, and what stands in the way of a sound muffles by a quarter of its decibels (nothing counts as more than 60 dB); 0 is the direct sound alone. Place and distance stay. While it plays: `Acoustics.SetStrength( 0.25f )` |
+| `bands` | all 1 | 8 numbers from 0 to 1, for 62.5 Hz to 8 kHz: how much of the room each octave keeps (echoes, reverb, openings; never the direct sound). `[0.3, 0.5, 0.8, 1, 1, 1, 0.8, 0.5]` is a room that doesn't boom |
 | `scene` | everything | `"marked"`: only entities with an `"acoustic"` key are in the acoustic scene |
 
 `"acoustics": false` turns the simulation off and gives the earlier, cheaper model (a few rays for occlusion and a

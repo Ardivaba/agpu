@@ -603,6 +603,12 @@ namespace Sandbox.Gpu
 		/// </summary>
 		[Glsl( "sgAcousticActive({0})" )] public static void SetActive( bool on ) { }
 		/// <summary>
+		/// How strong the simulated room is while it plays, 0 to 1 as amplitude: 1 as simulated, 0.25 is 12 dB less of echoes and reverb, and what
+		/// stands in the way muffles by a quarter of its decibels; 0 is the direct sound alone. Place and distance stay as they are. Eased, 0.1 s down
+		/// and 0.4 s up; it may be another number each frame. To begin with: <c>"acoustics": { "strength": 0.25 }</c>.
+		/// </summary>
+		[Glsl( "sgAcousticStrength({0})" )] public static void SetStrength( float strength ) { }
+		/// <summary>
 		/// Where one hears from while the simulation is awake, instead of the camera: for a camera that looks from afar (from
 		/// above, over a shoulder). The ear is upright and turned as the camera is; how loud a sound's range leaves it is still
 		/// counted from the camera, so the mix keeps its balance. Call it every frame: half a second after the last it is the camera again.

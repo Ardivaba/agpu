@@ -47,6 +47,10 @@ uint32_t sg_spatial_voice_begin_at(sg_spatial* sp, uint32_t index, uint32_t gen3
    the room send of the legacy path (used while the simulation has posted nothing for the source) */
 void     sg_spatial_voice_set(sg_spatial* sp, uint32_t index, const float pos_head_m[3], float falloff, float legacy_send, double now);
 void     sg_spatial_voice_end(sg_spatial* sp, uint32_t index);
+/* how strong the room is, 0 .. 1 as amplitude (1: as simulated): echoes, reverb and what comes round through openings times this, what stands in the
+   way of the direct sound by this share of its decibels. at_once: from now on, else eased, 0.1 s down and 0.4 s up */
+void     sg_spatial_set_strength(sg_spatial* sp, float strength, int at_once);
+float    sg_spatial_strength(const sg_spatial* sp);
 int      sg_spatial_voice_live(sg_spatial* sp, uint32_t index, uint32_t serial);
 /* once per frame on the game thread: publishes parameters (and builds IRs when synchronous) */
 void     sg_spatial_update(sg_spatial* sp, double now);

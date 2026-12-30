@@ -1198,6 +1198,8 @@ static void spatial_make(sg_audio* a, const sg_audio_desc* desc, int synchronous
 
 void sg_audio_set_closed(sg_audio* a, float closed) { if (a) a->sp_closed = closed < 0.0f ? 0.0f : closed > 1.0f ? 1.0f : closed; }
 
+void sg_audio_set_room_strength(sg_audio* a, float strength) { if (a && a->spatial) sg_spatial_set_strength(a->spatial, strength, 1); }
+
 sg_spatial* sg_audio_spatial(struct sg_audio* a)
 {
     return a ? a->spatial : NULL;
@@ -1302,7 +1304,7 @@ static float spatial_place(sg_audio* a, int idx, const sound_def* d, float x, fl
     const float len = sqrtf(x * x + y * y + z * z);
     float g = distance_gain(a, d, len, range);
     if (a->sp_even > 0.0f) {   /* the room answers alike wherever the source is, the direct sound falls: their sum stays */
-        const float far_ = a->sp_closed * sqrtf(pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2]) / a->sp_even;
+        const float far_ = sg_spatial_strength(a->spatial) * a->sp_closed * sqrtf(pos[0] * pos[0] + pos[1] * pos[1] + pos[2] * pos[2]) / a->sp_even;
         g /= sqrtf(1.0f + far_ * far_);
     }
     sg_spatial_voice_set(a->spatial, (uint32_t)idx, pos, g, send, a->now);
@@ -2173,6 +2175,7 @@ void sg_audio_event(sg_audio* a, const sg_event* ev)
     }
     if (ev->type == SG_AUDIO_EVENT_CONTROL) {
         if (ev->a == 2u || ev->a == 3u) a->sp_asleep = ev->a == 2u;
+        if (ev->a == 4u && a->spatial) sg_spatial_set_strength(a->spatial, ev->w, 0);
         return;
     }
     if (ev->type == SG_AUDIO_EVENT_EAR) {

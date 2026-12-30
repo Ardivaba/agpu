@@ -125,6 +125,7 @@ static sg_result audio_open(sg_game* game, audio_state* st)
     const cJSON* spk = obj(obj(obj(project, "sgpu"), "audio"), "speakers");
     d.speakers = cJSON_IsString(spk) && !strcmp(spk->valuestring, "5.1") ? 6 : 0;
     sg_result r = sg_audio_create(&d, &st->audio);
+    if (r == SG_OK && cJSON_IsNumber(obj(ac, "strength"))) sg_audio_set_room_strength(st->audio, (float)obj(ac, "strength")->valuedouble);
     /* "sgpu.audio.mix": a sound's volume and pitch, by its file name without the extension */
     const cJSON* mix = obj(obj(obj(project, "sgpu"), "audio"), "mix");
     if (r == SG_OK && cJSON_IsObject(mix)) {

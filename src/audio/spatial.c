@@ -198,6 +198,7 @@ typedef struct sp_fdn {
 
 struct sg_spatial {
     sg_spatial_config cfg;
+    float    strength, strength_now;   /* sg_spatial_set_strength: wanted, and as it is now */
     dsp_fft  fft;
     dsp_hrtf hrtf;
     int      hrtf_ok;
@@ -975,6 +976,7 @@ sg_spatial* sg_spatial_create(const sg_spatial_config* cfg)
     sg_spatial* sp = (sg_spatial*)calloc(1, sizeof *sp);
     if (!sp) return NULL;
     sp->cfg = *cfg;
+    sp->strength = sp->strength_now = 1.0f;
     if (sp->cfg.ir_seconds <= 0.0f) sp->cfg.ir_seconds = 0.15f;
     int parts = (int)ceilf(sp->cfg.ir_seconds * SP_FS / SP_B);
     sp->cfg.ir_parts = parts < 2 ? 2 : parts > SP_MAXP ? SP_MAXP : parts;
@@ -1454,11 +1456,25 @@ void sg_spatial_set_reverb(sg_spatial* sp, const float t60[8], const float sh_we
     sp->have_t60 = 1;
 }
 
+void sg_spatial_set_strength(sg_spatial* sp, float strength, int at_once)
+{
+    if (!sp || !(strength >= 0.0f)) return;      /* (nor what isn't a number) */
+    sp->strength = strength > 1.0f ? 1.0f : strength;
+    if (at_once) sp->strength_now = sp->strength;
+}
+float sg_spatial_strength(const sg_spatial* sp) { return sp ? sp->strength_now : 1.0f; }
+
 /* ------------------------------------------------------------------ game thread: once per frame */
 
 void sg_spatial_update(sg_spatial* sp, double now)
 {
     if (!sp) return;
+    if (sp->strength_now != sp->strength) {
+        /* (down within a tenth of a second, back within four: a room that steps aside for a sound that matters) */
+        const float off = sp->strength - sp->strength_now, dt = (float)(now - sp->now);
+        sp->strength_now = fabsf(off) < 1e-3f ? sp->strength : sp->strength_now + off * (1.0f - expf(-(dt > 0.0f ? dt : 0.0f) / (off < 0.0f ? 0.035f : 0.13f)));
+    }
+    const float strong = sp->strength_now;
     sp->now = now;
     /* priorities: the louder (scale^2 x late energy) the sooner a source keeps its convolution under load */
     int order[SG_SPATIAL_MAX_SOURCES], n = 0;
@@ -1512,7 +1528,9 @@ void sg_spatial_update(sg_spatial* sp, double now)
             q->dist = g->dist;
             int any = 0;
             for (int b = 0; b < 8; b++) {
-                q->g[b] = g->falloff * g->g0[b] * powf(10.0f, -sp->air[b] * g->dist / 20.0f);
+                /* (a wall that lets nothing through counts as 60 dB: a share of endless decibels would still be silence) */
+                const float through = strong < 1.0f ? powf(g->g0[b] > 1e-3f ? g->g0[b] : 1e-3f, strong) : g->g0[b];
+                q->g[b] = g->falloff * through * powf(10.0f, -sp->air[b] * g->dist / 20.0f);
                 any |= q->g[b] > 1e-6f;
             }
             q->on = g->active && any;
@@ -1525,15 +1543,15 @@ void sg_spatial_update(sg_spatial* sp, double now)
             q->rate = g->open[k].rate / cr;
             head_from_world(sp, g->open[k].dir, q->dir);
             q->dist = L;
-            const float lvl = g->scale / (L > 1.0f ? L : 1.0f);
+            const float lvl = strong * g->scale / (L > 1.0f ? L : 1.0f);
             for (int b = 0; b < 8; b++) q->g[b] = lvl * g->open[k].g[b] * powf(10.0f, -sp->air[b] * L / 20.0f);
             q->on = g->active;
         }
-        p->conv_gain = g->has_refl ? g->scale : 0.0f;
+        p->conv_gain = g->has_refl ? strong * g->scale : 0.0f;
         /* no results of its own (yet, or a renderer-local voice): the room's late field as the other sources hear it */
-        p->sigma = g->active ? g->scale * sqrtf(g->has_refl ? g->late_mean : sp->room_late) : 0.0f;
-        p->sigma_early = g->active && g->has_refl ? g->scale * sqrtf(g->early_mean) : 0.0f;
-        p->legacy = g->active && !g->has_refl ? g->legacy * g->falloff : 0.0f;
+        p->sigma = g->active ? strong * g->scale * sqrtf(g->has_refl ? g->late_mean : sp->room_late) : 0.0f;
+        p->sigma_early = g->active && g->has_refl ? strong * g->scale * sqrtf(g->early_mean) : 0.0f;
+        p->legacy = g->active && !g->has_refl ? strong * g->legacy * g->falloff : 0.0f;
         tb_publish(&sp->par_tb[i]);
         g->dirty = 0;
     }

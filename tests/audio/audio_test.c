@@ -1,5 +1,7 @@
 /* Audio module test: runs without an output device (miniaudio noDevice) so it works headless. */
 #include "../../src/audio/audio.h"
+#include "../../src/audio/spatial.h"
+#include "../../src/audio/spatial_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +111,91 @@ static void asleep_is_gone(const char* assets, const char* out)
     for (int m = 0; m < 6; m++) free(b[m]);
 }
 
+/* A click two metres ahead in a room that answers from 30 ms on, through the renderer alone: how loud the click itself comes (the first 25 ms) and how loud
+   the room (from 50 ms on). strength < 0: nothing said about it; lets: what the direct way lets through */
+#define ROOM_FRAMES 48000
+static void click(float strength, float lets, float* out, double* direct, double* room)
+{
+    sg_spatial_config c = { .ir_seconds = 0.2f, .synchronous = 1, .fixed_budget = 1 };
+    sg_spatial* sp = sg_spatial_create(&c);
+    *direct = *room = 0;
+    CHECK(sp != NULL, "the renderer");
+    if (!sp) return;
+    if (strength >= 0.0f) sg_spatial_set_strength(sp, strength, 1);
+    const float t60[8] = { .6f, .6f, .6f, .6f, .6f, .6f, .6f, .6f }, pos[3] = { 0, 0, 2 };
+    static float data[40 * 32], in[1600];
+    float late[8];
+    memset(data, 0, sizeof data);
+    for (int b = 0; b < 8; b++) { late[b] = 0.002f; for (int i = 6; i < 40; i++) data[(i * 8 + b) * 4] = 0.004f; }
+    sg_spatial_set_reverb(sp, t60, NULL, 0.05f);
+    sg_spatial_voice_begin(sp, 0, 0, 1, 0);
+    sg_spatial_voice_set(sp, 0, pos, 0.5f, 0.0f, 0.0);
+    sg_spatial_path way = { .length_m = 2.0f, .dir = { 0, 0, 1 } };
+    for (int b = 0; b < 8; b++) way.gain[b] = lets;
+    sg_spatial_set_paths(sp, 0, 0, &way, 1);
+    sg_spatial_set_reflections(sp, 0, 0, data, 40, 0.005f, late, 0.0);
+    double now = 0;
+    const float* ptr[SG_SPATIAL_SOURCES] = { in };
+    for (int at = -48000; at < ROOM_FRAMES; at += 800) {      /* (a second for it to settle) */
+        static float quiet[1600];
+        sg_spatial_update(sp, now);
+        now += 800.0 / 48000.0;
+        in[0] = in[1] = at == 0 ? 1.0f : 0.0f;
+        memset(quiet, 0, sizeof quiet);
+        float* to = at < 0 ? quiet : out + at * 2;
+        memset(to, 0, sizeof quiet);
+        sg_spatial_process(sp, ptr, 800, to, NULL);
+    }
+    for (int i = 0; i < ROOM_FRAMES; i++) { const double e = (double)out[i * 2] * out[i * 2]; if (i < 1200) *direct += e; else if (i >= 2400) *room += e; }
+    *direct = sqrt(*direct);
+    *room = sqrt(*room);
+    sg_spatial_destroy(sp);
+}
+static void how_strong_the_room_is(const char* assets)
+{
+    static float a[ROOM_FRAMES * 2], b[ROOM_FRAMES * 2];
+    double d0, r0, d, r;
+    click(-1, 1, a, &d0, &r0);
+    CHECK(d0 > 1e-3 && r0 > 1e-3, "the click %g and the room %g are there", d0, r0);
+    click(1, 1, b, &d, &r);
+    CHECK(!memcmp(a, b, sizeof a), "strength 1 isn't the room as it was");
+    click(0.25f, 1, b, &d, &r);
+    CHECK(fabs(d / d0 - 1) < 0.02, "a quarter of the room: the click itself changed, %g", d / d0);
+    CHECK(fabs(r / r0 - 0.25) < 0.02, "a quarter of the room is %g of it", r / r0);
+    click(0, 1, b, &d, &r);
+    CHECK(fabs(d / d0 - 1) < 0.02 && r / r0 < 1e-3, "no room: click %g, room %g", d / d0, r / r0);
+    click(1, 0.01f, b, &d, &r);
+    const double behind = d;
+    click(0.25f, 0.01f, b, &d, &r);
+    CHECK(fabs(20 * log10(d / behind) - 30) < 1.0, "behind a pillar, 40 dB: a quarter of them would be 30 dB louder, it is %.1f", 20 * log10(d / behind));
+    click(0.25f, 0, b, &d, &r);
+    CHECK(fabs(20 * log10(d / d0) + 15) < 1.0, "behind a wall: %.1f dB, 15 were meant", 20 * log10(d / d0));
+    /* said by the game: eased, and what is no number changes nothing */
+    const char* sounds[] = { NULL, "sounds/tone.wav" };
+    sg_audio_desc desc = { assets, ".", sounds, 2, 2, 1.0f, 1 };
+    desc.acoustics = 1;
+    sg_audio* au = NULL;
+    CHECK(sg_audio_create(&desc, &au) == SG_OK && au && sg_audio_spatial(au), "create");
+    if (!au || !sg_audio_spatial(au)) return;
+    sg_event e = { SG_AUDIO_EVENT_CONTROL, 4u, 0xFFFFFFFFu, 0, 0, 0, 0, 0.25f };
+    for (int i = 0; i < 5; i++) sg_audio_update(au, 1.0 / 60);
+    sg_audio_event(au, &e);
+    sg_audio_update(au, 1.0 / 60);
+    float s = sg_spatial_strength(sg_audio_spatial(au));
+    CHECK(s < 0.95f && s > 0.3f, "one picture later %g: it is eased", s);
+    for (int i = 0; i < 9; i++) sg_audio_update(au, 1.0 / 60);
+    s = sg_spatial_strength(sg_audio_spatial(au));
+    CHECK(fabsf(s - 0.25f) < 0.03f, "a sixth of a second later %g", s);
+    e.w = NAN;
+    sg_audio_event(au, &e);
+    e.w = 1;
+    sg_audio_event(au, &e);
+    for (int i = 0; i < 60; i++) sg_audio_update(au, 1.0 / 60);
+    s = sg_spatial_strength(sg_audio_spatial(au));
+    CHECK(s == 1.0f, "a second later all of it again, exactly: %g", s);
+    sg_audio_destroy(au);
+}
+
 /* A fight: 40 sounds within half a second, awake. The simulation hands its places to one-shots in turn, and with 48 voice slots there are 16 of them: until
    29 December 2026 each sound was cut off by the sixteenth after it. None may be cut now, for with the renderer's own places there is room for 48. */
 static void nobody_is_cut(const char* assets)
@@ -142,6 +229,7 @@ int main(int argc, char** argv)
     any_number_of_variants(assets);
     asleep_is_gone(assets, argc > 2 ? argv[2] : "capture_test.wav");
     nobody_is_cut(assets);
+    how_strong_the_room_is(assets);
     const char* sounds[] = { NULL, "sounds/loop.sound", "sounds/shot.sound", "sounds/tone.wav", "missing.sound" };
     sg_audio_desc d = { assets, ".", sounds, 5, 2, 20.0f, 1 };
     sg_audio* a = NULL;

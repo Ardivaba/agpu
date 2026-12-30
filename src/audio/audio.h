@@ -115,7 +115,9 @@ enum {
    take the plain path, as with "sgpu.audio.acoustics": false; what sounds in it ends in it), a = 3 wakes it.
    SG_AUDIO_EVENT_EAR: the spatial renderer hears from here instead of from the camera, upright and turned as the camera is:
    a, b, c (float bits) = the ear in listener space, x,y,z = the world's up in listener space. It lapses 0.5 s after the last.
-   How loud distance leaves a sound (its range) is counted from the camera all the same, so a mix keeps its balance. */
+   How loud distance leaves a sound (its range) is counted from the camera all the same, so a mix keeps its balance.
+   a = 4: how strong the room is from now on, w = 0 .. 1 as amplitude ("acoustics": { "strength" }), eased.
+   (a, b: no other bits: b = 0xFFFFFFFF keeps the quality) */
 #define SG_AUDIO_EVENT_CONTROL 11u
 #define SG_AUDIO_EVENT_EAR     12u
 #define SG_AUDIO_EAR_HOLD      0.5
@@ -256,6 +258,8 @@ float    sg_audio_limiter_min_gain(sg_audio* audio);
 uint32_t sg_audio_cached_files(sg_audio* audio);
 /* How closed the room is that the simulation heard last, 0 (open air: nothing answers) .. 1 (acoustics_module.c; for sg_audio_desc.even) */
 void sg_audio_set_closed(sg_audio* a, float closed);
+/* how strong the simulated room is, 0 .. 1 as amplitude, at once (1: as simulated; nothing without the spatial renderer) */
+void sg_audio_set_room_strength(sg_audio* a, float strength);
 
 /* The volume a one-shot of `sound` would get at listener-space x, y, z with `range` (gain x falloff x front/back). */
 float    sg_audio_gain_at(sg_audio* audio, uint32_t sound, float x, float y, float z, float range);
