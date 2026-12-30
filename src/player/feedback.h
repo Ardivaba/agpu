@@ -25,6 +25,7 @@ void fb_refocus(void);
 /* for the board beside it (board.c): files of the feedback folder, the game's font, a picture of the view (JPEG) */
 char* fb_read(const wchar_t* name, size_t* n);                                  /* malloc'd, a 0 behind it; NULL: not there */
 bool fb_write(const wchar_t* name, const void* bytes, size_t n);
+bool fb_path(const wchar_t* name, wchar_t out[1300]);                              /* where that lies, its folder is there; false: there is no feedback folder */
 FILETIME fb_when(const wchar_t* name);                                          /* written last; 0: not there */
 const wchar_t* fb_face(void);
 const wchar_t* fb_face_of(int kind);                                    /* 0 the texts', 1 the bold one's (with FW_BOLD), 2 for headings */

@@ -10,12 +10,17 @@
                 anything else goes into the log
 
    While it is open the game stands still, unless somebody else is in it. Nothing here waits: a thread reads, another one writes, and what isn't
-   written yet is replaced by what is newer. */
+   written yet is replaced by what is newer.
+
+   In a finished game (a pack: soundroom/ beside this program) nothing of the game's own files is touched: what is made lies in "made sounds" beside the
+   feedback, and is put in again at every start (own_sounds). There the room is only offered where it can do something: with Node and the user's own
+   key for ElevenLabs on this PC. Whether there is one is asked for by its name; nothing here reads it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 #include "soundroom.h"
+#include "feedback.h"
 #include <shellapi.h>
 
 #define SR_LINES 64
@@ -26,6 +31,7 @@ static struct {
     sg_game* game;
     HWND     hwnd;
     wchar_t  project[1100], script[1100];
+    bool     packed, may;                         /* a finished game; there: Node and a key are on this PC */
     bool     sounds, open, live, ready, page;     /* page: one is open in the browser */
     char     url[256];
     HANDLE   process, in, out, reader, writer, wake;
@@ -146,13 +152,76 @@ static void stop_server(void)
     R.said = R.seen = 0;
 }
 
+static bool find_node(wchar_t node[MAX_PATH])
+{
+    wchar_t* name;
+    if (SearchPathW(NULL, L"node.exe", NULL, MAX_PATH, node, &name)) return true;
+    ExpandEnvironmentStringsW(L"%ProgramFiles%\\nodejs\\node.exe", node, MAX_PATH);
+    return GetFileAttributesW(node) != INVALID_FILE_ATTRIBUTES;
+}
+/* is there a key of the user's for ElevenLabs? (tools/soundroom/server.mjs says where; only that it is there, never what it is) */
+static bool has_key(void)
+{
+    if (GetEnvironmentVariableW(L"ELEVENLABS_API_KEY", NULL, 0) > 1) return true;
+    char name[200] = "", slug[200];
+    size_t n = 0;
+    sg_game_project_value(R.game, "info.name", name, sizeof name);
+    name[strcspn(name, ",")] = 0;
+    for (const char* c = name; *c && n < sizeof slug - 1; c++) {
+        const char k = *c >= 'A' && *c <= 'Z' ? (char)(*c + 32) : *c;
+        if ((k >= 'a' && k <= 'z') || (k >= '0' && k <= '9')) slug[n++] = k;
+        else if (!n || slug[n - 1] != '-') slug[n++] = '-';
+    }
+    slug[n] = 0;
+    wchar_t raw[400], file[700];
+    _snwprintf(raw, 400, L"%%USERPROFILE%%\\.config\\%hs\\elevenlabs.key", slug);
+    raw[399] = 0;
+    const DWORD k = ExpandEnvironmentStringsW(raw, file, 700);
+    return n && k && k < 700 && GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES;
+}
+/* what somebody has made here takes the place of the game's own, from the start on. Is the game's file another one by now (its size), the game's counts */
+static void own_sounds(void)
+{
+    size_t n = 0;
+    char* s = fb_read(L"made sounds\\swaps.txt", &n);
+    if (!s) return;
+    int put = 0, newer = 0;
+    for (char *line = s, *next; line && *line; line = next) {
+        next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char *size = strchr(line, '\t'), *file = size ? strchr(size + 1, '\t') : NULL;
+        if (!file) continue;
+        *size++ = 0; *file++ = 0;
+        file[strcspn(file, "\r")] = 0;
+        for (uint32_t i = 0; i < 4096; i++) {
+            char key[64], v[600], stem[600];
+            snprintf(key, sizeof key, "sgpu.events.sounds.%u", i);
+            if (!sg_game_project_value(R.game, key, v, sizeof v)) break;
+            const char* base = v;
+            for (const char* c = v; *c; c++) if (*c == '/' || *c == '\\') base = c + 1;
+            snprintf(stem, sizeof stem, "%s", base);
+            char* dot = strrchr(stem, '.');
+            if (dot) *dot = 0;
+            if (strcmp(stem, line)) continue;
+            wchar_t rel[600], own[1800], new_[1300];
+            WIN32_FILE_ATTRIBUTE_DATA a;
+            MultiByteToWideChar(CP_UTF8, 0, v, -1, rel, 600);
+            _snwprintf(own, 1800, L"%ls\\%ls", R.project, rel);
+            own[1799] = 0;
+            const bool same = GetFileAttributesExW(own, GetFileExInfoStandard, &a) && !a.nFileSizeHigh && a.nFileSizeLow == strtoul(size, NULL, 10);
+            if (!same) newer++;
+            else if (MultiByteToWideChar(CP_UTF8, 0, file, -1, new_, 1300) && GetFileAttributesW(new_) != INVALID_FILE_ATTRIBUTES && sg_game_sound_replace(R.game, i, file) == SG_OK) put++;
+            break;
+        }
+    }
+    free(s);
+    printf("[info] sound room: %d sounds made on this PC are in the game%s\n", put, newer ? "; for others the game has newer ones" : "");
+}
 static bool start_server(void)
 {
-    wchar_t node[MAX_PATH], *name;
-    if (!SearchPathW(NULL, L"node.exe", NULL, MAX_PATH, node, &name)) {
-        ExpandEnvironmentStringsW(L"%ProgramFiles%\\nodejs\\node.exe", node, MAX_PATH);
-        if (GetFileAttributesW(node) == INVALID_FILE_ATTRIBUTES) { tell(L"The sound room needs Node, and there is none on this PC (nodejs.org)."); return false; }
-    }
+    wchar_t node[MAX_PATH], out[1300];
+    if (!find_node(node)) { tell(L"The sound room needs Node, and there is none on this PC (nodejs.org)."); return false; }
+    if (R.packed && !fb_path(L"made sounds", out)) { tell(L"There is no folder for new sounds."); return false; }
     SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
     HANDLE child_in = NULL, child_out = NULL;
     if (!CreatePipe(&child_in, &R.in, &sa, 1 << 18)) return false;
@@ -172,6 +241,7 @@ static bool start_server(void)
     BOOL ok = FALSE;
     SetEnvironmentVariableW(L"SOUNDROOM_CHILD", L"1");
     SetEnvironmentVariableW(L"SOUNDROOM_PLAYER", L"1");
+    SetEnvironmentVariableW(L"SOUNDROOM_OUT", R.packed ? out : NULL);
     if (si.lpAttributeList && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size)) {
         if (UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, both, sizeof both, NULL, NULL))
             ok = CreateProcessW(node, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, NULL, R.project, &si.StartupInfo, &pi);
@@ -180,6 +250,7 @@ static bool start_server(void)
     free(si.lpAttributeList);
     SetEnvironmentVariableW(L"SOUNDROOM_CHILD", NULL);
     SetEnvironmentVariableW(L"SOUNDROOM_PLAYER", NULL);
+    SetEnvironmentVariableW(L"SOUNDROOM_OUT", NULL);
     CloseHandle(child_in);
     CloseHandle(child_out);
     if (!ok) {
@@ -259,7 +330,18 @@ void sr_init(sg_game* game, const char* project_dir, HWND hwnd)
     for (size_t k = wcslen(R.project); k > 3 && (R.project[k - 1] == L'\\' || R.project[k - 1] == L'/'); ) R.project[--k] = 0;      /* (before a quotation mark it would hide it) */
     /* the engine's own folder: tools beside build, where this program lies */
     R.script[0] = 0;
+    R.packed = R.may = false;
     if (!GetModuleFileNameW(NULL, exe, 1000) || !(cut = wcsrchr(exe, L'\\'))) return;
+    /* a pack has it right beside this program */
+    wcscpy(cut, L"\\soundroom\\server.mjs");
+    if (GetFileAttributesW(exe) != INVALID_FILE_ATTRIBUTES) {
+        wchar_t node[MAX_PATH];
+        GetFullPathNameW(exe, 1100, R.script, NULL);
+        R.packed = true;
+        R.may = R.sounds && find_node(node) && has_key();
+        if (R.sounds) own_sounds();
+        return;
+    }
     wcscpy(cut, L"\\..\\tools\\soundroom\\server.mjs");
     GetFullPathNameW(exe, 1100, R.script, NULL);
 }
@@ -279,7 +361,7 @@ bool sr_toggle(void)
     return true;
 }
 
-bool sr_there(void) { return R.game && R.sounds && R.script[0] && GetFileAttributesW(R.script) != INVALID_FILE_ATTRIBUTES; }
+bool sr_there(void) { if (R.packed) return R.game && R.may; return R.game && R.sounds && R.script[0] && GetFileAttributesW(R.script) != INVALID_FILE_ATTRIBUTES; }
 bool sr_pauses(void) { return R.open && !R.live; }
 
 void sr_frame(void)

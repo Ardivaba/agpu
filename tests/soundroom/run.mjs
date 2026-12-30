@@ -84,11 +84,29 @@ async function variants() {
     const many = (await now()).split(","); await ask("variants", { family: "step", remove: many[0] }); check((await ask("variants", { family: "step", remove: many[1] })).status === 400, "variants: the last one stays");
     p.stdin.end(); check(await wait(() => over !== null, 4000), "variants: it ends"); if (over === null) p.kill(); seller.close();
 }
+/** a finished game: nothing of it is touched, what is made lies in a folder of its own, and swaps.txt says what to put in at the next start */
+async function apart() {
+    const G = path.join(OUT, "finished"), O = path.join(OUT, "made sounds"), S = path.join(G, "snd"); for (const d of [G, O]) fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(S, { recursive: true }); for (const n of ["step1", "step2", "door"]) fs.writeFileSync(path.join(S, n + ".wav"), wav(9600));
+    fs.writeFileSync(path.join(G, "project.json"), JSON.stringify({ info: { name: "Finished, test 3" }, sgpu: { events: { sounds: ["snd/step1.wav", "snd/door.wav", "snd/step2.wav"] } } }));
+    const all = () => fs.readdirSync(G, { recursive: true }).sort().map(f => { const p = path.join(G, f), s = fs.statSync(p); return f + (s.isFile() ? " " + fs.readFileSync(p).toString("base64").length + " " + s.mtimeMs : ""); }).join("\n"), before = all(), rows = () => { try { return fs.readFileSync(path.join(O, "swaps.txt"), "utf8").split("\n").filter(Boolean).map(l => l.split("\t")); } catch { return []; } };
+    async function room(what) {
+        const p = spawn(process.execPath, [path.join(ROOT, "tools", "soundroom", "server.mjs"), G], { env: { ...env, SOUNDROOM_OUT: O, SOUNDROOM_FFMPEG: path.join(HERE, "ffmpeg.mjs") }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true }); let said = "", over = null; p.stdout.on("data", d => (said += d)); p.stderr.on("data", d => (said += d)); p.on("close", c => (over = c));
+        const url = await wait(() => said.match(/^SOUNDROOM (http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+)\r?$/m)?.[1]); if (!url) { check(false, "finished: the room starts", said); return p.kill(); } const u = new URL(url);
+        await what(async (w, body) => { const r = await fetch(u.origin + "/api/" + w, { method: body ? "POST" : "GET", headers: { "x-soundroom": u.searchParams.get("t"), "Content-Type": "application/json" }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; }); p.stdin.end(); await wait(() => over !== null, 4000); if (over === null) p.kill();
+    }
+    const size = String(fs.statSync(path.join(S, "door.wav")).size), there = r => r.every(x => x.length === 3 && fs.existsSync(x[2]));
+    await room(async ask => {
+        const t = await ask("rework", { sound: "door", gain: -6 }); check(t.id, "finished: a sound is changed", JSON.stringify(t)); await ask("use", { take: t.id }); let r = rows(); check(r.length === 1 && r[0][0] === "door" && r[0][1] === size && there(r), "finished: it is put in at the next start", JSON.stringify(r));
+        const v = await ask("rework", { sound: "step1", gain: -3 }); await ask("variants", { family: "step", add: v.id }); r = rows(); const step = r.filter(x => x[0].startsWith("step")); check(step.length === 2 && there(step) && step.every(x => x[2].endsWith(".sound")) && JSON.parse(fs.readFileSync(step[0][2], "utf8")).Sounds.length === 3, "finished: a third variant for both of a sound's names", JSON.stringify(r));
+        check(all() === before, "finished: nothing of the game itself is touched", all());
+    });
+    await room(async ask => { const s = await ask("state"); check(s.made.door && s.sets.step?.files.length === 3, "finished: the next time it still knows all of it", JSON.stringify(s.sets)); await ask("undo", { sound: "door" }); await ask("variants", { family: "step", back: true }); check(!rows().length && all() === before, "finished: undone, the game's own sounds count again", JSON.stringify(rows())); });
+}
 async function player() {
     const exe = process.env.SGPU_TEST_PLAYER || path.join(ROOT, "build", "sgpu-player.exe"); let out = "", over = null;
     const p = spawn(exe, [GAME, "--tools", path.join(ROOT, ".toolchain"), "--headless", "--realtime", "--width", "64", "--height", "64", "--frames", "2400", "--sound-room", "60"], { windowsHide: true, env: { ...env, SOUNDROOM_CHILD: "", SOUNDROOM_PLAYER: "", SGPU_AUDIO_BACKEND: "null" } });
     p.stdout.on("data", d => (out += d)); p.stderr.on("data", d => (out += d)); p.on("close", c => (over = c)); check(await wait(() => out.includes("sound room: it is up"), 60000), "player: F10 starts the helper", out.slice(-800)); check(out.includes("suspended at frame"), "player: alone, the game stands still"); await wait(() => over !== null, 90000);
     check(over === 0, "player: and ends as ever", `exit ${over}\n${out.slice(-600)}`); if (over === null) p.kill();
 }
-await helper(); await variants(); if (process.argv.includes("--player") && WIN) await player();
+await helper(); await variants(); await apart(); if (process.argv.includes("--player") && WIN) await player();
 console.log(failed ? `${failed} FAILED` : "ALL PASSED"); process.exit(failed ? 1 : 0);

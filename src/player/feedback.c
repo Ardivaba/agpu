@@ -710,6 +710,13 @@ bool fb_write(const wchar_t* name, const void* bytes, size_t n)
     in_folder(name, p);
     return write_file(p, bytes, n);
 }
+bool fb_path(const wchar_t* name, wchar_t out[1300])
+{
+    if (!fb.dir[0]) return false;
+    CreateDirectoryW(fb.dir, NULL);
+    in_folder(name, out);
+    return true;
+}
 FILETIME fb_when(const wchar_t* name)
 {
     wchar_t p[1300];

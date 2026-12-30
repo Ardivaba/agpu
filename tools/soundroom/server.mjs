@@ -11,6 +11,10 @@
 //                         "sounds": "a .json file of the project, { family: { says, group } }: what each sound is, in plain words, and with which others it stands",
 //                         "style": "a .css file of the project, over the page's own: the look of the game's windows" }
 //
+// SOUNDROOM_OUT=FOLDER: the game is a finished one (from a shop, say), and nothing of its files is touched: sounds-made/ and all the rest lie in that folder, a sound that was replaced or added in its in-game/,
+// and swaps.txt there says what the player has to put in the place of what at every start (src/player/soundroom.c): the sound's name, how many bytes its own file has (another number: the game has a newer one, and
+// that counts), the new file. A tab between them.
+//
 // The key: ELEVENLABS_API_KEY, or ~/.config/<the game's name>/elevenlabs.key, or the macOS Keychain (elevenlabs-api-key). It is never written down or sent to the page.
 // It listens on this computer only, and every request needs the token of the address: what is asked here costs credits and starts programs.
 import http from "node:http";
@@ -27,7 +31,8 @@ const ROOT = path.resolve(process.argv[2] || ".");
 /** a player without a page of its own (Windows): it and the page talk through this program, a line of standard input or output at a time (src/player/soundroom.c says which) */
 const PIPED = !!process.env.SOUNDROOM_PLAYER;
 const TOKEN = process.env.SOUNDROOM_TOKEN || crypto.randomBytes(16).toString("hex");
-const MADE = path.join(ROOT, "sounds-made"), ROOM = path.join(ROOT, ".sgpu", "soundroom"), TAKES = path.join(ROOM, "takes"), BEFORE = path.join(ROOM, "before");
+const APART = process.env.SOUNDROOM_OUT ? path.resolve(process.env.SOUNDROOM_OUT) : null;
+const MADE = path.join(APART || ROOT, "sounds-made"), ROOM = APART ? path.join(APART, "workshop") : path.join(ROOT, ".sgpu", "soundroom"), TAKES = path.join(ROOM, "takes"), BEFORE = path.join(ROOM, "before");
 const SR = 48000, MOST = 12, LONG = path.join(ROOM, "recordings");      // MOST: variants of one sound (src/audio/audio.c SG_AUDIO_MAX_FILES)
 for (const d of [TAKES, BEFORE, LONG]) fs.mkdirSync(d, { recursive: true });
 
@@ -36,7 +41,7 @@ const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs
 const fail = (code, text) => Object.assign(new Error(text), { code });
 const newId = () => Date.now().toString(36) + crypto.randomBytes(2).toString("hex");
 const project = read(path.join(ROOT, "project.json"), {});
-const NAME = project.info?.name || path.basename(ROOT), SLUG = NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const NAME = project.info?.name || path.basename(ROOT), SLUG = NAME.split(",")[0].toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const settings = { hall: 0.25, ...read(path.join(ROOT, "soundroom.json"), {}) };
 const made = read(path.join(MADE, "made.json"), {}), notes = read(path.join(MADE, "notes.json"), {}), takes = read(path.join(ROOM, "takes.json"), []), recordings = read(path.join(ROOM, "recordings.json"), []);
 let heard = { now: 0, list: [] }, selected = null;
@@ -59,7 +64,10 @@ const slots = f => sounds.filter(s => s.family === f && !s.extra), variantsOf = 
 function extra(f, name) { let s = sounds.find(k => k.name === name); if (!s) { const o = slots(f)[0]; sounds.push(s = { i: -1, extra: true, file: `${BESIDE}/${name}.flac`, name, family: f, music: false, says: o?.says, group: o?.group }); } return s; }
 for (const f of Object.keys(sets)) if (!slots(f).length || !Array.isArray(sets[f].files)) delete sets[f]; else for (const n of variantsOf(f)) extra(f, n);
 function find(n) { const s = sounds.find(k => k.name === n) || sounds.find(k => k.family === n && variantsOf(n).includes(k.name)); if (!s) throw fail(404, "no sound called " + n); return s; }
-const inGame = s => path.join(ROOT, s.file);
+const shipped = s => path.join(ROOT, s.file), apart = s => path.join(APART, "in-game", path.basename(s.file));
+const inGame = s => APART && fs.existsSync(apart(s)) ? apart(s) : shipped(s);
+/** where a new content goes: over the project's own file, or, with a finished game, beside it */
+const goesTo = s => { if (!APART) return shipped(s); fs.mkdirSync(path.join(APART, "in-game"), { recursive: true }); return apart(s); };
 const kept = s => path.join(BEFORE, path.basename(s.file));      // as it was before it was replaced here
 const original = s => fs.existsSync(kept(s)) ? kept(s) : inGame(s);
 
@@ -241,7 +249,7 @@ function setTo(f, names, remember = true) {
     if (!names.length) throw fail(400, "the last one stays: a sound needs at least one"); if (names.length > MOST) throw fail(400, `${MOST} variants are the most`); if (new Set(names).size !== names.length) throw fail(400, "one is in there twice");
     if (remember) { (history[f] ??= []).push(variantsOf(f)); history[f] = history[f].slice(-40); write(path.join(ROOM, "variants-before.json"), history); }
     if (names.join() === own.join()) delete sets[f]; else sets[f] = { for: own, files: names.map(n => find(n).file) };
-    for (const to of [path.join(MADE, "variants.json"), path.join(ROOT, BESIDE, "variants.json")]) if (Object.keys(sets).length) write(to, sets); else fs.rmSync(to, { force: true });
+    for (const to of [path.join(MADE, "variants.json"), ...(APART ? [] : [path.join(ROOT, BESIDE, "variants.json")])]) if (Object.keys(sets).length) write(to, sets); else fs.rmSync(to, { force: true });
     tellGame(f); say("sets", { sets, sounds, back: Object.fromEntries(Object.entries(history).map(([k, v]) => [k, v.length])) }); return { variants: variantsOf(f) };
 }
 /** every sound of the list that is called so plays any of its variants from now on */
@@ -250,12 +258,22 @@ function tellGame(f) {
     for (const k of fs.readdirSync(dir).filter(k => k.startsWith(f + "@") && k.endsWith(".sound")).sort().slice(0, -3)) fs.rmSync(path.join(dir, k), { force: true });      // (the player may not have read the newest yet)
     let to = null; if (sets[f]) { to = path.join(dir, `${f}@${newId()}.sound`); write(to, { SelectionMode: "Random", Sounds: variantsOf(f).map(n => where(n).replace(/\\/g, "/")) }); }
     for (const s of slots(f)) { const from = to || where(s.name); if (PIPED) toPlayer(`swap ${s.i} ${from}`); say("swap", { i: s.i, name: s.name, path: from }); }
+    if (APART) saveSwaps();
+}
+/** with a finished game: what the player puts in at every start */
+function saveSwaps() {
+    const rows = [], dir = path.join(APART, "in-game");
+    for (const f of new Set(sounds.filter(s => !s.music).map(s => s.family))) {
+        let all = null; if (sets[f]) { all = path.join(dir, f + ".sound"); write(all, { SelectionMode: "Random", Sounds: variantsOf(f).map(n => inGame(find(n)).replace(/\\/g, "/")) }); }
+        for (const s of slots(f)) if (all || fs.existsSync(apart(s))) { let size = 0; try { size = fs.statSync(shipped(s)).size; } catch { /* the game hasn't got it any more */ } rows.push([s.name, size, all || apart(s)].join("\t")); }
+    }
+    const to = path.join(APART, "swaps.txt"); fs.writeFileSync(to + ".part", rows.map(r => r + "\n").join("")); fs.renameSync(to + ".part", to);
 }
 /** a take becomes one more variant */
 function addOne(f, take) {
     const t = takes.find(k => k.id === take); if (!t) throw fail(404, "no such take");
     let k = slots(f).length + 1; const there = n => sounds.some(s => s.name === n) || fs.existsSync(path.join(MADE, n + ".flac")) || fs.existsSync(path.join(ROOT, BESIDE, n + ".flac")); while (there(`${f}_v${k}`)) k++;
-    const s = extra(f, `${f}_v${k}`); fs.mkdirSync(MADE, { recursive: true }); fs.copyFileSync(t.path, path.join(MADE, s.name + ".flac")); fs.copyFileSync(t.path, inGame(s));
+    const s = extra(f, `${f}_v${k}`); fs.mkdirSync(MADE, { recursive: true }); fs.copyFileSync(t.path, path.join(MADE, s.name + ".flac")); fs.copyFileSync(t.path, goesTo(s));
     made[s.name] = { prompt: t.prompt, influence: t.influence, seconds: t.asked, rework: t.rework, hall: t.hall, by: t.by, added: true, time: new Date().toISOString().slice(0, 16) }; return s.name;
 }
 function variants({ family, add, remove, order, instead, back }) {
@@ -293,13 +311,13 @@ function use({ take, sound }) {
     const s = find(sound || t.sound); if (s.music) throw fail(400, "music isn't replaced here");
     if (!fs.existsSync(kept(s))) fs.copyFileSync(inGame(s), kept(s));
     fs.mkdirSync(MADE, { recursive: true }); fs.copyFileSync(t.path, path.join(MADE, s.name + ".flac"));
-    if (/\.flac$/i.test(s.file)) fs.copyFileSync(t.path, inGame(s)); else ff(["-i", t.path, inGame(s)]);
+    if (/\.flac$/i.test(s.file)) fs.copyFileSync(t.path, goesTo(s)); else ff(["-i", t.path, goesTo(s)]);
     made[s.name] = { prompt: t.prompt, influence: t.influence, seconds: t.asked, rework: t.rework, hall: t.hall, by: t.by, time: new Date().toISOString().slice(0, 16) }; write(path.join(MADE, "made.json"), made);
     swap(s); say("made", made); return { now_in_the_game: s.name };
 }
 function undo({ sound }) {
     const s = find(sound); if (!fs.existsSync(kept(s))) throw fail(404, s.name + " was never replaced here");
-    fs.copyFileSync(kept(s), inGame(s)); fs.rmSync(path.join(MADE, s.name + ".flac"), { force: true }); delete made[s.name]; write(path.join(MADE, "made.json"), made);
+    if (APART) fs.rmSync(apart(s), { force: true }); else fs.copyFileSync(kept(s), shipped(s)); fs.rmSync(path.join(MADE, s.name + ".flac"), { force: true }); delete made[s.name]; write(path.join(MADE, "made.json"), made);
     swap(s); say("made", made); return { as_before: s.name };
 }
 function swap(s) {      // the running game takes a sound from a new path, for the old one stays decoded
