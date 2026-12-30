@@ -296,9 +296,21 @@ static void send_list(void)
     post(M_LIST, H.mine, m, 8 + l->many * sizeof(sent), -1);
     free(m);
 }
+/* which seat is ours: asked anew each time, for it is only known once one is in somebody's game. (Until 30 December 2026 it was asked when the page opened for all, and 0 before that: the host's list, which comes
+   first, looked to a guest like its own and was thrown away. A guest saw an empty page) */
+static void seat(void)
+{
+    uint32_t slot = 0;
+    role(&slot);
+    if (slot >= PLAYERS) slot = 0;
+    if (slot == H.mine) return;
+    if (H.whose == H.mine) H.whose = slot;
+    H.mine = slot;
+}
 static void take_list(uint32_t slot, const uint8_t* m, uint32_t len)
 {
     uint32_t pause, many;
+    seat();
     if (slot >= PLAYERS || slot == H.mine || len < 8 || !room_for(slot)) return;
     memcpy(&pause, m, 4); memcpy(&many, m + 4, 4);
     if (many > TOLD || len < 8 + many * sizeof(sent)) return;
@@ -313,6 +325,7 @@ static void take_list(uint32_t slot, const uint8_t* m, uint32_t len)
     char who[64];
     name_of(slot, who, sizeof who);
     printf("[info] sounds: %u of %s's have come\n", many, who);
+    fflush(stdout);
     if (H.open && H.whose == slot) look(); else again();
 }
 /* somebody turned the page: for all */
@@ -464,15 +477,14 @@ void hd_event(const sg_event* e)
     if (!H.fam) return;
     H.together = true;
     H.pause = e->a;
-    H.mine = 0;
-    role(&H.mine);
-    if (H.mine >= PLAYERS) H.mine = 0;
+    seat();
     H.whose = e->y >= 0 && e->y < PLAYERS && there((uint32_t)e->y) ? (uint32_t)e->y : H.mine;
     H.settle_at = 0; H.turned = 0;
     hear_out();
     send_list();
     opens();
     printf("[info] sounds: the page is open for all (pause %u, the list of %u first, %u of our own)\n", H.pause, H.whose, H.of_whom[H.mine].many);
+    fflush(stdout);
 }
 
 void hd_message(uint32_t from, const uint8_t* m, uint32_t len)
@@ -568,10 +580,10 @@ static void button(HDC dc, RECT r, const char* s, COLORREF full, int what, int n
 /* a plain line at the left: ground only where it is chosen or pointed at */
 static void choice(HDC dc, int y, const char* s, int many, bool on, int what, int n)
 {
-    const RECT r = box(U(60), U(y), U(250), U(36));
+    const RECT r = box(U(60), U(y), U(278), U(36));
     if (on || hot(what, n)) cut(dc, r, on ? CARD : FIELD, on ? EDGE : FIELD);
-    put(dc, TEXT, on ? GOLD : SOFT, box(U(72), U(y), U(180), U(36)), s, DT_LEFT);
-    if (many >= 0) { char t[16]; snprintf(t, sizeof t, "%d", many); put(dc, SMALL_, DIM, box(U(240), U(y), U(58), U(36)), t, DT_RIGHT); }
+    put(dc, wide_of(dc, TEXT, s) > U(196) ? SMALL_ : TEXT, on ? GOLD : SOFT, box(U(72), U(y), U(196), U(36)), s, DT_LEFT);      /* (a long name smaller, never cut off) */
+    if (many >= 0) { char t[16]; snprintf(t, sizeof t, "%d", many); put(dc, SMALL_, DIM, box(U(268), U(y), U(58), U(36)), t, DT_RIGHT); }
     spot(r, what, n);
 }
 /* a small word with a ground of its own; how wide it was */
@@ -895,6 +907,21 @@ void hd_init(sg_game* game, const char* project_dir, HWND hwnd)
     }
 }
 bool hd_open(void) { return H.open; }
+void hd_test(uint32_t frame)
+{
+    static int at = -2, with;
+    if (at == -2) { const char *e = getenv("SGPU_HEARD_AT"), *w = getenv("SGPU_HEARD_WITH"); at = e ? atoi(e) : -1; with = w ? atoi(w) : 0; }
+    if (at < 0 || (int)frame < at) return;
+    if (with > 1) {
+        sg_net_info i = { .size = sizeof i };
+        static double since;
+        if (sg_net_get_info(H.game, &i) != SG_OK || !i.role || (int)i.player_count < with) { since = 0; return; }
+        if (since == 0) since = now_s();
+        if (now_s() - since < 3.0) return;      /* (they have only just met: a moment of play first) */
+    }
+    at = -1;
+    hd_toggle();
+}
 
 static void opens(void)
 {
@@ -909,7 +936,7 @@ static void opens(void)
 static void shuts(void)
 {
     const bool stood = !H.live && !H.together;
-    if (H.together) printf("[info] sounds: the page is closed for all\n");
+    if (H.together) { printf("[info] sounds: the page is closed for all\n"); fflush(stdout); }      /* (into the log where it belongs, not when the buffer is full) */
     H.open = H.together = H.done = false;
     H.settle_at = 0;
     H.whose = H.mine;
@@ -921,6 +948,8 @@ static void shuts(void)
 /* the page for this player only: alone, or in a game that knows nothing of one for all */
 static void opens_here(void)
 {
+    seat();
+    H.whose = H.mine;
     learn();
     if (!H.fam) return;
     H.live = company();

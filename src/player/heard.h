@@ -9,6 +9,7 @@
 void hd_init(sg_game* game, const char* project_dir, HWND hwnd);   /* hwnd NULL (no window): the page is reckoned, not shown (tests) */
 bool hd_toggle(void);                                               /* F10. false: this game has no list of sounds, so the key is its own */
 bool hd_open(void);
+void hd_test(uint32_t frame);                                       /* SGPU_HEARD_AT=FRAME presses F10 once then, with SGPU_HEARD_WITH=N not before so many play together (tests) */
 void hd_frame(void);                                                /* once a frame */
 void hd_event(const sg_event* e);
 void hd_message(uint32_t from, const uint8_t* m, uint32_t len);

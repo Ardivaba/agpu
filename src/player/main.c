@@ -1607,7 +1607,7 @@ load:
                 }
             /* --suspend-at F[:N]: in the background before frame F for N frames (update and render do nothing meanwhile) */
             if (o->sound_room && f == o->sound_room) sr_toggle();
-            { static int at = -2; if (at == -2) { const char* e = getenv("SGPU_HEARD_AT"); at = e ? atoi(e) : -1; } if (at >= 0 && (int)f == at) hd_toggle(); }      /* (a test: F10 at this frame) */
+            hd_test((uint32_t)f);
             sr_frame();
             hd_frame();
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
@@ -1749,7 +1749,7 @@ load:
             sg_game_update(a->game, dt);
             sg_alive("the program's own pages, saves and sounds");
             if (o->sound_room && shown_frames == o->sound_room) sr_toggle();
-            { static int at = -2; if (at == -2) { const char* e = getenv("SGPU_HEARD_AT"); at = e ? atoi(e) : -1; } if (at >= 0 && (int)shown_frames == at) hd_toggle(); }
+            hd_test((uint32_t)shown_frames);
             sr_frame();
             hd_frame();
             if (sr_pauses()) { Sleep(8); continue; }         /* (the last picture stays; nothing of the game goes on) */
