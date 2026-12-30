@@ -48,6 +48,7 @@ typedef struct audio_state {
     sg_heard heard[HEARD_MOST];
     uint32_t heard_count, loop_at[HEARD_LOOPS], loop_slot[HEARD_LOOPS];
     double   clock;
+    double   told;         /* when the log was last told what became of the sounds (audio_tell) */
 } audio_state;
 
 static const cJSON* obj(const cJSON* o, const char* name)
@@ -293,12 +294,31 @@ SG_API sg_result sg_game_sound_replace(sg_game* game, uint32_t sound, const char
     return sg_audio_replace(st->audio, sound + (st->sgpu_list ? 1u : 0u), path) ? SG_OK : sg_fail(SG_ERROR_INVALID_ARG, "sg_game_sound_replace: no sound %u", sound);
 }
 
+/* Every ten seconds in which something sounded, a line in the log: what was asked for and what became of it, beside the
+   line's own numbers (net: ...). SGPU_AUDIO_COUNTS=0: none. */
+static void audio_tell(sg_game* game, audio_state* st)
+{
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SGPU_AUDIO_COUNTS"); on = !(e && e[0] == '0'); }
+    if (!on || st->clock - st->told < 10.0) return;
+    const double span = st->clock - st->told;
+    st->told = st->clock;
+    sg_audio_counts c;
+    sg_audio_counts_take(st->audio, &c);
+    if (!c.asked && !c.loops) return;
+    char hall[112] = "off";
+    if (c.conv_least != UINT32_MAX) snprintf(hall, sizeof hall, "%u with the hall, %u without for want of a place, time for %u sources at worst", c.simulated, c.dry, c.conv_least);
+    sg_log(sg_game_context(game), SG_LOG_INFO, "sound: %.0f s: asked %u, begun %u, no room %u, no file %u; ended early: %u for a louder one, %u by the next on their voice, %u out of their place; at once %u at most; "
+           "loops begun %u (anew %u), dropped %u; limiter at work %.1f %% of the time, down to %.2f; device waited for %u, over 80 %% of its time %u, over all %u; raytraced %s",
+           span, c.asked, c.begun, c.no_room, c.no_file, c.taken, c.cut, c.pushed, c.voices_most, c.loops, c.loops_anew, c.loops_dropped, c.limit_share * 100.0f, c.limit_least,
+           c.late, c.over80, c.over100, hall);
+}
+
 static void audio_update(sg_game* game, void* state, double dt)
 {
-    (void)game;
     audio_state* st = (audio_state*)state;
     if (st) st->clock += dt;
-    if (st && st->audio) sg_audio_update(st->audio, dt);
+    if (st && st->audio) { sg_audio_update(st->audio, dt); audio_tell(game, st); }
 }
 
 static void audio_events(sg_game* game, void* state, const sg_event* events, uint32_t count)

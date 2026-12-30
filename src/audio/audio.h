@@ -152,6 +152,22 @@ typedef struct sg_audio_device_stats {
 } sg_audio_device_stats;
 void sg_audio_device_stats_get(sg_audio* audio, sg_audio_device_stats* out);
 
+/* What became of the sounds since the last call (sg_audio_counts_take): the log says it every ten seconds, so that "the
+   sound is odd" can be looked at afterwards. */
+typedef struct sg_audio_counts {
+    uint32_t asked, begun;             /* one-shots: records that came, and that sound */
+    uint32_t no_room, taken;           /* not begun, for every voice is louder; ended early, for a louder one took its voice */
+    uint32_t cut, pushed;              /* ended early: by the next one on its voice slot or channel; out of its place in the spatial renderer */
+    uint32_t simulated, dry;           /* begun with the hall's answer; without it, for who has its place in the simulation still sounds */
+    uint32_t no_file;                  /* not begun: no such sound, or its file can't be read */
+    uint32_t loops, loops_anew, loops_dropped;   /* loops begun; of these begun over again though they were sounding; faded out because no record came */
+    uint32_t voices_most;              /* one-shots sounding at once */
+    float    limit_least, limit_share; /* the master limiter: its lowest gain (1 = never at work), and for which share of the time it was at work */
+    uint32_t late, over80, over100;    /* the device's callbacks: waited for; over 80 % and over all of their time */
+    uint32_t conv_least;               /* the spatial renderer: for how many sources it had time at worst (UINT32_MAX: it didn't run) */
+} sg_audio_counts;
+void sg_audio_counts_take(sg_audio* audio, sg_audio_counts* out);
+
 sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out);
 void      sg_audio_destroy(sg_audio* audio);
 
