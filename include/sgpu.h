@@ -1349,7 +1349,8 @@ SG_API uint32_t sg_game_sounds_told(sg_game* game, double seconds, sg_sound_told
 /* One sound by itself, also while the game stands still; a new one ends the last. sound UINT32_MAX: only end it. */
 SG_API sg_result sg_game_sound_preview(sg_game* game, uint32_t sound, float volume, float pitch, float pan, float hall);
 /* From its next play on, sound `sound` of the list comes from the file `path` (absolute); NULL: from its own again. A new
-   path for each new content: the one before stays decoded. */
+   path for each new content: the one before stays decoded. A `.sound` file ({ "Sounds": [paths] }): any of up to 12 files at
+   each play, never the same twice running. (variants.json beside the list's first sound does that from the start: audio.c) */
 SG_API sg_result sg_game_sound_replace(sg_game* game, uint32_t sound, const char* path);
 
 SG_API void sg_audio_set_tap(void (*fn)(void* user, const float* stereo, uint32_t frames, uint32_t sample_rate), void* user);

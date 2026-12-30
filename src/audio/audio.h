@@ -190,6 +190,8 @@ void sg_audio_set_volume(sg_audio* audio, float volume);   /* master, 0..1 */
 void sg_audio_set_paused(sg_audio* audio, int paused);
 void sg_audio_suspend(sg_audio* audio, int suspended);    /* app in the background: the output device stops / starts */
 int  sg_audio_replace(sg_audio* audio, uint32_t sound, const char* path);   /* sgpu.h sg_game_sound_replace; 1: done */
+int  sg_audio_variants(sg_audio* audio, uint32_t sound);   /* how many files it has (variants.json, .sound) */
+const char* sg_audio_picked(sg_audio* audio);              /* the file that was played last */
 void sg_audio_stop_all(sg_audio* audio);                    /* restart/new shader: forget everything */
 
 /* Slot rows: `data` is slots*12 floats: (sound, mode, volume, pitch) (x, y, z, stamp) (cut, fade, mono, -).

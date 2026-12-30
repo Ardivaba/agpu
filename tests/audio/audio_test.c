@@ -54,6 +54,40 @@ static unsigned char* mix_of(const char* assets, const char* path, int mode, lon
     return b;
 }
 
+/* a sound has as many variants as variants.json says, whatever the list counts on */
+static void any_number_of_variants(const char* assets)
+{
+    const char* sounds[] = { NULL, "sets/ping1.wav", "sets/ping2.wav", "sets/ping10.wav" };
+    sg_audio_desc d = { assets, ".", sounds, 4, 2, 1.0f, 1 };
+    sg_audio* a = NULL;
+    CHECK(sg_audio_create(&d, &a) == SG_OK && a, "create");
+    if (!a) return;
+    CHECK(sg_audio_variants(a, 1) == 2 && sg_audio_variants(a, 2) == 2, "two that are there, the one that isn't is left out: %d, %d", sg_audio_variants(a, 1), sg_audio_variants(a, 2));
+    CHECK(sg_audio_variants(a, 3) == 1, "ping10 is no variant of ping: %d", sg_audio_variants(a, 3));
+    char three[1200], none[1200], last[1200] = "";
+    snprintf(three, sizeof three, "%s/sets/three.sound", assets);
+    snprintf(none, sizeof none, "%s/sets/nothing.sound", assets);
+    CHECK(sg_audio_replace(a, 1, three) && sg_audio_replace(a, 2, three) && sg_audio_variants(a, 1) == 3, "a third one while it runs: %d", sg_audio_variants(a, 1));
+    CHECK(!sg_audio_replace(a, 1, none) && sg_audio_variants(a, 1) == 3, "a list that isn't there changes nothing: %d", sg_audio_variants(a, 1));
+    int again = 0, each[3] = { 0 };
+    const float one = 1.0f;
+    uint32_t pitch;
+    memcpy(&pitch, &one, 4);
+    for (int i = 0; i < 300; i++) {
+        sg_event e = { SG_EVENT_SOUND, 1u + (uint32_t)(i * 7 % 3 % 2), SG_AUDIO_FLAT, pitch, 0, 0, 0, .4f };
+        sg_audio_event(a, &e);
+        const char* p = sg_audio_picked(a);
+        if (!p) { CHECK(0, "nothing was played"); break; }
+        if (!strcmp(p, last)) again++;
+        snprintf(last, sizeof last, "%s", p);
+        each[strstr(p, "ping1.") ? 0 : strstr(p, "ping2.") ? 1 : 2]++;
+        sg_audio_stop_all(a);
+    }
+    CHECK(!again, "the same one twice running, %d times", again);
+    CHECK(each[0] > 50 && each[1] > 50 && each[2] > 50, "all of them are heard: %d %d %d", each[0], each[1], each[2]);
+    sg_audio_destroy(a);
+}
+
 static void asleep_is_gone(const char* assets, const char* out)
 {
     unsigned char* b[6];
@@ -105,6 +139,7 @@ static void nobody_is_cut(const char* assets)
 int main(int argc, char** argv)
 {
     const char* assets = argc > 1 ? argv[1] : "fixtures";
+    any_number_of_variants(assets);
     asleep_is_gone(assets, argc > 2 ? argv[2] : "capture_test.wav");
     nobody_is_cut(assets);
     const char* sounds[] = { NULL, "sounds/loop.sound", "sounds/shot.sound", "sounds/tone.wav", "missing.sound" };

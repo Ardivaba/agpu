@@ -58,7 +58,7 @@ static void ios_session(int active);   /* below: the AVAudioSession */
 #include <stdlib.h>
 #include <string.h>
 
-#define SG_AUDIO_MAX_FILES   8
+#define SG_AUDIO_MAX_FILES   12
 #define SG_AUDIO_MAX_KEYS    16
 #define SG_AUDIO_MAX_SHOTS   96
 #define SG_AUDIO_PATH        1024
@@ -208,6 +208,8 @@ struct sg_audio {
     uint64_t    capture_frames;
     double      capture_due;      /* fractional frames owed to the capture */
     uint32_t    rng;
+    const char* picked;            /* the file pick_file gave last */
+    unsigned char last_file[64];   /* pick_file: which of its files each set of variants played last (1 +) */
     struct limiter* limiter;      /* master limiter on the final mix (NULL = off, "sgpu.audio.limiter": false) */
     struct shape_node* shared[4][4];    /* one-shots that no slot owns: the strips they share, by cutoff and by send */
     struct reverb_node* reverb;         /* the room's answer (NULL: no engine) */
@@ -673,6 +675,53 @@ static void load_def(sg_audio* a, sound_def* d, const char* rel)
     d->valid = d->file_count > 0;
 }
 
+/* variants.json beside the sounds (tools/soundroom writes it): how many variants a sound has, whatever the game's code
+   counts on. { "ember": { "for": ["ember1", "ember2"], "files": ["sounds/ember1.flac", "sounds/ember_v5.flac"] } }:
+   each sound of the list that is called as one in "for" plays any of "files". */
+static void load_variants(sg_audio* a, const char* const* sounds, uint32_t count)
+{
+    const char* first = NULL;
+    for (uint32_t i = 0; i < count && !first; i++) if (sounds[i] && strchr(sounds[i], '/')) first = sounds[i];
+    if (!first) return;
+    char rel[SG_AUDIO_PATH], path[SG_AUDIO_PATH];
+    snprintf(rel, sizeof rel, "%.*s/variants.json", (int)(strrchr(first, '/') - first), first);
+    if (!resolve(a, rel, path, sizeof path)) return;
+    FILE* f = fopen(path, "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char* text = n >= 0 ? (char*)malloc((size_t)n + 1) : NULL;
+    if (text) text[fread(text, 1, (size_t)n, f)] = 0;
+    fclose(f);
+    cJSON* root = text ? cJSON_Parse(text) : NULL;
+    free(text);
+    if (!root) { fprintf(stderr, "[sgpu audio] %s is not valid JSON\n", path); return; }
+    const cJSON* one;
+    cJSON_ArrayForEach(one, root) {
+        const cJSON *whom = cJSON_GetObjectItemCaseSensitive(one, "for"), *files = cJSON_GetObjectItemCaseSensitive(one, "files"), *w, *file;
+        cJSON_ArrayForEach(w, whom) {
+            if (!cJSON_IsString(w)) continue;
+            for (uint32_t i = 0; i < count; i++) {
+                if (!sounds[i]) continue;
+                const char *slash = strrchr(sounds[i], '/'), *name = slash ? slash + 1 : sounds[i], *dot = strrchr(name, '.');
+                const size_t len = dot ? (size_t)(dot - name) : strlen(name);
+                if (strlen(w->valuestring) != len || strncmp(w->valuestring, name, len)) continue;
+                sound_def* d = &a->defs[i];
+                char found[SG_AUDIO_PATH];
+                int many = 0;
+                cJSON_ArrayForEach(file, files) {
+                    if (many >= SG_AUDIO_MAX_FILES || !cJSON_IsString(file)) continue;
+                    if (!resolve_audio_file(a, file->valuestring, found, sizeof found)) { fprintf(stderr, "[sgpu audio] variant %s wasn't found\n", file->valuestring); continue; }
+                    snprintf(d->files[many++], SG_AUDIO_PATH, "%s", found);
+                }
+                if (many) { d->file_count = many; d->random = 1; d->valid = 1; }      /* (none of them there: it stays as the list has it) */
+            }
+        }
+    }
+    cJSON_Delete(root);
+}
+
 /* Hermite curve with per-key slopes (s&box Curve semantics). */
 static float eval_curve(const sound_def* d, float t)
 {
@@ -711,6 +760,26 @@ int sg_audio_replace(sg_audio* a, uint32_t sound, const char* path)
 {
     if (!a || !path || !sound || sound >= a->def_count || strlen(path) >= SG_AUDIO_PATH) return 0;
     sound_def* d = &a->defs[sound];
+    const char* ext = strrchr(path, '.');
+    if (ext && !strcmp(ext, ".sound")) {
+        /* several files, one of them each time; how loud and how high the game has tuned it stays */
+        sound_def* t = (sound_def*)malloc(sizeof *t);
+        if (!t) return 0;
+        load_def(a, t, path);
+        const int ok = t->valid;
+        if (ok) {
+            memcpy(d->files, t->files, sizeof d->files);
+            d->file_count = t->file_count;
+            d->random = 1;
+            d->next = 0;
+            d->valid = 1;
+            memset(d->cached, 0, sizeof d->cached);
+            memset(d->stream, 0, sizeof d->stream);
+            memset(d->sized, 0, sizeof d->sized);
+        }
+        free(t);
+        return ok;
+    }
     snprintf(d->files[0], SG_AUDIO_PATH, "%s", path);
     d->file_count = 1;
     d->next = 0;
@@ -768,7 +837,14 @@ static const char* pick_file(sg_audio* a, sound_def* d, ma_uint32* how)
 {
     int i;
     if (d->file_count == 1) i = 0;
-    else if (d->random) { a->rng = a->rng * 1664525u + 1013904223u; i = (int)((a->rng >> 8) % (uint32_t)d->file_count); }
+    else if (d->random) { a->rng = a->rng * 1664525u + 1013904223u; i = (int)((a->rng >> 8) % (uint32_t)d->file_count);
+        /* never the same one twice running, also when several sounds of the list share these files */
+        uint32_t h = 2166136261u;
+        for (const char* c = d->files[0]; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+        unsigned char* last = &a->last_file[h % sizeof a->last_file];
+        if (*last == i + 1) i = (i + 1) % d->file_count;
+        *last = (unsigned char)(i + 1);
+    }
     else { i = d->next++ % d->file_count; }
     if (!file_ready(d, i)) {
 #ifdef __EMSCRIPTEN__
@@ -778,8 +854,11 @@ static const char* pick_file(sg_audio* a, sound_def* d, ma_uint32* how)
     }
     cache_file(a, d, i);
     *how = (d->stream[i] ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE) | MA_SOUND_FLAG_NO_SPATIALIZATION;
-    return d->files[i];
+    return a->picked = d->files[i];
 }
+
+int sg_audio_variants(sg_audio* a, uint32_t sound) { const sound_def* d = def_get(a, (int)sound); return d ? d->file_count : 0; }
+const char* sg_audio_picked(sg_audio* a) { return a->picked; }
 
 /* Distance attenuation from a range (plain audio files, sg_audio.h): full within range / 20, then near / d, faded out
    from 0.6 range to range. */
@@ -1893,6 +1972,7 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out)
             a->defs[i].own_volume = a->defs[i].volume;
             a->defs[i].own_pitch = a->defs[i].pitch;
         }
+        if (desc->sounds) load_variants(a, desc->sounds, a->def_count);
     }
     a->slot_count = desc->slots;
     if (a->slot_count) {

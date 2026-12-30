@@ -1,0 +1,13 @@
+{
+ "ping": {
+  "for": [
+   "ping1",
+   "ping2"
+  ],
+  "files": [
+   "sets/ping1.wav",
+   "sets/ping_v3.wav",
+   "sets/gone.wav"
+  ]
+ }
+}
