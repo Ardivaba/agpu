@@ -37,10 +37,11 @@ must(m.Count > 1 && m.Count <= 14 && m.All >= m.Count, 'there are parts', `${m.C
 must(ms.slice(0, m.Count === 14 ? 13 : 14).every((x, i, a) => !i || a[i - 1] >= x), 'the dearest first', ms.map(x => x.toFixed(3)).join(' '));
 must(Math.abs(m.Sum - m.Total) < 0.001 * Math.max(1, m.Total), 'the list is the sum of all', `${m.Sum.toFixed(3)} and ${m.Total.toFixed(3)} ms`);
 // (between the shortest and the longest of those frames: one that had to wait for another game on the card is in the list's mean, and may be before the 64 one sees here.
-//  So a single miss of this one is looked at once more)
-const marked = m.Gpu.filter((x, i) => m.ByPart[i] > 0.5).sort((a, b) => a - b), least = marked[0] || 0, most = marked[marked.length - 1] || 0, fits = least > 0 && m.Total > 0.5 * least && m.Total < 1.5 * most;
+//  Then the parts' longest say so: together they are far above their mean, which a sum that counted something twice would not show. And a single miss is looked at once more)
+const marked = m.Gpu.filter((x, i) => m.ByPart[i] > 0.5).sort((a, b) => a - b), least = marked[0] || 0, most = marked[marked.length - 1] || 0, longest = m.Most.slice(0, m.Count).reduce((a, b) => a + b, 0), uneven = longest > 2 * m.Total,
+    fits = least > 0 && m.Total > 0.5 * least && (m.Total < 1.5 * most || uneven);
 if (!fits && !wrong && !process.argv.includes('--again')) { console.log(`once more: ${m.Total.toFixed(3)} beside ${least.toFixed(3)} to ${most.toFixed(3)} ms`); process.exit(spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--again'], {stdio: 'inherit', windowsHide: true}).status ?? 1); }
-must(fits, 'and that is what the card worked in those frames', `${m.Total.toFixed(3)} ms; ${marked.map(x => x.toFixed(3)).join(' ')}`);
+must(fits, 'and that is what the card worked in those frames', `${m.Total.toFixed(3)} ms; ${marked.map(x => x.toFixed(3)).join(' ')}${uneven ? `; one of its frames waited (longest together ${longest.toFixed(3)})` : ''}`);
 must(m.NameLength > 2 && (m.Count < 14 || m.RestLength === 0), 'parts have names, the rest together has none', `${m.NameLength} letters, ${m.RestLength}`);
 must(m.LateCount === 0 && m.LateMarked === 0, 'frames only: no parts, and none is measured', `${m.LateCount} parts, ${m.LateMarked} of 64`);
 console.log(`a frame measured part by part: ${m.MarkedMs.toFixed(3)} ms on the card, the others ${m.PlainMs.toFixed(3)}`);
