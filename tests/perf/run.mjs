@@ -19,7 +19,7 @@ const c = spawnSync(gsc, [path.join(game, 'Code'), '--out', path.join(out, 'comp
 if (c.status !== 0) { console.log((c.stdout || '') + (c.stderr || '')); process.exit(1); }
 if (process.argv.includes('--prepare')) { console.log('compiles'); process.exit(0); }
 const dump = path.join(out, 'dump.json');
-const r = spawnSync(player, [game, '--headless', '--validation', '--tools', path.join(repo, '.toolchain'), '--width', '320', '--height', '180', '--dt', '0.0166666667', '--frames', '520', '--dump-components', dump],
+const r = spawnSync(player, [game, '--headless', '--validation', '--tools', path.join(repo, '.toolchain'), '--width', '320', '--height', '180', '--dt', '0.0166666667', '--frames', '2220', '--dump-components', dump],
     {windowsHide: true, encoding: 'utf8', timeout: 300000, maxBuffer: 64 * 1024 * 1024, env});
 const log = (r.stdout || '') + (r.stderr || ''); fs.writeFileSync(path.join(out, 'log.txt'), log);
 if (r.status !== 0 || !fs.existsSync(dump)) { console.log(log.slice(-3000)); console.log(`the player ended with ${r.status}`); process.exit(1); }

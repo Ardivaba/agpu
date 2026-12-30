@@ -15,9 +15,10 @@ public sealed class Meter : GpuComponent
 	protected override void OnUpdate()
 	{
 		Frames++;
-		int what = Frames < 40 ? 0 : Frames < 400 ? 2 : 1; Perf.Watch( what );
+		int what = Frames < 40 ? 0 : Frames < 2000 ? 2 : 1;      // (2000: the list is made anew every half second, and without a window a frame takes under two milliseconds. The very first one is of a single frame)
+		 Perf.Watch( what );
 		if ( Frames == 39 ) { OffFrames = Perf.Frames; OffCount = Perf.Count; }
-		if ( Frames == 399 )
+		if ( Frames == 1999 )
 		{
 			Seen = Perf.Frames; Count = Perf.Count; All = Perf.All; Total = Perf.Total; NameLength = Perf.Name( 0 ).Length; RestLength = Perf.Name( 13 ).Length;
 			for ( int i = 0; i < Count; i++ ) { Ms[i] = Perf.Ms( i ); Most[i] = Perf.Most( i ); Sum += Perf.Ms( i ); }
@@ -30,7 +31,7 @@ public sealed class Meter : GpuComponent
 			}
 			Marked = marked; MarkedMs /= MathF.Max( 1f, marked ); PlainMs /= MathF.Max( 1f, plain );
 		}
-		if ( Frames == 499 ) { LateCount = Perf.Count; for ( int i = 0; i < 64; i++ ) if ( Perf.Frame( i, 4 ) > 0.5f ) LateMarked++; }
+		if ( Frames == 2199 ) { LateCount = Perf.Count; for ( int i = 0; i < 64; i++ ) if ( Perf.Frame( i, 4 ) > 0.5f ) LateMarked++; }
 		Ui.Begin();
 		if ( Perf.Count > 0 ) Ui.Text( new Rect( 4f, 4f, 300f, 20f ), Perf.Name( 0 ) );
 		Ui.End();
