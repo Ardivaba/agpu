@@ -1205,7 +1205,7 @@ static sg_result ensure_claims(sg_scene* s)
 
 static sg_result ensure_draw_cap(sg_scene* s)
 {
-    uint32_t lists = 4u + (s->draw_variants ? 2u * SG_SCENE_MAX_DRAW_VARIANTS : 0u);
+    uint32_t lists = 4u + (s->draw_variants ? 2u * (s->draw_variants > 12u ? s->draw_variants : 12u) : 0u);
     if (lists != s->draw_lists) s->draw_cap_dirty = true;
     sg_result cr = ensure_claims(s);
     if (cr) return cr;

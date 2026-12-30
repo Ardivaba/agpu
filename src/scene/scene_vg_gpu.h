@@ -78,7 +78,7 @@ enum { SG_VG_WORK_NODE = 0, SG_VG_WORK_CLUSTER = 1, SG_VG_WORK_TILE = 2, SG_VG_W
 #define SG_VG_VCACHE_MAX_TILE 16u
 #define SG_VG_VCACHE_SLOT_WORDS (8u + (SG_VG_VCACHE_MAX_TILE + 1u) * (SG_VG_VCACHE_MAX_TILE + 1u) * 8u)
 #define SG_VG_VCACHE_GROUPS 5u       /* 64-thread groups per tile: 320 >= 17 * 17 */
-#define SG_VG_VCACHE_VARIANTS 13u    /* native + SG_SCENE_MAX_DRAW_VARIANTS */
+#define SG_VG_VCACHE_VARIANTS 13u    /* native + the first 12 draw variants; later ones run their vertex hook in every pass instead */
 #define SG_VG_VCACHE_PROBES 32u
 #define SG_VG_GRID_MAX_SIDE 16383u
 

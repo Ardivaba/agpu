@@ -270,7 +270,7 @@ bool     sg_scene_ray_tracing(sg_scene* scene);   /* requested and supported */
    world-space (internal space) 8-float vertices (position, normal, uv; the mesh's vertex order) at `vertices` (a buffer
    address, BUILD_INPUT usage) on the GPU; renders where sg_scene_ray_deformed_written marked a record build its BLAS
    (first) or refit it (topology fixed), and the slot then traces that geometry (identity transform). set_deformed
-   replaces the list (records equal to old ones keep their BLAS). Variants in exclude_mask (bit v, v = 1..12: claims of
+   replaces the list (records equal to old ones keep their BLAS). Variants in exclude_mask (bit v, v = 1..24: claims of
    sg_scene_set_draw_variants) are left out of the ray scene unless the slot has a built deformed record. */
 typedef struct sg_scene_ray_deform { uint32_t slot, mesh; uint64_t vertices; } sg_scene_ray_deform;
 void     sg_scene_ray_set_deformed(sg_scene* scene, const sg_scene_ray_deform* records, uint32_t count);
@@ -293,7 +293,7 @@ VkBuffer sg_scene_claims_buffer(sg_scene* scene);   /* the draw claim buffer (ui
    module (vkCmdDrawIndexedIndirectCount, sg_scene_draw_data) in its draw / draw_shadow hooks. Draw records are the
    scene's: firstInstance = draw index d, draw_info[d] = (instance slot, material); vertices are 8 floats (position,
    normal, uv); skinning data as the scene's forward.vert reads it. */
-#define SG_SCENE_MAX_DRAW_VARIANTS 12
+#define SG_SCENE_MAX_DRAW_VARIANTS 24      /* below 32: exclude_mask has a bit for each. Room is made for 12, for more only when more are asked for */
 #define SG_SCENE_HOOK_LIST(v) (4u + 2u * ((v) - 1u))
 typedef struct sg_scene_draw_data {
     VkBuffer   draws, counts, indices;   /* indirect records (20 bytes, list L at L * draw_cap * 20), counts (u32 per list), u32 indices */

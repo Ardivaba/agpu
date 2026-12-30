@@ -339,7 +339,7 @@ char* comp_screen_fused_code(comp_file* const* types, uint32_t count, const uint
 #define COMP_BINDING_MATERIAL_TEX 31 /* mesh fragment programs: the scene's base colour texture array (BC1 sRGB) */
 #define COMP_BINDING_MATERIAL_NORMAL_TEX 33 /* the normal map array (BC5 xy) */
 #define COMP_BINDING_MATERIAL_ORM_TEX 34    /* the occlusion-roughness-metalness array (BC1 linear); emissive maps are base-array layers */
-#define COMP_MAX_VARIANTS 12         /* = SG_SCENE_MAX_DRAW_VARIANTS */
+#define COMP_MAX_VARIANTS 24         /* = SG_SCENE_MAX_DRAW_VARIANTS */
 /* [Message] / [Rpc]: a type's apply program (one thread per instance: its messages in key order) and the link program
    (one thread per record: pushes it onto its target's list), both compute programs built with comp_program_prefix /
    comp_shared_glsl. */
