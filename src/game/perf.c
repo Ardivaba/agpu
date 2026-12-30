@@ -16,6 +16,7 @@
 
 #define EVERY 10u        /* one frame in so many is measured part by part */
 #define HOLD  0.5        /* seconds between two lists */
+#define LEAST 4u         /* measured frames in a list: at 22 frames a second half of one has a single one, and its mean and its longest were the same */
 
 typedef struct part { char name[96]; double sum, max, now; } part;
 typedef struct frame { float whole, gpu, cpu, wait; uint32_t parts; } frame;
@@ -126,7 +127,7 @@ void sg_perf_parts_done(sg_game* g, double whole_ms)
     p->taken++;
     double now = sg_time_seconds();
     if (p->since <= 0) p->since = now;
-    if (now - p->since < HOLD && p->serial) return;
+    if ((now - p->since < HOLD || p->taken < LEAST) && p->serial) return;
     qsort(p->parts, p->count, sizeof *p->parts, dearer);
     memset(p->list, 0, sizeof p->list);
     p->all = p->count;
