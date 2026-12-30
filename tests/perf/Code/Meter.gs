@@ -5,7 +5,7 @@ public sealed class Meter : GpuComponent
 	[Local] public int Frames, OffFrames, OffCount, Seen, Count, All, Serials, Marked, LateMarked, LateCount, NameLength, RestLength, Work;
 	[Local] public float Total, Sum, WorstSplit, MarkedMs, PlainMs, Before;
 	[Local, Size( 14 )] public float[] Ms, Most;
-	[Local, Size( 64 )] public float[] Whole, Gpu, Cpu, Wait;
+	[Local, Size( 64 )] public float[] Whole, Gpu, Cpu, Wait, ByPart;
 	[Local] public int Busy;
 
 	/// <summary>Something for the card to do that has a name of its own.</summary>
@@ -27,7 +27,8 @@ public sealed class Meter : GpuComponent
 			{
 				Whole[i] = Perf.Frame( i, 0 ); Gpu[i] = Perf.Frame( i, 1 ); Cpu[i] = Perf.Frame( i, 2 ); Wait[i] = Perf.Frame( i, 3 );
 				WorstSplit = MathF.Max( WorstSplit, MathF.Abs( Whole[i] - Cpu[i] - Wait[i] ) );
-				if ( Perf.Frame( i, 4 ) > 0.5f ) { marked++; MarkedMs += Gpu[i]; } else { plain++; PlainMs += Gpu[i]; }
+				ByPart[i] = Perf.Frame( i, 4 );
+				if ( ByPart[i] > 0.5f ) { marked++; MarkedMs += Gpu[i]; } else { plain++; PlainMs += Gpu[i]; }
 			}
 			Marked = marked; MarkedMs /= MathF.Max( 1f, marked ); PlainMs /= MathF.Max( 1f, plain );
 		}
