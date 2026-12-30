@@ -1612,9 +1612,13 @@ load:
             hd_frame();
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
+            sg_alive("the game's rules and the network");
             sg_game_update(a->game, frame_dt);
             if (minimized) continue;   /* as the windowed loop: the game updates, nothing renders */
+            sg_alive("drawing the picture");
+            sg_alive_picture();
             r = sg_game_render(a->game, a->view);
+            sg_alive("the loop without a window");
             if (glog) {
                 sg_game_stats gs = { .size = sizeof gs };
                 LARGE_INTEGER frame_t1;
@@ -1713,6 +1717,7 @@ load:
         uint32_t shown_frames = 0;
         while (!a->quit) {
             MSG msg;
+            sg_alive("keys, mouse and Windows' own messages");
             while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
                 if (msg.message == WM_QUIT) a->quit = true;
                 TranslateMessage(&msg);
@@ -1740,7 +1745,9 @@ load:
                 sg_result reset = sg_game_reset(a->game);
                 outf(reset != SG_OK, reset == SG_OK ? "[info] player: the scene starts again\n" : "[warn] player: the scene would not start again: %s\n", sg_last_error());
             }
+            sg_alive("the game's rules and the network");
             sg_game_update(a->game, dt);
+            sg_alive("the program's own pages, saves and sounds");
             if (o->sound_room && shown_frames == o->sound_room) sr_toggle();
             { static int at = -2; if (at == -2) { const char* e = getenv("SGPU_HEARD_AT"); at = e ? atoi(e) : -1; } if (at >= 0 && (int)shown_frames == at) hd_toggle(); }
             sr_frame();
@@ -1795,6 +1802,8 @@ load:
             }
             if (a->minimized) { a->fps_last = 0; a->fps_seconds = 0.0; a->fps_frames = 0; Sleep(16); continue; }
             update_debug_overlay(a);
+            sg_alive("drawing the picture");
+            sg_alive_picture();
             r = sg_game_render(a->game, a->view);   /* FIFO present paces the loop */
             if (r != SG_OK) {
                 outf(1, "sgpu: render failed: %s\n", sg_last_error());
@@ -1849,6 +1858,7 @@ load:
         set_lock(a, false);
     }
 
+    sg_alive_end();
     sg_game_stats st = { .size = sizeof st };
     sg_game_get_stats(a->game, &st);
     uint32_t verrors = sg_context_validation_error_count(a->ctx);

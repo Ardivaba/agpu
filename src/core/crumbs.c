@@ -34,6 +34,9 @@ static struct {
     PFN_vkWaitSemaphores wait;
     PFN_vkQueueSubmit2 submit;
     PFN_vkQueuePresentKHR present;
+    PFN_vkAcquireNextImageKHR acquire;
+    PFN_vkDeviceWaitIdle device_idle;
+    PFN_vkQueueWaitIdle queue_idle;
 } C;
 #ifdef _WIN32
 static SRWLOCK g_lock = SRWLOCK_INIT;
@@ -211,9 +214,13 @@ static void report(const char* where, VkResult r)
     if (g_out) { fclose(g_out); g_out = NULL; }
 }
 
-static VKAPI_ATTR VkResult VKAPI_CALL crumb_wait(VkDevice d, const VkSemaphoreWaitInfo* i, uint64_t t) { VkResult r = C.wait(d, i, t); if (r == VK_ERROR_DEVICE_LOST) report("a wait", r); return r; }
-static VKAPI_ATTR VkResult VKAPI_CALL crumb_submit(VkQueue q, uint32_t n, const VkSubmitInfo2* s, VkFence f) { VkResult r = C.submit(q, n, s, f); if (r == VK_ERROR_DEVICE_LOST) report("a submission", r); return r; }
-static VKAPI_ATTR VkResult VKAPI_CALL crumb_present(VkQueue q, const VkPresentInfoKHR* p) { VkResult r = C.present(q, p); if (r == VK_ERROR_DEVICE_LOST) report("showing a picture", r); return r; }
+/* (and each says what it is while it lasts: stall.c) */
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_wait(VkDevice d, const VkSemaphoreWaitInfo* i, uint64_t t) { const char* was = sg_stall_in("waiting for the graphics card to finish", 0); VkResult r = C.wait(d, i, t); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("a wait", r); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_submit(VkQueue q, uint32_t n, const VkSubmitInfo2* s, VkFence f) { const char* was = sg_stall_in("handing work to the graphics driver", 0); VkResult r = C.submit(q, n, s, f); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("a submission", r); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_present(VkQueue q, const VkPresentInfoKHR* p) { const char* was = sg_stall_in("showing the picture (the driver and Windows)", 0); VkResult r = C.present(q, p); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("showing a picture", r); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore e, VkFence f, uint32_t* i) { const char* was = sg_stall_in("waiting for a free picture of the window (the driver and Windows)", 0); VkResult r = C.acquire(d, s, t, e, f, i); sg_stall_out(was); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_device_idle(VkDevice d) { const char* was = sg_stall_in("waiting until the graphics card has nothing left to do", 0); VkResult r = C.device_idle(d); sg_stall_out(was); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_queue_idle(VkQueue q) { const char* was = sg_stall_in("waiting until the graphics card's list is empty", 0); VkResult r = C.queue_idle(q); sg_stall_out(was); return r; }
 
 /* which extensions are wanted (before the device is made): their names go into `out`, how many */
 uint32_t sg_crumbs_extensions(bool (*has)(const char*, void*), void* who, const char** out, bool* fault)
@@ -240,6 +247,10 @@ void sg_crumbs_install(sg_context* ctx)
     if (vkWaitSemaphores) { C.wait = vkWaitSemaphores; vkWaitSemaphores = crumb_wait; }
     if (vkQueueSubmit2) { C.submit = vkQueueSubmit2; vkQueueSubmit2 = crumb_submit; }
     if (vkQueuePresentKHR) { C.present = vkQueuePresentKHR; vkQueuePresentKHR = crumb_present; }
+    if (vkAcquireNextImageKHR) { C.acquire = vkAcquireNextImageKHR; vkAcquireNextImageKHR = crumb_acquire; }
+    if (vkDeviceWaitIdle) { C.device_idle = vkDeviceWaitIdle; vkDeviceWaitIdle = crumb_device_idle; }
+    if (vkQueueWaitIdle) { C.queue_idle = vkQueueWaitIdle; vkQueueWaitIdle = crumb_queue_idle; }
+    sg_stall_context(ctx);
     if (C.amd) {
         VkBufferCreateInfo bi = { .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 64, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT };
         VkMemoryRequirements need;

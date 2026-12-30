@@ -167,6 +167,12 @@ int      sg_autotune_decision(sg_context* ctx, uint64_t key);       /* 1 = -O, 0
 void     sg_autotune_store(sg_context* ctx, uint64_t key, uint64_t portable, bool use_opt, const char* label,
                            const sg_autotune_stats* plain, const sg_autotune_stats* opt);
 bool     sg_autotune_read(sg_context* ctx, VkPipeline pipeline, bool graphics, uint32_t local_size, sg_autotune_stats* out);
+/* stall.c: what the main thread waits for, so that a hang says where it stood. sg_stall_in gives what sg_stall_out takes; other threads: nothing. LONG: it may take long and is healthy */
+enum { SG_STALL_LONG = 1 };
+const char* sg_stall_in(const char* what, int flags);
+void        sg_stall_out(const char* was);
+void        sg_stall_tick(uint64_t tick);
+void        sg_stall_context(struct sg_context* ctx);
 /* crumbs.c: which program was the card at when it was lost (SGPU_CRUMBS=1) */
 struct sg_context;
 void     sg_crumb_buffer(uint64_t address, uint64_t size, bool gone);

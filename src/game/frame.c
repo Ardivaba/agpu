@@ -1129,6 +1129,7 @@ sg_result game_render(sg_game* g, sg_view* view)
                     if (scope != UINT32_MAX) sg_game_profile_end(g, cmd, scope);
                 }
             g->tick++;
+            sg_stall_tick(g->tick);
         }
         g->resimulating = false;
         u->internal[3] = 0;

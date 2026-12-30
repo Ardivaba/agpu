@@ -5836,7 +5836,9 @@ static void comp_destroy(sg_game* game, void* state)
     if (st->reload) {   /* a background reload still compiling: wait for it, then drop what it built */
         reload_job* j = st->reload;
         st->reload = NULL;
+        const char* stall = sg_stall_in("the game's changed programs are still being built", SG_STALL_LONG);
         WaitForSingleObject(j->thread, INFINITE);
+        sg_stall_out(stall);
         CloseHandle(j->thread);
         if (j->r == SG_OK) {
             free_types(st, j->types, j->count, false);
@@ -6641,7 +6643,7 @@ static void reload_start(comp_state* st)
 /* frees a finished job; a successful one is swapped in */
 static void reload_finish(comp_state* st, reload_job* j)
 {
-    if (j->thread) { WaitForSingleObject(j->thread, INFINITE); CloseHandle(j->thread); }
+    if (j->thread) { const char* stall = sg_stall_in("the game's changed programs are still being built", SG_STALL_LONG); WaitForSingleObject(j->thread, INFINITE); sg_stall_out(stall); CloseHandle(j->thread); }
     free(j->live);
     free(j->used);
     j->live = j->used = NULL;
@@ -6691,7 +6693,7 @@ static void code_said(comp_state* st, int32_t state, const char* error)
 /* a finished one nobody wants any more (the files have changed again) */
 static void reload_drop(comp_state* st, reload_job* j)
 {
-    if (j->thread) { WaitForSingleObject(j->thread, INFINITE); CloseHandle(j->thread); }
+    if (j->thread) { const char* stall = sg_stall_in("the game's changed programs are still being built", SG_STALL_LONG); WaitForSingleObject(j->thread, INFINITE); sg_stall_out(stall); CloseHandle(j->thread); }
     if (j->r == SG_OK && !j->blocked) {
         free_types(st, j->types, j->count, false);
         for (int i = 0; i < COMP_LINK_PIPES; i++) sg_pipeline_destroy(st->ctx, &j->link[i]);

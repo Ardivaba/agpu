@@ -236,7 +236,9 @@ sg_result game_compile_passes(sg_context* ctx, const char* tool_dir, const char*
     }
     for (uint32_t i = 0; i < p->pass_count; i++) {
         if (!threads[i]) continue;
+        const char* stall = sg_stall_in("programs are being built", SG_STALL_LONG);
         WaitForSingleObject(threads[i], INFINITE);
+        sg_stall_out(stall);
         CloseHandle(threads[i]);
     }
     sg_result result = SG_OK;

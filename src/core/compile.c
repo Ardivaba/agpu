@@ -232,7 +232,9 @@ static bool inflight_begin(uint64_t key)
         for (uint32_t i = 0; i < g_inflight_count && !busy; i++) busy = g_inflight[i] == key;
         if (!busy) break;
         waited = true;
+        const char* stall = sg_stall_in("another thread builds this very program", SG_STALL_LONG);
         SleepConditionVariableSRW(&g_inflight_cv, &g_inflight_lock, INFINITE, 0);
+        sg_stall_out(stall);
     }
     if (!waited && g_inflight_count < INFLIGHT_MAX) g_inflight[g_inflight_count++] = key;
     ReleaseSRWLockExclusive(&g_inflight_lock);
@@ -522,9 +524,11 @@ uint32_t sg_compile_async_failures(void)
 
 void sg_compile_async_wait(void)
 {
+    const char* stall = sg_stall_in("programs are being built", SG_STALL_LONG);
     AcquireSRWLockExclusive(&g_pf_lock);
     while (g_pf_count || g_pf_running) SleepConditionVariableSRW(&g_pf_done_cv, &g_pf_lock, INFINITE, 0);
     ReleaseSRWLockExclusive(&g_pf_lock);
+    sg_stall_out(stall);
 }
 
 bool sg_spirv_pending(const sg_spirv* s) { return s && s->words && s->bytes >= 20 && s->words[0] == PENDING_MAGIC; }
@@ -564,7 +568,9 @@ sg_result sg_spirv_resolve(const sg_spirv* s, sg_spirv* out)
             g_pf_running++;
             break;
         }
+        const char* stall = sg_stall_in("programs are being built", SG_STALL_LONG);
         SleepConditionVariableSRW(&g_pf_done_cv, &g_pf_lock, INFINITE, 0);
+        sg_stall_out(stall);
     }
     ReleaseSRWLockExclusive(&g_pf_lock);
     if (mine) {
