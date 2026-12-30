@@ -1638,7 +1638,7 @@ load:
                     if (t >= 1100u && t < 1108u && saves) sv_event(&evs[i]);
                     if (t == 1113u) sh_event(&evs[i]);
                     dy_event(&evs[i]);
-                    if (t == HD_EVENT) hd_event(&evs[i]);
+                    if (t == HD_EVENT || t == HD_EVENT + 1) hd_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t == 1118u) cu_event(&evs[i]);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
@@ -1813,7 +1813,7 @@ load:
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);
-                    else if (evs[i].type == HD_EVENT) hd_event(&evs[i]);
+                    else if (evs[i].type == HD_EVENT || evs[i].type == HD_EVENT + 1) hd_event(&evs[i]);
                     else if (evs[i].type == 1117u) bd_event(&evs[i], a->view, a->width, a->height);
                     else if (evs[i].type == 1118u) cu_event(&evs[i]);
                     else if (dy_event(&evs[i])) continue;

@@ -2,14 +2,24 @@
  * how far away, how loud it came to the ear, whether something cut it off. A click plays it by itself, a second button as it was heard; and one can say
  * "good" or "rework", with a line about what should change. No other program is needed for it, and nothing but the game's own list of sounds.
  *
- * Alone the game stands still meanwhile; with others in it it goes on, and so does the list.
+ * Alone the game stands still meanwhile. With others it is ONE page for all, as the board (board.c): whoever presses F10 opens it for everybody, the game stands still on every
+ * machine, and it goes on when all have closed it (or the host closes it for all). Every machine hears something else, so each sends what it heard as numbers, and at the top one picks
+ * whose list all look at; who picks another kind or time, searches or scrolls does it for everybody, and what one clicks all hear. A game that knows nothing of it (HD_EVENT + 1 below)
+ * goes on instead, and each has the page for themselves.
+ *
+ * With the game: key 248 is pressed: this player wants the page; 249: this player has closed it, or opens it again; 250: the host closes it for all. The game stands still and says so
+ * several times a second: sgEmit( 1151, pause, done, open ), x: the number of this pause (another one: opened anew), whether this player has closed it, a bit for each player it still waits
+ * for and one for each who has closed it; y: who opened it. 0, or silence: it is over.
+ *
+ * Messages (HD_MESSAGE, what, whose, 0): 1 a mark, guest to host; 2 a list: the pause, how many, then `told` each; 3 the page; 4 a sound that was clicked; 5 a mark as the host wrote it
+ * down. 3 to 5 are JSON. A guest's 2 to 4 go to the host, who passes them on to the others.
  *
  * What a sound is called: a .json file, { family: { "says": "Enemy ice bolt is thrown", "group": "Enemy attacks" } }, named in the project's soundroom.json as
  * "sounds" (the sound room of the editor reads the same). `ember1` to `ember4` are one family, "ember", with four variants. A family that isn't in there goes by its name.
  *
  * What is said about a sound stands in sound-marks.json, beside feedback.json on the host's PC (fb_write):
  *   { "marks": [ { "id", "family", "says", "group", "file", "number", "verdict": "good|rework", "text", "player", "time", "game",
- *                  "times", "metres", "loud": percent, "cut", "nothing": how often it wasn't played at all } ] }, the oldest first
+ *                  "heard_by": whose list it was (one page for all), "times", "metres", "loud": percent, "cut", "nothing": how often it wasn't played at all } ] }, the oldest first
  * A guest's goes to the host as a message: HD_MESSAGE, 1, 0, 0, then the mark as JSON; the host says who it was and when.
  * And each is one line of the players' talk, too (said.json, board.c), so that whoever keeps the tasks sees it at once and can answer there:
  *   [sound 517, Shaman's fire, room 8] rework: too thin
@@ -32,13 +42,21 @@
 #define SOUNDS 4096                    /* of the game's list */
 #define TOLD   4096                    /* what the engine remembers */
 #define ROWS   1024
+#define PLAYERS 8
+#define BACK   600.0                   /* seconds: as far back as a list goes */
 #define GROUPS 40
 #define AREAS  256
 enum { BIG, BOLD, TEXT, SMALL_, FONTS_ };
-enum { A_NONE, A_CLOSE, A_TIME, A_GROUP, A_PLAY, A_AS, A_GOOD, A_REWORK, A_SEND, A_LEAVE, A_ROOM, A_ALL };
+enum { A_NONE, A_CLOSE, A_TIME, A_GROUP, A_PLAY, A_AS, A_GOOD, A_REWORK, A_SEND, A_LEAVE, A_ROOM, A_ALL, A_WHOSE, A_OVER };
+enum { M_MARK = 1, M_LIST, M_PAGE, M_PLAY, M_WORD };
 
 typedef struct family { char key[48], says[160], group[48]; int first; } family;      /* first: a sound of it (its place in the list) */
-typedef struct row { int fam, last, times, cut, nothing, good; double at, loudest; } row;    /* last: into H.told, the newest of it; good: 1 good, 2 rework, said in this session */
+typedef struct word { char who[40], text[200]; } word;                                        /* the last that was said about a family */
+typedef struct list { sg_sound_told* told; uint32_t many, pause; double now; } list;          /* what one of the players heard, newest first; now: their clock as it was made */
+#pragma pack(push, 1)
+typedef struct sent { uint16_t sound; uint8_t fate, hall, flags; int8_t pan; uint16_t ago, volume, gain, metres, pitch; } sent;      /* the same on its way: hundredths of a second, thousandths, ten thousandths, tenths of a metre, thousandths */
+#pragma pack(pop)
+typedef struct row { int fam, last, times, cut, nothing, good; double at, loudest; } row;    /* last: into the list, the newest of it; good: 1 good, 2 rework, said in this session */
 
 static struct {
     sg_game*  game;
@@ -52,9 +70,15 @@ static struct {
     char*     file[SOUNDS];            /* its file's name, without folder and ending */
     family*   fam;
     char*     said;                    /* by family: 1 good, 2 rework */
-    sg_sound_told* told;
-    uint32_t  many;
-    double    now;                     /* the audio's clock at the last look */
+    word*     words;                   /* by family */
+    list      of_whom[PLAYERS];
+    uint32_t  mine, whose;             /* our seat; whose list the page shows */
+    /* one page for all */
+    bool      together, done, quiet;   /* quiet: the search field is filled by the program, not by a hand */
+    uint32_t  pause, waits, pressed;
+    double    told_at, asked, done_at, turned, settle_at;      /* turned: this machine turned the page last; settle_at: the host says once more how it lies */
+    char*     todo;                    /* tests: what is left to do, and when the next */
+    double    next_do;
     row*      rows;
     int       shown_rows, groups, group_n[GROUPS];
     char      group[GROUPS][48];
@@ -71,6 +95,7 @@ static struct {
 static const double SPAN[] = { 10.0, 60.0, 600.0 };
 static const char* const SPANS[] = { "last 10 seconds", "last minute", "last 10 minutes" };
 
+#define LIST (&H.of_whom[H.whose])
 static double now_s(void) { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart / (double)f.QuadPart; }
 static void again(void) { if (H.w) InvalidateRect(H.w, NULL, FALSE); }
 
@@ -116,9 +141,9 @@ static void learn(void)
     if (H.fam) return;
     H.fam = calloc(SOUNDS, sizeof *H.fam);
     H.said = calloc(SOUNDS, 1);
-    H.told = calloc(TOLD, sizeof *H.told);
+    H.words = calloc(SOUNDS, sizeof *H.words);
     H.rows = calloc(ROWS, sizeof *H.rows);
-    if (!H.fam || !H.said || !H.told || !H.rows) { free(H.fam); H.fam = NULL; return; }
+    if (!H.fam || !H.said || !H.words || !H.rows) { free(H.fam); H.fam = NULL; return; }
     cJSON* j = names();
     for (H.n = 0; H.n < SOUNDS; H.n++) {
         char key[64], v[600];
@@ -152,20 +177,31 @@ static void learn(void)
 
 static int by_time(const void* a, const void* b) { const row* x = a, *y = b; return x->at < y->at ? 1 : x->at > y->at ? -1 : x->fam - y->fam; }
 
+static sg_sound_told* room_for(uint32_t slot) { list* l = &H.of_whom[slot]; if (!l->told) l->told = calloc(TOLD, sizeof *l->told); return l->told; }
+/* what this machine has heard, as it is now */
+static void hear_out(void)
+{
+    list* l = &H.of_whom[H.mine];
+    if (!room_for(H.mine)) return;
+    l->many = sg_game_sounds_told(H.game, BACK, l->told, TOLD, &l->now);
+    l->pause = H.pause;
+}
+
 static void look(void)
 {
     char find[80] = "";
     H.looked = now_s();
     if (!H.fam) return;
+    if (!H.together) hear_out();
     if (H.find) { wchar_t w[60]; GetWindowTextW(H.find, w, 60); WideCharToMultiByte(CP_UTF8, 0, w, -1, find, sizeof find, NULL, NULL); }
-    H.many = sg_game_sounds_told(H.game, SPAN[H.span], H.told, TOLD, &H.now);      /* newest first */
+    const list* own = LIST;
     static int at[SOUNDS];
     for (int i = 0; i < H.fams; i++) at[i] = -1;
     int n = 0;
     H.groups = 0;
-    for (uint32_t k = 0; k < H.many; k++) {
-        const sg_sound_told* t = &H.told[k];
-        if (t->base.sound >= (uint32_t)H.n) continue;
+    for (uint32_t k = 0; own->told && k < own->many; k++) {
+        const sg_sound_told* t = &own->told[k];
+        if (t->base.sound >= (uint32_t)H.n || own->now - t->base.to > SPAN[H.span]) continue;
         const int f = H.of[t->base.sound];
         if (at[f] < 0) {
             if (n == ROWS) continue;
@@ -203,22 +239,135 @@ static void look(void)
     again();
 }
 
+static void tell(int what, const cJSON* o, int except);
+static void sound_it(int fam, uint32_t sound, float volume, float pitch, float pan, float hall) { H.plays = fam; sg_game_sound_preview(H.game, sound, volume, pitch, pan, hall); again(); }
 static void play(int fam, bool as_it_was)
 {
     const sg_sound_told* t = NULL;
-    for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) t = &H.told[H.rows[i].last];
+    for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) t = &LIST->told[H.rows[i].last];
     if (!t) return;
-    H.plays = fam;
     /* by itself: as loud as its file, in the middle, without the hall. As it was: what the way left of it, from its side, and the hall with it */
-    if (as_it_was) sg_game_sound_preview(H.game, t->base.sound, t->base.volume * t->gain, t->base.pitch, t->pan, (t->base.flags & 2u) ? 0.0f : 0.35f);
-    else sg_game_sound_preview(H.game, t->base.sound, 1.0f, 1.0f, 0.0f, 0.0f);
-    again();
+    const float volume = as_it_was ? t->base.volume * t->gain : 1.0f, pitch = as_it_was ? t->base.pitch : 1.0f, pan = as_it_was ? t->pan : 0.0f, hall = as_it_was && !(t->base.flags & 2u) ? 0.35f : 0.0f;
+    sound_it(fam, t->base.sound, volume, pitch, pan, hall);
+    if (!H.together) return;
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddNumberToObject(o, "sound", t->base.sound); cJSON_AddNumberToObject(o, "volume", volume); cJSON_AddNumberToObject(o, "pitch", pitch); cJSON_AddNumberToObject(o, "pan", pan); cJSON_AddNumberToObject(o, "hall", hall);
+    tell(M_PLAY, o, -1);
+    cJSON_Delete(o);
 }
 
 /* ------------------------------------------------------------------ what is said about one */
 
 static int role(uint32_t* slot) { sg_net_info i = { .size = sizeof i }; if (sg_net_get_info(H.game, &i) != SG_OK) return 0; if (slot) *slot = i.local_slot; return i.role; }
 static bool company(void) { sg_net_info i = { .size = sizeof i }; return sg_net_get_info(H.game, &i) == SG_OK && i.role && i.player_count > 1; }
+static void name_of(uint32_t slot, char* out, size_t cap) { sg_net_player_info p = { .size = sizeof p }; snprintf(out, cap, "%s", sg_net_player_info_get(H.game, slot, &p) == SG_OK && p.name[0] ? p.name : "you"); }
+static bool there(uint32_t slot) { sg_net_player_info p = { .size = sizeof p }; return sg_net_player_info_get(H.game, slot, &p) == SG_OK && p.connected; }
+/* bytes to the others: the host to all but one, a guest to the host */
+static bool post(int what, uint32_t whose, const void* data, size_t n, int except)
+{
+    uint8_t* m = malloc(4 + n);
+    if (!m) return false;
+    m[0] = HD_MESSAGE; m[1] = (uint8_t)what; m[2] = (uint8_t)whose; m[3] = 0;
+    memcpy(m + 4, data, n);
+    uint32_t slot = 0;
+    const int me = role(&slot);
+    bool ok = true;
+    if (me == 2) ok = sg_net_app_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK;
+    else if (me == 1) for (uint32_t k = 0; k < PLAYERS; k++) if (k != slot && (int)k != except && there(k)) ok &= sg_net_app_send(H.game, (int32_t)k, m, (uint32_t)(4 + n)) == SG_OK;
+    free(m);
+    return ok;
+}
+static void tell(int what, const cJSON* o, int except) { char* s = cJSON_PrintUnformatted(o); if (s) post(what, H.mine, s, strlen(s) + 1, except); free(s); }
+/* what this machine heard, to the others */
+static void send_list(void)
+{
+    const list* l = &H.of_whom[H.mine];
+    if (!l->told) return;
+    uint8_t* m = malloc(8 + l->many * sizeof(sent));
+    if (!m) return;
+    memcpy(m, &H.pause, 4); memcpy(m + 4, &l->many, 4);
+    for (uint32_t k = 0; k < l->many; k++) {
+        const sg_sound_told* t = &l->told[k];
+        const double ago = (l->now - t->base.to) * 100.0;
+        const sent x = { .sound = (uint16_t)t->base.sound, .fate = (uint8_t)t->fate, .hall = (uint8_t)t->hall, .flags = (uint8_t)t->base.flags, .pan = (int8_t)(t->pan * 127.0f), .ago = (uint16_t)(ago < 0 ? 0 : ago > 65535 ? 65535 : ago),
+            .volume = (uint16_t)fminf(t->base.volume * 1000.0f, 65535.0f), .gain = (uint16_t)fminf(t->gain * 10000.0f, 65535.0f), .metres = (uint16_t)fminf(t->metres * 10.0f, 65535.0f), .pitch = (uint16_t)fminf(t->base.pitch * 1000.0f, 65535.0f) };
+        memcpy(m + 8 + k * sizeof x, &x, sizeof x);
+    }
+    post(M_LIST, H.mine, m, 8 + l->many * sizeof(sent), -1);
+    free(m);
+}
+static void take_list(uint32_t slot, const uint8_t* m, uint32_t len)
+{
+    uint32_t pause, many;
+    if (slot >= PLAYERS || slot == H.mine || len < 8 || !room_for(slot)) return;
+    memcpy(&pause, m, 4); memcpy(&many, m + 4, 4);
+    if (many > TOLD || len < 8 + many * sizeof(sent)) return;
+    list* l = &H.of_whom[slot];
+    l->pause = pause; l->many = many; l->now = BACK;
+    for (uint32_t k = 0; k < many; k++) {
+        sent x;
+        memcpy(&x, m + 8 + k * sizeof x, sizeof x);
+        l->told[k] = (sg_sound_told){ .base = { .sound = x.sound, .flags = x.flags, .from = BACK - x.ago / 100.0, .to = BACK - x.ago / 100.0, .volume = x.volume / 1000.0f, .pitch = x.pitch / 1000.0f },
+                                      .fate = x.fate, .hall = x.hall, .metres = x.metres / 10.0f, .gain = x.gain / 10000.0f, .pan = x.pan / 127.0f };
+    }
+    char who[64];
+    name_of(slot, who, sizeof who);
+    printf("[info] sounds: %u of %s's have come\n", many, who);
+    if (H.open && H.whose == slot) look(); else again();
+}
+/* somebody turned the page: for all */
+static void send_page(void)
+{
+    if (!H.together) return;
+    H.turned = now_s();
+    H.settle_at = role(NULL) == 1 ? H.turned + 0.7 : 0;
+    char find[200] = "";
+    if (H.find) { wchar_t w[60]; GetWindowTextW(H.find, w, 60); WideCharToMultiByte(CP_UTF8, 0, w, -1, find, sizeof find, NULL, NULL); }
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddNumberToObject(o, "whose", H.whose); cJSON_AddNumberToObject(o, "span", H.span); cJSON_AddNumberToObject(o, "up", H.up);
+    cJSON_AddStringToObject(o, "group", H.pick >= 0 ? H.group[H.pick] : ""); cJSON_AddStringToObject(o, "find", find);
+    tell(M_PAGE, o, -1);
+    cJSON_Delete(o);
+}
+static int whole(const cJSON* o, const char* key, int least, int most) { const cJSON* v = cJSON_GetObjectItemCaseSensitive(o, key); const double x = cJSON_IsNumber(v) ? v->valuedouble : least; return x < least ? least : x > most ? most : (int)x; }
+static float number(const cJSON* o, const char* key, float least, float most) { const cJSON* v = cJSON_GetObjectItemCaseSensitive(o, key); const double x = cJSON_IsNumber(v) ? v->valuedouble : 0.0; return x >= least && x <= most ? (float)x : least; }
+static void turn_to(const cJSON* o)
+{
+    char group[48], find[200];
+    text_of(o, "group", group, sizeof group); text_of(o, "find", find, sizeof find);
+    H.whose = (uint32_t)whole(o, "whose", 0, PLAYERS - 1);
+    H.span = whole(o, "span", 0, 2);
+    H.pick = -1;
+    if (H.find) {
+        wchar_t w[60] = L"", now[60];
+        MultiByteToWideChar(CP_UTF8, 0, find, -1, w, 60);
+        w[59] = 0;
+        GetWindowTextW(H.find, now, 60);
+        H.quiet = true;
+        if (wcscmp(w, now)) { SetWindowTextW(H.find, w); SendMessageW(H.find, EM_SETSEL, 1000, 1000); }
+        H.quiet = false;
+    }
+    look();
+    if (group[0]) for (int g = 0; g < H.groups; g++) if (!strcmp(H.group[g], group)) { H.pick = g; look(); break; }
+    H.up = whole(o, "up", 0, ROWS);
+    again();
+    printf("[info] sounds: the page was turned: list of %u, %s, %s%s%s, from row %d: %d kinds\n", H.whose, SPANS[H.span], group[0] ? group : "everything", find[0] ? ", with " : "", find, H.up, H.shown_rows);
+}
+/* a word that was written down: at every machine */
+static void word_is(const cJSON* o)
+{
+    char fam[64], v[16];
+    text_of(o, "family", fam, sizeof fam); text_of(o, "verdict", v, sizeof v);
+    if (!H.fam) return;
+    for (int f = 0; f < H.fams; f++) {
+        if (strcmp(H.fam[f].key, fam)) continue;
+        H.said[f] = !strcmp(v, "good") ? 1 : 2;
+        text_of(o, "player", H.words[f].who, sizeof H.words[f].who); H.words[f].text[0] = 0; text_of(o, "text", H.words[f].text, sizeof H.words[f].text);
+        for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == f) H.rows[i].good = H.said[f];
+        printf("[info] sounds: %s says %s is %s%s%s\n", H.words[f].who, fam, v, H.words[f].text[0] ? ": " : "", H.words[f].text);
+    }
+    again();
+}
 static void say(const char* s) { snprintf(H.note, sizeof H.note, "%s", s); H.note_until = now_s() + 5.0; again(); }
 
 /* into the file, on this PC: who said it and when stand in there too */
@@ -245,10 +394,13 @@ static bool keep(cJSON* mark, uint32_t from)
     cJSON_AddStringToObject(o, "player", who[0] ? who : "alone");
     cJSON_AddStringToObject(o, "time", when);
     cJSON_AddItemToArray(list, o);
+    cJSON* said = cJSON_Duplicate(o, 1);
     char* out = cJSON_Print(j);
     bool ok = out && fb_write(L"sound-marks.json", out, strlen(out));
     free(out);
     cJSON_Delete(j);
+    if (ok) { word_is(said); if (role(NULL) == 1) tell(M_WORD, said, -1); }
+    cJSON_Delete(said);
     return ok;
 }
 
@@ -257,7 +409,7 @@ static void mark(int fam, bool good, const char* text)
     const row* r = NULL;
     for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) r = &H.rows[i];
     if (!r) return;
-    const sg_sound_told* t = &H.told[r->last];
+    const sg_sound_told* t = &LIST->told[r->last];
     const family* x = &H.fam[fam];
     char name[160] = "";
     sg_game_project_value(H.game, "info.name", name, sizeof name);
@@ -267,6 +419,7 @@ static void mark(int fam, bool good, const char* text)
     cJSON_AddStringToObject(o, "verdict", good ? "good" : "rework"); cJSON_AddStringToObject(o, "text", text); cJSON_AddStringToObject(o, "game", name);
     cJSON_AddNumberToObject(o, "times", r->times); cJSON_AddNumberToObject(o, "metres", floor(t->metres * 10.0 + 0.5) / 10.0); cJSON_AddNumberToObject(o, "loud", (int)(t->base.volume * t->gain * 100.0f + 0.5f));
     if (H.room) cJSON_AddNumberToObject(o, "room", H.room);
+    if (H.together) { char ears[64]; name_of(H.whose, ears, sizeof ears); cJSON_AddStringToObject(o, "heard_by", ears); }
     cJSON_AddNumberToObject(o, "cut", r->cut); cJSON_AddNumberToObject(o, "nothing", r->nothing);
     uint32_t slot = 0;
     const int me = role(&slot);
@@ -286,19 +439,71 @@ static void mark(int fam, bool good, const char* text)
         snprintf(talk, sizeof talk, "[sound %u, %s%s] %s%s%s", t->base.sound, x->says, room, good ? "good" : "rework", text[0] ? ": " : "", text);
         bd_say(H.game, talk);
     }
-    if (ok) { H.said[fam] = good ? 1 : 2; for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) H.rows[i].good = H.said[fam]; }
+    if (ok && me == 2) { H.said[fam] = good ? 1 : 2; for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) H.rows[i].good = H.said[fam]; }      /* (the host's word comes right behind) */
     say(!ok ? "That couldn't be written down. Please try once more." : good ? "Noted as good." : "Noted: it will be reworked.");
 }
 
-void hd_event(const sg_event* e) { if (e->type == HD_EVENT) H.room = e->a < 100000u ? e->a : 0; }
+static void opens(void);
+static void shuts(void);
+void hd_event(const sg_event* e)
+{
+    if (e->type == HD_EVENT) { H.room = e->a < 100000u ? e->a : 0; return; }
+    if (e->type != HD_EVENT + 1 || !H.sounds) return;
+    if (!e->a) { if (H.together) shuts(); return; }
+    H.told_at = now_s();
+    H.asked = 0;
+    H.waits = e->c;
+    const bool done = e->b != 0;
+    if (done != H.done) { H.done = done; H.done_at = H.told_at; again(); }
+    static uint32_t waited;
+    if (waited != e->c) { waited = e->c; again(); }
+    if (H.together && H.pause == e->a) return;
+    /* for all, from now on: what each heard until this moment, the list of whoever opened it first */
+    if (H.open) shuts();
+    learn();
+    if (!H.fam) return;
+    H.together = true;
+    H.pause = e->a;
+    H.mine = 0;
+    role(&H.mine);
+    if (H.mine >= PLAYERS) H.mine = 0;
+    H.whose = e->y >= 0 && e->y < PLAYERS && there((uint32_t)e->y) ? (uint32_t)e->y : H.mine;
+    H.settle_at = 0; H.turned = 0;
+    hear_out();
+    send_list();
+    opens();
+    printf("[info] sounds: the page is open for all (pause %u, the list of %u first, %u of our own)\n", H.pause, H.whose, H.of_whom[H.mine].many);
+}
 
 void hd_message(uint32_t from, const uint8_t* m, uint32_t len)
 {
-    if (len < 6 || len > 8192 || m[1] != 1 || m[len - 1] || role(NULL) != 1) return;
+    const int me = role(NULL);
+    if (!me || len < 6 || from >= PLAYERS || (me == 2 && (from || m[1] == M_MARK))) return;
+    const uint32_t whose = me == 1 ? from : m[2];      /* (a guest speaks only for itself) */
+    if (m[1] == M_LIST) {
+        if (len > 12 + TOLD * sizeof(sent)) return;
+        if (me == 1) post(M_LIST, whose, m + 4, len - 4, (int)from);
+        take_list(whose, m + 4, len - 4);
+        return;
+    }
+    if (len > 8192 || m[len - 1]) return;
     cJSON* o = cJSON_Parse((const char*)m + 4);
-    char v[16];
-    text_of(o, "verdict", v, sizeof v);
-    if (cJSON_IsObject(o) && (!strcmp(v, "good") || !strcmp(v, "rework"))) keep(o, from);
+    if (cJSON_IsObject(o)) {
+        char v[16];
+        text_of(o, "verdict", v, sizeof v);
+        const bool good = !strcmp(v, "good") || !strcmp(v, "rework");
+        if (m[1] == M_MARK && me == 1 && good) keep(o, from);
+        else if (m[1] == M_WORD && me == 2 && good) word_is(o);
+        else if ((m[1] == M_PAGE || m[1] == M_PLAY) && H.together && H.open) {
+            if (me == 1) post(m[1], whose, m + 4, len - 4, (int)from);
+            /* (two turned it at the same moment: what the host has a moment later counts for all) */
+            if (m[1] == M_PAGE) { if (me == 1 || now_s() - H.turned > 0.5) turn_to(o); if (me == 1) H.settle_at = now_s() + 0.7; }
+            else {
+                const uint32_t sound = (uint32_t)whole(o, "sound", 0, SOUNDS - 1);
+                if (sound < (uint32_t)H.n) { char who[64]; name_of(whose, who, sizeof who); printf("[info] sounds: %s plays %s\n", who, H.fam[H.of[sound]].key); sound_it(H.of[sound], sound, number(o, "volume", 0.0f, 4.0f), number(o, "pitch", 0.1f, 10.0f), number(o, "pan", -1.0f, 1.0f), number(o, "hall", 0.0f, 1.0f)); }
+            }
+        }
+    }
     cJSON_Delete(o);
 }
 
@@ -382,6 +587,22 @@ static void often(char* s, size_t cap, const char* what, int n) { snprintf(s, ca
 enum { TOP = 176, HIGH = 76, LEFT = 350, FOOT = 92 };
 static int fits(void) { return (1040 - TOP - FOOT) / HIGH; }
 
+/* who hasn't closed it yet */
+static void waits_for(char* out, size_t cap)
+{
+    size_t n = 0;
+    out[0] = 0;
+    for (uint32_t k = 0; k < PLAYERS; k++) {
+        char who[64];
+        if (k == H.mine || !(H.waits >> k & 1u)) continue;
+        name_of(k, who, sizeof who);
+        n += (size_t)snprintf(out + n, cap - n, "%s%s", n ? ", " : "", who);
+        if (n >= cap) return;
+    }
+    if (!n) snprintf(out, cap, "the others");
+}
+static bool host_may_end(void) { return H.together && H.done && role(NULL) == 1 && now_s() - H.done_at > 5.0; }
+
 static void paint_page(HDC dc)
 {
     char s[400];
@@ -390,9 +611,11 @@ static void paint_page(HDC dc)
     fill(dc, box(0, 0, U(1920) + 2, U(1080) + 2), GROUND);
     frame_of(dc, box(U(20), U(20), U(1880), U(1040)), EDGE);
     put(dc, BIG, GOLD, box(U(60), U(44), U(900), U(52)), "Sounds you just heard", DT_LEFT);
-    put(dc, SMALL_, DIM, box(U(60), U(96), U(1100), U(30)), H.live ? "The game goes on, and the list with it. Click a sound to hear it by itself." : "The game waits. Click a sound to hear it by itself.", DT_LEFT);
-    button(dc, box(U(1690), U(50), U(170), U(44)), "Back (F10)", 0, A_CLOSE, 0);
-    if (H.w && sr_there()) button(dc, box(U(1490), U(50), U(184), U(44)), "Sound room", 0, A_ROOM, 0);
+    if (H.together && H.done) { waits_for(s + snprintf(s, sizeof s, "You are done. Waiting for "), 300); put(dc, TEXT, GOLD, box(U(60), U(94), U(1100), U(32)), s, DT_LEFT); }
+    else put(dc, SMALL_, DIM, box(U(60), U(96), U(1100), U(30)), H.together ? "The game waits, and all see this page. What you click everybody hears." : H.live ? "The game goes on, and the list with it. Click a sound to hear it by itself." : "The game waits. Click a sound to hear it by itself.", DT_LEFT);
+    button(dc, box(U(1690), U(50), U(170), U(44)), !H.together ? "Back (F10)" : H.done ? "Not yet (F10)" : "Done (F10)", 0, A_CLOSE, 0);
+    if (host_may_end()) button(dc, box(U(1490), U(50), U(184), U(44)), "Close for all", TURN, A_OVER, 0);
+    else if (!H.together && H.w && sr_there()) button(dc, box(U(1490), U(50), U(184), U(44)), "Sound room", 0, A_ROOM, 0);
 
     /* on the left: how far back, and what kind */
     int y = TOP - 34;
@@ -412,11 +635,11 @@ static void paint_page(HDC dc)
     const int most = fits(), x = LEFT, w = 1860 - LEFT;
     H.limit = H.shown_rows > most ? H.shown_rows - most : 0;
     if (H.up > H.limit) H.up = H.limit;
-    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
+    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.together && LIST->pause != H.pause ? "This list is still on its way." : LIST->many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
     for (int i = 0; i < most && H.up + i < H.shown_rows; i++) {
         const row* r = &H.rows[H.up + i];
         const family* f = &H.fam[r->fam];
-        const sg_sound_told* t = &H.told[r->last];
+        const sg_sound_told* t = &LIST->told[r->last];
         const int top = TOP + i * HIGH, end = x + w - 14, by = top + 14;
         const RECT c = box(U(x), U(top), U(w), U(HIGH - 10));
         const COLORREF stripe = H.plays == r->fam ? GOLD : r->good == 1 ? GOOD : r->good == 2 ? TURN : 0;
@@ -424,7 +647,7 @@ static void paint_page(HDC dc)
         if (stripe) fill(dc, box(c.left, c.top + U(8), U(5), c.bottom - c.top - 2 * U(8)), stripe);
         spot(c, A_PLAY, r->fam);
         put(dc, BOLD, INK, box(U(x + 20), U(top + 4), U(w - 480), U(32)), f->says, DT_LEFT);
-        const double ago = H.now - r->at;
+        const double ago = LIST->now - r->at;
         int n = r->times > 1 ? snprintf(s, sizeof s, "%d times, ", r->times) : 0;
         n += ago < 1.5 ? snprintf(s + n, sizeof s - (size_t)n, "just now") : ago < 90 ? snprintf(s + n, sizeof s - (size_t)n, "%.0f s ago", ago) : snprintf(s + n, sizeof s - (size_t)n, "%.0f min ago", ago / 60.0);
         if (t->base.flags & 1u) snprintf(s + n, sizeof s - (size_t)n, ", goes on and on");
@@ -432,7 +655,12 @@ static void paint_page(HDC dc)
         put(dc, SMALL_, DIM, box(U(x + 20), U(top + 35), U(w - 480), U(26)), s, DT_LEFT);
         int tx = U(x + 20) + wide_of(dc, SMALL_, s) + U(14);
         if (r->cut) { often(s, sizeof s, "cut off", r->cut); tx += tag(dc, tx, U(top + 36), s); }
-        if (r->nothing) { often(s, sizeof s, "not played", r->nothing); tag(dc, tx, U(top + 36), s); }
+        if (r->nothing) { often(s, sizeof s, "not played", r->nothing); tx += tag(dc, tx, U(top + 36), s); }
+        const word* said = &H.words[r->fam];
+        if (said->who[0]) {
+            snprintf(s, sizeof s, "%s: %s%s%s", said->who, r->good == 1 ? "good" : "rework", said->text[0] ? ", " : "", said->text);
+            put(dc, SMALL_, r->good == 1 ? GOOD : TURN, box(tx, U(top + 35), U(end - 470) - tx, U(26)), s, DT_LEFT);
+        }
         /* how loud, beside the buttons: one sees at once which one is loud */
         const double loud = r->loudest > 1.0 ? 1.0 : r->loudest;
         fill(dc, box(U(end - 448), U(top + 30), U(90), U(6)), FIELD);
@@ -457,6 +685,17 @@ static void paint_page(HDC dc)
         button(dc, box(U(x + w - 284), U(fy + 22), U(134), U(42)), "Send", GOLD, A_SEND, 0);
         button(dc, box(U(x + w - 140), U(fy + 22), U(126), U(42)), "Leave it", 0, A_LEAVE, 0);
     } else if (now_s() < H.note_until) put(dc, TEXT, GOLD, box(U(x), U(fy + 14), U(w), U(40)), H.note, DT_LEFT);
+    /* whose ears */
+    if (H.together) for (uint32_t k = 0, sx = 0; k < PLAYERS; k++) {
+        char who[64];
+        if (!there(k)) continue;
+        name_of(k, who, sizeof who);
+        snprintf(s, sizeof s, "What %s heard", who);
+        const int wide = wide_of(dc, H.whose == k ? BOLD : TEXT, s) + U(36);
+        if (U(x + 540) + (int)sx + wide > U(1870)) break;
+        button(dc, box(U(x + 540) + (int)sx, U(129), wide, U(36)), s, H.whose == k ? GOLD : 0, A_WHOSE, (int)k);
+        sx += (uint32_t)(wide + U(10));
+    }
     fill(dc, box(U(x), U(130), U(520), U(34)), FIELD);
     frame_of(dc, box(U(x), U(130), U(520), U(34)), RGB(74, 68, 56));
 }
@@ -523,13 +762,16 @@ static void ask(int fam)
     again();
 }
 
+static void press(uint32_t key) { sg_input_key(H.game, key, 1); sg_input_key(H.game, key, 0); }
 static void act(int what, int n)
 {
     switch (what) {
     case A_CLOSE: hd_toggle(); return;
-    case A_TIME: H.span = n; H.up = 0; look(); return;
-    case A_GROUP: H.pick = n; H.up = 0; look(); return;
-    case A_ALL: H.pick = -1; H.up = 0; look(); return;
+    case A_TIME: H.span = n; H.up = 0; look(); send_page(); return;
+    case A_GROUP: H.pick = n; H.up = 0; look(); send_page(); return;
+    case A_ALL: H.pick = -1; H.up = 0; look(); send_page(); return;
+    case A_WHOSE: H.whose = (uint32_t)n; H.up = 0; look(); send_page(); return;
+    case A_OVER: press(250u); return;
     case A_PLAY: play(n, false); return;
     case A_AS: play(n, true); return;
     case A_GOOD: mark(n, true, ""); return;
@@ -547,7 +789,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); paint(h, dc); EndPaint(h, &ps); return 0; }
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, INK); SetBkColor((HDC)w, FIELD); SetDCBrushColor((HDC)w, FIELD); return (LRESULT)GetStockObject(DC_BRUSH);
-    case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && (HWND)l == H.find) { H.up = 0; look(); } return 0;
+    case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && (HWND)l == H.find && !H.quiet) { H.up = 0; look(); send_page(); } return 0;
     case WM_MOUSEMOVE: case WM_LBUTTONDOWN: {
         const POINT p = { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
         int at = -1;
@@ -557,7 +799,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (m == WM_LBUTTONDOWN) { SetFocus(H.edit ? H.edit : h); if (at >= 0) act(H.area[at].what, H.area[at].n); }
         return 0;
     }
-    case WM_MOUSEWHEEL: { H.up -= GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 2; if (H.up > H.limit) H.up = H.limit; if (H.up < 0) H.up = 0; again(); return 0; }
+    case WM_MOUSEWHEEL: { const int was = H.up; H.up -= GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 2; if (H.up > H.limit) H.up = H.limit; if (H.up < 0) H.up = 0; if (H.up != was) send_page(); again(); return 0; }
     case WM_KEYDOWN: case WM_SYSKEYDOWN:
         if (w == VK_F10 || w == VK_ESCAPE) { if (!(l & (1 << 30))) hd_toggle(); return 0; }
         if (w == VK_DOWN || w == VK_NEXT) { SendMessageW(h, WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)(short)(w == VK_DOWN ? -WHEEL_DELTA : -4 * WHEEL_DELTA)), 0); return 0; }
@@ -653,65 +895,124 @@ void hd_init(sg_game* game, const char* project_dir, HWND hwnd)
 }
 bool hd_open(void) { return H.open; }
 
+static void opens(void)
+{
+    H.open = true;
+    H.up = 0;
+    H.plays = -1;
+    H.note_until = 0;
+    sg_input_focus_lost(H.game);
+    look();
+    settle();
+}
+static void shuts(void)
+{
+    const bool stood = !H.live && !H.together;
+    if (H.together) printf("[info] sounds: the page is closed for all\n");
+    H.open = H.together = H.done = false;
+    H.settle_at = 0;
+    H.whose = H.mine;
+    no_edit();
+    sg_game_sound_preview(H.game, UINT32_MAX, 0, 0, 0, 0);
+    if (stood) sg_game_set_paused(H.game, 0);
+    if (H.w) { const bool front = GetForegroundWindow() == H.w; ShowWindow(H.w, SW_HIDE); H.shown = false; if (H.owner && front) SetFocus(H.owner); }
+}
+/* the page for this player only: alone, or in a game that knows nothing of one for all */
+static void opens_here(void)
+{
+    learn();
+    if (!H.fam) return;
+    H.live = company();
+    if (!H.live) sg_game_set_paused(H.game, 1);
+    opens();
+}
+
 bool hd_toggle(void)
 {
     if (!H.game || !H.sounds) return false;
-    if (H.open) {
-        H.open = false;
-        no_edit();
-        sg_game_sound_preview(H.game, UINT32_MAX, 0, 0, 0, 0);
-        if (!H.live) sg_game_set_paused(H.game, 0);
-        if (H.w) { ShowWindow(H.w, SW_HIDE); H.shown = false; if (H.owner) SetFocus(H.owner); }
-        return true;
-    }
-    learn();
-    if (!H.fam) return true;
-    H.open = true;
-    H.live = company();
-    H.up = 0;
-    H.plays = -1;
-    sg_input_focus_lost(H.game);
-    if (!H.live) sg_game_set_paused(H.game, 1);
-    look();
-    settle();
+    if (H.together) { press(249u); return true; }      /* (it closes when the game says that all have done so) */
+    if (H.open) { shuts(); return true; }
+    if (!company()) { opens_here(); return true; }
+    if (!H.asked) { H.asked = now_s(); press(248u); }
     return true;
 }
 
 /* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY" */
-static void aloud(void)
+static void rows_aloud(void)
 {
     printf("[info] sounds: %d kinds of %d in the %s\n", H.shown_rows, H.fams, SPANS[H.span]);
     for (int i = 0; i < H.shown_rows; i++) {
         const row* r = &H.rows[i];
-        const sg_sound_told* t = &H.told[r->last];
+        const sg_sound_told* t = &LIST->told[r->last];
         printf("[info] sound: %s | %s | %s | %d times | %.1f m | %.0f %% | cut %d | nothing %d | hall %u\n", H.fam[r->fam].key, H.fam[r->fam].says, H.fam[r->fam].group, r->times, t->metres, r->loudest * 100.0, r->cut, r->nothing, t->hall);
     }
-    const char* e = getenv("SGPU_HEARD_DO");
-    char all[2000];
-    snprintf(all, sizeof all, "%s", e ? e : "");
-    for (char* p = strtok(all, "|"); p; p = strtok(NULL, "|")) {
-        char* fam = strchr(p, ':');
-        if (!fam) continue;
-        *fam++ = 0;
-        char* text = strchr(fam, ':');
-        if (text) *text++ = 0;
-        int f = 0;
-        while (f < H.fams && strcmp(H.fam[f].key, fam)) f++;
-        if (f == H.fams) { printf("[warn] sounds: no family %s\n", fam); continue; }
-        if (!strcmp(p, "good")) mark(f, true, ""); else if (!strcmp(p, "rework")) mark(f, false, text ? text : ""); else play(f, !strcmp(p, "as"));
-        printf("[info] sounds: %s %s: %s\n", p, fam, H.note);
+}
+static void do_one(char* p)
+{
+    char* fam = strchr(p, ':');
+    if (!fam) return;
+    *fam++ = 0;
+    if (!strcmp(p, "whose")) { act(A_WHOSE, atoi(fam) & (PLAYERS - 1)); rows_aloud(); return; }
+    if (!strcmp(p, "time")) { act(A_TIME, atoi(fam) % 3); rows_aloud(); return; }
+    if (!strcmp(p, "wait")) { H.next_do = now_s() + atof(fam); return; }
+    if (!strcmp(p, "done")) { hd_toggle(); return; }
+    if (!strcmp(p, "over")) { press(250u); return; }
+    char* text = strchr(fam, ':');
+    if (text) *text++ = 0;
+    int f = 0;
+    while (f < H.fams && strcmp(H.fam[f].key, fam)) f++;
+    if (!strcmp(fam, "first") && H.shown_rows) f = H.rows[0].fam;      /* (whatever lies on top) */
+    if (f >= H.fams) { printf("[warn] sounds: no family %s\n", fam); return; }
+    if (!strcmp(p, "good")) mark(f, true, ""); else if (!strcmp(p, "rework")) mark(f, false, text ? text : ""); else play(f, !strcmp(p, "as"));
+    printf("[info] sounds: %s %s: %s\n", p, H.fam[f].key, H.note);
+}
+/* alone all at once; with others a thing each half second, so that it can arrive */
+static void aloud(void)
+{
+    static char all[2000];
+    if (!H.todo) {
+        rows_aloud();
+        const char* e = getenv("SGPU_HEARD_DO");
+        snprintf(all, sizeof all, "%s", e ? e : "");
+        H.todo = all;
+    }
+    while (H.todo[0]) {
+        if (now_s() < H.next_do) return;
+        char* p = H.todo;
+        const size_t n = strcspn(p, "|");
+        H.todo = p + n + (p[n] ? 1 : 0);
+        p[n] = 0;
+        H.next_do = H.together ? now_s() + 0.5 : 0;
+        do_one(p);
+        if (H.together) return;
     }
     const char* to = getenv("SGPU_HEARD_SHOT");
-    if (to && to[0]) shot(to);
+    static bool taken;
+    if (!taken && to && to[0]) { taken = true; shot(to); }
 }
+/* every list is there (or somebody's doesn't come) */
+static bool all_there(void) { for (uint32_t k = 0; k < PLAYERS; k++) if (there(k) && H.of_whom[k].pause != H.pause) return false; return true; }
 
 void hd_frame(void)
 {
     static bool told;
-    if (!H.open) { told = false; return; }
+    static double opened;
+    if (H.asked > 0 && now_s() - H.asked > 1.5) { H.asked = 0; if (!H.open) opens_here(); }      /* (the game doesn't know the page for all: each for themselves) */
+    if (!H.open) { told = false; H.todo = NULL; opened = 0; return; }
+    if (opened == 0) opened = now_s();
+    if (H.together) {
+        if (now_s() - H.told_at > 3.0 || !role(NULL)) { shuts(); return; }      /* (the game is gone, or stands: nobody waits here for ever) */
+        if (H.settle_at > 0 && now_s() > H.settle_at) { send_page(); H.settle_at = 0; H.turned = 0; }
+        static bool may;
+        if (may != host_may_end()) { may = !may; again(); }
+        if (H.owner) settle();
+        else if (all_there() || now_s() - opened > 5.0) aloud();
+        if (H.note_until > 0 && now_s() > H.note_until) { H.note_until = 0; again(); }
+        return;
+    }
     if (!H.live && company()) { H.live = true; sg_game_set_paused(H.game, 0); }      /* (somebody came in: they don't wait for it) */
     if (H.owner) settle();
-    else if (!told) { told = true; aloud(); }
+    else if (!told) { told = true; H.todo = NULL; aloud(); }
     if (H.live && now_s() - H.looked > 0.5 && H.asks < 0) look();
     if (H.note_until > 0 && now_s() > H.note_until) { H.note_until = 0; again(); }
 }
