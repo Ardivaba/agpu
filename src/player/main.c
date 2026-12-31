@@ -1300,16 +1300,16 @@ static void stuck_window(void* user)
 }
 /* After fifteen: once more from the start, into the same run (as after any end nobody wanted: running.txt still lies there). Not twice within five minutes: then the new one got no picture either, and it only ends. On the watcher's thread; the main thread stands in the driver, so
    nothing is taken down */
-static void stuck_anew(void* user)
+static void once_more(const char* why)
 {
-    (void)user;
     unsigned long long now = GetTickCount64();
     char t[32];
     bool twice = g_stood_before && now - g_stood_before < 300000ull, ok = false;
-    if (!twice) { snprintf(t, sizeof t, "%llu", now); SetEnvironmentVariableA("SGPU_STOOD_ANEW", t); ok = sh_once_more(); }
+    if (!twice) { snprintf(t, sizeof t, "%llu", now); SetEnvironmentVariableA("SGPU_STOOD_ANEW", t); SetEnvironmentVariableA("SGPU_STOOD_WHY", why); ok = sh_once_more(); }
     sg_stuck_say(twice ? "end, no second restart: the last one was less than five minutes ago" : ok ? "restart, the new game is started" : "end, the new game can't be started");
     TerminateProcess(GetCurrentProcess(), 4);
 }
+static void stuck_anew(void* user) { (void)user; once_more("picture"); }
 
 /* the one started anew: Windows may still show nothing (its own dwm.exe had hung as well, 30 December 2026). Is there no window with pictures after half a minute, it ends */
 static volatile LONG g_window_made;
@@ -1742,8 +1742,10 @@ load:
         char chosen[32];                                     /* in the game's settings, some time before */
         if (sv_read(L"window.txt", chosen, sizeof chosen)) o->fullscreen = !strncmp(chosen, "whole", 5);
         { const char* e = getenv("SGPU_STOOD_ANEW"); if (e) { g_stood_before = strtoull(e, NULL, 10); if (GetTickCount64() - g_stood_before < 120000ull) {
-            o->fullscreen = false;
-            sg_stuck_say("this game was started anew by itself, the one before it got no picture any more");
+            const char* why = getenv("SGPU_STOOD_WHY");
+            bool card = why && !strcmp(why, "card");
+            if (!card) o->fullscreen = false;
+            sg_stuck_say(card ? "this game was started anew by itself, the one before it had lost the graphics card" : "this game was started anew by itself, the one before it got no picture any more");
             HANDLE h = CreateThread(NULL, 0, window_watch, NULL, 0, NULL);
             if (h) CloseHandle(h);
         } } }      /* (it had to start anew for want of a picture: not on the whole screen again) */
@@ -1870,6 +1872,8 @@ load:
             r = sg_game_render(a->game, a->view);   /* FIFO present paces the loop */
             if (r != SG_OK) {
                 outf(1, "sgpu: render failed: %s\n", sg_last_error());
+                /* the card was gone for a moment (a driver reset): nothing of this program's works any more, a new start does. Not twice within five minutes: then the message */
+                if (sg_context_lost(a->ctx) && !(g_stood_before && GetTickCount64() - g_stood_before < 300000ull)) { sg_stuck_say("the graphics card was lost"); once_more("card"); }
                 MessageBoxA(a->hwnd, sg_last_error(), "A&GPU", MB_ICONERROR);
                 break;
             }
@@ -1882,7 +1886,7 @@ load:
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1119u) {
-                        if (!shown && g_stood_before && GetTickCount64() - g_stood_before < 600000ull) bd_line("Started anew by itself", "The picture stood still.", L"", 16);
+                        if (!shown && g_stood_before && GetTickCount64() - g_stood_before < 600000ull) bd_line("Started anew by itself", getenv("SGPU_STOOD_WHY") && !strcmp(getenv("SGPU_STOOD_WHY"), "card") ? "The graphics card was gone for a moment." : "The picture stood still.", L"", 16);
                         shown = true;
                     }
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);

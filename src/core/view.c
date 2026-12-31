@@ -66,6 +66,8 @@ struct sg_view {
     /* swapchains the card may still wait for: given up when a picture never came (sg_view_stuck), destroyed once the work after them is done */
     struct { VkSwapchainKHR chain; VkSemaphore sems[SG_MAX_SWAPCHAIN_IMAGES]; uint64_t value; } old[SG_MAX_OLD];
     uint32_t        old_count;
+    bool            surface_gone;    /* Windows or the driver has taken the surface away (VK_ERROR_SURFACE_LOST_KHR): a new one of the same window with the next picture */
+    uint32_t        surfaces;        /* so many new ones without a picture in between */
     double          said;            /* when the log was last told how the window is shown, and what */
     uint32_t        said_size[2], said_mode;
     bool            acquired;
@@ -277,7 +279,11 @@ static sg_result make_swapchain(sg_view* v, const char* stuck)
 {
     sg_context* ctx = v->ctx;
     VkSurfaceCapabilitiesKHR caps;
-    SG_VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx->physical, v->surface, &caps));
+    VkResult has = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx->physical, v->surface, &caps);
+#ifdef _WIN32
+    if (has == VK_ERROR_SURFACE_LOST_KHR && !v->offscreen) { v->surface_gone = true; return 1; }
+#endif
+    if (has != VK_SUCCESS) return sg_fail(SG_ERROR, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed: %d", (int)has);
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == UINT32_MAX) {
         extent.width = v->width; extent.height = v->height;
@@ -384,6 +390,33 @@ static sg_result make_swapchain(sg_view* v, const char* stuck)
     return SG_OK;
 }
 static sg_result recreate_swapchain(sg_view* v) { return make_swapchain(v, NULL); }
+
+#ifdef _WIN32
+/* the window is still there, its surface isn't: a new one. (Before, the game ended with an error.) The card itself is well, or the wait fails and says so */
+static sg_result new_surface(sg_view* v)
+{
+    sg_context* ctx = v->ctx;
+    if (++v->surfaces > 300) return sg_fail(SG_ERROR, "the window's surface was lost and can't be made again");
+    if (v->surfaces == 1) sg_stall_say("new surface, the window's was lost");
+    sg_result r = sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+    if (r) return r;
+    vkQueueWaitIdle(ctx->queue);
+    bury(v, true);
+    destroy_swapchain_objects(v, false);
+    if (v->surface) vkDestroySurfaceKHR(ctx->instance, v->surface, NULL);
+    v->surface = VK_NULL_HANDLE;
+    VkWin32SurfaceCreateInfoKHR sci = { .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR, .hinstance = GetModuleHandleW(NULL), .hwnd = v->hwnd };
+    VkResult made = vkCreateWin32SurfaceKHR(ctx->instance, &sci, NULL, &v->surface);
+    if (made != VK_SUCCESS) { v->surface = VK_NULL_HANDLE; return sg_fail(SG_ERROR, "vkCreateWin32SurfaceKHR failed: %d", (int)made); }
+    VkBool32 supported = VK_FALSE;
+    vkGetPhysicalDeviceSurfaceSupportKHR(ctx->physical, ctx->queue_family, v->surface, &supported);
+    if (!supported) return sg_fail(SG_ERROR, "the queue can't present to this window any more");
+    v->sc_format = VK_FORMAT_UNDEFINED;
+    v->surface_gone = false;
+    v->needs_recreate = true;
+    return SG_OK;
+}
+#endif
 
 /* ---- the picture stands: the driver waits for a picture of the window that Windows doesn't give back (stall.c tells what happened) */
 #define SG_NEXT_PICTURE 1000000000ull      /* so long at a time (nanoseconds) */
@@ -656,6 +689,15 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
     if (r) return r;
 
     v->acquired = false;
+#ifdef _WIN32
+    {
+        /* tests: SGPU_LOSE_AT=N: from the Nth picture on the card is lost */
+        static long long at = -2, nth;
+        if (at == -2) { const char* e = getenv("SGPU_LOSE_AT"); at = e ? atoll(e) : -1; }
+        if (at >= 0 && ++nth >= at) { sg_crumbs_lose(); return sg_fail(SG_ERROR, "the graphics card is lost on purpose (SGPU_LOSE_AT)"); }
+    }
+    if (v->surface_gone && !v->offscreen) { r = new_surface(v); if (r) return r; }
+#endif
     if (!v->offscreen) {
         if (!v->needs_recreate && v->swapchain) {
             VkSurfaceCapabilitiesKHR caps;
@@ -676,6 +718,7 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
             if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) {
                 if (ar == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE) v->needs_recreate = true;
                 v->acquired = true;
+                v->surfaces = 0;
                 if (v->old_count) bury(v, false);
                 break;
             }
@@ -685,6 +728,9 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
                 if (r) return r;
                 continue;
             }
+#ifdef _WIN32
+            if (ar == VK_ERROR_SURFACE_LOST_KHR) { v->surface_gone = true; return 1; }      /* (no picture this time, the next one has a new surface) */
+#endif
             return sg_fail(SG_ERROR, "vkAcquireNextImageKHR failed: %d", (int)ar);
         }
         if (!v->acquired) return 1;
@@ -774,6 +820,9 @@ sg_result sg_view_end(sg_view* v, uint64_t* out_value)
         sg_wait_add(sg_time_seconds() - t0);
         v->acquired = false;
         if (pr == VK_ERROR_OUT_OF_DATE_KHR || (pr == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE)) v->needs_recreate = true;
+#ifdef _WIN32
+        else if (pr == VK_ERROR_SURFACE_LOST_KHR) v->surface_gone = true;
+#endif
         else if (pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) return sg_fail(SG_ERROR, "vkQueuePresentKHR failed: %d", (int)pr);
     }
     return SG_OK;

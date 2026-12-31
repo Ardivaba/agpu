@@ -22,7 +22,7 @@
 typedef struct crumb_name { uint64_t pipe; char* name; } crumb_name;
 typedef struct crumb_buffer { uint64_t at, size; bool gone; } crumb_buffer;
 static struct {
-    bool ready, nv, amd, fault, told;
+    bool ready, nv, amd, fault, told, lost;
     int want;                                       /* SGPU_CRUMBS */
     sg_context* ctx;
     crumb_name* names; uint32_t cap, count;         /* open addressing; the names are never freed: a checkpoint points at them */
@@ -142,6 +142,7 @@ static void whose(uint64_t at)
 
 static void report(const char* where, VkResult r)
 {
+    if (r == VK_ERROR_DEVICE_LOST) C.lost = true;
     if (C.told) return;
     C.told = true;
     char path[1200] = "device-lost.txt";
@@ -218,7 +219,7 @@ static void report(const char* where, VkResult r)
 static VKAPI_ATTR VkResult VKAPI_CALL crumb_wait(VkDevice d, const VkSemaphoreWaitInfo* i, uint64_t t) { const char* was = sg_stall_in("waiting for the graphics card to finish", 0); VkResult r = C.wait(d, i, t); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("a wait", r); return r; }
 static VKAPI_ATTR VkResult VKAPI_CALL crumb_submit(VkQueue q, uint32_t n, const VkSubmitInfo2* s, VkFence f) { const char* was = sg_stall_in("handing work to the graphics driver", 0); VkResult r = C.submit(q, n, s, f); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("a submission", r); return r; }
 static VKAPI_ATTR VkResult VKAPI_CALL crumb_present(VkQueue q, const VkPresentInfoKHR* p) { const char* was = sg_stall_in("showing the picture (the driver and Windows)", SG_STALL_WINDOW); VkResult r = C.present(q, p); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("showing a picture", r); return r; }
-static VKAPI_ATTR VkResult VKAPI_CALL crumb_acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore e, VkFence f, uint32_t* i) { const char* was = sg_stall_in("waiting for a free picture of the window (the driver and Windows)", SG_STALL_WINDOW); VkResult r = C.acquire(d, s, t, e, f, i); sg_stall_out(was); return r; }
+static VKAPI_ATTR VkResult VKAPI_CALL crumb_acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore e, VkFence f, uint32_t* i) { const char* was = sg_stall_in("waiting for a free picture of the window (the driver and Windows)", SG_STALL_WINDOW); VkResult r = C.acquire(d, s, t, e, f, i); sg_stall_out(was); if (r == VK_ERROR_DEVICE_LOST) report("waiting for a picture of the window", r); return r; }
 static VKAPI_ATTR VkResult VKAPI_CALL crumb_device_idle(VkDevice d) { const char* was = sg_stall_in("waiting until the graphics card has nothing left to do", 0); VkResult r = C.device_idle(d); sg_stall_out(was); return r; }
 static VKAPI_ATTR VkResult VKAPI_CALL crumb_queue_idle(VkQueue q) { const char* was = sg_stall_in("waiting until the graphics card's list is empty", SG_STALL_CARD); VkResult r = C.queue_idle(q); sg_stall_out(was); return r; }
 
@@ -272,4 +273,6 @@ void sg_crumbs_install(sg_context* ctx)
     if (wanted() > 0) sg_log(ctx, SG_LOG_INFO, "crumbs: %s, %s", C.nv ? "NVIDIA's checkpoints" : C.amd ? "AMD's markers" : "no names on this card", C.fault ? "the fault's address" : "no address");
 }
 
+void sg_crumbs_lose(void) { C.lost = true; }
+bool sg_crumbs_lost(void) { return C.lost; }
 void sg_crumbs_end(void) { if (C.ready && wanted() == 2) report("the end", VK_SUCCESS); }

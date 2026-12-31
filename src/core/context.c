@@ -1094,6 +1094,7 @@ SG_API sg_result sg_context_trim_memory(sg_context* ctx, int32_t level)
     return SG_OK;
 }
 
+SG_API int32_t sg_context_lost(sg_context* ctx) { return ctx && sg_crumbs_lost() ? 1 : 0; }
 SG_API uint32_t sg_context_validation_error_count(sg_context* ctx) { return ctx && ctx->core ? ctx->core->validation_errors : 0; }
 
 /* ------------------------------------------------------------------ submission / timeline */

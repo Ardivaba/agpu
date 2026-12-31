@@ -190,6 +190,8 @@ struct sg_context;
 void     sg_crumb_buffer(uint64_t address, uint64_t size, bool gone);
 void     sg_crumbs_install(struct sg_context* ctx);
 void     sg_crumbs_end(void);
+void     sg_crumbs_lose(void);           /* tests: as if */
+bool     sg_crumbs_lost(void);           /* has the driver said that the card is lost (VK_ERROR_DEVICE_LOST)? Then nothing of this context works any more */
 uint32_t sg_crumbs_extensions(bool (*has)(const char*, void*), void* who, const char** out, bool* fault);
 const char* sg_shader_stats_current_label(void);   /* this thread's pipeline label (name (variant)) or "" */
 

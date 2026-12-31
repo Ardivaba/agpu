@@ -526,6 +526,8 @@ SG_API sg_result sg_compile_project(const char* project_path, const char* tool_d
 /* ---------------------------------------------------------------- appended in API version 1 (additive) */
 
 /* Number of validation-layer errors reported on this context so far (0 without SG_CONTEXT_VALIDATION). */
+/* 1: the driver has said that the graphics card was lost (a driver reset, a card that dropped out): every call fails from then on, only a new start of the program helps. */
+SG_API int32_t   sg_context_lost(sg_context* ctx);
 SG_API uint32_t  sg_context_validation_error_count(sg_context* ctx);
 /* Pointer lock (mouse captured, cursor hidden): iMouse becomes an endless drag driven by sg_input_mouse_delta,
    scaled from view pixels to the game's resolution, like s&box's fullscreen mouse look and the web player. */
