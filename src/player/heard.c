@@ -26,7 +26,7 @@
  *
  * EVERYBODY'S OWN TICKS (asked for by a player, 31 December 2026: "if i press good on F10 for a sound that it will always stay good over there so next time ... i can filter out all the good ones and see only the ones what still needs a work").
  * They lie on each player's own PC, sound-ticks.json in the same folder, and go by the family's name, never by a number:
- *   { "show": 0 all, 1 needs work, 2 good, "marks": { "ember": { "v": "good|rework", "print": "what its files were like then", "time" } } }
+ *   { "show": 0 all, 1 not good yet, 2 good, 3 rework (what somebody really wants changed), "marks": { "ember": { "v": "good|rework", "print": "what its files were like then", "time" } } }
  * When its files are others than they were ("print"), or its "rev" in the list of names is another one (for what was changed without a new file), a good one is "new": it needs work until one has heard it again.
  * The first time what this PC's own player said before is taken over from sound-marks.json (the seat stands in the id).
  *
@@ -82,7 +82,7 @@ static struct {
     char*     own;                     /* by family, this player's own and lasting: 1 good, 2 rework, 3 new since it was good */
     char*     just;                    /* by family: marked since the page was opened, so it stays in sight and can be taken back */
     cJSON*    ticks;                   /* sound-ticks.json */
-    int       tab, sift, sift_n[3];    /* tab: 1 the catalog; sift: 0 all, 1 needs work, 2 good */
+    int       tab, sift, sift_n[4];    /* tab: 1 the catalog; sift: 0 all, 1 not good yet, 2 good, 3 rework */
     bool      hall;                    /* the catalog plays with some of a hall */
     word*     words;                   /* by family */
     list      of_whom[PLAYERS];
@@ -267,7 +267,7 @@ static void ticks_in(void)
     cJSON* marks = cJSON_GetObjectItemCaseSensitive(H.ticks, "marks");
     if (!cJSON_IsObject(marks)) { cJSON_DeleteItemFromObjectCaseSensitive(H.ticks, "marks"); marks = cJSON_AddObjectToObject(H.ticks, "marks"); }
     const cJSON* show = cJSON_GetObjectItemCaseSensitive(H.ticks, "show");
-    show_is(cJSON_IsNumber(show) && show->valuedouble >= 0 && show->valuedouble <= 2 ? (int)show->valuedouble : 1);
+    show_is(cJSON_IsNumber(show) && show->valuedouble >= 0 && show->valuedouble <= 3 ? (int)show->valuedouble : 1);
     int good = 0, anew = 0;
     if (there_is) {
         const cJSON* m;
@@ -329,7 +329,7 @@ static void look(void)
     for (int i = 0; i < H.fams; i++) at[i] = -1;
     int n = 0;
     H.groups = 0;
-    H.sift_n[0] = H.sift_n[1] = H.sift_n[2] = 0;
+    H.sift_n[0] = H.sift_n[1] = H.sift_n[2] = H.sift_n[3] = 0;
     if (H.tab) for (int f = 0; f < H.fams && n < ROWS; f++) if (!H.fam[f].off) H.rows[n++] = (row){ .fam = f, .last = -1, .good = H.own[f] };
     for (uint32_t k = 0; !H.tab && own->told && k < own->many; k++) {
         const sg_sound_told* t = &own->told[k];
@@ -357,8 +357,9 @@ static void look(void)
         const char* texts[3] = { x->says, x->key, x->group };
         if (find[0] && !fd_fits(find, texts, 3)) continue;
         const int good = H.rows[i].good == 1 ? 2 : 1;
-        H.sift_n[0]++; H.sift_n[good]++;
-        if (H.sift && H.sift != good && !H.just[H.rows[i].fam]) continue;
+        const bool bad = H.rows[i].good == 2;
+        H.sift_n[0]++; H.sift_n[good]++; H.sift_n[3] += bad;
+        if (H.sift && H.sift != good && !(H.sift == 3 && bad) && !H.just[H.rows[i].fam]) continue;
         int g = 0;
         while (g < H.groups && strcmp(H.group[g], x->group)) g++;
         if (g == H.groups) { if (g == GROUPS) g = GROUPS - 1; else { snprintf(H.group[g], sizeof H.group[g], "%s", x->group); H.group_n[g] = 0; H.groups++; } }
@@ -776,12 +777,14 @@ static void paint_page(HDC dc)
     fill(dc, box(0, 0, U(1920) + 2, U(1080) + 2), GROUND);
     frame_of(dc, box(U(20), U(20), U(1880), U(1040)), EDGE);
     put(dc, BIG, GOLD, box(U(60), U(44), U(170), U(52)), "Sounds", DT_LEFT);
-    static const char* const TABS[] = { "Just heard", "Catalog" }, *const SIFTS[] = { "All", "Needs work", "Good" };
+    static const char* const TABS[] = { "Just heard", "Catalog" }, *const SIFTS[] = { "All", "Not good yet", "Good", "Rework" };
+    static const int ORDER[] = { 0, 1, 3, 2 };
     for (int i = 0; i < 2; i++) button(dc, box(U(230 + i * 166), U(50), U(156), U(44)), TABS[i], H.tab == i ? GOLD : 0, A_TAB, i);
-    for (int i = 0, sx = U(620); i < 3; i++) {
+    for (int k = 0, sx = U(620); k < 4; k++) {
+        const int i = ORDER[k];
         snprintf(s, sizeof s, "%s (%d)", SIFTS[i], H.sift_n[i]);
         const int wide = wide_of(dc, BOLD, s) + U(36);
-        button(dc, box(sx, U(50), wide, U(44)), s, H.sift == i ? i == 2 ? GOOD : GOLD : 0, A_SIFT, i);
+        button(dc, box(sx, U(50), wide, U(44)), s, H.sift == i ? i == 2 ? GOOD : i == 3 ? TURN : GOLD : 0, A_SIFT, i);
         sx += wide + U(10);
     }
     if (H.together && H.done) { waits_for(s + snprintf(s, sizeof s, "You are done. Waiting for "), 300); put(dc, TEXT, GOLD, box(U(60), U(94), U(1100), U(32)), s, DT_LEFT); }
@@ -811,7 +814,7 @@ static void paint_page(HDC dc)
     const int most = fits(), x = LEFT, w = 1860 - LEFT;
     H.limit = H.shown_rows > most ? H.shown_rows - most : 0;
     if (H.up > H.limit) H.up = H.limit;
-    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.sift && H.sift_n[0] ? H.sift == 1 ? "Nothing here needs work: all of it is good." : "Nothing here is marked as good yet." : H.tab ? "No sound fits. Try other words, or another kind." : H.together && LIST->pause != H.pause ? "This list is still on its way." : LIST->many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
+    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.sift && H.sift_n[0] ? H.sift == 1 ? "All of it is good." : H.sift == 3 ? "Nothing here is marked for rework." : "Nothing here is marked as good yet." : H.tab ? "No sound fits. Try other words, or another kind." : H.together && LIST->pause != H.pause ? "This list is still on its way." : LIST->many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
     for (int i = 0; i < most && H.up + i < H.shown_rows; i++) {
         const row* r = &H.rows[H.up + i];
         const family* f = &H.fam[r->fam];
@@ -840,15 +843,15 @@ static void paint_page(HDC dc)
         const word* said = &H.words[r->fam];
         if (said->who[0]) {
             snprintf(s, sizeof s, "%s: %s%s%s", said->who, H.said[r->fam] == 1 ? "good" : "rework", said->text[0] ? ", " : "", said->text);
-            put(dc, SMALL_, H.said[r->fam] == 1 ? GOOD : TURN, box(tx, U(top + 35), U(end - 470) - tx, U(26)), s, DT_LEFT);
+            put(dc, SMALL_, H.said[r->fam] == 1 ? GOOD : TURN, box(tx, U(top + 35), U(end - 494) - tx, U(26)), s, DT_LEFT);
         }
         /* how loud, beside the buttons: one sees at once which one is loud */
         const double loud = r->loudest > 1.0 ? 1.0 : r->loudest;
-        if (t) fill(dc, box(U(end - 448), U(top + 30), U(90), U(6)), FIELD);
-        if (t) fill(dc, box(U(end - 448), U(top + 30), (int)(U(90) * loud), U(6)), SOFT);
+        if (t) fill(dc, box(U(end - 472), U(top + 30), U(90), U(6)), FIELD);
+        if (t) fill(dc, box(U(end - 472), U(top + 30), (int)(U(90) * loud), U(6)), SOFT);
         button(dc, box(U(end - 110), U(by), U(110), U(38)), "Rework", r->good == 2 || H.asks == r->fam ? TURN : 0, A_REWORK, r->fam);
         button(dc, box(U(end - 204), U(by), U(84), U(38)), r->good == 1 ? "\xE2\x9C\x93 Good" : "Good", r->good == 1 ? GOOD : 0, A_GOOD, r->fam);
-        if (t) button(dc, box(U(end - 342), U(by), U(128), U(38)), "In the game", 0, A_AS, r->fam);
+        if (t) button(dc, box(U(end - 366), U(by), U(152), U(38)), "As you heard it", 0, A_AS, r->fam);
     }
     if (H.limit) {
         const int rail = most * HIGH - 10, knob = rail * most / H.shown_rows;
@@ -1141,7 +1144,7 @@ bool hd_toggle(void)
     return true;
 }
 
-/* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY|tab:1 the catalog|show:0 all, 1 needs work, 2 good" */
+/* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY|tab:1 the catalog|show:0 all, 1 not good yet, 2 good, 3 rework" */
 static void rows_aloud(void)
 {
     printf("[info] sounds: %d kinds of %d in the %s\n", H.shown_rows, H.fams, SPANS[H.span]);
@@ -1160,7 +1163,7 @@ static void do_one(char* p)
     if (!strcmp(p, "whose")) { act(A_WHOSE, atoi(fam) & (PLAYERS - 1)); rows_aloud(); return; }
     if (!strcmp(p, "time")) { act(A_TIME, atoi(fam) % 3); rows_aloud(); return; }
     if (!strcmp(p, "tab")) { act(A_TAB, atoi(fam) & 1); rows_aloud(); return; }
-    if (!strcmp(p, "show")) { act(A_SIFT, atoi(fam) % 3); rows_aloud(); return; }
+    if (!strcmp(p, "show")) { act(A_SIFT, atoi(fam) % 4); rows_aloud(); return; }
     if (!strcmp(p, "wait")) { H.next_do = now_s() + atof(fam); return; }
     if (!strcmp(p, "done")) { hd_toggle(); return; }
     if (!strcmp(p, "over")) { press(250u); return; }

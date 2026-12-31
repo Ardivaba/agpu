@@ -90,6 +90,7 @@ static void ticks(void)
     act(A_PLAY, 55); act(A_GOOD, 55); CHECK(H.own[55] == 1 && H.sift_n[2] == 2, "good in the catalog");
     mark(56, 2, "too thin"); CHECK(H.own[56] == 2, "rework in the catalog");
     act(A_SIFT, 1); CHECK(H.shown_rows == 58, "the catalog without the good ones: %d", H.shown_rows);
+    act(A_SIFT, 3); CHECK(H.shown_rows == 1 && H.rows[0].fam == 56 && H.sift_n[3] == 1, "only what is to be reworked: %d", H.shown_rows); act(A_SIFT, 1);
     hd_toggle();
     /* the program is started again */
     meet(1); M[0].role = 0; be(0); hd_toggle(); CHECK(H.own[one] == 1 && H.own[55] == 1 && H.own[56] == 2 && H.own[two] == 0 && H.sift == 1, "all of it is there the next time");
