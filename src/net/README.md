@@ -150,6 +150,10 @@ On the host this unpacks into the `keys768` (3×256 bytes, 0/1) argument of `sg_
 
 ## Wire format
 
+**Open:** in rollback mode, inputs too big for one datagram (more than about 880 bytes a player and tick, `PK_FRAG` in
+`rollback.c`) are not proven: `node tests/net/rollback.mjs` fails in that part. Read the note at the top of
+`tests/net/rollback_test.c` before a game's input grows that far.
+
 All integers are little endian. A datagram is at most 1200 bytes. Every datagram starts with
 `u16 magic 0x4753 ("SG") · u8 protocol (2) · u8 type`. Protocol 2 (this file): 16-bit slots, the platform in HELLO and
 the roster, split messages, 32-bit fragment indices, unreliable datagrams.

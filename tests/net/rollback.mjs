@@ -63,6 +63,7 @@ if (b.status !== 0) { console.error("build failed"); process.exit(1); }
 const parts = [["", []], ["inputs bigger than a datagram", ["--big"]], ["128-byte key records, four players, a long round trip", ["--raw"]],
   ["joining a running game, reliable messages that come late, a guest that stands still", ["--join"]], ["two machines on a full PC: inputs that come later than the window", ["--slow"]],
   ["keys while the input delay jumps", ["--keys"]],
+  ["what a correction is for: a late guest is never called a different one", ["--why"]],
   ["no picture ever goes back, on eleven lines and machines", ["--back", "16"]],
   ["three players, one drops out and comes back", ["--gone", "12"]]];
 const ran = await Promise.all(parts.map(([, args]) => new Promise((done) => {

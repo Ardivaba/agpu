@@ -15,6 +15,12 @@
  * With --slow [runs]: host and guest on a full PC, with frames as the engine makes them (its ring, its 4 ticks a frame): inputs come later than the window.
  * Again not one hash may differ. (A second argument names the ones that do.)
  *
+ * With --why [runs]: what the host is told a correction is for; machines that compute the same never say "differed", however late the inputs come.
+ *
+ * OPEN: --big (inputs bigger than a datagram, FRAG pieces) fails: the guest's state isn't the host's at a tick both hold for confirmed, though no hash differs.
+ * Older than December 31st: with other seeds the core of 530a8bb fails too (24 of 60). Not found out whether it is compare() here, which looks at a tick
+ * too young, or the core. A game with inputs of up to about 880 bytes a tick never sends pieces. Before one does: find this first.
+ *
  * Simulated time only (no sleeping): runs in well under a second.
  */
 #include "rollback.h"
@@ -50,6 +56,7 @@ static double g_now;
 static double g_latency = 40, g_jitter = 20, g_loss = 0.1, g_burst, g_stop;
 static int g_snapshot_bytes;
 static double g_rel_loss, g_snapshot_ms;            /* --join: reliable messages that have to be sent again; what a snapshot takes on the line */
+static double g_hold; static int g_hold_from = -1;      /* --why: datagrams of this machine (-1: of all) don't arrive before then */
 static double g_rel_at[8][8];                        /* they arrive in order */
 
 static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, uint32_t len)
@@ -61,6 +68,7 @@ static void enqueue(int from, int to, int kind, uint64_t tick, const void* b, ui
     p->at = g_now + g_latency + j;
     if (g_burst > 0 && kind == 0) p->at = ceil(p->at / g_burst) * g_burst;       /* they come in handfuls */
     if (g_stop > 0 && kind == 0 && fmod(p->at, 1000.0) < g_stop) p->at += g_stop - fmod(p->at, 1000.0);       /* once a second nothing gets through for a while (a queue) */
+    if (kind == 0 && p->at < g_hold && (g_hold_from < 0 || g_hold_from == from)) p->at = g_hold + (rnd() % 100) / 50.0;
     if (kind == 2) p->at += g_snapshot_ms;
     if (kind == 1) {
         while ((rnd() % 1000) < (uint32_t)(g_rel_loss * 1000)) p->at += 2 * g_latency + 30;
@@ -269,6 +277,7 @@ static void engine_frame(peer* p, uint32_t due)
         uint8_t rec[IN_MAX] = { 0 };
         int32_t v = local_input(p, (uint64_t)p->frame + (uint64_t)i);
         memcpy(rec, &v, 4);
+        if (IN_BYTES > 8) for (uint32_t k = 4; k < IN_BYTES; k++) rec[k] = (uint8_t)(v * 7 + (int32_t)k);
         rb_capture(p->rb, rec, IN_BYTES);
     }
     for (int32_t i = 0; i < again; i++) engine_tick(p, 1);
@@ -601,6 +610,57 @@ static int gone(int runs)
     return all != 0;
 }
 
+/* --why: what the host is told a correction is for (rb_stats.why, the session's line about the network), with a player's 32 bytes a tick. Two machines that compute the same
+   never say "differed", however late the inputs come; one that computes something else does. */
+static void why(int runs)
+{
+    static const struct { const char* what; int from, drift; double most; } line[] = {
+        { "a usual line", -1, 0, 0 }, { "the guest's inputs come up to 0.6 s late", 1, 0, 600 }, { "nothing comes either way for up to 0.6 s", -1, 0, 600 },
+        { "nothing comes either way for up to 2.5 s", -1, 0, 2500 }, { "a guest that computes something else", -1, 1, 0 } };
+    IN_BYTES = 32; DATAGRAM = 900; g_budget = 4; hold_for = 20;
+    g_latency = 35; g_jitter = 16; g_loss = 0.03; g_rel_loss = 0.05; g_snapshot_ms = 80; g_burst = 0; g_stop = 0;
+    for (int k = 0; k < 5; k++) {
+        uint64_t host[RB_WHY_COUNT] = { 0 }, guest[RB_WHY_COUNT] = { 0 }, forced = 0, sent = 0, wrong = 0, checks = 0;
+        int late_runs = 0, named = 0;
+        for (int run = 0; run < runs; run++) {
+            double acc[2] = { 0, 0 }, next = 5000;
+            rng_state = 6151u * (uint32_t)(run * 5 + k + 1); g_now = 0; g_hold = 0; g_hold_from = line[k].from;
+            for (int i = 0; i < g_qn; i++) free(g_q[i].data);
+            g_qn = 0; memset(g_rel_at, 0, sizeof g_rel_at); memset(g_back, 0, sizeof g_back); memset(&g_jumps, 0, sizeof g_jumps);
+            for (int i = 0; i < PEERS; i++) g_peers[i].on = 0;
+            peer_start(0, 0);
+            while (g_now < 25000) {
+                g_now += 1000.0 / 120;
+                rb_set_link(g_peers[0].rb, (uint32_t)(2 * g_latency), (uint32_t)(g_jitter / 2));
+                if (!g_peers[1].on && g_now > 1000) peer_start(1, line[k].drift);
+                if (line[k].most > 0 && g_now > next && g_now < 21000) { g_hold = g_now + 50 + rnd() % (uint32_t)line[k].most; next = g_now + 3000 + rnd() % 1500; }
+                deliver();
+                for (int i = 0; i < 2; i++) {
+                    uint32_t due = 0;
+                    if (!g_peers[i].on) continue;
+                    for (acc[i] += 1000.0 / 120 * (i ? 1.0005 : 1.0); acc[i] >= 1000.0 / 60; acc[i] -= 1000.0 / 60) due++;
+                    if (due) engine_frame(&g_peers[i], due);
+                }
+            }
+            rb_stats h, g;
+            rb_stats_get(g_peers[0].rb, &h); rb_stats_get(g_peers[1].rb, &g);
+            for (int i = 0; i < RB_WHY_COUNT; i++) { host[i] += h.why[i]; guest[i] += g.why[i]; }
+            forced += h.forced; sent += h.corrections; wrong += g.hash_mismatches; checks += g.hash_checks;
+            late_runs += h.why[RB_WHY_LATE] > 0; named += h.why[RB_WHY_DIFFERS] > 0 && h.why_tick > 0;
+            rb_destroy(g_peers[0].rb); rb_destroy(g_peers[1].rb);
+        }
+        printf("  %-42s host is told: start %llu, differed %llu, too late %llu, far behind %llu, nothing came %llu, too old %llu; ticks decided for the guest %llu, corrections %llu; %llu hashes differ of %llu; %d of %d runs say \"too late\"\n", line[k].what,
+               (unsigned long long)host[1], (unsigned long long)host[2], (unsigned long long)host[3], (unsigned long long)host[4], (unsigned long long)host[5], (unsigned long long)host[6],
+               (unsigned long long)forced, (unsigned long long)sent, (unsigned long long)wrong, (unsigned long long)checks, late_runs, runs);
+        CHECK(checks > (uint64_t)runs * 100, "only %llu hashes compared", (unsigned long long)checks);
+        CHECK(host[RB_WHY_UNSAID] == 0, "%llu requests without a reason", (unsigned long long)host[RB_WHY_UNSAID]);
+        if (!line[k].drift) CHECK(host[RB_WHY_DIFFERS] == 0 && guest[RB_WHY_DIFFERS] == 0 && wrong == 0, "%s: \"differed\", though both compute the same", line[k].what);
+        else CHECK(named == runs && wrong > 0, "a guest that computes something else is named in %d of %d runs only", named, runs);
+        if (k == 1) CHECK(forced > 0, "no input came so late that the host had to decide it");
+    }
+    g_hold = 0;
+}
+
 /* --keys: the round trip jumps, and with it the input delay (1 to 5 ticks and back), while eight keys are pressed and let go as hands do it. What the game
    gets for each tick has to be what the hands did: every press once, none torn in two, nothing held that nobody holds. */
 static uint8_t g_hand[65536], g_got[65536];
@@ -659,6 +719,11 @@ int main(int argc, char** argv)
     if (argc > 1 && strcmp(argv[1], "--keys") == 0) {
         keys();
         printf(g_fail ? "rollback core (keys): %d FAILED\n" : "rollback core (keys): ok\n", g_fail);
+        return g_fail ? 1 : 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "--why") == 0) {
+        why(argc > 2 ? atoi(argv[2]) : 40);
+        printf(g_fail ? "rollback core (what a correction is for): %d FAILED\n" : "rollback core (what a correction is for): ok\n", g_fail);
         return g_fail ? 1 : 0;
     }
     if (argc > 1 && strcmp(argv[1], "--gone") == 0) return gone(argc > 2 ? atoi(argv[2]) : 10);
