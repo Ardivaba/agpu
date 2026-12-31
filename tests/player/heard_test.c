@@ -23,8 +23,12 @@ void sg_input_key(sg_game* g, uint32_t key, int32_t down) { (void)g; (void)key; 
 sg_result sg_game_sound_preview(sg_game* g, uint32_t s, float a, float b, float c, float d) { (void)g; (void)s; (void)a; (void)b; (void)c; (void)d; return SG_OK; }
 void bd_say(sg_game* g, const char* t) { (void)g; (void)t; }
 const wchar_t* fb_face_of(int k) { (void)k; return L"Segoe UI"; }
-char* fb_read(const wchar_t* n, size_t* z) { (void)n; (void)z; return NULL; }
-bool fb_write(const wchar_t* n, const void* b, size_t z) { (void)n; (void)b; (void)z; return true; }
+/* each machine has its two files: the ticks and what was said */
+static struct { char* data; size_t len; } F[MOST][2];
+static int which(const wchar_t* n) { return !wcscmp(n, L"sound-ticks.json") ? 0 : 1; }
+char* fb_read(const wchar_t* n, size_t* z) { const int w = which(n); if (!F[now_at][w].data) return NULL; char* s = malloc(F[now_at][w].len + 1); memcpy(s, F[now_at][w].data, F[now_at][w].len); s[F[now_at][w].len] = 0; *z = F[now_at][w].len; return s; }
+bool fb_write(const wchar_t* n, const void* b, size_t z) { const int w = which(n); free(F[now_at][w].data); F[now_at][w].data = malloc(z + 1); memcpy(F[now_at][w].data, b, z); F[now_at][w].data[z] = 0; F[now_at][w].len = z; return true; }
+static void no_files(void) { for (int k = 0; k < MOST; k++) for (int w = 0; w < 2; w++) { free(F[k][w].data); F[k][w].data = NULL; F[k][w].len = 0; } }
 bool sr_there(void) { return false; }
 const char* sr_lacks(void) { return NULL; }
 bool sr_toggle(void) { return true; }
@@ -69,8 +73,51 @@ static void all_see(const char* what)
         H.whose = H.mine; look();
     }
 }
+/* everybody's own ticks, the filter and the catalog */
+static void ticks(void)
+{
+    /* alone: what is good stays in sight until one looks anew, and then only "All" and "Good" have it */
+    no_files(); meet(1); M[0].role = 0; be(0); hd_toggle();
+    CHECK(H.sift == 1 && H.shown_rows == 5 && H.sift_n[1] == 5 && !H.sift_n[2], "at first all five need work: %d rows, %d, %d", H.shown_rows, H.sift_n[1], H.sift_n[2]);
+    const int one = H.rows[1].fam, two = H.rows[2].fam;
+    act(A_GOOD, one); CHECK(H.own[one] == 1 && H.shown_rows == 5 && H.sift_n[2] == 1, "a good one stays in sight at first");
+    act(A_GOOD, two); act(A_GOOD, two); CHECK(H.own[two] == 0 && H.sift_n[2] == 1, "pressed twice it is taken back");
+    hd_toggle(); hd_toggle(); CHECK(H.shown_rows == 4, "opened anew it is gone from what needs work: %d", H.shown_rows);
+    act(A_SIFT, 2); CHECK(H.shown_rows == 1 && H.rows[0].fam == one, "the good ones: %d", H.shown_rows);
+    act(A_SIFT, 0); CHECK(H.shown_rows == 5, "all: %d", H.shown_rows);
+    /* the catalog has every kind, also what was never heard, and one marks there too */
+    act(A_TAB, 1); CHECK(H.shown_rows == H.fams && H.fams == 60, "the catalog: %d of %d", H.shown_rows, H.fams);
+    act(A_PLAY, 55); act(A_GOOD, 55); CHECK(H.own[55] == 1 && H.sift_n[2] == 2, "good in the catalog");
+    mark(56, 2, "too thin"); CHECK(H.own[56] == 2, "rework in the catalog");
+    act(A_SIFT, 1); CHECK(H.shown_rows == 58, "the catalog without the good ones: %d", H.shown_rows);
+    hd_toggle();
+    /* the program is started again */
+    meet(1); M[0].role = 0; be(0); hd_toggle(); CHECK(H.own[one] == 1 && H.own[55] == 1 && H.own[56] == 2 && H.own[two] == 0 && H.sift == 1, "all of it is there the next time");
+    hd_toggle();
+    /* its files are others now: it is new, and needs work */
+    char* p = strstr(F[0][0].data, "\"print\""); p = p ? strchr(p, ':') : NULL; p = p ? strchr(p, '"') : NULL;
+    CHECK(p, "there is a print"); if (p) p[1] = p[1] == '0' ? '1' : '0';
+    meet(1); M[0].role = 0; be(0); hd_toggle(); CHECK((H.own[one] == 3) + (H.own[55] == 3) == 1, "the one that changed is new"); CHECK(H.sift_n[1] == (H.own[one] == 3 ? 5 : 4), "and needs work");
+    hd_toggle();
+    /* a file that can't be read is left as it is */
+    fb_write(L"sound-ticks.json", "{ broken", 8); meet(1); M[0].role = 0; be(0); hd_toggle(); act(A_GOOD, H.rows[0].fam); CHECK(!strcmp(F[0][0].data, "{ broken"), "nothing is written over a broken file"); hd_toggle();
+    /* the first time: this PC's own words are taken over, a guest's aren't */
+    no_files(); meet(1); M[0].role = 0; be(0); learn();
+    char old[600]; snprintf(old, sizeof old, "{\"marks\":[{\"id\":\"1-0-0\",\"family\":\"%s\",\"verdict\":\"rework\"},{\"id\":\"2-0-1\",\"family\":\"%s\",\"verdict\":\"good\"},{\"id\":\"3-1-2\",\"family\":\"%s\",\"verdict\":\"good\"}]}", H.fam[3].key, H.fam[3].key, H.fam[4].key);
+    fb_write(L"sound-marks.json", old, strlen(old)); meet(1); M[0].role = 0; be(0); hd_toggle(); CHECK(H.own[3] == 1 && H.own[4] == 0, "what was said before is taken over: %d %d", H.own[3], H.own[4]); hd_toggle();
+    /* two: each has their own, both see who said what; and the catalog of one doesn't turn the other's page */
+    no_files(); meet(2); opened(0, 1, 0); opened(1, 1, 0); arrives(-1);
+    be(1); const int his = H.rows[0].fam; act(A_GOOD, his); arrives(-1);
+    be(1); CHECK(H.own[his] == 1 && H.said[his] == 1 && F[1][0].data && !F[1][1].data, "a guest keeps the tick, not the word");
+    be(0); CHECK(H.own[his] == 0 && H.said[his] == 1 && F[0][1].data, "the host has the word, not the tick");
+    be(1); act(A_GOOD, his); arrives(-1); be(0); CHECK(H.said[his] == 0 && !H.words[his].who[0], "and it is taken back at both");
+    const int before = H.shown_rows; be(1); act(A_TAB, 1); act(A_GROUP, 0); act(A_PLAY, 50); arrives(-1); be(0); CHECK(!H.tab && H.shown_rows == before && H.plays != 50, "one's catalog is one's own");
+    be(0); act(A_TIME, 2); arrives(-1); be(1); CHECK(H.tab == 1 && H.span == 1, "and nobody turns it");
+    closed(0); closed(1); no_files();
+}
 int main(void)
 {
+    ticks();
     char what[80];
     for (int many = 2; many <= MOST; many++) for (int by = 0; by < many; by++) for (int order = 0; order < 4; order++) {
         meet(many);
