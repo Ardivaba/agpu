@@ -15,7 +15,7 @@
  *             the acks still ride INPUTS packets with no blocks)
  * Reliable messages (ordered):
  *  16 ROSTER  u8 type · u8 0 · u16 n · n × (u16 seat · u16 flags(bit0 present) · u64 join · u64 leave)
- *  17 CORRECT u8 type · u8 0 · u16 0 · u64 tick                                         (client → host: mismatch at tick)
+ *  17 CORRECT u8 type · u8 why · u16 0 · u64 tick                                       (client → host: mismatch at tick)
  *  18 FORCED  u8 type · u8 0 · u16 seat · u64 first · u16 n · n × input                 (host → owner: inputs the host
  *             declared for a seat that fell further behind than the window)
  */
@@ -86,6 +86,7 @@ struct rb_session {
     uint64_t     corr_pending;    /* client: a correction arrived for this tick (RB_NONE: none) */
     uint64_t     corr_applied;    /* client: newest applied */
     int          mismatch_open;   /* client: a mismatch is waiting for a correction */
+    int          open_why;        /* client: RB_WHY_ of that */
     int          roster_known;    /* client: the host has said who sits where */
     uint32_t     who_told;        /* client: who_sits as the host had it when it made its newest hashes, 0: it doesn't say */
     double       who_since;       /* since when it is another here (ms, 0: it isn't) */
@@ -124,6 +125,7 @@ static uint64_t ext_tick(uint64_t near, uint32_t low)
 static uint64_t u64min(uint64_t a, uint64_t b) { return a < b ? a : b; }
 static uint64_t u64max(uint64_t a, uint64_t b) { return a > b ? a : b; }
 
+static void ask_for(rb_session* s, int why) { s->st.why[why] += !s->mismatch_open || s->open_why != why; s->mismatch_open = 1; s->open_why = why; s->corr_req_ms = -1e9; }
 static int is_local(const rb_session* s, uint32_t slot)
 {
     return s->cfg.role != RB_ROLE_OFFLINE ? (slot >= s->cfg.local_slot && slot < s->cfg.local_slot + s->cfg.local_seats)
@@ -353,6 +355,7 @@ uint64_t rb_host_seat_join(rb_session* s, uint32_t slot)
     send_roster(s, (int32_t)slot, 0, 0);   /* first: the newcomer begins with the first roster it gets, and that has to be the whole one */
     send_roster(s, -1, 1, slot);
     s->corr_due = 1;   /* the new client starts from a correction */
+    s->st.why[RB_WHY_JOINED]++;
     return t;
 }
 
@@ -438,7 +441,7 @@ static void send_inputs_to(rb_session* s, uint32_t to)
             /* the receiver needs ticks the history no longer holds: it can't catch up from inputs; a correction (sent to
                everyone, throttled) puts it back on the host's state */
             lo = s->frontier - s->hist + 1;
-            if (s->cfg.role == RB_ROLE_HOST && s->frontier > s->last_corr_tick + 30) s->corr_due = 1;
+            if (s->cfg.role == RB_ROLE_HOST && s->frontier > s->last_corr_tick + 30) { s->st.why[RB_WHY_GONE] += !s->corr_due; s->corr_due = 1; }
         }
         if (frag) { send_frags(s, to, i, lo, hi); continue; }
         /* oldest first: the receiver only moves on with contiguous ticks (a backlog after a join or a burst of loss
@@ -653,7 +656,12 @@ void rb_receive_reliable(rb_session* s, uint32_t slot, const void* bytes, uint32
         break;
     }
     case PK_CORRECT:
-        if (s->cfg.role == RB_ROLE_HOST) s->corr_due = 1;
+        if (s->cfg.role == RB_ROLE_HOST) {
+            const int why = len >= 12 && p[1] < RB_WHY_COUNT ? p[1] : RB_WHY_UNSAID;
+            s->corr_due = 1;
+            s->st.why[why]++;
+            if (why == RB_WHY_DIFFERS) s->st.why_tick = get64(p + 4);
+        }
         (void)slot;
         break;
     case PK_FORCED: {
@@ -718,8 +726,8 @@ static void settle(rb_session* s)
                 if (s->hh_hash[k] != s->lh_hash[k]) {
                     s->st.hash_mismatches++;
                     add_desync(s, t, s->lh_hash[k], s->hh_hash[k], 0);
-                    s->mismatch_open = 1;
-                    s->corr_req_ms = -1e9;
+                    s->st.why_tick = t;
+                    ask_for(s, RB_WHY_DIFFERS);
                 } else if (s->corr_applied != RB_NONE && t >= s->corr_applied) {
                     for (uint32_t i = 0; i < s->desync_n; i++) s->desync[i].healed = 1;
                 }
@@ -772,6 +780,7 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
             if (!e->present || e->leave != RB_NEVER || is_local(s, i) || e->next >= edge || e->next < e->join) continue;
             uint64_t first = e->next, b = s->cfg.input_bytes;
             uint32_t n = (uint32_t)(edge - first);
+            s->st.forced += n;
             uint8_t* tmp = malloc(b);
             for (uint64_t t = first; t < edge && tmp; t++) {
                 uint64_t k = t & (s->hist - 1);
@@ -801,8 +810,8 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
     /* corrections */
     if (s->cfg.role == RB_ROLE_CLIENT) {
         if (s->mismatch_open && now_ms - s->corr_req_ms > 1000.0) {
-            uint8_t q[12] = { PK_CORRECT, 0, 0, 0 };
-            put64(q + 4, s->settle_next);
+            uint8_t q[12] = { PK_CORRECT, (uint8_t)s->open_why, 0, 0 };
+            put64(q + 4, s->open_why == RB_WHY_DIFFERS ? s->st.why_tick : s->settle_next);
             if (s->cb.send_reliable) s->cb.send_reliable(s->cb.user, 0, q, sizeof q);
             s->corr_req_ms = now_ms;
         }
@@ -855,7 +864,7 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
         if (r < oldest) {
             /* beyond the ring: re-simulate what we can, a correction heals the rest */
             r = oldest;
-            if (s->cfg.role == RB_ROLE_CLIENT && !s->mismatch_open) { s->mismatch_open = 1; s->corr_req_ms = -1e9; }
+            if (s->cfg.role == RB_ROLE_CLIENT && !s->mismatch_open) ask_for(s, RB_WHY_LATE);
         }
         if (out->rewind_to == RB_NONE || r < out->rewind_to) {
             if (out->rewind_to == RB_NONE || !out->apply_correction) out->rewind_to = r;
@@ -883,8 +892,7 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
             if (s->offset_s < -2.0 * window && now_ms - s->corr_req_ms > 500.0) {
                 /* hundreds of ticks behind (a rejoin, a long stall): a fresh correction from the host's present is cheaper
                    than re-simulating the gap; the client jumps to it when it lands */
-                s->mismatch_open = 1;
-                s->corr_req_ms = -1e9;
+                ask_for(s, RB_WHY_BEHIND);
                 out->tick_adjust = 0;
             } else if (s->offset_s < -3 && due_ticks <= 1) {
                 /* behind: one extra tick a frame, and only while this machine keeps up with the clock (due <= 1): extra
@@ -912,7 +920,7 @@ void rb_frame_plan(rb_session* s, double now_ms, uint32_t due_ticks, rb_plan* ou
            for a correction after a second */
         if (s->cfg.role == RB_ROLE_CLIENT && s->synchronized) {
             if (conf == s->conf_seen) {
-                if (++s->conf_still == 60 && !s->mismatch_open) { s->mismatch_open = 1; s->corr_req_ms = -1e9; }
+                if (++s->conf_still == 60 && !s->mismatch_open) ask_for(s, RB_WHY_SILENT);
             } else s->conf_still = 0;
         }
     } else s->conf_still = 0;
@@ -1066,7 +1074,7 @@ int rb_hash_of(const rb_session* s, uint64_t tick, uint64_t* out)
 }
 void rb_request_correction(rb_session* s)
 {
-    if (s->cfg.role == RB_ROLE_CLIENT) { s->mismatch_open = 1; s->corr_req_ms = -1e9; }
+    if (s->cfg.role == RB_ROLE_CLIENT) ask_for(s, RB_WHY_JOINED);
     else if (s->cfg.role == RB_ROLE_HOST) s->corr_due = 1;
 }
 uint64_t rb_tick(const rb_session* s) { return s->pos; }

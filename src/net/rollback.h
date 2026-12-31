@@ -99,6 +99,8 @@ typedef struct rb_desync {
     char     detail[160];           /* engine-filled diagnosis: "Player#12.Velocity[1] 1.5 vs 1.25" */
 } rb_desync;
 
+/* Why a machine starts anew from the host's saved tick. Only RB_WHY_DIFFERS says that two of them computed something else; the others are a bad line or a slow picture */
+enum { RB_WHY_UNSAID = 0, RB_WHY_JOINED = 1, RB_WHY_DIFFERS = 2, RB_WHY_LATE = 3, RB_WHY_BEHIND = 4, RB_WHY_SILENT = 5, RB_WHY_GONE = 6, RB_WHY_COUNT = 7 };
 typedef struct rb_stats {
     int32_t  role;
     uint64_t tick;                  /* next tick to simulate */
@@ -108,6 +110,9 @@ typedef struct rb_stats {
     uint64_t rollbacks, resim_ticks;
     uint32_t last_depth, max_depth;
     uint64_t corrections;           /* corrections applied (client) / sent (host) */
+    uint32_t why[RB_WHY_COUNT];     /* what they were asked for, RB_WHY_: a guest's own, at the host everybody's (a guest asks again each second until it has one) */
+    uint64_t why_tick;              /* the newest tick two machines really differed in */
+    uint64_t forced;                /* host: ticks it had to decide for a guest whose inputs came too late */
     uint64_t hash_checks, hash_mismatches;
     uint64_t stalls;                /* frames held because too far ahead */
     uint64_t inputs, late_inputs;   /* client: inputs captured, and those that went to a later tick because the host would have closed theirs already */
