@@ -24,6 +24,15 @@
  * And each is one line of the players' talk, too (said.json, board.c), so that whoever keeps the tasks sees it at once and can answer there:
  *   [sound 517, Shaman's fire, room 8] rework: too thin
  *
+ * EVERYBODY'S OWN TICKS (asked for by a player, 31 December 2026: "if i press good on F10 for a sound that it will always stay good over there so next time ... i can filter out all the good ones and see only the ones what still needs a work").
+ * They lie on each player's own PC, sound-ticks.json in the same folder, and go by the family's name, never by a number:
+ *   { "show": 0 all, 1 needs work, 2 good, "marks": { "ember": { "v": "good|rework", "print": "what its files were like then", "time" } } }
+ * When its files are others than they were ("print"), or its "rev" in the list of names is another one (for what was changed without a new file), a good one is "new": it needs work until one has heard it again.
+ * The first time what this PC's own player said before is taken over from sound-marks.json (the seat stands in the id).
+ *
+ * THE CATALOG (the same day: "somewhere in f10 add sound catalog with search bar"): the second page, every sound the game has, in groups, with the same search, ticks and filter. It is each player's own, also with others in the game, and
+ * what one plays there nobody else hears. "off": true in the list of names leaves a family out of it (nothing plays it any more).
+ *
  * The window is the program's own (GDI), as the board's: a game's texts are fixed when it is compiled, these aren't. U( n ): 1080 of them from top to bottom.
  */
 #include <math.h>
@@ -47,16 +56,16 @@
 #define GROUPS 40
 #define AREAS  256
 enum { BIG, BOLD, TEXT, SMALL_, FONTS_ };
-enum { A_NONE, A_CLOSE, A_TIME, A_GROUP, A_PLAY, A_AS, A_GOOD, A_REWORK, A_SEND, A_LEAVE, A_ROOM, A_ALL, A_WHOSE, A_OVER };
+enum { A_NONE, A_CLOSE, A_TIME, A_GROUP, A_PLAY, A_AS, A_GOOD, A_REWORK, A_SEND, A_LEAVE, A_ROOM, A_ALL, A_WHOSE, A_OVER, A_TAB, A_SIFT, A_HALL };
 enum { M_MARK = 1, M_LIST, M_PAGE, M_PLAY, M_WORD };
 
-typedef struct family { char key[48], says[160], group[48]; int first; } family;      /* first: a sound of it (its place in the list) */
+typedef struct family { char key[48], says[160], group[48], rev[24]; int first, next; bool off; } family;      /* first: a sound of it (its place in the list); next: which of them the catalog plays next */
 typedef struct word { char who[40], text[200]; } word;                                        /* the last that was said about a family */
 typedef struct list { sg_sound_told* told; uint32_t many, pause; double now; } list;          /* what one of the players heard, newest first; now: their clock as it was made */
 #pragma pack(push, 1)
 typedef struct sent { uint16_t sound; uint8_t fate, hall, flags; int8_t pan; uint16_t ago, volume, gain, metres, pitch; } sent;      /* the same on its way: hundredths of a second, thousandths, ten thousandths, tenths of a metre, thousandths */
 #pragma pack(pop)
-typedef struct row { int fam, last, times, cut, nothing, good; double at, loudest; } row;    /* last: into the list, the newest of it; good: 1 good, 2 rework, said in this session */
+typedef struct row { int fam, last, times, cut, nothing, good; double at, loudest; } row;    /* last: into the list, the newest of it, -1: in the catalog; good: own[], 1 good, 2 rework, 3 it was good and is new */
 
 static struct {
     sg_game*  game;
@@ -69,7 +78,12 @@ static struct {
     int       n, fams, of[SOUNDS];     /* of: a sound's family */
     char*     file[SOUNDS];            /* its file's name, without folder and ending */
     family*   fam;
-    char*     said;                    /* by family: 1 good, 2 rework */
+    char*     said;                    /* by family, the last word of anybody in this session: 1 good, 2 rework */
+    char*     own;                     /* by family, this player's own and lasting: 1 good, 2 rework, 3 new since it was good */
+    char*     just;                    /* by family: marked since the page was opened, so it stays in sight and can be taken back */
+    cJSON*    ticks;                   /* sound-ticks.json */
+    int       tab, sift, sift_n[3];    /* tab: 1 the catalog; sift: 0 all, 1 needs work, 2 good */
+    bool      hall;                    /* the catalog plays with some of a hall */
     word*     words;                   /* by family */
     list      of_whom[PLAYERS];
     uint32_t  mine, whose;             /* our seat; whose list the page shows */
@@ -90,7 +104,7 @@ static struct {
     char      note[200];
     struct { RECT r; int what, n; } area[AREAS];
     int       areas, hot;
-} H = { .pick = -1, .span = 1, .asks = -1, .plays = -1 };
+} H = { .pick = -1, .span = 1, .sift = 1, .asks = -1, .plays = -1 };
 
 static const double SPAN[] = { 10.0, 60.0, 600.0 };
 static const char* const SPANS[] = { "last 10 seconds", "last minute", "last 10 minutes" };
@@ -136,14 +150,17 @@ static cJSON* names(void)
     free(s);
     return j;
 }
+static void ticks_in(void);
 static void learn(void)
 {
     if (H.fam) return;
     H.fam = calloc(SOUNDS, sizeof *H.fam);
     H.said = calloc(SOUNDS, 1);
+    H.own = calloc(SOUNDS, 1);
+    H.just = calloc(SOUNDS, 1);
     H.words = calloc(SOUNDS, sizeof *H.words);
     H.rows = calloc(ROWS, sizeof *H.rows);
-    if (!H.fam || !H.said || !H.words || !H.rows) { free(H.fam); H.fam = NULL; return; }
+    if (!H.fam || !H.said || !H.own || !H.just || !H.words || !H.rows) { free(H.fam); H.fam = NULL; return; }
     cJSON* j = names();
     for (H.n = 0; H.n < SOUNDS; H.n++) {
         char key[64], v[600];
@@ -166,15 +183,128 @@ static void learn(void)
             text_of(o, "group", x->group, sizeof x->group);
             if (!x->says[0]) snprintf(x->says, sizeof x->says, "%s", x->key);
             if (!x->group[0]) snprintf(x->group, sizeof x->group, "%s", "Other");
-            x->first = H.n;
+            text_of(o, "rev", x->rev, sizeof x->rev);
+            x->off = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "off"));
+            x->first = x->next = H.n;
         }
         H.of[H.n] = f;
     }
     cJSON_Delete(j);
+    ticks_in();
+}
+
+/* ------------------------------------------------------------------ this player's own ticks */
+
+static uint64_t mix(uint64_t h, const void* data, size_t n) { const uint8_t* b = data; for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 1099511628211ull; return h; }
+/* what a family is like now: the size and the beginning of each of its files (a FLAC has the sum of its whole sound in there) and its "rev". A file that isn't there by itself (packed) counts for nothing */
+static void print_of(int fam, char out[24])
+{
+    static uint8_t head[4096];
+    uint64_t h = mix(14695981039346656037ull, H.fam[fam].rev, strlen(H.fam[fam].rev));
+    for (int i = H.fam[fam].first; i < H.n; i++) {
+        char key[64], v[600], path[1800];
+        wchar_t w[1800];
+        if (H.of[i] != fam) continue;
+        snprintf(key, sizeof key, "sgpu.events.sounds.%d", i);
+        if (!sg_game_project_value(H.game, key, v, sizeof v)) continue;
+        snprintf(path, sizeof path, "%s/%s", H.project, v);
+        FILE* f = MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1800) ? _wfopen(w, L"rb") : NULL;
+        if (!f) continue;
+        const size_t n = fread(head, 1, sizeof head, f);
+        fseek(f, 0, SEEK_END);
+        const long size = ftell(f);
+        fclose(f);
+        h = mix(mix(h, &size, sizeof size), head, n);
+    }
+    snprintf(out, 24, "%016llx", (unsigned long long)h);
+}
+static int family_of(const char* key) { for (int f = 0; f < H.fams; f++) if (!strcmp(H.fam[f].key, key)) return f; return -1; }
+static bool ticks_out(void)
+{
+    char* s = H.ticks ? cJSON_Print(H.ticks) : NULL;
+    const bool ok = s && fb_write(L"sound-ticks.json", s, strlen(s));
+    free(s);
+    return ok;
+}
+static void show_is(int sift)
+{
+    H.sift = sift;
+    if (!H.ticks) return;
+    cJSON_DeleteItemFromObjectCaseSensitive(H.ticks, "show");
+    cJSON_AddNumberToObject(H.ticks, "show", sift);
+}
+/* v: 1 good, 2 rework, 0 nothing any more */
+static void tick(int fam, int v)
+{
+    H.own[fam] = (char)v;
+    H.just[fam] = 1;
+    for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) H.rows[i].good = v;
+    cJSON* marks = H.ticks ? cJSON_GetObjectItemCaseSensitive(H.ticks, "marks") : NULL;
+    if (!marks) return;
+    cJSON_DeleteItemFromObjectCaseSensitive(marks, H.fam[fam].key);
+    if (!v) return;
+    char print[24], when[32];
+    const time_t t = time(NULL);
+    print_of(fam, print);
+    strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
+    cJSON* o = cJSON_AddObjectToObject(marks, H.fam[fam].key);
+    cJSON_AddStringToObject(o, "v", v == 1 ? "good" : "rework"); cJSON_AddStringToObject(o, "print", print); cJSON_AddStringToObject(o, "time", when);
+}
+static void ticks_in(void)
+{
+    size_t n = 0;
+    char* s = fb_read(L"sound-ticks.json", &n);
+    const bool there_is = s && n;
+    H.ticks = s ? cJSON_Parse(s) : NULL;
+    free(s);
+    if (there_is && !cJSON_IsObject(H.ticks)) {      /* (one can go on without it, but nothing is written over it) */
+        printf("[warn] sounds: sound-ticks.json can't be read, nothing is written over it\n");
+        cJSON_Delete(H.ticks);
+        H.ticks = NULL;
+        return;
+    }
+    if (!H.ticks) H.ticks = cJSON_CreateObject();
+    cJSON* marks = cJSON_GetObjectItemCaseSensitive(H.ticks, "marks");
+    if (!cJSON_IsObject(marks)) { cJSON_DeleteItemFromObjectCaseSensitive(H.ticks, "marks"); marks = cJSON_AddObjectToObject(H.ticks, "marks"); }
+    const cJSON* show = cJSON_GetObjectItemCaseSensitive(H.ticks, "show");
+    show_is(cJSON_IsNumber(show) && show->valuedouble >= 0 && show->valuedouble <= 2 ? (int)show->valuedouble : 1);
+    int good = 0, anew = 0;
+    if (there_is) {
+        const cJSON* m;
+        cJSON_ArrayForEach(m, marks) {
+            char v[16], was[24], is[24];
+            const int f = family_of(m->string);
+            if (f < 0) continue;
+            text_of(m, "v", v, sizeof v); text_of(m, "print", was, sizeof was);
+            if (strcmp(v, "good")) { H.own[f] = 2; continue; }
+            print_of(f, is);
+            H.own[f] = was[0] && strcmp(was, is) ? 3 : 1;
+            if (H.own[f] == 1) good++; else anew++;
+        }
+    } else if ((s = fb_read(L"sound-marks.json", &n)) != NULL) {
+        /* the first time: what was said on this PC by its own player, the last word on each (id: when-seat-number; seat 0 is this PC's, a guest's word lies at the host) */
+        cJSON* j = cJSON_Parse(s);
+        const cJSON* m;
+        free(s);
+        cJSON_ArrayForEach(m, cJSON_GetObjectItemCaseSensitive(j, "marks")) {
+            char id[64], fam[64], v[16];
+            text_of(m, "id", id, sizeof id); text_of(m, "family", fam, sizeof fam); text_of(m, "verdict", v, sizeof v);
+            const char* seat_at = strchr(id, '-');
+            const int f = family_of(fam);
+            if (f < 0 || !seat_at || atoi(seat_at + 1)) continue;
+            tick(f, !strcmp(v, "good") ? 1 : !strcmp(v, "rework") ? 2 : 0);
+        }
+        cJSON_Delete(j);
+        for (int f = 0; f < H.fams; f++) { good += H.own[f] == 1; H.just[f] = 0; }
+        ticks_out();
+    }
+    printf("[info] sounds: %d of %d kinds are good, %d are new since\n", good, H.fams, anew);
 }
 
 /* ------------------------------------------------------------------ what was heard */
 
+static int catalog_at(int fam) { int g = 0; while (strcmp(H.fam[g].group, H.fam[fam].group)) g++; return g; }      /* (a group stands where its first family does) */
+static int by_group(const void* a, const void* b) { const row* x = a, *y = b; const int g = catalog_at(x->fam) - catalog_at(y->fam); return g ? g : x->fam - y->fam; }
 static int by_time(const void* a, const void* b) { const row* x = a, *y = b; return x->at < y->at ? 1 : x->at > y->at ? -1 : x->fam - y->fam; }
 
 static sg_sound_told* room_for(uint32_t slot) { list* l = &H.of_whom[slot]; if (!l->told) l->told = calloc(TOLD, sizeof *l->told); return l->told; }
@@ -199,14 +329,16 @@ static void look(void)
     for (int i = 0; i < H.fams; i++) at[i] = -1;
     int n = 0;
     H.groups = 0;
-    for (uint32_t k = 0; own->told && k < own->many; k++) {
+    H.sift_n[0] = H.sift_n[1] = H.sift_n[2] = 0;
+    if (H.tab) for (int f = 0; f < H.fams && n < ROWS; f++) if (!H.fam[f].off) H.rows[n++] = (row){ .fam = f, .last = -1, .good = H.own[f] };
+    for (uint32_t k = 0; !H.tab && own->told && k < own->many; k++) {
         const sg_sound_told* t = &own->told[k];
         if (t->base.sound >= (uint32_t)H.n || own->now - t->base.to > SPAN[H.span]) continue;
         const int f = H.of[t->base.sound];
         if (at[f] < 0) {
             if (n == ROWS) continue;
             at[f] = n;
-            H.rows[n++] = (row){ .fam = f, .last = (int)k, .at = t->base.to, .good = H.said[f] };
+            H.rows[n++] = (row){ .fam = f, .last = (int)k, .at = t->base.to, .good = H.own[f] };
         }
         row* r = &H.rows[at[f]];
         r->times++;
@@ -224,6 +356,9 @@ static void look(void)
         const family* x = &H.fam[H.rows[i].fam];
         const char* texts[3] = { x->says, x->key, x->group };
         if (find[0] && !fd_fits(find, texts, 3)) continue;
+        const int good = H.rows[i].good == 1 ? 2 : 1;
+        H.sift_n[0]++; H.sift_n[good]++;
+        if (H.sift && H.sift != good && !H.just[H.rows[i].fam]) continue;
         int g = 0;
         while (g < H.groups && strcmp(H.group[g], x->group)) g++;
         if (g == H.groups) { if (g == GROUPS) g = GROUPS - 1; else { snprintf(H.group[g], sizeof H.group[g], "%s", x->group); H.group_n[g] = 0; H.groups++; } }
@@ -235,7 +370,7 @@ static void look(void)
     if (picked[0] && pick < 0) { H.pick = -1; look(); return; }      /* (nothing of that kind any more) */
     H.pick = pick;
     H.shown_rows = m;
-    qsort(H.rows, (size_t)m, sizeof *H.rows, by_time);
+    qsort(H.rows, (size_t)m, sizeof *H.rows, H.tab ? by_group : by_time);
     again();
 }
 
@@ -244,6 +379,15 @@ static void sound_it(int fam, uint32_t sound, float volume, float pitch, float p
 static void play(int fam, bool as_it_was)
 {
     const sg_sound_told* t = NULL;
+    if (H.tab) {
+        /* the catalog: each click the next of its variants, only for whoever clicks. What goes on for minutes stops at the second click */
+        family* x = &H.fam[fam];
+        if (H.plays == fam && (!strcmp(x->group, "Music") || !strcmp(x->group, "Background air"))) { sg_game_sound_preview(H.game, UINT32_MAX, 0, 0, 0, 0); H.plays = -1; again(); return; }
+        const int one = x->next;
+        do x->next = x->next + 1 < H.n ? x->next + 1 : 0; while (H.of[x->next] != fam);
+        sound_it(fam, (uint32_t)one, 1.0f, 1.0f, 0.0f, H.hall ? 0.35f : 0.0f);
+        return;
+    }
     for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) t = &LIST->told[H.rows[i].last];
     if (!t) return;
     /* by itself: as loud as its file, in the middle, without the hall. As it was: what the way left of it, from its side, and the hall with it */
@@ -331,7 +475,7 @@ static void take_list(uint32_t slot, const uint8_t* m, uint32_t len)
 /* somebody turned the page: for all */
 static void send_page(void)
 {
-    if (!H.together) return;
+    if (!H.together || H.tab) return;      /* (the catalog is everybody's own) */
     H.turned = now_s();
     H.settle_at = role(NULL) == 1 ? H.turned + 0.7 : 0;
     char find[200] = "";
@@ -346,6 +490,7 @@ static int whole(const cJSON* o, const char* key, int least, int most) { const c
 static float number(const cJSON* o, const char* key, float least, float most) { const cJSON* v = cJSON_GetObjectItemCaseSensitive(o, key); const double x = cJSON_IsNumber(v) ? v->valuedouble : 0.0; return x >= least && x <= most ? (float)x : least; }
 static void turn_to(const cJSON* o)
 {
+    if (H.tab) return;
     char group[48], find[200];
     text_of(o, "group", group, sizeof group); text_of(o, "find", find, sizeof find);
     H.whose = (uint32_t)whole(o, "whose", 0, PLAYERS - 1);
@@ -374,9 +519,9 @@ static void word_is(const cJSON* o)
     if (!H.fam) return;
     for (int f = 0; f < H.fams; f++) {
         if (strcmp(H.fam[f].key, fam)) continue;
-        H.said[f] = !strcmp(v, "good") ? 1 : 2;
+        H.said[f] = !strcmp(v, "good") ? 1 : !strcmp(v, "open") ? 0 : 2;
         text_of(o, "player", H.words[f].who, sizeof H.words[f].who); H.words[f].text[0] = 0; text_of(o, "text", H.words[f].text, sizeof H.words[f].text);
-        for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == f) H.rows[i].good = H.said[f];
+        if (!H.said[f]) H.words[f].who[0] = 0;      /* (taken back) */
         printf("[info] sounds: %s says %s is %s%s%s\n", H.words[f].who, fam, v, H.words[f].text[0] ? ": " : "", H.words[f].text);
     }
     again();
@@ -418,22 +563,25 @@ static bool keep(cJSON* mark, uint32_t from)
     return ok;
 }
 
-static void mark(int fam, bool good, const char* text)
+/* v: 1 good, 2 rework, 0 what was said is taken back */
+static void mark(int fam, int v, const char* text)
 {
     const row* r = NULL;
     for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) r = &H.rows[i];
     if (!r) return;
-    const sg_sound_told* t = &LIST->told[r->last];
+    const sg_sound_told none = { .base = { .sound = (uint32_t)H.fam[fam].first } }, *t = r->last < 0 ? &none : &LIST->told[r->last];
+    const char* verdict = v == 1 ? "good" : v == 2 ? "rework" : "open";
     const family* x = &H.fam[fam];
     char name[160] = "";
     sg_game_project_value(H.game, "info.name", name, sizeof name);
     cJSON* o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "family", x->key); cJSON_AddStringToObject(o, "says", x->says); cJSON_AddStringToObject(o, "group", x->group);
     cJSON_AddStringToObject(o, "file", H.file[t->base.sound] ? H.file[t->base.sound] : ""); cJSON_AddNumberToObject(o, "number", t->base.sound);
-    cJSON_AddStringToObject(o, "verdict", good ? "good" : "rework"); cJSON_AddStringToObject(o, "text", text); cJSON_AddStringToObject(o, "game", name);
+    cJSON_AddStringToObject(o, "verdict", verdict); cJSON_AddStringToObject(o, "text", text); cJSON_AddStringToObject(o, "game", name);
     cJSON_AddNumberToObject(o, "times", r->times); cJSON_AddNumberToObject(o, "metres", floor(t->metres * 10.0 + 0.5) / 10.0); cJSON_AddNumberToObject(o, "loud", (int)(t->base.volume * t->gain * 100.0f + 0.5f));
     if (H.room) cJSON_AddNumberToObject(o, "room", H.room);
-    if (H.together) { char ears[64]; name_of(H.whose, ears, sizeof ears); cJSON_AddStringToObject(o, "heard_by", ears); }
+    if (H.tab) cJSON_AddTrueToObject(o, "catalog");
+    else if (H.together) { char ears[64]; name_of(H.whose, ears, sizeof ears); cJSON_AddStringToObject(o, "heard_by", ears); }
     cJSON_AddNumberToObject(o, "cut", r->cut); cJSON_AddNumberToObject(o, "nothing", r->nothing);
     uint32_t slot = 0;
     const int me = role(&slot);
@@ -447,14 +595,19 @@ static void mark(int fam, bool good, const char* text)
         free(s);
     } else ok = keep(o, me ? slot : 0);
     cJSON_Delete(o);
-    if (ok) {
+    tick(fam, v);
+    const bool kept = ticks_out();
+    if (ok && (!H.tab || v == 2)) {      /* (whoever goes through the catalog ticks a hundred: that is no talk) */
         char talk[1800], room[32] = "";
-        if (H.room) snprintf(room, sizeof room, ", room %u", H.room);
-        snprintf(talk, sizeof talk, "[sound %u, %s%s] %s%s%s", t->base.sound, x->says, room, good ? "good" : "rework", text[0] ? ": " : "", text);
+        if (H.tab) snprintf(room, sizeof room, ", catalog"); else if (H.room) snprintf(room, sizeof room, ", room %u", H.room);
+        snprintf(talk, sizeof talk, "[sound %u, %s%s] %s%s%s", t->base.sound, x->says, room, v ? verdict : "is open again", text[0] ? ": " : "", text);
         bd_say(H.game, talk);
     }
-    if (ok && me == 2) { H.said[fam] = good ? 1 : 2; for (int i = 0; i < H.shown_rows; i++) if (H.rows[i].fam == fam) H.rows[i].good = H.said[fam]; }      /* (the host's word comes right behind) */
-    say(!ok ? "That couldn't be written down. Please try once more." : good ? "Noted as good." : "Noted: it will be reworked.");
+    if (ok && me == 2) H.said[fam] = (char)v;      /* (the host's word comes right behind) */
+    /* (the numbers on the filter; the rows stay where they are until one looks anew, so that a slip can be taken back) */
+    H.sift_n[1] = H.sift_n[2] = 0;
+    look();
+    say(!ok || !kept ? "That couldn't be written down. Please try once more." : v == 1 ? "Noted as good, and it stays so. Press it again to take it back." : v == 2 ? "Noted: it will be reworked." : "Taken back.");
 }
 
 static void opens(void);
@@ -504,7 +657,7 @@ void hd_message(uint32_t from, const uint8_t* m, uint32_t len)
     if (cJSON_IsObject(o)) {
         char v[16];
         text_of(o, "verdict", v, sizeof v);
-        const bool good = !strcmp(v, "good") || !strcmp(v, "rework");
+        const bool good = !strcmp(v, "good") || !strcmp(v, "rework") || !strcmp(v, "open");
         if (m[1] == M_MARK && me == 1 && good) keep(o, from);
         else if (m[1] == M_WORD && me == 2 && good) word_is(o);
         else if ((m[1] == M_PAGE || m[1] == M_PLAY) && H.together && H.open) {
@@ -623,20 +776,30 @@ static void paint_page(HDC dc)
     H.areas = 0;
     fill(dc, box(0, 0, U(1920) + 2, U(1080) + 2), GROUND);
     frame_of(dc, box(U(20), U(20), U(1880), U(1040)), EDGE);
-    put(dc, BIG, GOLD, box(U(60), U(44), U(900), U(52)), "Sounds you just heard", DT_LEFT);
+    put(dc, BIG, GOLD, box(U(60), U(44), U(170), U(52)), "Sounds", DT_LEFT);
+    static const char* const TABS[] = { "Just heard", "Catalog" }, *const SIFTS[] = { "All", "Needs work", "Good" };
+    for (int i = 0; i < 2; i++) button(dc, box(U(230 + i * 166), U(50), U(156), U(44)), TABS[i], H.tab == i ? GOLD : 0, A_TAB, i);
+    for (int i = 0, sx = U(620); i < 3; i++) {
+        snprintf(s, sizeof s, "%s (%d)", SIFTS[i], H.sift_n[i]);
+        const int wide = wide_of(dc, BOLD, s) + U(36);
+        button(dc, box(sx, U(50), wide, U(44)), s, H.sift == i ? i == 2 ? GOOD : GOLD : 0, A_SIFT, i);
+        sx += wide + U(10);
+    }
     if (H.together && H.done) { waits_for(s + snprintf(s, sizeof s, "You are done. Waiting for "), 300); put(dc, TEXT, GOLD, box(U(60), U(94), U(1100), U(32)), s, DT_LEFT); }
-    else put(dc, SMALL_, DIM, box(U(60), U(96), U(1100), U(30)), H.together ? "The game waits, and all see this page. What you click everybody hears." : H.live ? "The game goes on, and the list with it. Click a sound to hear it by itself." : "The game waits. Click a sound to hear it by itself.", DT_LEFT);
+    else put(dc, SMALL_, DIM, box(U(60), U(96), U(1100), U(30)), H.tab ? "Every sound of the game. Click one to hear it, again for its next variant. Only you hear it." : H.together ? "The game waits, and all see this page. What you click everybody hears." : H.live ? "The game goes on, and the list with it. Click a sound to hear it by itself." : "The game waits. Click a sound to hear it by itself.", DT_LEFT);
     button(dc, box(U(1690), U(50), U(170), U(44)), !H.together ? "Back (F10)" : H.done ? "Not yet (F10)" : "Done (F10)", 0, A_CLOSE, 0);
     if (host_may_end()) button(dc, box(U(1490), U(50), U(184), U(44)), "Close for all", TURN, A_OVER, 0);
     else if (!H.together && H.w && sr_there()) button(dc, box(U(1490), U(50), U(184), U(44)), "Sound room", 0, A_ROOM, 0);
-    else if (!H.together && sr_lacks()) put(dc, SMALL_, DIM, box(U(1170), U(62), U(500), U(28)), sr_lacks(), DT_RIGHT);
+    else if (!H.together && sr_lacks()) put(dc, SMALL_, DIM, box(U(1170), U(98), U(690), U(26)), sr_lacks(), DT_RIGHT);
 
     /* on the left: how far back, and what kind */
     int y = TOP - 34;
-    put(dc, SMALL_, GOLD, box(U(72), U(y), U(200), U(28)), "WHEN", DT_LEFT);
-    y += 34;
-    for (int i = 0; i < 3; i++, y += 38) choice(dc, y, SPANS[i], -1, H.span == i, A_TIME, i);
-    y += 22;
+    if (!H.tab) {
+        put(dc, SMALL_, GOLD, box(U(72), U(y), U(200), U(28)), "WHEN", DT_LEFT);
+        y += 34;
+        for (int i = 0; i < 3; i++, y += 38) choice(dc, y, SPANS[i], -1, H.span == i, A_TIME, i);
+        y += 22;
+    }
     put(dc, SMALL_, GOLD, box(U(72), U(y), U(200), U(28)), "WHAT", DT_LEFT);
     y += 34;
     int all = 0;
@@ -649,39 +812,44 @@ static void paint_page(HDC dc)
     const int most = fits(), x = LEFT, w = 1860 - LEFT;
     H.limit = H.shown_rows > most ? H.shown_rows - most : 0;
     if (H.up > H.limit) H.up = H.limit;
-    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.together && LIST->pause != H.pause ? "This list is still on its way." : LIST->many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
+    if (!H.shown_rows) put(dc, TEXT, DIM, box(U(x), U(TOP + 40), U(w), U(40)), H.sift && H.sift_n[0] ? H.sift == 1 ? "Nothing here needs work: all of it is good." : "Nothing here is marked as good yet." : H.tab ? "No sound fits. Try other words, or another kind." : H.together && LIST->pause != H.pause ? "This list is still on its way." : LIST->many ? "Nothing here fits. Try other words, or another kind." : "Nothing in this time. Try a longer one.", DT_CENTER);
     for (int i = 0; i < most && H.up + i < H.shown_rows; i++) {
         const row* r = &H.rows[H.up + i];
         const family* f = &H.fam[r->fam];
-        const sg_sound_told* t = &LIST->told[r->last];
+        const sg_sound_told* t = r->last < 0 ? NULL : &LIST->told[r->last];
         const int top = TOP + i * HIGH, end = x + w - 14, by = top + 14;
         const RECT c = box(U(x), U(top), U(w), U(HIGH - 10));
-        const COLORREF stripe = H.plays == r->fam ? GOLD : r->good == 1 ? GOOD : r->good == 2 ? TURN : 0;
+        const COLORREF stripe = H.plays == r->fam ? GOLD : r->good == 1 ? GOOD : r->good ? TURN : 0;
         cut(dc, c, hot(A_PLAY, r->fam) ? CARDHOT : CARD, hot(A_PLAY, r->fam) ? EDGE : RGB(30, 44, 56));
         if (stripe) fill(dc, box(c.left, c.top + U(8), U(5), c.bottom - c.top - 2 * U(8)), stripe);
         spot(c, A_PLAY, r->fam);
         put(dc, BOLD, INK, box(U(x + 20), U(top + 4), U(w - 480), U(32)), f->says, DT_LEFT);
         const double ago = LIST->now - r->at;
         int n = r->times > 1 ? snprintf(s, sizeof s, "%d times, ", r->times) : 0;
-        n += ago < 1.5 ? snprintf(s + n, sizeof s - (size_t)n, "just now") : ago < 90 ? snprintf(s + n, sizeof s - (size_t)n, "%.0f s ago", ago) : snprintf(s + n, sizeof s - (size_t)n, "%.0f min ago", ago / 60.0);
-        if (t->base.flags & 1u) snprintf(s + n, sizeof s - (size_t)n, ", goes on and on");
-        else if (t->metres > 0) snprintf(s + n, sizeof s - (size_t)n, ", %.0f m away", t->metres);
+        if (!t) {
+            int many = 0;
+            for (int k = f->first; k < H.n; k++) many += H.of[k] == r->fam;
+            n = many > 1 ? snprintf(s, sizeof s, "%s, %d variants", f->group, many) : snprintf(s, sizeof s, "%s", f->group);
+        } else n += ago < 1.5 ? snprintf(s + n, sizeof s - (size_t)n, "just now") : ago < 90 ? snprintf(s + n, sizeof s - (size_t)n, "%.0f s ago", ago) : snprintf(s + n, sizeof s - (size_t)n, "%.0f min ago", ago / 60.0);
+        if (t && t->base.flags & 1u) snprintf(s + n, sizeof s - (size_t)n, ", goes on and on");
+        else if (t && t->metres > 0) snprintf(s + n, sizeof s - (size_t)n, ", %.0f m away", t->metres);
         put(dc, SMALL_, DIM, box(U(x + 20), U(top + 35), U(w - 480), U(26)), s, DT_LEFT);
         int tx = U(x + 20) + wide_of(dc, SMALL_, s) + U(14);
+        if (r->good == 3) tx += tag(dc, tx, U(top + 36), "new since you marked it");
         if (r->cut) { often(s, sizeof s, "cut off", r->cut); tx += tag(dc, tx, U(top + 36), s); }
         if (r->nothing) { often(s, sizeof s, "not played", r->nothing); tx += tag(dc, tx, U(top + 36), s); }
         const word* said = &H.words[r->fam];
         if (said->who[0]) {
-            snprintf(s, sizeof s, "%s: %s%s%s", said->who, r->good == 1 ? "good" : "rework", said->text[0] ? ", " : "", said->text);
-            put(dc, SMALL_, r->good == 1 ? GOOD : TURN, box(tx, U(top + 35), U(end - 470) - tx, U(26)), s, DT_LEFT);
+            snprintf(s, sizeof s, "%s: %s%s%s", said->who, H.said[r->fam] == 1 ? "good" : "rework", said->text[0] ? ", " : "", said->text);
+            put(dc, SMALL_, H.said[r->fam] == 1 ? GOOD : TURN, box(tx, U(top + 35), U(end - 470) - tx, U(26)), s, DT_LEFT);
         }
         /* how loud, beside the buttons: one sees at once which one is loud */
         const double loud = r->loudest > 1.0 ? 1.0 : r->loudest;
-        fill(dc, box(U(end - 448), U(top + 30), U(90), U(6)), FIELD);
-        fill(dc, box(U(end - 448), U(top + 30), (int)(U(90) * loud), U(6)), SOFT);
+        if (t) fill(dc, box(U(end - 448), U(top + 30), U(90), U(6)), FIELD);
+        if (t) fill(dc, box(U(end - 448), U(top + 30), (int)(U(90) * loud), U(6)), SOFT);
         button(dc, box(U(end - 110), U(by), U(110), U(38)), "Rework", r->good == 2 || H.asks == r->fam ? TURN : 0, A_REWORK, r->fam);
-        button(dc, box(U(end - 204), U(by), U(84), U(38)), "Good", r->good == 1 ? GOOD : 0, A_GOOD, r->fam);
-        button(dc, box(U(end - 342), U(by), U(128), U(38)), "In the game", 0, A_AS, r->fam);
+        button(dc, box(U(end - 204), U(by), U(84), U(38)), r->good == 1 ? "\xE2\x9C\x93 Good" : "Good", r->good == 1 ? GOOD : 0, A_GOOD, r->fam);
+        if (t) button(dc, box(U(end - 342), U(by), U(128), U(38)), "In the game", 0, A_AS, r->fam);
     }
     if (H.limit) {
         const int rail = most * HIGH - 10, knob = rail * most / H.shown_rows;
@@ -700,7 +868,8 @@ static void paint_page(HDC dc)
         button(dc, box(U(x + w - 140), U(fy + 22), U(126), U(42)), "Leave it", 0, A_LEAVE, 0);
     } else if (now_s() < H.note_until) put(dc, TEXT, GOLD, box(U(x), U(fy + 14), U(w), U(40)), H.note, DT_LEFT);
     /* whose ears */
-    if (H.together) for (uint32_t k = 0, sx = 0; k < PLAYERS; k++) {
+    if (H.tab) button(dc, box(U(x + 540), U(129), U(250), U(36)), H.hall ? "With the echo of a hall" : "Without the echo of a hall", H.hall ? GOLD : 0, A_HALL, 0);
+    else if (H.together) for (uint32_t k = 0, sx = 0; k < PLAYERS; k++) {
         char who[64];
         if (!there(k)) continue;
         name_of(k, who, sizeof who);
@@ -744,7 +913,7 @@ static void send_it(void)
     if (H.edit) GetWindowTextW(H.edit, w, 400);
     WideCharToMultiByte(CP_UTF8, 0, w, -1, s, sizeof s, NULL, NULL);
     no_edit();
-    if (fam >= 0) mark(fam, false, s);
+    if (fam >= 0) mark(fam, 2, s);
 }
 static LRESULT CALLBACK edit_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -786,9 +955,12 @@ static void act(int what, int n)
     case A_ALL: H.pick = -1; H.up = 0; look(); send_page(); return;
     case A_WHOSE: H.whose = (uint32_t)n; H.up = 0; look(); send_page(); return;
     case A_OVER: press(250u); return;
+    case A_TAB: if (H.tab == n) return; H.tab = n; H.pick = -1; H.up = 0; if (H.fam) memset(H.just, 0, SOUNDS); no_edit(); look(); return;
+    case A_SIFT: show_is(n); ticks_out(); H.up = 0; if (H.fam) memset(H.just, 0, SOUNDS); look(); return;
+    case A_HALL: H.hall = !H.hall; again(); return;
     case A_PLAY: play(n, false); return;
     case A_AS: play(n, true); return;
-    case A_GOOD: mark(n, true, ""); return;
+    case A_GOOD: mark(n, H.own[n] == 1 ? 0 : 1, ""); return;
     case A_REWORK: ask(n); return;
     case A_SEND: send_it(); return;
     case A_LEAVE: no_edit(); return;
@@ -928,6 +1100,8 @@ void hd_test(uint32_t frame)
 static void opens(void)
 {
     H.open = true;
+    H.tab = 0;
+    if (H.just) memset(H.just, 0, SOUNDS);
     H.up = 0;
     H.plays = -1;
     H.note_until = 0;
@@ -969,12 +1143,13 @@ bool hd_toggle(void)
     return true;
 }
 
-/* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY" */
+/* tests, without a window: what the page would show, a line for each sound; and SGPU_HEARD_DO="good:FAMILY|rework:FAMILY:TEXT|play:FAMILY|as:FAMILY|tab:1 the catalog|show:0 all, 1 needs work, 2 good" */
 static void rows_aloud(void)
 {
     printf("[info] sounds: %d kinds of %d in the %s\n", H.shown_rows, H.fams, SPANS[H.span]);
     for (int i = 0; i < H.shown_rows; i++) {
         const row* r = &H.rows[i];
+        if (r->last < 0) { printf("[info] sound: %s | %s | %s | %s\n", H.fam[r->fam].key, H.fam[r->fam].says, H.fam[r->fam].group, r->good == 1 ? "good" : r->good == 2 ? "rework" : r->good == 3 ? "new" : "-"); continue; }
         const sg_sound_told* t = &LIST->told[r->last];
         printf("[info] sound: %s | %s | %s | %d times | %.1f m | %.0f %% | cut %d | nothing %d | hall %u\n", H.fam[r->fam].key, H.fam[r->fam].says, H.fam[r->fam].group, r->times, t->metres, r->loudest * 100.0, r->cut, r->nothing, t->hall);
     }
@@ -986,6 +1161,8 @@ static void do_one(char* p)
     *fam++ = 0;
     if (!strcmp(p, "whose")) { act(A_WHOSE, atoi(fam) & (PLAYERS - 1)); rows_aloud(); return; }
     if (!strcmp(p, "time")) { act(A_TIME, atoi(fam) % 3); rows_aloud(); return; }
+    if (!strcmp(p, "tab")) { act(A_TAB, atoi(fam) & 1); rows_aloud(); return; }
+    if (!strcmp(p, "show")) { act(A_SIFT, atoi(fam) % 3); rows_aloud(); return; }
     if (!strcmp(p, "wait")) { H.next_do = now_s() + atof(fam); return; }
     if (!strcmp(p, "done")) { hd_toggle(); return; }
     if (!strcmp(p, "over")) { press(250u); return; }
@@ -995,7 +1172,7 @@ static void do_one(char* p)
     while (f < H.fams && strcmp(H.fam[f].key, fam)) f++;
     if (!strcmp(fam, "first") && H.shown_rows) f = H.rows[0].fam;      /* (whatever lies on top) */
     if (f >= H.fams) { printf("[warn] sounds: no family %s\n", fam); return; }
-    if (!strcmp(p, "good")) mark(f, true, ""); else if (!strcmp(p, "rework")) mark(f, false, text ? text : ""); else play(f, !strcmp(p, "as"));
+    if (!strcmp(p, "good")) act(A_GOOD, f); else if (!strcmp(p, "rework")) mark(f, 2, text ? text : ""); else play(f, !strcmp(p, "as"));
     printf("[info] sounds: %s %s: %s\n", p, H.fam[f].key, H.note);
 }
 /* alone all at once; with others a thing each half second, so that it can arrive */
