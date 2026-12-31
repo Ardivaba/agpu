@@ -6,14 +6,17 @@
  * middle of what, how far the card is, and the names of the functions it is in, the driver's too: places in files, nothing out of anybody's memory. When it goes on, a line
  * says so.
  *
- * It only writes. It never ends or restarts anything, and no wait is given up: a card that is only slow (the first start of a new version) is waited for as
- * long as ever. What may take long and is healthy is called so in the line (SG_STALL_LONG). The lines go straight to the log's handle and onto the disk, past the C
+ * A card that is only slow (the first start of a new version) is waited for as long as ever: what may take long and is healthy is called so in the line (SG_STALL_LONG), and nothing
+ * is given up in the first 600 pictures. But three times (30 and 31 December 2026) the picture stood for good: the driver waited for a picture of the window, Windows never gave one
+ * back, and the card's own work waited for the same. So those waits last a second at a time (context.c, view.c): after one the window's pictures are made anew, after three the
+ * player goes into a window, and if fifteen seconds are over, this thread lets the player start itself anew (sg_stuck_set), for the main thread can't any more. The lines go straight to the log's handle and onto the disk, past the C
  * library, whose lock the thread that stands may hold; for a PC that has to be switched off forgets what was only on its way there.
  *
  * SGPU_STALL=0: none of this. Tests: SGPU_STALL_AT=N stands still on purpose at picture N, SGPU_STALL_FOR seconds long (12). */
 #include "core.h"
 #include "gpu.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +30,11 @@ static struct {
     const char* volatile where;                     /* what the main loop does */
     const char* volatile in;                        /* the wait it is in, NULL: none */
     volatile LONG     slow;                         /* that one may take long */
+    volatile LONG     kind;                         /* SG_STALL_WINDOW, SG_STALL_CARD: one that may be given up */
+    volatile LONG     held;                         /* the main thread's: a wait in pieces, no word of life */
+    void            (*window)(void*);
+    void            (*anew)(void*);
+    void*             user;
     volatile LONG64   tick, pictures;
     sg_context* volatile ctx;
     HANDLE            thread, stop;
@@ -49,6 +57,24 @@ static void put(const char* s)
     WriteFile(f, s, n, &done, NULL);
     CloseHandle(f);
 }
+
+/* what is done about it: always "[stood still] HH:MM:SS: way out: ...", so that whoever reads the logs finds each of them */
+void sg_stall_say(const char* fmt, ...)
+{
+    char s[600];
+    SYSTEMTIME w;
+    GetLocalTime(&w);
+    int n = snprintf(s, sizeof s, "[stood still] %02d:%02d:%02d: way out: ", w.wHour, w.wMinute, w.wSecond);
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(s + n, sizeof s - (size_t)n - 3, fmt, a);
+    va_end(a);
+    strcat(s, "\r\n");
+    put(s);
+}
+
+/* From this picture on something is done about it. A game that was started anew for want of a picture doesn't wait that long: Windows may still show nothing at all, and then it has to end */
+static LONG first_picture(void) { static LONG n; if (!n) n = GetEnvironmentVariableA("SGPU_STOOD_ANEW", NULL, 0) ? 5 : 600; return n; }
 
 /* the names of the functions the main thread is in, as places in their files ("amdvlk64.dll+1a2b3"): nothing of what is in its memory. It is stopped for as long as it takes to copy a piece
  * of its stack into a buffer that is there already (some millionths of a second; nothing is asked of Windows' heap or loader meanwhile, for it may hold their locks), and goes on before
@@ -106,22 +132,43 @@ static void say_where(void)
 #endif
 }
 
+/* does whoever sits there look at us? (Not behind another program, not minimised, not with the screen locked: then a picture may be a long time coming, and nobody misses it) */
+static bool in_front(void)
+{
+    if (sg_stall_faked()) return true;
+    HWND h = GetForegroundWindow();
+    DWORD who = 0;
+    if (h) GetWindowThreadProcessId(h, &who);
+    return h && who == GetCurrentProcessId() && !IsIconic(h);
+}
+
 static DWORD WINAPI watch(void* arg)
 {
     (void)arg;
     static const double AT[] = { 3, 10, 30, 60 };
     LONG seen = S.life;
     double since = now_s(), said = 0;
-    int step = 0;
+    int step = 0, looks = 0;                        /* (looks: how often it was found standing. The clock alone goes on while the PC sleeps) */
+    bool front = false, given_up = false;
     while (WaitForSingleObject(S.stop, 500) == WAIT_TIMEOUT) {
         const double t = now_s();
         char s[900];
         if (S.life != seen) {
             if (step) { snprintf(s, sizeof s, "[stood still] it goes on, after %.1f s\r\n", t - since); put(s); }
-            seen = S.life; since = t; step = 0;
+            seen = S.life; since = t; step = 0; looks = 0;
             continue;
         }
         const double stood = t - since;
+        if (++looks == 5) front = in_front();
+        if (looks >= 31 && stood >= 15 && front && !given_up && S.anew && S.kind && !S.slow && S.pictures >= first_picture()) {
+            sg_context* g = S.ctx;
+            uint64_t v = 0;
+            if (S.kind == SG_STALL_WINDOW || (g && g->core && g->core->timeline && vkGetSemaphoreCounterValue(g->device, g->core->timeline, &v) == VK_SUCCESS && sg_view_stands(g, v))) {
+                given_up = true;
+                sg_stall_say("nothing helped, after %.0f s without a picture", stood);
+                S.anew(S.user);      /* (it doesn't come back) */
+            }
+        }
         if (step < 4 ? stood < AT[step] : t - said < 60) continue;
         said = t;
         SYSTEMTIME w;
@@ -139,7 +186,7 @@ static DWORD WINAPI watch(void* arg)
             uint64_t v = 0;
             const uint64_t last = c->core->timeline_value;
             if (vkGetSemaphoreCounterValue(c->device, c->core->timeline, &v) == VK_SUCCESS) {
-                snprintf(s, sizeof s, "[stood still] the graphics card has done %llu of %llu%s\r\n", (unsigned long long)v, (unsigned long long)last, v >= last ? ": it isn't the card" : "");
+                snprintf(s, sizeof s, "[stood still] the graphics card has done %llu of %llu%s\r\n", (unsigned long long)v, (unsigned long long)last, v >= last ? ": it isn't the card" : sg_view_stands(c, v) ? ": the next one is a picture's, it begins only when Windows gives back a picture of the window" : "");
                 put(s);
             }
         }
@@ -165,6 +212,7 @@ SG_API void sg_alive(const char* where)
     if (S.on < 0) return;
     S.where = where;
     S.in = NULL;
+    S.kind = 0;
     InterlockedIncrement(&S.life);
 }
 
@@ -193,22 +241,30 @@ SG_API void sg_alive_end(void)
 
 void sg_stall_context(sg_context* ctx) { S.ctx = ctx; }
 void sg_stall_tick(uint64_t tick) { S.tick = (LONG64)tick; }
+SG_API void sg_stuck_set(void (*window)(void*), void (*anew)(void*), void* user) { S.user = user; S.window = window; S.anew = anew; }
+SG_API void sg_stuck_say(const char* what) { sg_stall_say("%s", what); }
+void sg_stall_go_window(void) { if (S.window) S.window(S.user); }
+bool sg_stall_faked(void) { static int f = -1; if (f < 0) f = getenv("SGPU_STUCK_AT") != NULL; return f > 0; }
+bool sg_stall_may(void) { return S.on > 0 && S.window && S.pictures >= first_picture() && !S.held && !(S.in && S.slow) && (LONG)GetCurrentThreadId() == S.main; }
+void sg_stall_hold(bool on) { if (S.on > 0 && (LONG)GetCurrentThreadId() == S.main) S.held = on; }
 
 const char* sg_stall_in(const char* what, int flags)
 {
-    if (S.on <= 0 || (LONG)GetCurrentThreadId() != S.main) return NULL;
+    if (S.on <= 0 || (LONG)GetCurrentThreadId() != S.main || S.held) return NULL;
     const char* was = S.in;
     if (was && S.slow) return was;      /* (a long one stays what it is, whatever it waits for inside) */
     S.slow = (flags & SG_STALL_LONG) != 0;
+    S.kind = flags & (SG_STALL_WINDOW | SG_STALL_CARD);
     S.in = what;
     InterlockedIncrement(&S.life);
     return was;
 }
 void sg_stall_out(const char* was)
 {
-    if (S.on <= 0 || (LONG)GetCurrentThreadId() != S.main || (was && S.in == was)) return;
+    if (S.on <= 0 || (LONG)GetCurrentThreadId() != S.main || S.held || (was && S.in == was)) return;
     S.in = was;
     S.slow = 0;
+    S.kind = 0;
     InterlockedIncrement(&S.life);
 }
 #else
@@ -219,4 +275,11 @@ void sg_stall_context(sg_context* ctx) { (void)ctx; }
 void sg_stall_tick(uint64_t tick) { (void)tick; }
 const char* sg_stall_in(const char* what, int flags) { (void)what; (void)flags; return NULL; }
 void sg_stall_out(const char* was) { (void)was; }
+SG_API void sg_stuck_set(void (*window)(void*), void (*anew)(void*), void* user) { (void)window; (void)anew; (void)user; }
+void sg_stall_go_window(void) { }
+void sg_stall_say(const char* fmt, ...) { (void)fmt; }
+SG_API void sg_stuck_say(const char* what) { (void)what; }
+bool sg_stall_faked(void) { return false; }
+bool sg_stall_may(void) { return false; }
+void sg_stall_hold(bool on) { (void)on; }
 #endif

@@ -27,6 +27,8 @@ typedef struct sg_core_state {
     bool            trim_layouts;        /* pipeline layouts hold only the set-0 bindings the modules use (pipeline.c: iOS) */
     bool            has_push_descriptor; /* VK_KHR_push_descriptor enabled (optional: transient sets otherwise, pipeline.c) */
     bool            has_swapchain;
+    bool            no_exclusive;        /* VK_EXT_full_screen_exclusive enabled, to forbid it: the whole screen stays a borderless window (view.c) */
+    struct sg_view* shown;               /* the view of the window (view.c), for a wait that finds the card standing (sg_view_stuck) */
     bool            has_debug_utils;
     bool            has_metal_objects;   /* VK_EXT_metal_objects (macOS): IOSurface-backed views, sg_view_create_shared */
     bool            shader_int64;
@@ -168,11 +170,21 @@ void     sg_autotune_store(sg_context* ctx, uint64_t key, uint64_t portable, boo
                            const sg_autotune_stats* plain, const sg_autotune_stats* opt);
 bool     sg_autotune_read(sg_context* ctx, VkPipeline pipeline, bool graphics, uint32_t local_size, sg_autotune_stats* out);
 /* stall.c: what the main thread waits for, so that a hang says where it stood. sg_stall_in gives what sg_stall_out takes; other threads: nothing. LONG: it may take long and is healthy */
-enum { SG_STALL_LONG = 1 };
+enum { SG_STALL_LONG = 1,
+       SG_STALL_WINDOW = 2,      /* it waits for the driver and Windows to show or to give back a picture */
+       SG_STALL_CARD = 4 };      /* it waits for the card, which may itself stand before a picture's work */
 const char* sg_stall_in(const char* what, int flags);
 void        sg_stall_out(const char* was);
 void        sg_stall_tick(uint64_t tick);
 void        sg_stall_context(struct sg_context* ctx);
+void        sg_stall_hold(bool on);          /* what is waited for in pieces is one wait: no word of life in between */
+bool        sg_stall_may(void);              /* may this wait be given up (the main thread of a player, long after the start, no programs being built)? */
+void        sg_stall_go_window(void);        /* the player's own way out: a window (sg_stuck_set) */
+void        sg_stall_say(const char* fmt, ...);      /* a line for the log and stood-still.txt, with the time, onto the disk at once */
+bool        sg_stall_faked(void);            /* tests: SGPU_STUCK_AT */
+/* view.c: a wait has lasted `seconds` whole seconds. step: what has been tried in this wait (0 at first). card: it waits for the card, not for a picture */
+void        sg_view_stuck(struct sg_context* ctx, int seconds, int* step, bool card);
+bool        sg_view_stands(struct sg_context* ctx, uint64_t done);      /* is the first work the card hasn't done a picture's? Then it waits for Windows to give back a picture of the window */
 /* crumbs.c: which program was the card at when it was lost (SGPU_CRUMBS=1) */
 struct sg_context;
 void     sg_crumb_buffer(uint64_t address, uint64_t size, bool gone);

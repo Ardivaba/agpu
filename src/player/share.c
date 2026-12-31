@@ -1708,6 +1708,26 @@ static bool start_anew(const char* join, int port)
     return ok;
 }
 
+/* the picture stands for good (main.c, stuck_anew): the same command line once more, a guest to the host it was with. The log is a new one, for this one tells of the freeze. Called from the watcher's thread */
+static volatile LONG g_is_guest;
+bool sh_once_more(void)
+{
+    static wchar_t line[32768], a[128];
+    static char to[64];
+    wchar_t exe[WP];
+    if (!GetModuleFileNameW(NULL, exe, WP)) return false;
+    snprintf(to, sizeof to, "%s", g_is_guest ? G.address : "");
+    wcsncpy(line, GetCommandLineW(), 32000);
+    if (to[0] && !wcsstr(line, L"--join") && !wcsstr(line, L"+connect_lobby")) { MultiByteToWideChar(CP_UTF8, 0, to, -1, a, 128); size_t at = wcslen(line); _snwprintf(line + at, 32700 - at, L" --join \"%ls\"", a); }
+    _snwprintf(a, 128, L"%llu", (unsigned long long)GetTickCount64());
+    SetEnvironmentVariableW(L"SGPU_SHARE_ANEW", a);        /* (it waits until this one is gone) */
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    return true;
+}
+
 /* ---- a guest while they play: its thread */
 
 static void reach(fetch* f, const char* address)
@@ -1941,6 +1961,7 @@ bool sh_frame(sg_game* game)
     asked = t;
     sg_net_info i = { .size = sizeof i };
     if (sg_net_get_info(game, &i) != SG_OK) return false;
+    g_is_guest = i.role == 2;
     if (i.role == 1) {
         sg_net_player_info me = { .size = sizeof me };
         if (sg_net_player_info_get(game, 0, &me) == SG_OK) snprintf(H.my_name, sizeof H.my_name, "%.31s", me.name);

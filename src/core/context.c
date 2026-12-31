@@ -618,6 +618,14 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     if (core->has_push_descriptor) enabled[enabled_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
     core->has_swapchain = !(ctx->flags & SG_CONTEXT_HEADLESS) && has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (core->has_swapchain) enabled[enabled_count++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+    /* AMD's driver may take the screen for itself (exclusive) when a borderless window covers it, and gives it back whenever another window comes over it. On one PC the picture stood still for good three times
+       within a minute of that (30 and 31 December 2026), waiting for a picture Windows never gave back. So there it is forbidden. SGPU_EXCLUSIVE=1: the driver decides, as before; 0: forbidden on every card */
+    {
+        const char* e = getenv("SGPU_EXCLUSIVE");
+        bool forbid = e && e[0] ? e[0] == '0' : ctx->props.vendorID == 0x1002;
+        core->no_exclusive = core->no_exclusive && core->has_swapchain && forbid && has_extension(exts, n, "VK_EXT_full_screen_exclusive");
+        if (core->no_exclusive) enabled[enabled_count++] = "VK_EXT_full_screen_exclusive";
+    }
     /* must be enabled where it exists (MoltenVK): the device is a subset of Vulkan */
     if (has_extension(exts, n, "VK_KHR_portability_subset")) enabled[enabled_count++] = "VK_KHR_portability_subset";
 #ifdef __APPLE__
@@ -898,13 +906,14 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
     vkEnumerateInstanceExtensionProperties(NULL, &n, NULL);
     VkExtensionProperties* iexts = calloc(n ? n : 1, sizeof *iexts);
     vkEnumerateInstanceExtensionProperties(NULL, &n, iexts);
-    const char* exts[8];
+    const char* exts[10];
     uint32_t ext_count = 0;
     bool headless = (d.flags & SG_CONTEXT_HEADLESS) != 0;
     if (!headless) {
         if (has_extension(iexts, n, VK_KHR_SURFACE_EXTENSION_NAME) && has_extension(iexts, n, SG_SURFACE_EXTENSION)) {
             exts[ext_count++] = VK_KHR_SURFACE_EXTENSION_NAME;
             exts[ext_count++] = SG_SURFACE_EXTENSION;
+            if (has_extension(iexts, n, "VK_KHR_get_surface_capabilities2")) { exts[ext_count++] = "VK_KHR_get_surface_capabilities2"; ctx->core->no_exclusive = true; }      /* (what forbidding exclusive needs: below, with the device) */
         } else {
             sg_log(ctx, SG_LOG_WARN, "no " SG_SURFACE_EXTENSION " support in the Vulkan loader; offscreen views only");
             ctx->flags |= SG_CONTEXT_HEADLESS;
@@ -1271,7 +1280,18 @@ sg_result sg_timeline_wait(sg_context* ctx, uint64_t value)
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
         .pSemaphores = &ctx->core->timeline, .pValues = &value,
     };
-    VkResult wr = vkWaitSemaphores(ctx->device, &wi, UINT64_MAX);
+    VkResult wr;
+    if (!sg_stall_may()) wr = vkWaitSemaphores(ctx->device, &wi, UINT64_MAX);
+    else {
+        /* (a second at a time: the card may stand before a picture's work that waits for Windows, and then nobody but us gets it going: view.c) */
+        const char* was = sg_stall_in("waiting for the graphics card to finish", SG_STALL_CARD);
+        int step = 0;
+        sg_stall_hold(true);
+        for (int seconds = 1; (wr = vkWaitSemaphores(ctx->device, &wi, 1000000000ull)) == VK_TIMEOUT; seconds++) sg_view_stuck(ctx, seconds, &step, true);
+        sg_stall_hold(false);
+        sg_stall_out(was);
+        if (step) sg_stall_say("it helped, the card goes on");
+    }
     sg_wait_add(sg_time_seconds() - t0);
     if (wr != VK_SUCCESS) return sg_fail(SG_ERROR, "vkWaitSemaphores failed: %d", (int)wr);
     return SG_OK;

@@ -1122,11 +1122,19 @@ static void switch_scene(app* a, int step)
     a->quit = a->again = true;
 }
 
+static const char* clock_now(void);
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     app* a = &g_app;
     switch (msg) {
     case WM_CLOSE: a->quit = true; return 0;
+    case WM_ACTIVATE: {
+        /* (a page of ours that is a window of its own, F6, F7, F10, comes over it as well: what a freeze is held against) */
+        DWORD who = 0;
+        if (lp) GetWindowThreadProcessId((HWND)lp, &who);
+        outf(0, "[info] window: %s: %s%s\n", clock_now(), LOWORD(wp) == WA_INACTIVE ? "another one is in front" : "in front", who == GetCurrentProcessId() ? " (one of our own pages)" : "");
+        break;
+    }
     case WM_SIZE:
         a->minimized = wp == SIZE_MINIMIZED;
         a->width = LOWORD(lp); a->height = HIWORD(lp);
@@ -1249,12 +1257,14 @@ static void dpi_aware(void)
 /* The whole screen or a window, while it runs (a game's settings: event 1114, a = 1 the whole screen, 0 a window) and kept in
    window.txt with the saves: --fullscreen and --width only count until somebody has chosen. The game sees it by key 247, which
    is down while it is the whole screen. */
+static const char* clock_now(void);
 static void whole_screen(app* a, bool on, bool keep)
 {
     MONITORINFO m = { sizeof m };
     if (!a->hwnd || !GetMonitorInfoW(MonitorFromWindow(a->hwnd, MONITOR_DEFAULTTONEAREST), &m)) return;
     bool is = !(GetWindowLongPtrW(a->hwnd, GWL_STYLE) & WS_CAPTION);
     if (is != on) {
+        outf(0, "[info] window: %s: %s\n", clock_now(), on ? "the whole screen" : "a window");
         static WINDOWPLACEMENT was = { sizeof was };
         static bool known;
         if (on) {
@@ -1277,6 +1287,50 @@ static void whole_screen(app* a, bool on, bool keep)
     }
     if (a->game) signal_set(a->game, 247u, on);
     if (keep) sv_write(L"window.txt", on ? "whole screen\n" : "window\n", on ? 13 : 7);
+}
+
+/* The picture stands: the driver waits for a picture of the window, and Windows doesn't give one back (sg_stuck_set, src/core/view.c). After three seconds a window, and the setting stays there until somebody changes it. */
+static unsigned long long g_stood_before;       /* GetTickCount64 when the program before this one started it for that, 0: it didn't */
+static void stuck_window(void* user)
+{
+    app* a = user;
+    if (GetWindowLongPtrW(a->hwnd, GWL_STYLE) & WS_CAPTION) return;      /* (it is one already) */
+    whole_screen(a, false, true);
+    bd_line("Now in a window", "Windows showed no picture any more.", L"Whole screen: Settings", 14);
+}
+/* After fifteen: once more from the start, into the same run (as after any end nobody wanted: running.txt still lies there). Not twice within five minutes: then the new one got no picture either, and it only ends. On the watcher's thread; the main thread stands in the driver, so
+   nothing is taken down */
+static void stuck_anew(void* user)
+{
+    (void)user;
+    unsigned long long now = GetTickCount64();
+    char t[32];
+    bool twice = g_stood_before && now - g_stood_before < 300000ull, ok = false;
+    if (!twice) { snprintf(t, sizeof t, "%llu", now); SetEnvironmentVariableA("SGPU_STOOD_ANEW", t); ok = sh_once_more(); }
+    sg_stuck_say(twice ? "end, no second restart: the last one was less than five minutes ago" : ok ? "restart, the new game is started" : "end, the new game can't be started");
+    TerminateProcess(GetCurrentProcess(), 4);
+}
+
+/* the one started anew: Windows may still show nothing (its own dwm.exe had hung as well, 30 December 2026). Is there no window with pictures after half a minute, it ends */
+static volatile LONG g_window_made;
+static DWORD WINAPI window_watch(LPVOID unused)
+{
+    (void)unused;
+    for (int i = 0; i < 60 && !g_window_made; i++) Sleep(500);
+    if (g_window_made) return 0;
+    sg_stuck_say("end, no window came after 30 s");
+    TerminateProcess(GetCurrentProcess(), 4);
+    return 0;
+}
+
+/* for the log: when the whole screen and a window change places, and who is in front */
+static const char* clock_now(void)
+{
+    static char t[16];
+    SYSTEMTIME w;
+    GetLocalTime(&w);
+    snprintf(t, sizeof t, "%02d:%02d:%02d", w.wHour, w.wMinute, w.wSecond);
+    return t;
 }
 
 static HWND create_window(const options* o)
@@ -1687,7 +1741,15 @@ load:
         a->allow_lock = !o->no_lock && strcmp(lock, "false") != 0;
         char chosen[32];                                     /* in the game's settings, some time before */
         if (sv_read(L"window.txt", chosen, sizeof chosen)) o->fullscreen = !strncmp(chosen, "whole", 5);
+        { const char* e = getenv("SGPU_STOOD_ANEW"); if (e) { g_stood_before = strtoull(e, NULL, 10); if (GetTickCount64() - g_stood_before < 120000ull) {
+            o->fullscreen = false;
+            sg_stuck_say("this game was started anew by itself, the one before it got no picture any more");
+            HANDLE h = CreateThread(NULL, 0, window_watch, NULL, 0, NULL);
+            if (h) CloseHandle(h);
+        } } }      /* (it had to start anew for want of a picture: not on the whole screen again) */
         a->hwnd = create_window(o);
+        outf(0, "[info] window: %s: it begins %s\n", clock_now(), o->fullscreen ? "on the whole screen" : "as a window");
+        sg_stuck_set(stuck_window, stuck_anew, a);
         signal_set(a->game, 247u, o->fullscreen);
         set_title(a->hwnd, sg_game_name(a->game));
         mt_window(a->hwnd);
@@ -1702,6 +1764,7 @@ load:
             outf(1, "sgpu: %s\n", sg_last_error());
             return 1;
         }
+        g_window_made = 1;
         fb_init(a->game, a->hwnd, o->project);
         cu_init(a->game, o->project);
         sr_init(a->game, o->project, a->hwnd);
@@ -1818,7 +1881,10 @@ load:
                     if (evs[i].type >= 1100u && evs[i].type < 1108u) sv_event(&evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
-                    else if (evs[i].type == 1119u) shown = true;
+                    else if (evs[i].type == 1119u) {
+                        if (!shown && g_stood_before && GetTickCount64() - g_stood_before < 600000ull) bd_line("Started anew by itself", "The picture stood still.", L"", 16);
+                        shown = true;
+                    }
                     else if (evs[i].type == 1112u && !o->name[0]) sv_name(a->game, &evs[i]);
                     else if (evs[i].type == 1113u) sh_event(&evs[i]);
                     else if (evs[i].type == 1115u || evs[i].type == 1116u) pt_event(&evs[i]);

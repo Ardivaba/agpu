@@ -2347,6 +2347,7 @@ static void line_of_changes(bool board)
     show_line(name, L"F7: What's new", 9);
 }
 /* at the left edge, over a third of the way up, nine seconds; clicks go through it */
+static void log_page(const char* what) { SYSTEMTIME w; GetLocalTime(&w); printf("[info] %s: %02d:%02d:%02d: %s\n", "board", w.wHour, w.wMinute, w.wSecond, what); fflush(stdout); }      /* (what a freeze is held against) */
 static void edge_frame(HWND owner, bool board)
 {
     bool on = L.at && now_s() - L.at < L.secs && !board && owner && !IsIconic(owner);
@@ -2410,7 +2411,7 @@ static void place(HWND owner)
         if (!B.shown && front) SetFocus(B.w);
         bool now_there = !B.shown;
         B.shown = true;
-        if (now_there) settle();
+        if (now_there) { log_page("open"); settle(); }
         InvalidateRect(B.w, NULL, FALSE);
     }
 }
@@ -2638,7 +2639,7 @@ void bd_frame(sg_game* game, HWND hwnd)
     /* (the game says when it is over. Silence alone means a stutter: only a long one closes the board) */
     bool on = B.pause && t - B.told < 8;
     if (!on) {
-        if (B.shown) { put_by(true); say_writing(); ShowWindow(B.w, SW_HIDE); B.shown = false; if (hwnd && GetForegroundWindow() == B.w) SetFocus(hwnd); }
+        if (B.shown) { put_by(true); say_writing(); ShowWindow(B.w, SW_HIDE); B.shown = false; log_page("closed"); if (hwnd && GetForegroundWindow() == B.w) SetFocus(hwnd); }
         return;
     }
     if (t - B.looked > 1.0) {

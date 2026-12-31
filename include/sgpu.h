@@ -1544,10 +1544,15 @@ SG_API sg_result sg_net_set_foreign(sg_game* game, sg_net_foreign_fn fn, void* u
 SG_API sg_result sg_net_foreign_send(sg_game* game, uint32_t ip, uint16_t port, const void* bytes, uint32_t len);
 /* Where does it stand when it hangs? (src/core/stall.c.) The main loop says that it is alive and what it does next (a text that stays: a literal), several times a picture, and
    once for each picture. If it is silent for 3 seconds a thread of its own writes into the log where it stands, down to the function (stood-still.txt beside it, too). It only
-   writes: nothing is ended and no wait is given up. sg_alive_end: before the program closes. */
+   writes. sg_alive_end: before the program closes. */
 SG_API void      sg_alive(const char* where);
 SG_API void      sg_alive_picture(void);
 SG_API void      sg_alive_end(void);
+/* And when the picture stands for good, because the driver or Windows never gives back a picture of the window (view.c)? After a second its pictures are made anew by themselves. window: called on
+   the main thread after three, to leave the whole screen for a window. anew: called after fifteen seconds on a thread of its own while the main thread still stands; it ends the program (and may
+   start it again) and doesn't return. Only while the window is in front, never in the first 600 pictures and never while programs are built. Without this call every wait is as long as it takes. */
+SG_API void      sg_stuck_say(const char* what);      /* a line about it for the log, any thread */
+SG_API void      sg_stuck_set(void (*window)(void* user), void (*anew)(void* user), void* user);
 /* The files of <project>/.sgpu/cache this run read or wrote so far, by index: 1, or 0 past the last one. A copy of the
    project with these runs without compilers. */
 SG_API int32_t   sg_cache_used(uint32_t index, char* out, uint32_t cap);

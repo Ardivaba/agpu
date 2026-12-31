@@ -993,7 +993,7 @@ static void open_window(const sg_event* e, sg_view* view, uint32_t w, uint32_t h
             for (uint32_t s = 0; s < SLOTS; s++) if (s != fb.slot && fb.theirs[s].number == fb.number && fb.theirs[s].jpg.len) { p->who[s].picture.len = 0; blob_add(&p->who[s].picture, fb.theirs[s].jpg.data, fb.theirs[s].jpg.len); }
         }
     }
-    say("[info] feedback: open (%u), picture %u bytes\n", fb.number, (unsigned)fb.shot.len);
+    { SYSTEMTIME st; GetLocalTime(&st); say("[info] feedback: open (%u), picture %u bytes, %02d:%02d:%02d\n", fb.number, (unsigned)fb.shot.len, st.wHour, st.wMinute, st.wSecond); }
     press(0);
 }
 
@@ -1046,7 +1046,7 @@ void fb_event(const sg_event* e, sg_view* view, uint32_t width, uint32_t height)
         if (had) SetFocus(fb.hwnd);
         /* (a guest's last letters may come a moment later: they are written then) */
         for (uint32_t n = 0; n < fb.pause_count; n++) { fb.pauses[n]->held = false; if (fb.pauses[n]->dirty) fb.pauses[n]->write_at = 0; }
-        say("[info] feedback: closed (%u)\n", fb.number);
+        { SYSTEMTIME st; GetLocalTime(&st); say("[info] feedback: closed (%u), %02d:%02d:%02d\n", fb.number, st.wHour, st.wMinute, st.wSecond); }
     }
 }
 

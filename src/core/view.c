@@ -27,6 +27,7 @@
 #endif
 
 #define SG_MAX_SWAPCHAIN_IMAGES 8
+#define SG_MAX_OLD 8
 /* Android: a swapchain with the identity transform on a rotated display is SUBOPTIMAL for as long as the rotation lasts
    (the compositor turns the picture), so that is not a reason to recreate it; a size change still is (the extent check
    in sg_view_begin). */
@@ -62,6 +63,11 @@ struct sg_view {
     view_frame      frames[SG_FRAMES_IN_FLIGHT];
     uint32_t        slot;
     uint32_t        image_index;
+    /* swapchains the card may still wait for: given up when a picture never came (sg_view_stuck), destroyed once the work after them is done */
+    struct { VkSwapchainKHR chain; VkSemaphore sems[SG_MAX_SWAPCHAIN_IMAGES]; uint64_t value; } old[SG_MAX_OLD];
+    uint32_t        old_count;
+    double          said;            /* when the log was last told how the window is shown, and what */
+    uint32_t        said_size[2], said_mode;
     bool            acquired;
     bool            recording;
     bool            has_frame;
@@ -236,8 +242,38 @@ static void destroy_swapchain_objects(sg_view* v, bool keep_swapchain)
     v->sc_count = 0;
 }
 
-/* (Re)creates the swapchain for the surface's current size. Returns 1 when the window has no area. */
-static sg_result recreate_swapchain(sg_view* v)
+/* the swapchains that were given up: those the card is done with (all: everything has been waited for) */
+static void bury(sg_view* v, bool all)
+{
+    sg_context* ctx = v->ctx;
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < v->old_count; i++) {
+        if (!all && !sg_timeline_reached(ctx, v->old[i].value)) { v->old[left++] = v->old[i]; continue; }
+        for (uint32_t k = 0; k < SG_MAX_SWAPCHAIN_IMAGES; k++) if (v->old[i].sems[k]) vkDestroySemaphore(ctx->device, v->old[i].sems[k], NULL);
+        vkDestroySwapchainKHR(ctx->device, v->old[i].chain, NULL);
+    }
+    v->old_count = left;
+}
+
+/* a line for the log whenever the picture is shown in another way, with the time: what a freeze is held against. (Dragged by its edge a window has another size with every picture: once a second is enough) */
+static void say_shown(sg_view* v, uint32_t mode, uint32_t count, const char* why)
+{
+    double t = sg_time_seconds();
+    if (!why && v->said_mode == mode && v->said_size[0] == v->sc_extent.width && v->said_size[1] == v->sc_extent.height) return;
+    if (!why && v->said > 0 && t - v->said < 1.0 && v->said_mode == mode) return;
+    v->said = t; v->said_mode = mode; v->said_size[0] = v->sc_extent.width; v->said_size[1] = v->sc_extent.height;
+    int at[3] = { 0, 0, 0 };
+#ifdef _WIN32
+    SYSTEMTIME w;
+    GetLocalTime(&w);
+    at[0] = w.wHour; at[1] = w.wMinute; at[2] = w.wSecond;
+#endif
+    sg_log(v->ctx, SG_LOG_INFO, "window: %02d:%02d:%02d: its pictures are made%s%s: %u x %u, %u of them, %s, %s", at[0], at[1], at[2], why ? " anew, " : "", why ? why : "", v->sc_extent.width, v->sc_extent.height, count,
+           mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "vsync", v->ctx->core->no_exclusive ? "never exclusive" : "exclusive if the driver wants");
+}
+
+/* (Re)creates the swapchain for the surface's current size. Returns 1 when the window has no area. stuck: the card itself stands and waits for a picture of the one there is, so nothing is waited for: that one is put aside. */
+static sg_result make_swapchain(sg_view* v, const char* stuck)
 {
     sg_context* ctx = v->ctx;
     VkSurfaceCapabilitiesKHR caps;
@@ -252,8 +288,11 @@ static sg_result recreate_swapchain(sg_view* v)
     }
     if (extent.width == 0 || extent.height == 0) return 1;
 
-    sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
-    vkQueueWaitIdle(ctx->queue);
+    if (!stuck) {
+        sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
+        vkQueueWaitIdle(ctx->queue);
+        bury(v, true);
+    }
 
     if (!v->sc_format) {
         uint32_t n = 0;
@@ -300,8 +339,14 @@ static sg_result recreate_swapchain(sg_view* v)
         mode = mailbox ? VK_PRESENT_MODE_MAILBOX_KHR : immediate ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
     }
     VkSwapchainKHR old = v->swapchain;
+#ifdef _WIN32
+    VkSurfaceFullScreenExclusiveInfoEXT never = { .sType = VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT, .fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT };
+    void* how = ctx->core->no_exclusive ? &never : NULL;
+#else
+    void* how = NULL;
+#endif
     VkSwapchainCreateInfoKHR sci = {
-        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .surface = v->surface,
+        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .pNext = how, .surface = v->surface,
         .minImageCount = count, .imageFormat = v->sc_format, .imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
         .imageExtent = extent, .imageArrayLayers = 1,
         .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
@@ -311,8 +356,16 @@ static sg_result recreate_swapchain(sg_view* v)
     };
     VkSwapchainKHR sc;
     VkResult r = vkCreateSwapchainKHR(ctx->device, &sci, NULL, &sc);
-    destroy_swapchain_objects(v, true);
-    if (old) vkDestroySwapchainKHR(ctx->device, old, NULL);
+    if (stuck && old) {
+        v->old[v->old_count].chain = old;
+        memcpy(v->old[v->old_count].sems, v->present_sems, sizeof v->present_sems);
+        v->old[v->old_count++].value = sg_timeline_last_submitted(ctx) + 8;
+        memset(v->present_sems, 0, sizeof v->present_sems);
+        v->sc_count = 0;
+    } else {
+        destroy_swapchain_objects(v, true);
+        if (old) vkDestroySwapchainKHR(ctx->device, old, NULL);
+    }
     v->swapchain = VK_NULL_HANDLE;
     if (r != VK_SUCCESS) return sg_fail(SG_ERROR, "vkCreateSwapchainKHR failed: %d", (int)r);
     v->swapchain = sc;
@@ -327,7 +380,94 @@ static sg_result recreate_swapchain(sg_view* v)
         SG_VK(vkCreateSemaphore(ctx->device, &si, NULL, &v->present_sems[i]));
     }
     v->needs_recreate = false;
+    say_shown(v, (uint32_t)mode, n, stuck);
     return SG_OK;
+}
+static sg_result recreate_swapchain(sg_view* v) { return make_swapchain(v, NULL); }
+
+/* ---- the picture stands: the driver waits for a picture of the window that Windows doesn't give back (stall.c tells what happened) */
+#define SG_NEXT_PICTURE 1000000000ull      /* so long at a time (nanoseconds) */
+
+bool sg_view_stands(sg_context* ctx, uint64_t done)
+{
+    const sg_view* v = ctx->core->shown;
+    if (!v) return false;
+    for (int i = 0; i < SG_FRAMES_IN_FLIGHT; i++) if (v->frames[i].done == done + 1) return true;
+    return false;
+}
+
+void sg_view_stuck(sg_context* ctx, int seconds, int* step, bool card)
+{
+#ifdef _WIN32
+    sg_view* v = ctx->core->shown;
+    if (!v || !v->hwnd || *step >= 2) return;
+    if (!sg_stall_faked()) {
+        /* (behind another program, minimised or with the screen locked it may take as long as it likes) */
+        HWND h = GetForegroundWindow();
+        DWORD who = 0;
+        if (h) GetWindowThreadProcessId(h, &who);
+        if (!h || who != GetCurrentProcessId() || IsIconic(v->hwnd)) return;
+    }
+    if (card) {
+        /* the card may just have much to do. Only if it stands before a picture's work, and longer than Windows lets any work run (two seconds), it is this */
+        uint64_t done = 0;
+        if (seconds < 3 || vkGetSemaphoreCounterValue(ctx->device, ctx->core->timeline, &done) != VK_SUCCESS || !sg_view_stands(ctx, done)) return;
+    }
+    const int from = card ? 2 : 0;
+    const bool may = !v->recording && !v->acquired && v->swapchain;      /* (a picture that is being drawn already has its place in the old ones) */
+    if (*step == 0 && seconds >= from + 1) {
+        *step = 1;
+        sg_stall_say("new pictures, after %d s without one%s", seconds, may ? "" : " (not possible, one is being drawn)");
+        if (may && v->old_count < SG_MAX_OLD && make_swapchain(v, "for none came") != SG_OK) v->needs_recreate = true;
+    } else if (*step == 1 && seconds >= from + 3) {
+        *step = 2;
+        sg_stall_say("a window, after %d s without a picture", seconds);
+        sg_stall_go_window();
+        if (may && v->swapchain && v->old_count < SG_MAX_OLD && make_swapchain(v, "for the window") != SG_OK) v->needs_recreate = true;
+    }
+#else
+    (void)ctx; (void)seconds; (void)step; (void)card;
+#endif
+}
+
+/* tests: SGPU_STUCK_AT=N, SGPU_STUCK_FOR=S: from the Nth picture on none comes for S seconds */
+static bool none_comes(void)
+{
+#ifdef _WIN32
+    static long long at = -2, nth;
+    static double until;
+    if (at == -2) { const char* e = getenv("SGPU_STUCK_AT"); at = e ? atoll(e) : -1; }
+    if (at < 0) return false;
+    if (until > 0) { if (sg_time_seconds() < until) { Sleep(1000); return true; } return false; }
+    if (++nth < at) return false;
+    const char* e = getenv("SGPU_STUCK_FOR");
+    until = sg_time_seconds() + (e ? atof(e) : 5.0);
+    Sleep(1000);
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* the next picture of the window: as vkAcquireNextImageKHR without an end, but with a way out. VK_ERROR_OUT_OF_DATE_KHR: also when the window has none any more */
+static VkResult next_picture(sg_view* v, VkSemaphore sem)
+{
+    sg_context* ctx = v->ctx;
+    if (!sg_stall_may()) return vkAcquireNextImageKHR(ctx->device, v->swapchain, UINT64_MAX, sem, VK_NULL_HANDLE, &v->image_index);
+    const char* was = sg_stall_in("waiting for a free picture of the window (the driver and Windows)", SG_STALL_WINDOW);
+    VkResult r;
+    int step = 0;
+    sg_stall_hold(true);
+    for (int seconds = 1;; seconds++) {
+        r = none_comes() ? VK_TIMEOUT : vkAcquireNextImageKHR(ctx->device, v->swapchain, SG_NEXT_PICTURE, sem, VK_NULL_HANDLE, &v->image_index);
+        if (r != VK_TIMEOUT && r != VK_NOT_READY) break;
+        sg_view_stuck(ctx, seconds, &step, false);
+        if (!v->swapchain) { r = VK_ERROR_OUT_OF_DATE_KHR; break; }
+    }
+    sg_stall_hold(false);
+    sg_stall_out(was);
+    if (step) sg_stall_say("it helped, a picture came again");
+    return r;
 }
 
 SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width, uint32_t height, sg_view** out)
@@ -380,6 +520,7 @@ SG_API sg_result sg_view_create_hwnd(sg_context* ctx, void* hwnd, uint32_t width
         sg_view_destroy(v);
         return sg_fail(res, "%s", msg);
     }
+    ctx->core->shown = v;
     *out = v;
     return SG_OK;
 }
@@ -436,6 +577,8 @@ SG_API void sg_view_destroy(sg_view* v)
     sg_context* ctx = v->ctx;
     sg_timeline_wait(ctx, sg_timeline_last_submitted(ctx));
     vkQueueWaitIdle(ctx->queue);
+    if (ctx->core->shown == v) ctx->core->shown = NULL;
+    bury(v, true);
     for (int i = 0; i < SG_FRAMES_IN_FLIGHT; i++) {
         sg_buffer_destroy(ctx, &v->ov_buf[i]);
         if (v->frames[i].cmd) sg_cmd_sets_free(ctx, v->frames[i].cmd);
@@ -528,11 +671,12 @@ sg_result sg_view_begin(sg_view* v, VkCommandBuffer* out_cmd)
         }
         for (int attempt = 0; attempt < 2; attempt++) {
             double t0 = sg_time_seconds();
-            VkResult ar = vkAcquireNextImageKHR(ctx->device, v->swapchain, UINT64_MAX, f->acquire, VK_NULL_HANDLE, &v->image_index);
+            VkResult ar = next_picture(v, f->acquire);
             sg_wait_add(sg_time_seconds() - t0);
             if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) {
                 if (ar == VK_SUBOPTIMAL_KHR && !SG_SUBOPTIMAL_IS_FINE) v->needs_recreate = true;
                 v->acquired = true;
+                if (v->old_count) bury(v, false);
                 break;
             }
             if (ar == VK_ERROR_OUT_OF_DATE_KHR) {

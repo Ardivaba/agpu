@@ -381,6 +381,7 @@ static void word_is(const cJSON* o)
     }
     again();
 }
+static void log_page(const char* what) { SYSTEMTIME w; GetLocalTime(&w); printf("[info] %s: %02d:%02d:%02d: %s\n", "sounds", w.wHour, w.wMinute, w.wSecond, what); fflush(stdout); }      /* (what a freeze is held against) */
 static void say(const char* s) { snprintf(H.note, sizeof H.note, "%s", s); H.note_until = now_s() + 5.0; again(); }
 
 /* into the file, on this PC: who said it and when stand in there too */
@@ -885,6 +886,7 @@ static void settle(void)
     if (!H.shown || now.left != x || now.top != y || now.right - now.left != wide || now.bottom - now.top != high) {
         const bool front = GetForegroundWindow() == H.owner || GetForegroundWindow() == H.w;
         SetWindowPos(H.w, NULL, x, y, wide, high, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+        if (!H.shown) log_page("the page is open");
         if (!H.shown && front) SetFocus(H.w);
         H.shown = true;
         again();
@@ -943,7 +945,7 @@ static void shuts(void)
     no_edit();
     sg_game_sound_preview(H.game, UINT32_MAX, 0, 0, 0, 0);
     if (stood) sg_game_set_paused(H.game, 0);
-    if (H.w) { const bool front = GetForegroundWindow() == H.w; ShowWindow(H.w, SW_HIDE); H.shown = false; if (H.owner && front) SetFocus(H.owner); }
+    if (H.w) { const bool front = GetForegroundWindow() == H.w; ShowWindow(H.w, SW_HIDE); if (H.shown) log_page("the page is closed"); H.shown = false; if (H.owner && front) SetFocus(H.owner); }
 }
 /* the page for this player only: alone, or in a game that knows nothing of one for all */
 static void opens_here(void)
