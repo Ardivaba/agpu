@@ -341,7 +341,7 @@ void sr_init(sg_game* game, const char* project_dir, HWND hwnd)
         R.packed = true;
         const bool runs = find_node(node), key = has_key();
         R.may = R.sounds && runs && key;
-        R.lacks = runs == key ? NULL : runs ? "Sound room: no ElevenLabs key found" : "Sound room: Node isn't installed";
+        R.lacks = key && !runs ? "Sound room: Node isn't installed" : NULL;      /* (only for whoever has put a key there: a player who happens to have Node has no use for a word about a key) */
         if (R.sounds) own_sounds();
         return;
     }
