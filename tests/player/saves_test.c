@@ -75,7 +75,7 @@ static int saves_for_ever(void)
 static void killed(const char* dir)
 {
     char me[600], line_[700], p[700];
-    int broke = 0, ahead = 0, rounds = 0; unsigned most = 0;
+    int broke = 0, ahead = 0, rounds = 0; unsigned most = 0; bool seen[4] = { false };
     GetModuleFileNameA(NULL, me, sizeof me);
     snprintf(line_, sizeof line_, "\"%s\" writes", me);
     SetEnvironmentVariableA("SGPU_SAVE_DIR", dir);
@@ -88,7 +88,8 @@ static void killed(const char* dir)
         unsigned at[2] = { 0, 0 };
         for (int k = 0; k < 4; k++) {
             line l; const char* t; snprintf(p, sizeof p, "save%d.txt%s", k & 1, k & 2 ? ".before" : ""); t = text_of(dir, p);
-            if (!strcmp(t, "not there") && !i) continue;       /* (killed before it had saved twice) */
+            if (!strcmp(t, "not there") && !seen[k]) continue;       /* (killed before it had saved twice: on a busy PC more than once. What was there once stays) */
+            seen[k] = true;
             if (!reads(t, &l) || l.word[0] != l.word[2] || l.word[1] != 4294967295u || t[strlen(t) - 1] != '\n') { broke++; printf("     %s: \"%s\"\n", p, t); } else if (k < 2) at[k] = l.word[0];
         }
         if (i && at[1] != at[0] && at[1] + 1 != at[0] && !(at[0] == 1)) ahead++;
@@ -97,7 +98,7 @@ static void killed(const char* dir)
     }
     SetEnvironmentVariableA("SGPU_SAVE_DIR", NULL);
     printf("     killed %d times while saving; up to %u saves a time\n", rounds, 2 * most);
-    is("killed while saving: every slot and the one before it can be read", rounds == 40 && most > 0 && !broke ? "" : "no", "");
+    is("killed while saving: every slot and the one before it can be read", rounds == 40 && most > 0 && seen[0] && seen[1] && seen[2] && seen[3] && !broke ? "" : "no", "");
     is("and they are in the order they were given out", ahead ? "no" : "", "");
 }
 

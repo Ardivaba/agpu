@@ -1098,7 +1098,7 @@ void hd_test(uint32_t frame)
         if (now_s() - since < 3.0) return;      /* (they have only just met: a moment of play first) */
     }
     at = -1;
-    hd_toggle();
+    if (ow_mine(H.game)) hd_toggle();           /* (as the key in main.c) */
 }
 
 static void opens(void)

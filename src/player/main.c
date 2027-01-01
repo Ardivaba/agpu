@@ -1152,7 +1152,6 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KILLFOCUS:
         if (a->game) sg_input_focus_lost(a->game);
-        signals_lost();
         memset(&g_real, 0, sizeof g_real);
         a->debug_keys_down = 0;
         set_lock(a, false);
@@ -1707,7 +1706,6 @@ load:
                 }
                 events_total += n;
             }
-            signals_again(a->game);
             messages(a->game);
             fb_frame();
             dy_frame();
@@ -1907,7 +1905,6 @@ load:
                 }
                 events_total += n;
             }
-            signals_again(a->game);
             messages(a->game);
             fb_frame();
             dy_frame();

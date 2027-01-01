@@ -235,7 +235,8 @@ SG_API void sg_input_mouse_move(sg_game* game, float x, float y);
 SG_API void sg_input_mouse_button(sg_game* game, int32_t button, int32_t down); /* 0 left 1 right 2 middle */
 SG_API void sg_input_mouse_wheel(sg_game* game, float notches);                  /* since the last frame; positive away from the user */
 SG_API void sg_input_mouse_delta(sg_game* game, float dx, float dy);           /* raw relative motion */
-SG_API void sg_input_focus_lost(sg_game* game);                                /* release all keys */
+#define SG_KEY_SAID 239                                                          /* from here on no keyboard has a key: a host says by them how something stands */
+SG_API void sg_input_focus_lost(sg_game* game);                                /* release all keys but those (from SG_KEY_SAID on) */
 
 /* ---------------------------------------------------------------- GPU → CPU events */
 

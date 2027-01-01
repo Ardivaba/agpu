@@ -597,7 +597,9 @@ SG_API void sg_input_set_soft_cursor(sg_game* g, int32_t on) { if (g) g->soft_cu
 SG_API void sg_input_focus_lost(sg_game* g)
 {
     if (!g) return;
-    for (int i = 0; i < 256; i++) g->held[i] = 0;
+    /* (239 and up no keyboard has: by them the program says how something stands, src/player/signals.h. That is as true in another window; let go for
+       one picture alone, a game would take it for a change, and F10's page closed by itself at once) */
+    for (int i = 0; i < SG_KEY_SAID; i++) g->held[i] = 0;
     g->mouse_down = false;
     sg_touch_cancel_all(g);
     sg_web_focus_lost(g);
