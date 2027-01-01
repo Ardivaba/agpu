@@ -186,7 +186,7 @@ async function make({ sound, prompt, seconds, influence, count, loop = false, ha
     const goal = loudness(load(original(s)), loop), busy = newId(); say("busy", { id: busy, family: s.family, count, by });
     try {
         const done = await Promise.allSettled(Array.from({ length: count }, async () => {
-            const x = await buy({ text: prompt, duration_seconds: seconds, prompt_influence: influence });
+            const x = await buy({ text: prompt, duration_seconds: seconds, prompt_influence: influence }, s.name);
             let y = loop ? goingRound(x) : trimmed(x); if (hall > 0) y = trimmed(inHall(gained(y, .5 / peakOf(y)), hall));
             return keep(gained(y, 10 ** ((goal - loudness(y, loop)) / 20)), { sound: s.name, family: s.family, prompt, influence, asked: seconds, loop, hall, by });
         }));
@@ -195,15 +195,23 @@ async function make({ sound, prompt, seconds, influence, count, loop = false, ha
         return good;
     } finally { say("done", { id: busy }); }
 }
-async function buy(body) {
-    const before = credits?.left, alone = !buying++;
+/** one line for every purchase, the failed ones too: when, for which sound, how long, how many credits, what was asked for. So nobody has to guess later where they went */
+function bought(body, sound, cost) {
+    const two = v => String(v).padStart(2, "0"), d = new Date(), s = body.duration_seconds;
+    const line = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}  ${sound}  ${s} s  ${cost}  "${body.text.replace(/\s+/g, " ")}"\n`;
+    try { fs.appendFileSync(path.join(ROOM, "bought.txt"), line); } catch { /* what was paid for counts more than its line */ }
+}
+async function buy(body, sound) {
+    const before = credits?.left, alone = !buying++; let told = false;
     try {
-        const raw = Buffer.from(await (await eleven("/v1/sound-generation?output_format=pcm_48000", { model_id: "eleven_text_to_sound_v3", ...body })).arrayBuffer());
+        const answer = await eleven("/v1/sound-generation?output_format=pcm_48000", { model_id: "eleven_text_to_sound_v3", ...body }), said = Number(answer.headers.get("character-cost"));
+        bought(body, sound, said > 0 ? `${said} credits` : rate ? `about ${Math.ceil(body.duration_seconds * rate)} credits` : `${Math.ceil(body.duration_seconds * 11)} to ${Math.ceil(body.duration_seconds * 40)} credits`); told = true;
+        const raw = Buffer.from(await answer.arrayBuffer());
         const x = new Float32Array((raw.length >> 2) * 2); for (let i = 0; i < x.length; i++) x[i] = raw.readInt16LE(i * 2) / 32768;
         if (peakOf(x) < .001) throw fail(502, "ElevenLabs sent silence");
         if (alone && buying === 1 && before != null) { await askCredits(); const per = (before - credits.left) / body.duration_seconds; if (buying === 1 && per >= 2 && per <= 100) { rate = +per.toFixed(1); write(path.join(ROOM, "rate.json"), { per_second: rate }); say("credits", { ...credits, per_second: rate }); } }
         return x;
-    } finally { buying--; }
+    } catch (e) { if (!told) bought(body, sound, `FAILED (${e.message})`); throw e; } finally { buying--; }
 }
 /** one take out of a long recording: its place in there, the hall, as loud as the sound it is for */
 function taken(rec, x, from, to, id) {
@@ -223,7 +231,7 @@ async function makeRow({ sound, prompt, seconds, influence, count, round = false
     count = Math.round(within(count, 2, 8, 5)); seconds = within(seconds, .2, 5, .8); influence = within(influence, 0, 1, .5); hall = within(hall, 0, 1, settings.hall); round = !!round;
     const long = lengthOf(seconds, count), busy = newId(); say("busy", { id: busy, family: s.family, count, by });
     try {
-        const x = await buy({ text: inOneGo(prompt, count), duration_seconds: long, prompt_influence: influence, ...(round ? { loop: true } : {}) });
+        const x = await buy({ text: inOneGo(prompt, count), duration_seconds: long, prompt_influence: influence, ...(round ? { loop: true } : {}) }, s.name);
         return addLong(x, { sound: s.name, family: s.family, prompt, influence, count, round, hall, by });
     } finally { say("done", { id: busy }); }
 }

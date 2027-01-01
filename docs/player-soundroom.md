@@ -27,6 +27,7 @@ Without the game: `node tools/soundroom/server.mjs <project>`, and open the addr
 | `<project>/sounds-made/` | every sound that was put into the game here, `made.json` (how each was made) and `notes.json`: for git. A tool that writes the project's sounds has to put these over its own (Cinderdeep's `tools/sounds.py` does) |
 | `<project>/sounds-made/variants.json`, `<the sounds' folder>/variants.json` | the sounds with more or fewer variants than the game's list: `{ "ember": { "for": ["ember1", "ember2"], "files": ["sounds/ember1.flac", "sounds/ember_v5.flac"] } }`. The engine reads the second at its start: each sound in `for` plays any of `files`, never the same twice running. The added files lie beside the others and belong into the pack |
 | `<project>/.sgpu/soundroom/` | takes, the long recordings, the conversation, and each replaced sound as it was before: on this computer only |
+| `<project>/.sgpu/soundroom/bought.txt` | one line for every purchase: when, for which sound, how long, how many credits, what was asked for. In a finished game it lies in `made sounds/workshop` beside the feedback |
 | `<project>/soundroom.json` | optional: `hall` (0 to 1, how much echo new sounds get), `sounds` (a `.json` file, `{ family: { says, group } }`: what each sound is in plain words), `style` (a `.css` file of the project, the look of the game's windows) |
 | `~/.config/<the game's name>/elevenlabs.key` | the key; or `ELEVENLABS_API_KEY`, or the macOS Keychain (`elevenlabs-api-key`). The server never gives it to the page |
 
