@@ -365,6 +365,8 @@ typedef struct comp_state {
     const struct comp_rt* sh_own_types;   /* the types it was made from */
     uint32_t      sh_own_count;
     uint32_t      sh_instances, sh_slot, sh_frame_user;
+    bool          sched_picture;     /* this batch is a picture's, not a tick's: only there is anything loosened (two machines
+                                        have to come out of a tick the same, and a rollback runs it again) */
     bool          sched_adds;        /* this batch is a picture's: what only adds to a list doesn't wait (SGPU_SCHED_ADDS=0: it does).
                                         Never in a tick's: what a tick emits keeps its order, the same on every machine */
     bool          sched_rpcs;        /* some type has an [Rpc] */
@@ -2772,7 +2774,7 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
             if (st->sched_adds && !st->sched_rpcs && it->root == st->sh_msg[0]) fl |= SG_SCHED_ADDS;
             if (sched_comp_block(st, it->root)) { out[n++] = (sg_sched_res){ SR_MEM, fl, 0, it->root, it->l1, it->l2 }; continue; }
             bool own_bones = false;
-            const uint32_t table = sched_table(it->root, &own_bones);
+            const uint32_t table = st->sched_picture ? sched_table(it->root, &own_bones) : 0;
             if (table) { out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_TABLE, table, own_bones ? st->sched_type : 0 }; continue; }
             /* engine memory through a raw address: may be any engine buffer, the scene's records included */
             out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, 0, 0 };
@@ -2785,7 +2787,7 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
                    types' GameObjects (resolved to entity sets), any other index all of them */
                 bool own = it->slot_count > 0;
                 /* (the constant SG_NONE, a slot variable's first value, is no record at all) */
-#define NO_RECORD(s) (!(s).root && !(s).field && (s).value == UINT32_MAX)
+#define NO_RECORD(s) (st->sched_picture && !(s).root && !(s).field && (s).value == UINT32_MAX)
                 for (uint32_t s = 0; s < it->slot_count && own; s++) own = NO_RECORD(it->slots[s]) || (it->slots[s].root && it->slots[s].field == st->sh_slot);
                 for (uint32_t s = 0; own && s < it->slot_count; s++) {
                     if (NO_RECORD(it->slots[s])) continue;
@@ -6553,6 +6555,7 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     if (adds < 0) { const char* e = getenv("SGPU_SCHED_ADDS"); adds = !(e && e[0] == '0'); }
     sched_begin(st, cmd);
     st->sched_adds = adds != 0;
+    st->sched_picture = true;
     /* animation as code first: every Animate commits its pose and bones, then the OnUpdates read them */
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_ANIMATE);
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_UPDATE);
@@ -6562,7 +6565,7 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     kernels(st, cmd, COMP_STAGE_FRAME);
     kernels_ex(st, cmd, COMP_STAGE_PRELUDE, PRELUDE_FOR_GRAPHICS);
     sched_end(st);
-    st->sched_adds = false;
+    st->sched_adds = st->sched_picture = false;
     gate_frame(st, cmd);
 }
 
