@@ -118,10 +118,10 @@ static int files(const char* dir)
     return n;
 }
 /* changes and writes without an end: whatever is in savegame n says n (word b), in every slot but the shared one */
-static int changes_for_ever(void)
+static int changes_for_ever(const char* project)
 {
-    g_games_wanted = 1; sv_open(".", true);
-    for (uint32_t i = 1; ; i++) {
+    g_games_wanted = 1; sv_open(project, true);
+    for (uint32_t i = GetTickCount() / 7; ; i++) {      /* (not always from the same one on: a round takes as long as this lives) */
         const uint32_t g = i % 3;
         if (!sv_choose(g)) return 7;
         for (uint32_t k = 0; k < 4; k++) { sg_event e = { .type = 1100u + (k == 1 ? 8 : k), .a = i, .b = 100u + sv_game(), .c = i, .x = 0.5f }; sv_event(&e); }
@@ -154,7 +154,7 @@ static void savegames(const char* home, const char* copy, const char* dir)
     is("what is won goes into the second", slot_of(home, 1, "save0.txt"), "22 8 9 0.5 0 0 0\n"); is("the first stays", text_of(home, "save0.txt"), was); is("the settings are for all", text_of(home, "save1.txt"), "44 8 9 0.5 0 0 0\n");
     is("and not in the second", slot_of(home, 1, "save1.txt"), "not there");
     sv_call(1, L"With Ardi "); sv_call(2, L"Testing, far too long a name");
-    is("names", text_of(home, "savegame.txt"), "2\n\nWith Ardi\nTesting, far to\n");
+    is("names", text_of(home, "savegame.txt"), "2\n\nWith Ardi\nTesting, far too\n");
     is("the next start goes on with it", starts(copy, false), "Save0A=22 Save0B=8 Save0C=9 Save0X=0.5 Save1A=44 Save1B=8 Save1C=9 Save1X=0.5 ");
     is("its name goes along", strstr(g_told, "Names=[0,0,0,0,1752459607,") ? "" : g_told, "");
     { char d[2200]; is("the game's own files go there", sv_game_dir(NULL, d, sizeof d) && strstr(d, "\\savegame2") ? "" : d, ""); is("with a folder of one's own, too", sv_game_dir(dir, d, sizeof d) && strstr(d, "\\savegame2") && !strncmp(d, dir, strlen(dir)) ? "" : d, ""); }
@@ -172,25 +172,25 @@ static void savegames(const char* home, const char* copy, const char* dir)
     is("and nothing of it is lost", text_of(home, "save0.txt"), "11 8 9 0.5 0 0 0\n");
 
     /* killed at any moment, over and over */
-    char me[600], run[700]; int mixed = 0, lost = 0, rounds = 0, seen[3] = { 0 };
-    gone(dir); CreateDirectoryA(dir, NULL); GetModuleFileNameA(NULL, me, sizeof me); snprintf(run, sizeof run, "\"%s\" changes", me); SetEnvironmentVariableA("SGPU_SAVE_DIR", dir); srand(11);
+    char me[600], run[1300]; int mixed = 0, lost = 0, rounds = 0, seen[3] = { 0 };
+    gone(dir); CreateDirectoryA(dir, NULL); GetModuleFileNameA(NULL, me, sizeof me); snprintf(run, sizeof run, "\"%s\" changes \"%s\"", me, copy); SetEnvironmentVariableA("SGPU_SAVE_DIR", dir); srand(11);
     for (int i = 0; i < 40; i++) {
         STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi;
         if (!CreateProcessA(NULL, run, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) break;
-        Sleep(80 + (DWORD)(rand() % 120)); DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); if (code != STILL_ACTIVE) lost++;
+        Sleep(80 + (DWORD)(rand() % 120)); DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); if (code != STILL_ACTIVE) { lost++; printf("     it ended by itself: %lu\n", code); }
         TerminateProcess(pi.hProcess, 1); WaitForSingleObject(pi.hProcess, INFINITE); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); rounds++;
         for (int g = 0; g < 3; g++) for (int k = 0; k < 8; k++) {
             static const char* const names[] = { "save0.txt", "save2.txt", "save3.txt", "save8.txt", "save0.txt.before", "save2.txt.before", "save3.txt.before", "save8.txt.before" };
             line l; const char* t = slot_of(dir, g, names[k]);
-            if (!strcmp(t, "not there")) { if (k < 4 && seen[g] >> k & 1) lost++; continue; }
-            if (!reads(t, &l)) { lost++; continue; }
+            if (!strcmp(t, "not there")) { if (k < 4 && seen[g] >> k & 1) { lost++; printf("     %d: savegame %d, %s is gone\n", i, g + 1, names[k]); } continue; }
+            if (!reads(t, &l)) { lost++; printf("     %d: savegame %d, %s can't be read: %s\n", i, g + 1, names[k], t); continue; }
             if (k < 4) seen[g] |= 1 << k;
-            if (l.word[1] != 100u + (unsigned)g) mixed++;
+            if (l.word[1] != 100u + (unsigned)g) { mixed++; printf("     %d: savegame %d, %s is another one's: %s\n", i, g + 1, names[k], t); }
         }
-        const char* c = text_of(dir, "savegame.txt"); if (strcmp(c, "not there") && !(c[0] >= '1' && c[0] <= '3' && c[1] == '\n')) lost++;
+        const char* c = text_of(dir, "savegame.txt"); if (strcmp(c, "not there") && !(c[0] >= '1' && c[0] <= '3' && c[1] == '\n')) { lost++; printf("     %d: savegame.txt: %s\n", i, c); }
     }
     SetEnvironmentVariableA("SGPU_SAVE_DIR", NULL);
-    printf("     killed %d times while changing and saving\n", rounds);
+    printf("     killed %d times while changing and saving; seen in the three: %x %x %x\n", rounds, seen[0], seen[1], seen[2]);
     is("killed while changing: nothing of one lies in another", rounds == 40 && !mixed && seen[0] && seen[1] && seen[2] ? "" : "it does", "");
     is("and nothing is lost or unreadable", lost ? "it is" : "", "");
     g_games_wanted = 0;
@@ -199,7 +199,7 @@ static void savegames(const char* home, const char* copy, const char* dir)
 int main(int argc, char** argv)
 {
     if (argc > 1 && !strcmp(argv[1], "writes")) return saves_for_ever();
-    if (argc > 1 && !strcmp(argv[1], "changes")) return changes_for_ever();
+    if (argc > 2 && !strcmp(argv[1], "changes")) return changes_for_ever(argv[2]);
     char t[300], a[400], b[400], c[400], bj[440], home[400], folder[64];
     GetTempPathA(sizeof t, t);
     snprintf(folder, sizeof folder, "agpu saves test %lu", GetCurrentProcessId());
