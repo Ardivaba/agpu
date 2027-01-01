@@ -1323,6 +1323,8 @@ static void picture(app* a, float scale, float most, float took)
 static struct { int want; uint32_t wait; bool by_script; } g_savegame = { -1, 0, false };
 static void savegame_event(const sg_event* e)
 {
+    /* (1134: when one could walk, and the hero's first step; y: since the first key. More than a moment there, and the keys went nowhere) */
+    if (e->type == 1134u) { if (e->a) outf(0, "[info] player: the hero's first step, %.1f s after one could walk and %.1f s after the first key\n", (double)e->x, (double)e->y); else outf(0, "[info] player: one can walk now\n"); return; }
     if (e->type == 1133u) { if (e->a < sv_games() && g_savegame.want < 0) { g_savegame.want = (int)e->a; g_savegame.wait = 15; } return; }
     wchar_t name[20];
     uint32_t n = 0;
@@ -1784,7 +1786,7 @@ load:
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1111u) a->quit = true;               /* the game asks to quit */
                     if (t >= 1100u && t <= 1108u && saves) sv_event(&evs[i]);
-                    if (t == 1132u || t == 1133u) savegame_event(&evs[i]);
+                    if (t >= 1132u && t <= 1134u) savegame_event(&evs[i]);
                     if (t == 1113u) sh_event(&evs[i]);
                     dy_event(&evs[i]);
                     if (t == HD_EVENT || t == HD_EVENT + 1) hd_event(&evs[i]);
@@ -1979,7 +1981,7 @@ load:
             while (sg_game_poll_events(a->game, evs, 256, &n) == SG_OK && n) {
                 for (uint32_t i = 0; i < n; i++) {
                     if (evs[i].type >= 1100u && evs[i].type <= 1108u) sv_event(&evs[i]);
-                    else if (evs[i].type == 1132u || evs[i].type == 1133u) savegame_event(&evs[i]);
+                    else if (evs[i].type >= 1132u && evs[i].type <= 1134u) savegame_event(&evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1119u) {
