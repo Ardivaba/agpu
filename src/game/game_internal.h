@@ -186,6 +186,7 @@ struct sg_game {
     double           time;
     double           frame_dt;     /* wall time since the last rendered frame */
     float            load_done, load_total;   /* a progressive first load: programs created / all (0, 0: none running) */
+    float            render_scale; /* sg_game_set_render_scale: 0 = all of the view's points */
     double           time_scale;   /* how fast game time runs against the wall clock (1; 0 holds it still while frames go on) */
     double           edit_epoch;   /* sg_game_external_binds in edit mode: iTime is wall time since then */
     uint64_t         frame;

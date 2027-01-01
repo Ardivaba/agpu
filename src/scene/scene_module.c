@@ -22,6 +22,7 @@
 /* NEEDS-CORE (see header) */
 void sg_game_render_size(sg_game* g, uint32_t* w, uint32_t* h);
 int  sg_game_is_editing(sg_game* g);
+float sg_game_render_scale(sg_game* g);
 
 #define SCENE_BINDING_BASE SG_BINDING_SCENE   /* 16 */
 
@@ -228,6 +229,7 @@ static void scene_module_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     sg_scene_interp_set_alpha(m->scene, editing ? -1.0f : sg_game_tick_alpha(game));
     sg_game_stats st = { .size = sizeof st };
     sg_game_get_stats(game, &st);
+    sg_scene_set_render_scale(m->scene, editing ? 1.0f : sg_game_render_scale(game));
     sg_result r = sg_scene_render(m->scene, cmd, w, h, (float)st.time);
     if (r) sg_log(sg_game_context(game), SG_LOG_ERROR, "scene render: %s", sg_last_error());
     if (!r && m->camera_requested) {

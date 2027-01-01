@@ -196,6 +196,10 @@ SG_API void      sg_game_set_paused(sg_game* game, int32_t paused);
    the share of the window's pixels each side): the host renders its view at that size and lets the compositor scale it
    up (the Android, iOS and web hosts; project.json "sgpu.mobile.renderScale" is the starting value). */
 SG_API void      sg_game_set_time_scale(sg_game* game, double scale);
+/* The scene is drawn with this share of the view's width and height (0.25 .. 1, 1 = all of it) and stretched; the screen UI over it stays sharp. For slower cards. The desktop player
+   does it for a user event of type 1131 (x = the scale, y = the most pictures a second, 0 = as many as the screen shows, below 0 = as many as the card can: to measure it, z = what it found, in ms, for the log). SGPU_RENDER_SCALE says it outright (tests). Display only: nothing
+   the rules compute depends on it. */
+SG_API void      sg_game_set_render_scale(sg_game* game, float scale);
 SG_API void      sg_game_set_playing(sg_game* game, int32_t playing); /* editor: 0 = edit mode (iEditor=1) */
 SG_API sg_result sg_game_step(sg_game* game, uint32_t ticks);       /* advance N fixed ticks while paused */
 

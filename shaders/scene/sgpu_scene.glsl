@@ -387,7 +387,7 @@ layout(std430, set = 0, binding = SG_SCENE_BINDING_SKIN) readonly buffer SgScene
     float sg_skin_now;   /* the animation clock of the last render (what the clip sampler uses) */
     uint  sg_skin_pad0, sg_skin_pad1, sg_skin_pad2;
     /* the ray scene (scene README "Ray tracing"; components/sgpu_raytrace.glsl): written after each TLAS build */
-    uvec2 sg_ray_tlas;       /* top-level acceleration structure (accelerationStructureEXT(sg_ray_tlas)) */
+    uvec2 sg_ray_tlas;       /* the top-level acceleration structure's address */
     uvec2 sg_ray_meshes;     /* SgRayMesh per mesh id */
     uvec2 sg_ray_geoms;      /* SgRayGeom per BLAS geometry */
     uint  sg_ray_flags;      /* 1 = the TLAS is built (0: no ray tracing; traces miss) */

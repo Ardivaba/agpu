@@ -1,3 +1,5 @@
+//@ray
+/* (what stands between that mark and the one at the end isn't taken for a use of ray tracing: comp_codegen.c, uses_rays) */
 /*
  * sgpu_raytrace.glsl — the scene's ray scene for GPU components (src/scene/README.md "Ray tracing", GPU# Scene.Trace).
  * Included by every generated component program after sgpu_draw.glsl. Real only when the program is compiled with
@@ -196,3 +198,4 @@ SgSceneSurface sgSceneHitSurface(SgSceneHit h) { return SgSceneSurface(vec2(0.0)
 #endif
 
 #endif /* SGPU_RAYTRACE_GLSL */
+//@ray-end

@@ -304,6 +304,7 @@ typedef struct scene_rt {
     const void* key;
     bool        used, valid, rendered;
     sg_image    color, hdr, depth, linear_depth, ids;
+    sg_image    full;                 /* a render scale below 1: the finished picture at the size of the view (ensure_full) */
     sg_image    bloom_down[SCENE_BLOOM_LEVELS]; /* upsample replaces each level in-place */
     uint32_t    bloom_levels;            /* allocated lazily, main views only */
     sg_image    vids, vdepth;             /* direct views: scratch ids + mask depth (created on first use) */
@@ -492,6 +493,7 @@ struct sg_scene {
 
     uint32_t       selection[8];
     uint32_t       overlays;
+    float          render_scale;      /* sg_scene_set_render_scale; 0 = 1 */
     uint32_t       geometry_debug;
     bool           runtime_overlay_text; /* standalone text visibility, independent of the editor overlay mask */
     sg_scene_line* lines; uint32_t line_count; bool lines_dirty;

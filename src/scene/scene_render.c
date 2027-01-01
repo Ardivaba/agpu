@@ -368,7 +368,7 @@ static void rt_destroy_images(sg_scene* s, scene_rt* rt, bool deferred)
 {
     scene_vg_release_view(s, rt);
     rt_destroy_bloom(s, rt, deferred);
-    sg_image* imgs[] = { &rt->color, &rt->hdr, &rt->depth, &rt->linear_depth, &rt->ids, &rt->vids, &rt->vdepth,
+    sg_image* imgs[] = { &rt->color, &rt->full, &rt->hdr, &rt->depth, &rt->linear_depth, &rt->ids, &rt->vids, &rt->vdepth,
                          &rt->gnormal, &rt->galbedo, &rt->gvelocity, &rt->prev_hdr, &rt->prev_depth, &rt->taa };
     for (size_t i = 0; i < sizeof imgs / sizeof imgs[0]; i++) {
         if (deferred) scene_retire_image(s, imgs[i]);
@@ -497,6 +497,27 @@ static sg_result ensure_targets(sg_scene* s, scene_rt* rt, uint32_t w, uint32_t 
     rt->targets = (sg_scene_targets){ &rt->color, &rt->hdr, &rt->depth, &rt->linear_depth, &rt->ids, w, h,
                                       gb ? &rt->gnormal : NULL, gb ? &rt->galbedo : NULL, gb ? &rt->gvelocity : NULL };
     return SG_OK;
+}
+
+/* A render scale: the finished picture (tonemapped, sRGB-encoded) stretched to the size of the view, for the screen UI to be drawn over at full sharpness. NULL: no memory for it. */
+static sg_image* stretch(sg_scene* s, scene_rt* rt, VkCommandBuffer cmd, uint32_t w, uint32_t h)
+{
+    if (rt->full.image && (rt->full.width != w || rt->full.height != h)) scene_retire_image(s, &rt->full);
+    if (!rt->full.image) {
+        sg_image_desc d = { .width = w, .height = h, .depth = 1, .mips = 1, .layers = 1, .format = FMT_LDR,
+                            .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, .view_type = VK_IMAGE_VIEW_TYPE_2D };
+        if (sg_image_create(s->ctx, &d, &rt->full) != SG_OK) return NULL;
+    }
+    uint32_t profile = sg_game_profile_begin(s->profile_game, cmd, "scene.stretch");
+    sg_cmd_image_barrier(cmd, &rt->color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    sg_cmd_image_barrier(cmd, &rt->full, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageBlit b = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .srcOffsets = { { 0, 0, 0 }, { (int32_t)rt->width, (int32_t)rt->height, 1 } },
+                      .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstOffsets = { { 0, 0, 0 }, { (int32_t)w, (int32_t)h, 1 } } };
+    vkCmdBlitImage(cmd, rt->color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rt->full.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
+    sg_cmd_image_barrier(cmd, &rt->color, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    sg_cmd_image_barrier(cmd, &rt->full, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    sg_game_profile_end(s->profile_game, cmd, profile);
+    return &rt->full;
 }
 
 /* Bloom is opt-in. A disabled view owns no bloom images; pipelines are created on first use and shared by views.
@@ -1909,13 +1930,19 @@ static sg_result scene_render_inner(sg_scene* s, VkCommandBuffer cmd, const sg_s
     sg_cmd_image_barrier(cmd, &rt->linear_depth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     sg_game_profile_end(s->profile_game, cmd, profile);
     /* render hooks: drawing over the finished image (screen UI) */
-    hook_info.color = &rt->color;
+    sg_image* shown = &rt->color;
+    if (rp->full_width > w || rp->full_height > h) {
+        sg_image* full = stretch(s, rt, cmd, rp->full_width, rp->full_height);
+        if (full) { shown = full; hook_info.width = full->width; hook_info.height = full->height; }
+    } else if (rt->full.image) scene_retire_image(s, &rt->full);
+    rt->targets.color = shown;
+    hook_info.color = shown;
     hook_info.overlays = rp->overlays;
     for (uint32_t i = 0; i < s->hook_count; i++)
         if (s->hooks[i].final) {
             global_barrier(cmd);
             s->hooks[i].final(s->hooks[i].user, cmd, &hook_info);
-            sg_cmd_image_barrier(cmd, &rt->color, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            sg_cmd_image_barrier(cmd, shown, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
 
     /* 6. async pick */
@@ -1996,8 +2023,15 @@ sg_result sg_scene_render(sg_scene* s, VkCommandBuffer cmd, uint32_t w, uint32_t
     if (!s) return sg_fail(SG_ERROR_INVALID_ARG, "null scene");
     uint32_t overlays = s->overlays | (s->runtime_overlay_text ? SG_SCENE_OVERLAY_EDITOR : 0u);
     sg_scene_render_params p = { .key = NULL, .width = w, .height = h, .overlays = overlays, .time = time };
+    if (s->render_scale > 0 && s->render_scale < 1) {
+        p.full_width = w; p.full_height = h;
+        p.width = (uint32_t)((float)w * s->render_scale + 0.5f); p.height = (uint32_t)((float)h * s->render_scale + 0.5f);
+        if (p.width < 16) p.width = w < 16 ? w : 16;
+        if (p.height < 16) p.height = h < 16 ? h : 16;
+    }
     return sg_scene_render_ex(s, cmd, &p);
 }
+void sg_scene_set_render_scale(sg_scene* s, float scale) { if (s) s->render_scale = scale >= 1 || !(scale > 0) ? 0 : scale < 0.25f ? 0.25f : scale; }
 
 /* ------------------------------------------------------------------ render hooks */
 

@@ -244,12 +244,15 @@ function play(label, scene, env, args = []) {
   return { result: JSON.parse(result[1]), text };
 }
 const gsc = process.env.SGPU_GSC || path.join(BUILD, "gsharp", "gsc" + exe);
+let rays = false;   // this PC's card traces rays: the pack is made and checked for cards that don't, as well
 scenes.forEach((scene, i) => {
   step("compile", 0.35 + 0.35 * (i / scenes.length), `compiling the game's code and shaders${scene ? `: scene ${scene}` : ""}`);
   // SGPU_AUTOTUNE_FINISH: every plain-or-optimised decision is finished here, so players never compile both
   // SGPU_DATA_DIR=0: this step fills the bundle's own cache (a player of the .app never writes into it: it keeps what a
   // run makes in ~/Library/Application Support/<bundle id>, sgpu.h sg_set_file_system)
-  play("compiling with the packaged player", scene, { SGPU_GSC: gsc, SGPU_AUTOTUNE_FINISH: "1", SGPU_DATA_DIR: "0" }, ["--tools", TOOLCHAIN]);
+  const made = play("compiling with the packaged player", scene, { SGPU_GSC: gsc, SGPU_AUTOTUNE_FINISH: "1", SGPU_DATA_DIR: "0" }, ["--tools", TOOLCHAIN]);
+  // a program that traces rays is another one on a card without ray tracing, and a player can't compile it: once more as such a card (only those few are new)
+  if (/device: .*, ray query/.test(made.text)) { rays = true; play("compiling for cards without ray tracing", scene, { SGPU_GSC: gsc, SGPU_AUTOTUNE_FINISH: "1", SGPU_DATA_DIR: "0", SGPU_RAY_QUERY: "0" }, ["--tools", TOOLCHAIN]); }
 });
 // what the compile leaves behind that a player has no use for
 const CACHE = path.join(GAME, ".sgpu", "cache");
@@ -275,18 +278,18 @@ if (!flag("--no-verify")) {
   const listing = () => PLATFORM === "macos"
     ? walk(ROOT).sort().map((f) => `${f} ${stamp(path.join(ROOT, f))}`).join("\n")
     : (fs.existsSync(CACHE) ? walk(CACHE).filter((f) => !/pipelines\.bin$|(^|\/)autotune/.test(f)).sort().join("\n") : "");
-  scenes.forEach((scene, i) => {
-    step("verify", 0.75 + 0.2 * (i / scenes.length), `checking the package without compilers${scene ? `: scene ${scene}` : ""}`);
+  scenes.flatMap((scene) => (rays ? [[scene, {}], [scene, { SGPU_RAY_QUERY: "0" }]] : [[scene, {}]])).forEach(([scene, card], i, all) => {
+    step("verify", 0.75 + 0.2 * (i / all.length), `checking the package without compilers${card.SGPU_RAY_QUERY ? ", as on a card without ray tracing" : ""}${scene ? `: scene ${scene}` : ""}`);
     const before = listing();
     const t0 = Date.now();
     const cmd = PLATFORM === "windows" ? null : LAUNCHER;
     // through the launcher where there is one (macOS), as a player starts it
     const r = cmd
-      ? run(cmd, ["--headless", "--frames", FRAMES, "--width", "640", "--height", "360", "--baked", ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0", SGPU_PHYSICS_SHADER_DIR: "", SGPU_VULKAN_LIB: "", SGPU_DATA_DIR: verifyData }, cwd: os.tmpdir() })
-      : run(playerOut, [GAME, "--headless", "--frames", FRAMES, ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0" }, cwd: os.tmpdir() });
+      ? run(cmd, ["--headless", "--frames", FRAMES, "--width", "640", "--height", "360", "--baked", ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0", ...card, SGPU_PHYSICS_SHADER_DIR: "", SGPU_VULKAN_LIB: "", SGPU_DATA_DIR: verifyData }, cwd: os.tmpdir() })
+      : run(playerOut, [GAME, "--headless", "--frames", FRAMES, ...(scene ? ["--scene", scene] : [])], { env: { ...process.env, SGPU_TOOL_DIR: "", SGPU_GSC: "", SGPU_SHARED_CACHE: "0", ...card }, cwd: os.tmpdir() });
     const text = `${r.stdout || ""}\n${r.stderr || ""}`;
     const result = /SGPU_RESULT (\{.*\})/.exec(text), errors = errorsOf(text);
-    if (r.status !== 0 || !result || errors.length) fail(`the packaged game does not run by itself${scene ? ` (scene ${scene})` : ""} (exit ${r.status}):\n${(errors.length ? errors.join("\n") : text.slice(-3000)).trim()}`);
+    if (r.status !== 0 || !result || errors.length) fail(`the packaged game does not run by itself${card.SGPU_RAY_QUERY ? " on a card without ray tracing" : ""}${scene ? ` (scene ${scene})` : ""} (exit ${r.status}):\n${(errors.length ? errors.join("\n") : text.slice(-3000)).trim()}`);
     const after = listing();
     if (after !== before) { const was = new Set(before.split("\n")); fail(`the packaged game ${PLATFORM === "macos" ? "wrote into its bundle" : "compiled something"} when it ran without compilers${scene ? ` (scene ${scene})` : ""}: ${after.split("\n").filter((f) => !was.has(f)).slice(0, 8).join(", ")}`); }
     const made = fs.existsSync(verifyData) ? walk(verifyData).filter((f) => /\.spv$|\.glsl$|\.dylib$/.test(f)) : [];

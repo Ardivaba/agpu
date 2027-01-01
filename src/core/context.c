@@ -646,6 +646,12 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     VkPhysicalDeviceRayQueryFeaturesKHR rq_features = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
     const char* rq_env = getenv("SGPU_RAY_QUERY");
     bool rq_wanted = !(rq_env && rq_env[0] == '0');
+    /* NVIDIA's driver offers ray queries on cards without the hardware for it, too (GTX 10 and 16), and works them out in ordinary programs there: just the slowest cards would get the dearest light. All
+       that have it are called RTX. SGPU_RAY_QUERY=1: all the same */
+    if (rq_wanted && !(rq_env && rq_env[0] == '1') && ctx->props.vendorID == 0x10DE && strstr(ctx->props.deviceName, "GeForce") && !strstr(ctx->props.deviceName, "RTX")) {
+        rq_wanted = false;
+        sg_log(ctx, SG_LOG_INFO, "device: %s has no hardware for ray tracing: it stays off", ctx->props.deviceName);
+    }
     core->ray_query = false;
     if (rq_wanted && has_extension(exts, n, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
         has_extension(exts, n, VK_KHR_RAY_QUERY_EXTENSION_NAME) &&

@@ -1290,6 +1290,25 @@ static void whole_screen(app* a, bool on, bool keep)
     if (keep) sv_write(L"window.txt", on ? "whole screen\n" : "window\n", on ? 13 : 7);
 }
 
+/* the player's settings for a slower card (event 1131): how much of the window's width and height the scene is drawn with, and how many pictures a second at most (0: as many as the screen shows;
+   below 0: as many as the card can, for the moment in which the game measures it. A card that waits for the screen clocks down, and its times say nothing then).
+   The game says it at its start and whenever it changes; the same once more does nothing. */
+static int g_vsync;      /* --vsync */
+static void picture(app* a, float scale, float most, float took)
+{
+    static float was_scale = 1, was_most = 0, was_took = 0;
+    if (took > 0 && took != was_took) { was_took = took; outf(0, "[info] picture: measured, the card takes %.2f ms for one\n", took); }
+    if (!(scale > 0) || scale > 1) scale = 1;
+    most = most < 0 ? -1 : most >= 1 && most <= 1000 ? most : 0;
+    if (scale != was_scale) { was_scale = scale; sg_game_set_render_scale(a->game, scale); outf(0, "[info] picture: the scene is drawn with %.0f %% of the window's width and height\n", scale * 100.0); }
+    if (most != was_most && (most < 0 || was_most < 0)) {
+        sg_view_set_vsync(a->view, most < 0 ? 0 : g_vsync);
+        if (most < 0) outf(0, "[info] picture: as many a second as the card can, to measure it\n");
+    }
+    if (most != was_most && most < 0) { was_most = most; sg_view_set_frame_rate(a->view, 0); }
+    if (most != was_most) { was_most = most; sg_view_set_frame_rate(a->view, most); if (most > 0) outf(0, "[info] picture: %.0f a second at most\n", most); else outf(0, "[info] picture: as many a second as the screen shows\n"); }
+}
+
 /* The picture stands: the driver waits for a picture of the window, and Windows doesn't give one back (sg_stuck_set, src/core/view.c). After three seconds a window, and the setting stays there until somebody changes it. */
 static unsigned long long g_stood_before;       /* GetTickCount64 when the program before this one started it for that, 0: it didn't */
 static void stuck_window(void* user)
@@ -1705,6 +1724,7 @@ load:
                     if (t == HD_EVENT || t == HD_EVENT + 1) hd_event(&evs[i]);
                     if (t == 1117u) bd_event(&evs[i], a->view, o->width, view_h);
                     if (t == 1118u) cu_event(&evs[i]);
+                    if (t == 1131u) picture(a, evs[i].x, 0, 0);
                     if (t >= FB_EVENT_FIRST && t <= FB_EVENT_LAST) fb_event(&evs[i], a->view, o->width, view_h);
                 }
                 events_total += n;
@@ -1777,7 +1797,8 @@ load:
         sr_init(a->game, o->project, a->hwnd);
         hd_init(a->game, o->project, a->hwnd);
         ow_init(a->game, o->project, false);
-        sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
+        g_vsync = o->vsync ? 1 : 0;
+        sg_view_set_vsync(a->view, g_vsync);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
         QueryPerformanceFrequency(&freq);
@@ -1904,6 +1925,7 @@ load:
                     else if (evs[i].type == 1118u) cu_event(&evs[i]);
                     else if (dy_event(&evs[i])) continue;
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
+                    else if (evs[i].type == 1131u) picture(a, evs[i].x, evs[i].y, evs[i].z);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }
                 events_total += n;

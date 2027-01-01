@@ -90,6 +90,8 @@ typedef struct sg_scene_targets {
    Recreates targets when the size changes (waits for the device idle first). Afterwards color, hdr, depth and
    linear_depth are in SHADER_READ_ONLY_OPTIMAL and ids in GENERAL. `time` (seconds) is passed to shaders. */
 sg_result sg_scene_render(sg_scene* scene, VkCommandBuffer cmd, uint32_t width, uint32_t height, float time);
+/* the share of its width and height the game's own picture (key NULL) is drawn with, 0.25 .. 1: a slower card. The screen UI stays sharp: it is drawn over the stretched picture */
+void      sg_scene_set_render_scale(sg_scene* scene, float scale);
 /* Weak owning game for optional named GPU timestamps; standalone scene renderers leave this unset. */
 void sg_scene_set_profile_game(sg_scene* scene, sg_game* game);
 const sg_scene_targets* sg_scene_get_targets(sg_scene* scene);
@@ -99,6 +101,7 @@ const sg_scene_targets* sg_scene_get_targets(sg_scene* scene);
 typedef struct sg_scene_render_params {
     const void*  key;          /* target set (e.g. the sg_view*), NULL = default */
     uint32_t     width, height;
+    uint32_t     full_width, full_height;  /* larger than width x height: the finished picture is stretched to this, and what comes after it (screen UI) is drawn at that size; 0 = the same */
     const float* view16;       /* NULL = camera priority chain (editor override > sg_camera > scene file) */
     const float* proj16;
     uint32_t     overlays;     /* SG_SCENE_OVERLAY_* for this render */

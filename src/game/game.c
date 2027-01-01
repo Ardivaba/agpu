@@ -313,6 +313,13 @@ SG_API const char* sg_game_diagnostics(sg_game* g)
 SG_API void sg_game_set_paused(sg_game* g, int32_t paused) { if (g) g->paused = paused != 0; }
 void sg_game_set_load_progress(sg_game* g, uint32_t done, uint32_t total) { if (g) { g->load_done = (float)done; g->load_total = (float)total; } }
 SG_API void sg_game_set_time_scale(sg_game* g, double scale) { if (g) g->time_scale = scale >= 0 && scale <= 8 ? scale : 1.0; }
+SG_API void sg_game_set_render_scale(sg_game* g, float scale) { if (g) g->render_scale = scale >= 0.25f && scale < 1 ? scale : scale > 0 && scale < 0.25f ? 0.25f : 0; }
+float sg_game_render_scale(sg_game* g)
+{
+    static float said = -1;
+    if (said < 0) { const char* e = getenv("SGPU_RENDER_SCALE"); said = e ? (float)atof(e) : 0; if (!(said > 0) || said > 1) said = 0; }
+    return said > 0 ? said : g && g->render_scale > 0 ? g->render_scale : 1.0f;
+}
 SG_API void sg_game_set_playing(sg_game* g, int32_t playing) { if (g) g->playing = playing != 0; }
 
 SG_API sg_result sg_game_step(sg_game* g, uint32_t ticks)

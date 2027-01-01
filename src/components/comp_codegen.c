@@ -172,6 +172,8 @@ typedef struct prune_set {
     uint32_t* hash; uint32_t hash_cap;   /* (kind, name) -> region index + 1: items by name, shared blocks by type */
 } prune_set;
 
+/* what makes a program one that may trace (prefix_x, comp_prune_shared) */
+#define RAY_LINES "#extension GL_EXT_ray_query : require\n#define SG_RAY_QUERY 1   /* the ray scene (components/sgpu_raytrace.glsl) */\n"
 static bool ident_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
 
 static uint32_t name_hash(const char* s, size_t len) { return (uint32_t)sg_hash64(s, len, 1469598103934665603ull); }
@@ -282,10 +284,44 @@ static bool index_items(prune_set* ps)
 
 static char* prune_shared(char* source);
 /* ray queries need GLSL 460 (GL_EXT_ray_query): only programs of projects that trace, on devices that can */
+/* Does the program trace, or ask whether one can? Everything the ray library itself has to say stands between //@ray and //@ray-end and isn't looked at; any other mention counts, one in a comment too (then it only is
+   compiled as if it did). */
+static bool uses_rays(const char* source)
+{
+    const bool sounds = strstr(source, "#define SG_SOUND_OCCLUSION") != NULL;      /* (a sound with a place looks for what hides it then) */
+    static const char* const names[] = { "sgSceneRayTracing", "sgSceneTrace", "sgSceneOccluded", "sgSceneHitSurface", "_sgRayTraceI", "rayQuery", "accelerationStructureEXT", "SG_RAY_",
+                                         "sgSoundPathSbox_", "sgSoundAtSbox", "sgSoundLoopSbox", "sgSoundVoiceSbox", "sgSoundFollowSbox" };
+    const size_t count = sizeof names / sizeof names[0] - (sounds ? 0 : 5);
+    for (const char* p = source; *p; ) {
+        if (strncmp(p, "//@ray\n", 7) == 0 || strncmp(p, "//@ray ", 7) == 0 || strncmp(p, "//@ray\r", 7) == 0) {
+            const char* end = strstr(p, "//@ray-end");
+            if (!end) return true;
+            p = end + 10;
+            continue;
+        }
+        if (!ident_char(*p)) { p++; continue; }
+        for (size_t i = 0; i < count; i++) if (strncmp(p, names[i], strlen(names[i])) == 0) return true;
+        while (ident_char(*p)) p++;
+    }
+    return false;
+}
+
 char* comp_prune_shared(char* source)
 {
     source = prune_shared(source);
-    if (g_cg_ray && source && strncmp(source, "#version 450\n", 13) == 0) source[10] = '6';
+    if (!g_cg_ray || !source) return source;
+    /* Only a program that traces is compiled for it. The line stood in every one, and a shipped game has each program under the text it was compiled from: on a card without ray tracing not one of them was found, and it
+       couldn't start (found by reading, 1 January 2027; the packager compiles and checks both kinds now) */
+    char* lines = strstr(source, RAY_LINES);
+    if (lines) {
+        const size_t len = sizeof RAY_LINES - 1;
+        char* rest = lines + len;
+        *lines = 0;
+        const bool rays = uses_rays(source) || uses_rays(rest);
+        *lines = RAY_LINES[0];
+        if (!rays) { memmove(lines, rest, strlen(rest) + 1); return source; }
+    }
+    if (strncmp(source, "#version 450\n", 13) == 0) source[10] = '6';
     return source;
 }
 
@@ -396,7 +432,7 @@ static char* prefix_x(comp_file* const* types, uint32_t count, uint32_t self, in
     sg_str* C = (part & PREFIX_COMMON) ? &s : &junk;
     sg_str* SF = (part & PREFIX_SELF) ? &s : &junk;
     if (render) sg_str_append(C, "#define SG_COMP_RENDER_PROGRAM 1   /* graphics: message sends are no-ops */\n");
-    if (g_cg_ray) sg_str_append(C, "#extension GL_EXT_ray_query : require\n#define SG_RAY_QUERY 1   /* the ray scene (components/sgpu_raytrace.glsl) */\n");
+    if (g_cg_ray) sg_str_append(C, RAY_LINES);
     if (g_cg_gsx_deferred) sg_str_append(C, "#define SG_GSX_DEFERRED 1   /* sgGsxMount leaves the tree to the UI module's passes */\n");
     if (g_cg_gbuffer) sg_str_append(C, "#define SG_COMP_GBUFFER 1   /* the scene's G-buffer mode: mesh / traced draws write it */\n");
     if (mode == COMP_PROG_KERNEL_VIEW) sg_str_append(C, "#define SG_COMP_AFTER_OPAQUE 1   /* an AfterOpaque kernel */\n");

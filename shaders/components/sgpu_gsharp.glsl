@@ -78,8 +78,10 @@ vec3 sgTransformNormalToLocal(SgTransform t, vec3 n) { return sgRotate(sgRotatio
 /* ---------------------------------------------------------------- rays and intersections */
 
 struct SgRay { vec3 position; vec3 forward; };
+//@ray
 /* GPU# Scene.Trace(Ray, maxDistance): the ray scene (sgpu_raytrace.glsl) */
 SgSceneHit sgSceneTraceRay(SgRay r, float maxDistance) { return sgSceneTrace(r.position, r.forward, maxDistance); }
+//@ray-end
 
 /* Ray (o, d: unit) against a sphere: hit when the line meets it in front of o (or o is inside); near < 0 inside. */
 struct SgSphereHit { bool hit; float near; float far; vec3 point; vec3 normal; };
@@ -240,6 +242,7 @@ bool sgSoundAudible_(vec3 l, float range) { return range <= 0.0 || dot(l, l) < r
 
    And the six tell the room: what they met, and how far off, goes to the audio as they are traced (sgSoundRoom): it
    makes the reverb of them. 0 and nothing sent where the project does not trace or has "sgpu.audio.occlusion": false. */
+//@ray
 void sgSoundPathSbox_(vec3 p, float range)
 {
     sg_sound_hidden = 0.0;
@@ -329,6 +332,7 @@ void sgSoundFollowSbox(int slot, vec3 p, float range, float volume)
     sg_sound_hidden = 0.0;
     sg_sound_bounce = 0.0;
 }
+//@ray-end
 void sgSoundVoice2D(int slot, int id, float volume, float pitch) { sgSoundInSlot(slot, id, vec3(0.0), volume, pitch, 0.0, true); }
 #endif
 
