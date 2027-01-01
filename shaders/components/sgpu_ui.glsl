@@ -251,6 +251,11 @@ layout(set = 0, binding = SG_UI_BINDING, std430) buffer SgUiBuffer { uint sg_ui[
 #define SG_UI_CTX_WORDS 256u
 #define SG_UI_KBD_OWNER 33u     /* the context key that has the keyboard (arrows, Tab, Enter, Escape) */
 #define SG_UI_KBD_FRAME 34u     /* the frame its owner last ran */
+#define SG_UI_BLOCKS    40u   /* blocks of records reserved this frame (atomic) */
+#define SG_UI_KBD_CLAIM 41u   /* who asks for the keyboard this frame (atomicMax; ui_order.comp decides) */
+#define SG_UI_OFF_BLOCK 42u   /* the blocks: 3 words each (whose, first record, how many) */
+#define SG_UI_OFF_ORDER 43u   /* the records in the order they are drawn: the screen's, then the world's */
+#define SG_UI_BLOCKCAP  44u   /* 45, 46: how many records the two orders have */
 #define SG_UI_SCREEN_HOT 32u   /* the frame screen UI was last under the pointer (not rewritten by the header) */
 
 /* record kinds (ui.frag) */
@@ -417,6 +422,9 @@ struct SgUiState {
     float lg[8];
 };
 SgUiState _sgUi;
+/* where this program's type stands in the order of execution (comp_codegen.c emit_load): what a later one draws lies
+   over what an earlier one drew, whichever ran first on the card */
+uint _sgUiRank = 0u;
 
 /* A UI in parts (GPU#: a big OnUpdate whose last calls draw whole screens is split by the compiler into the event and
    one [Kernel(Stage = Frame)] program per screen, so no one GPU program is huge: some drivers take minutes on a 200 KB
@@ -727,6 +735,16 @@ void sgUiFlush_()
     _sgUi.rNext = _sgUi.rEnd = 0u;
     _sgUi.kNext = _sgUi.kEnd = 0u;
 }
+/* notes that `count` records from `first` on are this program's (ui_order.comp puts them in their place) */
+void sgUiBlockOf_(bool world, uint rank, uint first, uint count)
+{
+    uint b = atomicAdd(sg_ui[SG_UI_BLOCKS], 1u);
+    if (b >= sg_ui[SG_UI_BLOCKCAP]) { atomicAdd(sg_ui[SG_UI_DROPPED], 1u); return; }
+    uint at = sg_ui[SG_UI_OFF_BLOCK] + b * 3u;
+    sg_ui[at] = (rank & 0x7FFFFFFFu) | (world ? 0x80000000u : 0u);
+    sg_ui[at + 1u] = first;
+    sg_ui[at + 2u] = count;
+}
 /* n consecutive records (in drawing order), or 0xFFFFFFFF when the list is full */
 uint sgUiAlloc_(uint n)
 {
@@ -736,6 +754,7 @@ uint sgUiAlloc_(uint n)
         for (uint i = _sgUi.rNext; i < min(_sgUi.rEnd, cap); i++) sg_ui[base + i * 16u + 10u] = 0u;
         uint want = max(n, 32u);
         uint first = atomicAdd(sg_ui[world ? SG_UI_WDRAW : SG_UI_SDRAW], 6u * want) / 6u;
+        sgUiBlockOf_(world, _sgUiRank, first, want);
         _sgUi.rNext = first;
         _sgUi.rEnd = first + want;
     }
@@ -786,8 +805,11 @@ void sgUiEnd()
     if (_sgUi.panel == 0u && _sgUi.focusSeq > 0u) {
         uint owner = sg_ui[SG_UI_KBD_OWNER];
         bool stale = sg_ui[SG_UI_FRAME] - sg_ui[SG_UI_KBD_FRAME] > 2u;
-        if (modal || owner == 0u || stale) sg_ui[SG_UI_KBD_OWNER] = _sgUi.key;
-        if (sg_ui[SG_UI_KBD_OWNER] == _sgUi.key) sg_ui[SG_UI_KBD_FRAME] = sg_ui[SG_UI_FRAME];
+        /* (the screens run at the same time, so they only ask: the last modal one gets it, else the first that wants it
+           while nobody has it. ui_order.comp) */
+        if (modal || owner == 0u || stale)
+            atomicMax(sg_ui[SG_UI_KBD_CLAIM], (modal ? 0x80000000u | (min(_sgUiRank, 0xFFFFu) << 8u) : 0x40000000u | ((0xFFFFu - min(_sgUiRank, 0xFFFFu)) << 8u)) | ((c - sg_ui[SG_UI_OFF_CTX]) / SG_UI_CTX_WORDS));
+        if (owner == _sgUi.key) sg_ui[SG_UI_KBD_FRAME] = sg_ui[SG_UI_FRAME];
     }
     sg_ui[c + 6u] = (_sgUi.nav ? 1u : 0u) | (_sgUi.textFocus != 0u ? 2u : 0u) | (modal ? 4u : 0u);
     sg_ui[c + 7u] = _sgUi.down ? 1u : 0u;

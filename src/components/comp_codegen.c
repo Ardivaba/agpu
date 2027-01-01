@@ -1138,6 +1138,7 @@ char* comp_particle_code(const comp_file* f, uint32_t self)
 /* ---- per-instance program scaffolding shared by the lifecycle, message and OnUpAt programs */
 
 /* loads the implicit members of instance sg_i (the scene transform as sg_p0/sg_r0/sg_s0) and the sender context */
+#define COMP_SEND_EVENT_KERNEL 8u   /* sends from a kernel (sgpu_components.glsl _sgSendEvent); seq = thread << 4 */
 static void emit_load(sg_str* s, const comp_file* f, uint32_t self, uint32_t send_event)
 {
     sg_str_append(s,
@@ -1157,6 +1158,9 @@ static void emit_load(sg_str* s, const comp_file* f, uint32_t self, uint32_t sen
     sg_str_appendf(s, "    _sgSendEvent = %uu; _sgSendType = %uu; _sgSendInst = sg_i; _sgSendSeq = 0u;\n", send_event, f->type_id);
     if (of) sg_str_appendf(s, "    _sgSendOwner = int(%s_Get_%s(sg_i));   /* (the bare field name is a macro here) */\n", f->name, of->name);
     else sg_str_append(s, "    _sgSendOwner = -1;\n");
+    /* what a screen draws lies over the screens before it: its type's place in the order of execution (a kernel draws
+       after all events, as it runs) */
+    sg_str_appendf(s, "#ifdef SGPU_UI_GLSL\n    _sgUiRank = sg_comp_table[%uu].z%s;\n#endif\n", tab(f->type_id, 3), send_event == COMP_SEND_EVENT_KERNEL ? " + 0x8000u" : "");
 }
 
 /* the identifier word appears in code (not as part of a longer identifier) */
@@ -1236,7 +1240,6 @@ char* comp_program_code(const comp_file* f, uint32_t self, int ev)
    kernel checks id < sgKernelCount itself). Fields and [Buffer]s read and write this instance's storage directly
    (several threads writing one field race: the author's business, as in HLSL / GLSL); the transform is read only. */
 
-#define COMP_SEND_EVENT_KERNEL 8u   /* sends from a kernel (sgpu_components.glsl _sgSendEvent); seq = thread << 4 */
 #define COMP_SEND_EVENT_BODY   9u   /* sends from OnPhysicsBody; seq = body slot << 4 */
 
 static void emit_live_check(sg_str* s, const comp_file* f)

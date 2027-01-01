@@ -23,7 +23,8 @@
      sg_comp_table[4+4t]    = (instances address lo, hi, instance count, capacity)
      sg_comp_table[4+4t+1]  = (entity map address lo, hi, map pairs (power of two), 0)
      sg_comp_table[4+4t+2]  = ([Local] fields buffer lo, hi, [Buffer] blocks lo, hi): instance i's block at zw + i * block size
-     sg_comp_table[4+4t+3]  = (message list heads lo, hi, 0, 0): one uint per instance, SG_NONE = empty */
+     sg_comp_table[4+4t+3]  = (message list heads lo, hi, place in the order of execution from 1, 0): one head
+                               per instance, SG_NONE = empty */
 #define SG_COMP_TABLE_BASE 4u
 #ifndef SG_COMP_BINDING_TABLE
 #define SG_COMP_BINDING_TABLE 24

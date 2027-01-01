@@ -57,7 +57,10 @@ void        sg_net_ui_fill(sg_game* game, uint32_t* words, uint32_t n);  /* src/
 #define OFF_WPRIM  (OFF_SPRIM + UI_SCAP * 16u)
 #define OFF_RUN    (OFF_WPRIM + UI_WCAP * 16u)
 #define OFF_GSX    (OFF_RUN + UI_RUNCAP * 64u)
-#define UI_WORDS   (OFF_GSX + UI_GSX_ARENAS * UI_GSX_ARENA_WORDS)
+#define OFF_BLOCK  (OFF_GSX + UI_GSX_ARENAS * UI_GSX_ARENA_WORDS)   /* what each screen reserved, and the order of drawing (ui_order.comp) */
+#define UI_BLOCKCAP 1024u
+#define OFF_ORDER  (OFF_BLOCK + UI_BLOCKCAP * 3u)
+#define UI_WORDS   (OFF_ORDER + UI_SCAP + UI_WCAP)
 
 /* font atlas */
 #define FONT_EM    48.0f
@@ -86,7 +89,7 @@ typedef struct ui_state {
     sg_image    atlas;
     VkSampler   sampler;
     uint32_t    fonts;
-    sg_pipeline text_pipe, screen_pipe, world_pipe;
+    sg_pipeline text_pipe, order_pipe, screen_pipe, world_pipe;
     sg_pipeline gsx_pipe[3];        /* a deferred tree's layout, the reserve, the paint (shaders/engine/ui_gsx.glsl) */
     bool        deferred;           /* project.json "sgpu": {"ui": {"deferred": true}} */
     bool        pipes_ok;
@@ -318,6 +321,8 @@ static sg_result ui_activate(ui_state* st)
     sg_spirv cs = { (uint32_t*)sg_spv_ui_text_comp, sizeof sg_spv_ui_text_comp };
     sg_binding_layout b0 = { 0, SG_BIND_STORAGE_BUFFER };
     if ((r = sg_compute_pipeline_create(st->ctx, &cs, "main", &b0, 1, 0, &st->text_pipe))) return r;
+    sg_spirv os = { (uint32_t*)sg_spv_ui_order_comp, sizeof sg_spv_ui_order_comp };
+    if ((r = sg_compute_pipeline_create(st->ctx, &os, "main", &b0, 1, 0, &st->order_pipe))) return r;
     if (st->deferred) sg_log(st->ctx, SG_LOG_INFO, "ui: GSX trees are laid out and painted by the engine (sgpu.ui.deferred)");
     if (st->deferred) {
         sg_spirv gs[3] = { { (uint32_t*)sg_spv_ui_gsx_layout_comp, sizeof sg_spv_ui_gsx_layout_comp }, { (uint32_t*)sg_spv_ui_gsx_reserve_comp, sizeof sg_spv_ui_gsx_reserve_comp },
@@ -426,6 +431,8 @@ static void hook_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_in
         sg_cmd_dispatch(cmd, &st->gsx_pipe[2], &b, 1, NULL, 0, UI_GSX_ARENAS, 1, 1);
         sg_cmd_barrier(cmd);
     }
+    /* (the glyph records and the order of drawing: neither touches what the other writes) */
+    sg_cmd_dispatch(cmd, &st->order_pipe, &b, 1, NULL, 0, UI_BLOCKCAP / 64u, 1, 1);
     sg_cmd_dispatch(cmd, &st->text_pipe, &b, 1, NULL, 0, UI_RUNCAP / 64u, 1, 1);
     prof_stamp(st, cmd, 1);
     int slot = st->ctx_rb_next;
@@ -593,6 +600,7 @@ static void ui_destroy(sg_game* game, void* state)
     if (st->active) vkDeviceWaitIdle(st->ctx->device);
     if (st->pipes_ok) { sg_pipeline_destroy(st->ctx, &st->screen_pipe); sg_pipeline_destroy(st->ctx, &st->world_pipe); }
     if (st->text_pipe.pipeline) sg_pipeline_destroy(st->ctx, &st->text_pipe);
+    if (st->order_pipe.pipeline) sg_pipeline_destroy(st->ctx, &st->order_pipe);
     for (int i = 0; i < 3; i++) if (st->gsx_pipe[i].pipeline) sg_pipeline_destroy(st->ctx, &st->gsx_pipe[i]);
     if (st->atlas.image) sg_image_destroy(st->ctx, &st->atlas);
     if (st->upload.buffer) sg_buffer_destroy(st->ctx, &st->upload);
@@ -666,6 +674,8 @@ static void ui_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
         OFF_GLYPH, OFF_CTX, OFF_PANEL, OFF_SPRIM, OFF_WPRIM, OFF_RUN, OFF_GSX, 0,
     };
     vkCmdUpdateBuffer(cmd, st->buf.buffer, 0, sizeof hdr, hdr);
+    uint32_t order_hdr[7] = { 0, 0, OFF_BLOCK, OFF_ORDER, UI_BLOCKCAP, 0, 0 };   /* SG_UI_BLOCKS .. */
+    vkCmdUpdateBuffer(cmd, st->buf.buffer, 40u * 4u, sizeof order_hdr, order_hdr);
     /* the net region: words 0..55 and the rows from 64 (56..63 are the GPU's: Network.SetInputWord) */
     uint32_t net_hdr[2] = { OFF_NET, st->net_words };
     vkCmdUpdateBuffer(cmd, st->buf.buffer, 35u * 4u, sizeof net_hdr, net_hdr);

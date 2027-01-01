@@ -1681,6 +1681,7 @@ void sgGsxPaintAll_(uint root, bool reserved, uint recAt, uint runAt)
     _sgGsxRec = reserved ? recAt : atomicAdd(sg_ui[world ? SG_UI_WDRAW : SG_UI_SDRAW], 6u * _sgGsxRecords) / 6u;
     _sgGsxRecEnd = min(_sgGsxRec + _sgGsxRecords, cap);
     uint recReserved = _sgGsxRec + _sgGsxRecords;
+    if (!reserved && _sgGsxRecords > 0u) sgUiBlockOf_(world, _sgUiRank, _sgGsxRec, _sgGsxRecords);
     _sgGsxRun = reserved ? runAt : atomicAdd(sg_ui[SG_UI_RUNS], _sgGsxRuns);
     uint runReserved = _sgGsxRun + _sgGsxRuns, runCap = sg_ui[SG_UI_RUNCAP];
     _sgGsxRunEnd = min(runReserved, runCap);

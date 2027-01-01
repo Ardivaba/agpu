@@ -79,6 +79,7 @@ typedef struct comp_rt {
     uint32_t    bcap;
     /* dispatch scheduling ("dispatch scheduling"): block name hashes, and the texture slots each Texture field holds
        over the instances (tex_dynamic: a program may write one, so its slots are unknown) */
+    bool        sh_ui_shared;      /* its code writes into the UI buffer what other screens read, or draws GSX trees */
     bool        sh_emitters;       /* its code changes particle emitters, not only asks for particles */
     uint32_t    sh_buf, sh_lbuf, sh_bfield[COMP_MAX_FIELDS];
     uint32_t    tex_field[COMP_SCHED_TEX_FIELDS], tex_n;
@@ -2672,6 +2673,7 @@ static void sched_prepare(comp_state* st)
     for (uint32_t t = 0; t < st->type_count; t++) {
         comp_rt* rt = &st->types[t];
         rt->sh_emitters = !rt->f.code || strstr(rt->f.code, "sgParticlesSet") || strstr(rt->f.code, "sgParticlesClear") || strstr(rt->f.code, "sg_pq");
+        rt->sh_ui_shared = !rt->f.code || strstr(rt->f.code, "sgGsx") || strstr(rt->f.code, "sgNetSet") || strstr(rt->f.code, "sg_ui[");
         for (uint32_t m = 0; m < rt->f.method_count; m++) if (rt->f.methods[m].kind == COMP_METHOD_RPC) st->sched_rpcs = true;
     }
     /* which types share a GameObject (their own-transform accesses touch the same records) */
@@ -2803,6 +2805,10 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
                place by the counter and writes only there, and what is read beside it (how much there is room for, which
                emitter is whose) doesn't change meanwhile. Nobody reads what the others have added. (A type that
                changes an emitter itself, sgParticlesSet... and sgParticlesClear, writes what others may write too: it waits) */
+            /* (binding 25, the UI: a screen keeps its own context and writes into places it reserves; in which order they
+               are drawn, and who has the keyboard, is decided afterwards, ui_order.comp. Not with GSX trees, and not
+               what gives the net region words others read) */
+            if (st->sched_adds && set == 0 && b == 25u && st->sched_type && !st->types[st->sched_type - 1].sh_ui_shared) fl |= SG_SCHED_ADDS;
             if (st->sched_adds && set == 0 && (b == SG_BINDING_EVENTS || (b == 26u && st->sched_type && !st->types[st->sched_type - 1].sh_emitters))) fl |= SG_SCHED_ADDS;
             out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, canon, part ? part : 0 };
             continue;
@@ -3437,6 +3443,7 @@ static sg_result upload_table(comp_state* st)
         e[10] = (uint32_t)rt->bbuf.address; e[11] = (uint32_t)(rt->bbuf.address >> 32);
         e[12] = (uint32_t)h; e[13] = (uint32_t)(h >> 32);
     }
+    for (uint32_t k = 0; k < st->type_count; k++) tab[16 + st->types[st->order[k]].f.type_id * 16 + 14] = k + 1;   /* its place in the order (sgpu_ui.glsl _sgUiRank) */
     sg_result r = SG_OK;
     if (!st->table.buffer || st->table.size < (VkDeviceSize)n * 64) {
         retire(st, &st->table, NULL);

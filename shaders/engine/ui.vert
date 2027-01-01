@@ -24,6 +24,8 @@ void main()
     bool world = pc.world != 0u;
     bool ok = sg_ui.length() >= 64;
     uint cap = ok ? sg_ui[world ? 9u : 8u] : 0u;
+    /* the i-th in the order of drawing (ui_order.comp); past its end there is nothing */
+    i = ok && i < sg_ui[world ? 46u : 45u] ? sg_ui[sg_ui[43] + (world ? sg_ui[8] : 0u) + i] : cap;
     uint at = ok ? sg_ui[world ? 28u : 27u] + i * 16u : 0u;
     uint kind = i < cap ? sg_ui[at + 10u] : 0u;
     uint panel = i < cap ? sg_ui[at + 15u] : 0u;

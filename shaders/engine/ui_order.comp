@@ -1,0 +1,42 @@
+#version 460
+/* In which order the UI's records are drawn (src/ui/ui_module.c). The screens write at the same time, each into places
+   it reserves for itself (sgpu_ui.glsl sgUiBlock_), so where a record lies says nothing about what it lies over. Every
+   reservation is noted as a block: whose (the component type's place in the order of execution), from where, how many.
+   One thread per block: it counts how many records the blocks before its own have (an earlier type, or the same type
+   and noted earlier: the order in which one screen drew), and writes its own behind them. ui.vert draws by that list.
+   And once a frame: which context has the keyboard, among those that asked for it in sgUiEnd. */
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) buffer SgUiBuffer { uint sg_ui[]; };
+
+uint blockAt(uint b) { return sg_ui[42] + b * 3u; }
+/* the records of a block that the list has room for */
+uint records(uint b)
+{
+    uint at = blockAt(b), cap = sg_ui[(sg_ui[at] >> 31u) != 0u ? 9u : 8u], first = sg_ui[at + 1u];
+    return first < cap ? min(sg_ui[at + 2u], cap - first) : 0u;
+}
+
+void main()
+{
+    if (sg_ui.length() < 64) return;
+    uint b = gl_GlobalInvocationID.x, n = min(sg_ui[40], sg_ui[44]);
+    if (b == 0u) {
+        uint screen = 0u, world = 0u;
+        for (uint o = 0u; o < n; o++) { if ((sg_ui[blockAt(o)] >> 31u) != 0u) world += records(o); else screen += records(o); }
+        sg_ui[45] = screen;
+        sg_ui[46] = world;
+        uint claim = sg_ui[41];
+        if (claim != 0u) {
+            sg_ui[33] = sg_ui[sg_ui[25] + (claim & 63u) * 256u];   /* the context's key */
+            sg_ui[34] = sg_ui[13];
+        }
+    }
+    if (b >= n) return;
+    uint mine = sg_ui[blockAt(b)], start = 0u;
+    for (uint o = 0u; o < n; o++) {
+        uint other = sg_ui[blockAt(o)];
+        if (((other ^ mine) >> 31u) == 0u && (other < mine || (other == mine && o < b))) start += records(o);
+    }
+    uint at = sg_ui[43] + ((mine >> 31u) != 0u ? sg_ui[8] : 0u) + start, first = sg_ui[blockAt(b) + 1u], count = records(b);
+    for (uint j = 0u; j < count; j++) sg_ui[at + j] = first + j;
+}

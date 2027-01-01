@@ -71,6 +71,8 @@ void main()
         uint at = at_[i];
         bool world = sg_ui[at + SG_GSX_A_REQ + 12u] != 0u;
         sg_ui[at + SG_GSX_A_REQ + 24u] = atomicAdd(sg_ui[world ? SG_UI_WDRAW : SG_UI_SDRAW], 6u * sg_ui[at + SG_GSX_A_RECORDS]) / 6u;
+        /* (over what the kit drew, in the order of mounting) */
+        if (sg_ui[at + SG_GSX_A_RECORDS] > 0u) sgUiBlockOf_(world, 0x7FFFFFFFu, sg_ui[at + SG_GSX_A_REQ + 24u], sg_ui[at + SG_GSX_A_RECORDS]);
         sg_ui[at + SG_GSX_A_REQ + 25u] = atomicAdd(sg_ui[SG_UI_RUNS], sg_ui[at + SG_GSX_A_RUNS]);
     }
 #else
