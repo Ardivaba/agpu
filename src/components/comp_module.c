@@ -79,6 +79,7 @@ typedef struct comp_rt {
     uint32_t    bcap;
     /* dispatch scheduling ("dispatch scheduling"): block name hashes, and the texture slots each Texture field holds
        over the instances (tex_dynamic: a program may write one, so its slots are unknown) */
+    bool        sh_emitters;       /* its code changes particle emitters, not only asks for particles */
     uint32_t    sh_buf, sh_lbuf, sh_bfield[COMP_MAX_FIELDS];
     uint32_t    tex_field[COMP_SCHED_TEX_FIELDS], tex_n;
     uint64_t    tex_mask[COMP_SCHED_TEX_FIELDS][COMP_TEX_WORDS];
@@ -363,6 +364,10 @@ typedef struct comp_state {
     const struct comp_rt* sh_own_types;   /* the types it was made from */
     uint32_t      sh_own_count;
     uint32_t      sh_instances, sh_slot, sh_frame_user;
+    bool          sched_adds;        /* this batch is a picture's: what only adds to a list doesn't wait (SGPU_SCHED_ADDS=0: it does).
+                                        Never in a tick's: what a tick emits keeps its order, the same on every machine */
+    bool          sched_rpcs;        /* some type has an [Rpc] */
+    uint32_t      sched_type;        /* resolving an event: its type's index + 1 (0 = none), for what it reaches of its own GameObjects */
     uint32_t      sched_window;      /* resolving a Prelude kernel: its type's frame invariants window + 1 (0 = none) */   /* "sg_instances" (the scene's per-entity records), "_sgSlot" */
     uint8_t*      share;             /* [type][type]: the two types have an instance on one GameObject */
     uint32_t      share_n;
@@ -2517,6 +2522,7 @@ static void bind_view_set(comp_state* st, VkCommandBuffer cmd, VkPipelineBindPoi
    resource. Dispatches without a conflict run concurrently; dependent ones keep their order and barrier. */
 enum { SR_MEM = 0, SR_IMG = 2 };
 #define SR_ENGINE     0xE11E0001u   /* engine memory and storage descriptors (aliasing unknown: one resource) */
+#define SR_TABLE      0xE11E0003u   /* the scene's side tables for bones, clips and rays, reached through an address: one resource for each block type (sched_table) */
 #define SR_ENGINE_IMG 0xE11E0002u   /* images outside the component texture set */
 #define SR_TEX        0xE11E0003u   /* component texture slots: l1 = slot + 1 */
 #define SR_KARGS      0xE11E0004u   /* indirect kernel records: l1 = record + 1 */
@@ -2580,6 +2586,33 @@ static void sched_own_make(comp_state* st)
     }
 }
 
+/* The blocks of sgpu_scene.glsl and sgpu_raytrace.glsl whose addresses come from the scene's table (binding 23,
+   SgSceneSkinTable) and nowhere else: each has buffers of its own (scene_skin.c, scene_ray.c), nothing else is ever
+   read or written through them, and they are bound nowhere. So what reads bones needn't wait for what draws a
+   screen. Two blocks of one type may be two buffers (pose and frames): they count as one. 0 = none of them.
+   own: one of sgpu_anim.glsl's SgOwn... blocks, through which an Animate reaches the bones of the GameObject it runs
+   on and no others, so the Animates of GameObjects that aren't the same needn't wait for one another (the same
+   buffer as the plain block, and whoever reads anybody's bones waits for all of them).
+   SGPU_SCHED_TABLES=0: as before, an address may lead anywhere */
+static uint32_t sched_table(uint32_t root, bool* own)
+{
+    static const char* const names[] = { "SgSkinBuf", "SgMat4Buf", "SgPoseBuf", "SgAnimBuf", "SgSkeletonBuf", "SgJointInfoBuf", "SgClipBuf", "SgBoneMotionBuf", "SgRagdollBoneBuf",
+                                         "SgRayMeshBuf", "SgRayGeomBuf", "SgFrameBuf",
+                                         "SgOwnSkinBuf", "SgOwnMat4Buf", "SgOwnPoseBuf", "SgOwnAnimBuf", "SgOwnMotionBuf" };
+    static const uint8_t of[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 8 };   /* which buffer: the own ones are the same */
+    enum { PLAIN = 12 };
+    enum { COUNT = sizeof names / sizeof *names };
+    static uint32_t hash[COUNT];
+    static int on = -1;
+    if (on < 0) {
+        for (uint32_t i = 0; i < COUNT; i++) hash[i] = sg_access_hash(names[i]);
+        const char* e = getenv("SGPU_SCHED_TABLES");
+        on = !(e && e[0] == '0');
+    }
+    for (uint32_t i = 0; on && i < COUNT; i++) if (hash[i] == root) { *own = i >= PLAIN; return of[i]; }
+    return 0;
+}
+
 static bool sched_comp_block(const comp_state* st, uint32_t root)
 {
     if (!st->sh_own || st->sh_own_types != st->types || st->sh_own_count != st->type_count) return sched_comp_walk(st, root);
@@ -2635,6 +2668,12 @@ static void sched_prepare(comp_state* st)
     st->sh_instances = sg_access_hash("sg_instances");
     st->sh_slot = sg_access_hash("_sgSlot");
     st->sh_frame_user = sg_access_hash("SgFrameUserW");
+    st->sched_rpcs = false;
+    for (uint32_t t = 0; t < st->type_count; t++) {
+        comp_rt* rt = &st->types[t];
+        rt->sh_emitters = !rt->f.code || strstr(rt->f.code, "sgParticlesSet") || strstr(rt->f.code, "sgParticlesClear") || strstr(rt->f.code, "sg_pq");
+        for (uint32_t m = 0; m < rt->f.method_count; m++) if (rt->f.methods[m].kind == COMP_METHOD_RPC) st->sched_rpcs = true;
+    }
     /* which types share a GameObject (their own-transform accesses touch the same records) */
     free(st->share);
     st->share_n = st->type_count;
@@ -2679,6 +2718,7 @@ static void sched_name(void* user, const sg_sched_res* r, char* buf, size_t cap)
 {
     comp_state* st = user;
     if (r->root == SR_ENGINE) { if (r->l1) snprintf(buf, cap, "buffer binding %u%s", r->l1 - 1, r->l2 ? " (a member)" : ""); else snprintf(buf, cap, "engine memory"); return; }
+    if (r->root == SR_TABLE) { snprintf(buf, cap, "side table %u of %s", r->l1, r->l2 && r->l2 <= st->type_count ? st->types[r->l2 - 1].f.name : "any"); return; }
     if (r->root == SR_INST) { snprintf(buf, cap, "GameObjects of %s (%s)", r->l2 && r->l2 <= st->type_count ? st->types[r->l2 - 1].f.name : "any", r->l1 ? "a member" : "all"); return; }
     if (r->root == SR_ENGINE_IMG) { snprintf(buf, cap, "engine image"); return; }
     if (r->root == SR_TEX) { if (r->l1) snprintf(buf, cap, "texture slot %u '%s'", r->l1 - 1, r->l1 - 1 < st->tex_count ? st->tex[r->l1 - 1].key : "?"); else snprintf(buf, cap, "texture slots (any)"); return; }
@@ -2724,7 +2764,14 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
                 else if (!known) out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_FRAME_USER, 0, 0 };
                 continue;
             }
+            /* a message is added to a list, too, and before they are applied they are put in the order of their keys
+               (event, sender's type, instance, number: comp_codegen.c sgMsgLess), so in which order they were added
+               doesn't matter. Not with an [Rpc] in the game: the net module sends those as they lie there */
+            if (st->sched_adds && !st->sched_rpcs && it->root == st->sh_msg[0]) fl |= SG_SCHED_ADDS;
             if (sched_comp_block(st, it->root)) { out[n++] = (sg_sched_res){ SR_MEM, fl, 0, it->root, it->l1, it->l2 }; continue; }
+            bool own_bones = false;
+            const uint32_t table = sched_table(it->root, &own_bones);
+            if (table) { out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_TABLE, table, own_bones ? st->sched_type : 0 }; continue; }
             /* engine memory through a raw address: may be any engine buffer, the scene's records included */
             out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, 0, 0 };
             out[n++] = (sg_sched_res){ SG_SCHED_KIND_SETS, fl, 0, SR_INST, 0, 0 };
@@ -2735,8 +2782,11 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
                 /* the scene's per-entity records: an index read from instances' own _sgSlot fields touches only those
                    types' GameObjects (resolved to entity sets), any other index all of them */
                 bool own = it->slot_count > 0;
-                for (uint32_t s = 0; s < it->slot_count && own; s++) own = it->slots[s].root && it->slots[s].field == st->sh_slot;
+                /* (the constant SG_NONE, a slot variable's first value, is no record at all) */
+#define NO_RECORD(s) (!(s).root && !(s).field && (s).value == UINT32_MAX)
+                for (uint32_t s = 0; s < it->slot_count && own; s++) own = NO_RECORD(it->slots[s]) || (it->slots[s].root && it->slots[s].field == st->sh_slot);
                 for (uint32_t s = 0; own && s < it->slot_count; s++) {
+                    if (NO_RECORD(it->slots[s])) continue;
                     uint32_t set = 0;
                     for (uint32_t t = 0; t < st->type_count && !set; t++) if (st->types[t].sh_buf == it->slots[s].root) set = t + 1;
                     if (n + 1 >= SR_MAX) { *opaque = true; return n; }
@@ -2749,6 +2799,11 @@ static uint32_t sched_resolve(comp_state* st, const sg_access* a, sg_sched_res* 
             uint32_t b = it->root & 0xFFFFu, set = it->root >> 16;
             uint32_t canon = set == 0 && b < 64 && st->canon[b] ? st->canon[b] : (it->root + 1);
             uint32_t part = it->l1 && it->l2 ? (it->l1 * 16777619u) ^ it->l2 : 0;
+            /* the events (sgEmit) and what is asked of the particles (sgParticleRequest, binding 26): each takes its
+               place by the counter and writes only there, and what is read beside it (how much there is room for, which
+               emitter is whose) doesn't change meanwhile. Nobody reads what the others have added. (A type that
+               changes an emitter itself, sgParticlesSet... and sgParticlesClear, writes what others may write too: it waits) */
+            if (st->sched_adds && set == 0 && (b == SG_BINDING_EVENTS || (b == 26u && st->sched_type && !st->types[st->sched_type - 1].sh_emitters))) fl |= SG_SCHED_ADDS;
             out[n++] = (sg_sched_res){ SR_MEM, fl, 0, SR_ENGINE, canon, part ? part : 0 };
             continue;
         }
@@ -2850,7 +2905,9 @@ static void dispatch(comp_state* st, VkCommandBuffer cmd, comp_rt* rt, int ev)
     /* the profiler is opt-in and emits no queries when disabled */
     char name[160];
     snprintf(name, sizeof name, "event:%s.%s", rt->f.name, comp_event_names[ev]);
+    st->sched_type = (uint32_t)(rt - st->types) + 1;
     sched_dispatch_add(st, cmd, &rt->pipe[ev], NULL, 0, (rt->count + 63) / 64, 1, 1, NULL, 0, name, true, NULL, 0, true);
+    st->sched_type = 0;
 }
 
 /* the indirect records: one 16-byte record per (type, kernel), so the kernels of one batch never share one */
@@ -6485,7 +6542,10 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
             if (++count == 60) { sg_log(st->ctx, SG_LOG_INFO, "SGPU_CPU_PROFILE {\"scope\":\"components.cpu_frame\",\"mean_ms\":%.4f}", sum / count * 1000.0); sum = 0; count = 0; }
         }
     }
+    static int adds = -1;
+    if (adds < 0) { const char* e = getenv("SGPU_SCHED_ADDS"); adds = !(e && e[0] == '0'); }
     sched_begin(st, cmd);
+    st->sched_adds = adds != 0;
     /* animation as code first: every Animate commits its pose and bones, then the OnUpdates read them */
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_ANIMATE);
     for (uint32_t k = 0; k < st->type_count; k++) dispatch(st, cmd, &st->types[st->order[k]], COMP_EV_UPDATE);
@@ -6495,6 +6555,7 @@ static void comp_pre_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     kernels(st, cmd, COMP_STAGE_FRAME);
     kernels_ex(st, cmd, COMP_STAGE_PRELUDE, PRELUDE_FOR_GRAPHICS);
     sched_end(st);
+    st->sched_adds = false;
     gate_frame(st, cmd);
 }
 

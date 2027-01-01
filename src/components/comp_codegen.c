@@ -473,6 +473,11 @@ static char* prefix_x(comp_file* const* types, uint32_t count, uint32_t self, in
         "#define ComponentIndex _sgIndex\n"
         "#define InstanceSlot _sgSlot   /* this GameObject's scene instance slot (skinning: sgAnimPlay(InstanceSlot, ...)) */\n");
     sg_str_appendf(SF, "#define EntityId (%s_Buf()._sgD[_sgIndex]._sgEntity)\n", T);
+    /* sgSetEntityVisible(EntityId, v), as comp_parse.c writes it: this GameObject's own record, known without looking
+       for it in the entity map. And the scheduler sees whose record it is: through the map it could be anybody's, so
+       every type that shows and hides itself waited for every other */
+    sg_str_append(SF, "#define sgSetOwnVisible(v) (_sgSlot < uint(sg_instances.length()) ? (sg_instances[_sgSlot].flags = (v) ? sg_instances[_sgSlot].flags | SG_INSTANCE_VISIBLE"
+                      " : sg_instances[_sgSlot].flags & ~SG_INSTANCE_VISIBLE) : 0u)\n");
     sg_str_append(C,
         "#ifdef SGPU_SCENE_GLSL\n"
         "uint _sgBody() { return _sgSlot == SG_NONE ? SG_NONE : sgSceneBody(_sgSlot); }\n"
@@ -2826,7 +2831,7 @@ char* comp_render_fused_code_ex(comp_file* const* types, uint32_t count, const u
             sg_str_appendf(&s, "#undef %s\n", fl->name);
             if (fl->type->texture) sg_str_appendf(&s, "#undef _sgSlot_%s\n#undef %s_Slot\n", fl->name, fl->name);
         }
-        sg_str_append(&s, "#undef EntityId\n#undef Body\n#undef SG_FRAME_USER_HALF\n");
+        sg_str_append(&s, "#undef EntityId\n#undef sgSetOwnVisible\n#undef Body\n#undef SG_FRAME_USER_HALF\n");
     }
     free(names);
     /* main: render_code's pixel / ray setup, the level's early-out, each type, then the stores */
@@ -2976,7 +2981,7 @@ char* comp_screen_fused_code(comp_file* const* types, uint32_t count, const uint
             sg_str_appendf(&s, "#undef %s\n", fl->name);
             if (fl->type->texture) sg_str_appendf(&s, "#undef _sgSlot_%s\n#undef %s_Slot\n", fl->name, fl->name);
         }
-        sg_str_append(&s, "#undef EntityId\n#undef Body\n#undef SG_FRAME_USER_HALF\n");
+        sg_str_append(&s, "#undef EntityId\n#undef sgSetOwnVisible\n#undef Body\n#undef SG_FRAME_USER_HALF\n");
     }
     free(names);
     /* comp_screen_code's main: the pixel, then each region in list order (a gated-off type passes px.color through) */

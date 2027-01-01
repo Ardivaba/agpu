@@ -1226,6 +1226,15 @@ static sg_result parse_text(const char* text, const char* name, const char* rel,
         memcpy(nc + cl, wrap, wl + 1);
         f->code = nc;
     }
+    /* a GameObject that shows or hides itself: straight to its own record (comp_codegen.c sgSetOwnVisible). In place,
+       padded with blanks, so no line or column moves */
+    if (f->code && f->code != f->cpu_code) {
+        static const char any[] = "sgSetEntityVisible(EntityId,", own[] = "sgSetOwnVisible(";
+        for (char* p = f->code; (p = strstr(p, any)) != NULL; p += sizeof any - 1) {
+            memset(p, ' ', sizeof any - 1);
+            memcpy(p, own, sizeof own - 1);
+        }
+    }
     /* [Kernel(Count = Field)]: an int / uint scalar field of the type (not [Shared] / [Buffer]) */
     for (uint32_t k = 0; k < f->method_count; k++) {
         comp_method* m = &f->methods[k];

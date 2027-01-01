@@ -20,6 +20,9 @@
 typedef struct sg_game sg_game;
 
 /* a concrete resource access: (kind, root) names a resource, (l1, l2) a sub-part (0 = all of it at that level) */
+/* beside SG_ACC_READ / WRITE in flags: it only adds to a list that others add to as well, through a counter all of them
+   raise at once, and nobody among them reads what is in it. Two such accesses don't wait for each other */
+#define SG_SCHED_ADDS 4u
 typedef struct sg_sched_res { uint8_t kind, flags; uint16_t pad; uint32_t root, l1, l2; } sg_sched_res;
 
 #define SG_SCHED_PAYLOAD 160

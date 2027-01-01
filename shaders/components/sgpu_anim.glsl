@@ -197,6 +197,17 @@ int  _saTop = 0;
 uint _saDbgN = 0u;
 float _saDt = 0.0;
 
+/* The same buffers as SgSkinBuf, SgPoseBuf ... (sgpu_scene.glsl), under names of their own: through these an Animate
+   touches the records of the GameObject it runs on and nothing else. The component scheduler knows them by name
+   (comp_module.c sched_table) and lets the Animates of different GameObjects run at the same time. Never reach
+   another one's bones through them. SgFrameBuf: the clips' keys, which nobody writes. */
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgOwnSkinBuf   { SgSkin d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgOwnAnimBuf   { SgAnim d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgOwnPoseBuf   { SgPose d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgOwnMat4Buf   { mat4 d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SgOwnMotionBuf { SgBoneMotion d[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer SgFrameBuf { SgPose d[]; };
+
 int  saParent(uint j) { return SgJointInfoBuf(sg_skin_jointInfo).d[_saJF + j].parent; }
 uint _saHash(uint j) { return SgJointInfoBuf(sg_skin_jointInfo).d[_saJF + j].nameHash; }
 uint _saSpan(uint j) { return SgJointInfoBuf(sg_skin_jointInfo).d[_saJF + j].span; }
@@ -211,7 +222,7 @@ SgClip _saClipAt(uint c) { return SgClipBuf(sg_skin_clips).d[c]; }
 uint _saRigOf(uint skeleton) { return skeleton < sg_skin_skeletonCount ? SgSkeletonBuf(sg_skin_skeletons).d[skeleton].rig : SG_NONE; }
 SaXf _saFrame(uint clip, SgClip c, uint frame, uint j)
 {
-    SgPose p = SgPoseBuf(sg_skin_frames).d[c.frameFirst + frame * c.jointCount + j];
+    SgPose p = SgFrameBuf(sg_skin_frames).d[c.frameFirst + frame * c.jointCount + j];
     return SaXf(p.t.xyz, p.r, p.s.xyz);
 }
 SaXf _saGet(int p, uint j)
@@ -231,7 +242,7 @@ void _saKeepSet(uint i, vec4 v) { sgAnimKeep[i] = v; }
 /* the pose the mesh was last skinned with (the engine's pose buffer) */
 SaXf _saCurrentLocal(uint j)
 {
-    SgPose p = SgPoseBuf(sg_skin_pose).d[_saPal + j];
+    SgPose p = SgOwnPoseBuf(sg_skin_pose).d[_saPal + j];
     return SaXf(p.t.xyz, p.r, p.s.xyz);
 }
 /* ---- the seam with the ragdoll (sgpu_scene.glsl SG_SKIN_CODE, SgRagdollBone, sg_skin_animTarget) */
@@ -247,7 +258,7 @@ bool _saRagdollBone(uint j, out SaXf m)
 }
 void _saRagdollWeight(uint j, float w, float drive)
 {
-    SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
+    SgOwnMotionBuf mb = SgOwnMotionBuf(sg_skin_motion);
     mb.d[_saPal + j].velocity.w = max(mb.d[_saPal + j].velocity.w, w);
     mb.d[_saPal + j].position.w = clamp(drive, 0.0, 1.0);
 }
@@ -283,8 +294,8 @@ void _saRagdollCapture(int p)
 {
     if (_saRagUsed) return;
     _saRagUsed = true;
-    SgMat4Buf tb = SgMat4Buf(sg_skin_animTarget);
-    SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
+    SgOwnMat4Buf tb = SgOwnMat4Buf(sg_skin_animTarget);
+    SgOwnMotionBuf mb = SgOwnMotionBuf(sg_skin_motion);
     mat4 root = SgSkeletonBuf(sg_skin_skeletons).d[_saSkel].root;
     for (uint j = 0u; j < _saN; j++) {
         int a = saParent(j);
@@ -299,7 +310,7 @@ bool saBegin(uint slot, float dt)
 {
     _saSlot = SG_NONE; _saN = 0u; _saTop = 0; _saDbgN = 0u; _saDt = dt; _saRagUsed = false;
     if (slot == SG_NONE || slot >= sg_skin_capacity || slot >= uint(sg_instances.length())) return false;
-    SgSkin k = SgSkinBuf(sg_skin_skins).d[slot];
+    SgSkin k = SgOwnSkinBuf(sg_skin_skins).d[slot];
     if ((k.flags & SG_SKIN_SKINNED) == 0u || k.skeleton >= sg_skin_skeletonCount || k.jointCount == 0u) return false;
     SgSkeleton sk = SgSkeletonBuf(sg_skin_skeletons).d[k.skeleton];
     _saSlot = slot; _saPal = k.palette; _saN = min(min(k.jointCount, sk.jointCount), uint(SG_ANIM_JOINTS));
@@ -325,10 +336,10 @@ bool saBegin(uint slot, float dt)
 void _saCommit(int p)
 {
     if (_saSlot == SG_NONE) return;
-    SgPoseBuf pb = SgPoseBuf(sg_skin_pose);
-    SgMat4Buf jb = SgMat4Buf(sg_skin_joints);
-    SgMat4Buf tb = SgMat4Buf(sg_skin_animTarget);
-    SgBoneMotionBuf mb = SgBoneMotionBuf(sg_skin_motion);
+    SgOwnPoseBuf pb = SgOwnPoseBuf(sg_skin_pose);
+    SgOwnMat4Buf jb = SgOwnMat4Buf(sg_skin_joints);
+    SgOwnMat4Buf tb = SgOwnMat4Buf(sg_skin_animTarget);
+    SgOwnMotionBuf mb = SgOwnMotionBuf(sg_skin_motion);
     SgInstance inst = sg_instances[_saSlot];
     mat4 root = SgSkeletonBuf(sg_skin_skeletons).d[_saSkel].root;
     /* joints gameplay set directly (sgSetJointModel, no ragdoll) stay as they are; a ragdoll's bodies came in through
@@ -355,8 +366,8 @@ void _saCommit(int p)
         mb.d[_saPal + j] = SgBoneMotion(vec4(w, drive), vec4(started ? (w - before) * inv : vec3(0.0), rag));
     }
     /* the engine's own clip player would write over the pose: this instance is animated by code now */
-    if (SgAnimBuf(sg_skin_anim).d[_saSlot].clipA != SG_NONE) SgAnimBuf(sg_skin_anim).d[_saSlot].clipA = SG_NONE;
-    if ((_saFlags & SG_SKIN_CODE) == 0u) SgSkinBuf(sg_skin_skins).d[_saSlot].flags = _saFlags | SG_SKIN_CODE;
+    if (SgOwnAnimBuf(sg_skin_anim).d[_saSlot].clipA != SG_NONE) SgOwnAnimBuf(sg_skin_anim).d[_saSlot].clipA = SG_NONE;
+    if ((_saFlags & SG_SKIN_CODE) == 0u) SgOwnSkinBuf(sg_skin_skins).d[_saSlot].flags = _saFlags | SG_SKIN_CODE;
     vec4 h = _saKeep(0u);
     _saKeepSet(0u, vec4(1.0, h.y, h.z, h.w));
     sgAnimDbg[0] = _saDbgN;

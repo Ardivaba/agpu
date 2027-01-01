@@ -230,6 +230,7 @@ void sg_sched_add(sg_sched* s, sg_sched_record_fn record, void* user, const void
 static bool overlap(const sg_sched* s, const sg_sched_res* a, const sg_sched_res* b)
 {
     if (!((a->flags | b->flags) & SG_ACC_WRITE)) return false;   /* read / read */
+    if (a->flags & b->flags & SG_SCHED_ADDS) return false;       /* both only add */
     if (a->kind == SG_SCHED_KIND_SETS) {
         if (a->l1 && b->l1 && a->l1 != b->l1) return false;
         return !a->l2 || !b->l2 || a->l2 == b->l2 || !s->sets || s->sets(s->sets_user, a->l2, b->l2);
