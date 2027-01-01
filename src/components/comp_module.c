@@ -3236,6 +3236,7 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
         ents[i] = (flags & COMP_FLAG_DESTROY) ? 0 : ent;
     }
     sg_buffer nb = { 0 }, nm = { 0 }, nl = { 0 }, nh = { 0 };
+    sg_mem_tag(rt->f.name);
     sg_result r = sg_buffer_create(st->ctx, (VkDeviceSize)(count ? count : 1) * stride, 0, SG_MEM_GPU, &nb);
     if (!r) r = sg_buffer_create(st->ctx, (VkDeviceSize)pairs * 8, 0, SG_MEM_GPU, &nm);
     if (!r && count) r = sg_immediate_upload(st->ctx, &nb, 0, img, (VkDeviceSize)count * stride);
@@ -3458,6 +3459,7 @@ static sg_result rebuild(comp_state* st, comp_rt* olds, uint32_t old_count, bool
         if (r) { scan_free(); return r; }
     }
     scan_free();
+    sg_mem_tag(NULL);
     st->ray_dirty = true;   /* the ray scene's deformed instances: read the claims again */
     st->sched_dirty = true;
     lazy_check(st);
@@ -5529,6 +5531,7 @@ static void pending_poll(comp_state* st)
     /* done: every job ran */
     pipe_queue_detached_finish();
     st->pending = NULL;
+    if (p->live_count == p->count) sg_mem_held(st->ctx, "all programs are ready");
     if (tracing) fprintf(stderr, "[compile] progressive: %u of %u types live in %.0f ms (%u pipelines)%s\n", p->live_count, p->count,
                          (sg_time_seconds() - p->t0) * 1000.0, p->jobs, p->failed_count ? ", with failures" : "");
     sg_log(st->ctx, p->failed_count ? SG_LOG_WARN : SG_LOG_INFO, "components: %u type(s) live after the progressive load (%.1f s)%s",

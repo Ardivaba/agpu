@@ -27,6 +27,7 @@ typedef struct sg_core_state {
     bool            trim_layouts;        /* pipeline layouts hold only the set-0 bindings the modules use (pipeline.c: iOS) */
     bool            has_push_descriptor; /* VK_KHR_push_descriptor enabled (optional: transient sets otherwise, pipeline.c) */
     bool            has_swapchain;
+    bool            has_memory_budget;
     bool            no_exclusive;        /* VK_EXT_full_screen_exclusive enabled, to forbid it: the whole screen stays a borderless window (view.c) */
     struct sg_view* shown;               /* the view of the window (view.c), for a wait that finds the card standing (sg_view_stuck) */
     bool            has_debug_utils;

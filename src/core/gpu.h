@@ -72,7 +72,17 @@ typedef struct sg_buffer {
 } sg_buffer;
 
 /* usage gets STORAGE | TRANSFER_SRC | TRANSFER_DST | SHADER_DEVICE_ADDRESS added automatically. */
-sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlags usage, sg_mem_kind kind, sg_buffer* out);
+/* (who: where it is asked for, for the list of what takes the card's memory: sg_mem_report) */
+sg_result sg_buffer_create_at(const char* who, sg_context* ctx, VkDeviceSize size, VkBufferUsageFlags usage, sg_mem_kind kind, sg_buffer* out);
+#define SG_WHO_2(line) #line
+#define SG_WHO_1(line) SG_WHO_2(line)
+#define SG_WHO(...) __FILE__ ":" SG_WHO_1(__LINE__) " " #__VA_ARGS__
+#define sg_buffer_create(...) sg_buffer_create_at(SG_WHO(__VA_ARGS__), __VA_ARGS__)
+/* SGPU_MEMORY=N: in picture N, a list in the log of all that is alive, the largest first. sg_mem_tag: whose the next ones are (a component's name), NULL: nobody's */
+void sg_mem_report(sg_context* ctx);
+void sg_mem_held(sg_context* ctx, const char* when);   /* one line: what the card says this program holds by now */
+bool sg_mem_listed(void);
+void sg_mem_tag(const char* whose);
 void      sg_buffer_destroy(sg_context* ctx, sg_buffer* buf);
 
 /* Blocking helpers (staging + submit + wait). Init/editor/debug use only. */
@@ -104,7 +114,8 @@ typedef struct sg_image_desc {
     const void*     pnext;          /* chained into VkImageCreateInfo (an imported IOSurface: sg_view_create_shared) */
 } sg_image_desc;
 
-sg_result sg_image_create(sg_context* ctx, const sg_image_desc* desc, sg_image* out);
+sg_result sg_image_create_at(const char* who, sg_context* ctx, const sg_image_desc* desc, sg_image* out);
+#define sg_image_create(...) sg_image_create_at(SG_WHO(__VA_ARGS__), __VA_ARGS__)
 void      sg_image_destroy(sg_context* ctx, sg_image* img);
 /* Blocking upload of mip 0 (all layers packed), leaves image in SHADER_READ_ONLY_OPTIMAL. Generates
    mips with blits when gen_mips. */

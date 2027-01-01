@@ -618,6 +618,9 @@ static sg_result create_device(sg_context* ctx, const candidate* c)
     if (core->has_push_descriptor) enabled[enabled_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
     core->has_swapchain = !(ctx->flags & SG_CONTEXT_HEADLESS) && has_extension(exts, n, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (core->has_swapchain) enabled[enabled_count++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+    /* (SGPU_MEMORY: what the card says this program holds, with what the driver keeps for it) */
+    core->has_memory_budget = sg_mem_listed() && has_extension(exts, n, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    if (core->has_memory_budget) enabled[enabled_count++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
     /* AMD's driver may take the screen for itself (exclusive) when a borderless window covers it, and gives it back whenever another window comes over it. On one PC the picture stood still for good three times
        within a minute of that (30 and 31 December 2026), waiting for a picture Windows never gave back. So there it is forbidden. SGPU_EXCLUSIVE=1: the driver decides, as before; 0: forbidden on every card */
     {

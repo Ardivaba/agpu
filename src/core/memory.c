@@ -1,6 +1,11 @@
 /* memory.c — buffers, images, samplers, blocking immediate helpers. */
 #include "core.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,9 +22,83 @@ static uint32_t find_memory_type(sg_context* ctx, uint32_t bits, VkMemoryPropert
     return UINT32_MAX;
 }
 
+/* ------------------------------------------------------------------ what takes the card's memory (SGPU_MEMORY) */
+
+typedef struct mem_row { uint64_t handle, size; char who[150], whose[40], what[40]; bool card; } mem_row;
+static mem_row* g_rows;
+static uint32_t g_row_count, g_row_cap;
+static SRWLOCK g_row_lock = SRWLOCK_INIT;
+static _Thread_local char g_whose[40];
+
+bool sg_mem_listed(void)
+{
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SGPU_MEMORY"); on = e && e[0] && e[0] != '0'; }
+    return on != 0;
+}
+
+void sg_mem_tag(const char* whose) { snprintf(g_whose, sizeof g_whose, "%s", whose ? whose : ""); }
+
+static void mem_add(uint64_t handle, uint64_t size, const char* who, bool card, const char* what)
+{
+    if (!sg_mem_listed()) return;
+    AcquireSRWLockExclusive(&g_row_lock);
+    if (g_row_count == g_row_cap) {
+        const uint32_t cap = g_row_cap ? g_row_cap * 2 : 1024;
+        mem_row* p = realloc(g_rows, cap * sizeof *p);
+        if (p) { g_rows = p; g_row_cap = cap; }
+    }
+    if (g_row_count < g_row_cap) {
+        mem_row* r = &g_rows[g_row_count++];
+        r->handle = handle; r->size = size; r->card = card;
+        snprintf(r->who, sizeof r->who, "%s", who ? who : "?");
+        snprintf(r->whose, sizeof r->whose, "%s", g_whose);
+        snprintf(r->what, sizeof r->what, "%s", what);
+    }
+    ReleaseSRWLockExclusive(&g_row_lock);
+}
+
+static void mem_gone(uint64_t handle)
+{
+    if (!sg_mem_listed()) return;
+    AcquireSRWLockExclusive(&g_row_lock);
+    for (uint32_t i = g_row_count; i-- > 0;) if (g_rows[i].handle == handle) { g_rows[i] = g_rows[--g_row_count]; break; }
+    ReleaseSRWLockExclusive(&g_row_lock);
+}
+
+static int mem_larger(const void* a, const void* b) { const uint64_t x = ((const mem_row*)a)->size, y = ((const mem_row*)b)->size; return x < y ? 1 : x > y ? -1 : 0; }
+
+void sg_mem_held(sg_context* ctx, const char* when)
+{
+    if (!sg_mem_listed() || !ctx->core->has_memory_budget) return;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+    VkPhysicalDeviceMemoryProperties2 mp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = &budget };
+    vkGetPhysicalDeviceMemoryProperties2(ctx->physical, &mp);
+    uint64_t card = 0, shared = 0, listed = 0;
+    for (uint32_t i = 0; i < mp.memoryProperties.memoryHeapCount; i++)
+        if (mp.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) card += budget.heapUsage[i]; else shared += budget.heapUsage[i];
+    AcquireSRWLockExclusive(&g_row_lock);
+    for (uint32_t i = 0; i < g_row_count; i++) if (g_rows[i].card) listed += g_rows[i].size;
+    ReleaseSRWLockExclusive(&g_row_lock);
+    sg_log(ctx, SG_LOG_INFO, "memory held, %s: %.0f MB on the card (%.0f MB of it buffers and images of ours, the rest the driver's: programs and its own), %.0f MB shared", when, card / 1048576.0, listed / 1048576.0, shared / 1048576.0);
+}
+
+void sg_mem_report(sg_context* ctx)
+{
+    sg_mem_held(ctx, "in this picture");
+    AcquireSRWLockExclusive(&g_row_lock);
+    uint64_t card = 0, shared = 0;
+    if (g_row_count) qsort(g_rows, g_row_count, sizeof *g_rows, mem_larger);
+    for (uint32_t i = 0; i < g_row_count; i++) if (g_rows[i].card) card += g_rows[i].size; else shared += g_rows[i].size;
+    sg_log(ctx, SG_LOG_INFO, "memory: %.1f MB on the card and %.1f MB the processor sees, in %u buffers and images", card / 1048576.0, shared / 1048576.0, g_row_count);
+    for (uint32_t i = 0; i < g_row_count && (i < 80 || g_rows[i].size >= (4u << 20)); i++)
+        sg_log(ctx, SG_LOG_INFO, "memory: %9.2f MB %s %-22s %-18s %s", g_rows[i].size / 1048576.0, g_rows[i].card ? "card  " : "shared", g_rows[i].what, g_rows[i].whose, g_rows[i].who);
+    ReleaseSRWLockExclusive(&g_row_lock);
+}
+
 /* ------------------------------------------------------------------ buffers */
 
-sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlags usage, sg_mem_kind kind, sg_buffer* out)
+sg_result sg_buffer_create_at(const char* who, sg_context* ctx, VkDeviceSize size, VkBufferUsageFlags usage, sg_mem_kind kind, sg_buffer* out)
 {
     memset(out, 0, sizeof *out);
     if (size == 0) size = 16;
@@ -95,6 +174,7 @@ sg_result sg_buffer_create(sg_context* ctx, VkDeviceSize size, VkBufferUsageFlag
     out->address = vkGetBufferDeviceAddress(ctx->device, &bda);
     out->size = size;
     sg_crumb_buffer(out->address, size, false);
+    mem_add((uint64_t)(uintptr_t)out->buffer, req.size, who, kind == SG_MEM_GPU, "buffer");
     return SG_OK;
 }
 
@@ -116,7 +196,7 @@ void sg_buffer_destroy(sg_context* ctx, sg_buffer* buf)
         }
     }
 #endif
-    if (buf->buffer) sg_crumb_buffer(buf->address, buf->size, true);
+    if (buf->buffer) { sg_crumb_buffer(buf->address, buf->size, true); mem_gone((uint64_t)(uintptr_t)buf->buffer); }
     if (buf->buffer && sg_indirect_emu_on()) sg_indirect_emu_unregister(buf->buffer);
     if (buf->buffer && sg_defer_buffer_destroy(ctx, buf->buffer, buf->memory)) { memset(buf, 0, sizeof *buf); return; }
     if (buf->buffer) vkDestroyBuffer(ctx->device, buf->buffer, NULL);
@@ -250,7 +330,7 @@ static uint32_t full_mips(uint32_t w, uint32_t h, uint32_t d)
     return n;
 }
 
-sg_result sg_image_create(sg_context* ctx, const sg_image_desc* desc, sg_image* out)
+sg_result sg_image_create_at(const char* who, sg_context* ctx, const sg_image_desc* desc, sg_image* out)
 {
     memset(out, 0, sizeof *out);
     uint32_t w = desc->width ? desc->width : 1, h = desc->height ? desc->height : 1, d = desc->depth ? desc->depth : 1;
@@ -298,12 +378,14 @@ sg_result sg_image_create(sg_context* ctx, const sg_image_desc* desc, sg_image* 
     out->mips = mips; out->layers = ici.arrayLayers;
     out->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     out->view_type = vt;
+    if (sg_mem_listed()) { char what[40]; snprintf(what, sizeof what, "%ux%ux%u f%d m%u", w, h, layers * d, (int)desc->format, mips); mem_add((uint64_t)(uintptr_t)out->image, req.size, who, true, what); }
     return SG_OK;
 }
 
 void sg_image_destroy(sg_context* ctx, sg_image* img)
 {
     if (!img) return;
+    if (img->image) mem_gone((uint64_t)(uintptr_t)img->image);
     if (img->view) vkDestroyImageView(ctx->device, img->view, NULL);
     if (img->image) vkDestroyImage(ctx->device, img->image, NULL);
     if (img->memory) vkFreeMemory(ctx->device, img->memory, NULL);

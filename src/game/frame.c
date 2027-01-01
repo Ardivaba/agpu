@@ -997,6 +997,7 @@ sg_result game_render(sg_game* g, sg_view* view)
     slot->profile_count = 0;
     slot->profile_open = -1;
     slot->profile_frame = g->frame;
+    if (sg_mem_listed()) { static uint64_t at; static bool told; if (!at) at = strtoull(getenv("SGPU_MEMORY"), NULL, 10); if (!told && (g->frame <= 1 || g->frame % 50 == 0)) { char when[40]; snprintf(when, sizeof when, "picture %llu", (unsigned long long)g->frame); sg_mem_held(g->ctx, when); } if (!told && g->frame >= at) { told = true; sg_mem_report(g->ctx); } }
     g->profile_enabled = sg_perf_frame(g) || g->profile_always;
     slot->profiled = g->profile_enabled;
     slot->perf_index = sg_perf_index(g);
