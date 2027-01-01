@@ -1460,6 +1460,9 @@ static int run(options* o)
     if (!mt_alone(o->headless, anew)) { sg_context_destroy(a->ctx); return 0; }       /* (its window is in front now) */
     /* a start by the player's own hand: nobody is joined and nothing is opened, the game asks what they want (key 239) */
     bool by_hand = !o->headless && o->host_port < 0 && !o->join[0] && !anew && !mt_broke_off();
+    /* (a start with a script, an end or a recording is a tool's: it would stand at that page. SGPU_BY_HAND=1 or 0 says it outright, also without a window: tests of the page) */
+    if (o->frames || o->input || o->shots_dir[0] || o->record_start >= 0) by_hand = false;
+    { const char* e = getenv("SGPU_BY_HAND"); if (e && e[0]) by_hand = e[0] == '1'; }
     if (!o->headless) log_to_file();
     if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
     if (sh_ended()) { sg_context_destroy(a->ctx); return 0; }
