@@ -23,8 +23,8 @@
  * itself, as ever, so an older program finds it and nothing is ever moved; the others lie in savegame2\, savegame3\ below it, with the same file names.
  * What belongs to one: every slot but the shared one (the settings), and the files the game keeps itself (sg_game_save_enable gets sv_game_dir). All else is the PC's.
  * savegame.txt says which one is in use (a number in the first line) and what they are called (a line each). It is written last, when everything of the old one is on the disk: a
- * PC that dies in between goes on with the old one. Without it, or when it can't be read, it is the first. Before the first is left for the first time its files are copied into a
- * folder beside it, savegame1-copy-<date>. The component gets Kept<n> (n 0..: int [9 slots * 7], floats rounded), Names (4 letters an int, 16 a name) and Loaded.
+ * PC that dies in between goes on with the old one. Without it, or when it can't be read, it is the first. When one is left its files are copied, once a day, into a
+ * folder beside them, savegame<n>-copy-<date>: the first copy of all stays, and the last three. The component gets Kept<n> (n 0..: int [9 slots * 7], floats rounded), Names (4 letters an int, 16 a name) and Loaded.
  * SGPU_SAVEGAME=1..3: this one for this start, nothing of it is written down.
  * The slots are written by a thread of their own, for the disk may take its time, and strictly in the order in which the game gave them out: a game that
  * needs two files for one thing can rely on it. Whoever reads them (sv_load) and the program's end wait for it.
@@ -279,38 +279,75 @@ static bool games_write(uint32_t game)
     return sv_write(L"savegame.txt", text, (size_t)n);
 }
 
-/* the first savegame's files, once, before it is left for the first time. false: it couldn't be done (a full disk), and then it isn't left */
-static bool first_copied(void)
+/* A savegame's files are copied when it is left: once a day, savegame<n>-copy-<date> beside them. The first copy of all stays, and the last three. Only folders with exactly such a name are looked at or taken away. */
+static bool copy_name(const wchar_t* s, uint32_t game)
 {
-    wchar_t all[CAP], to[CAP], name[40], a[CAP], b[CAP];
+    wchar_t head[24];
+    _snwprintf(head, 24, L"savegame%u-copy-", game + 1); head[23] = 0;
+    const size_t n = wcslen(head);
+    if (wcsncmp(s, head, n) || wcslen(s) != n + 10) return false;
+    for (int i = 0; i < 10; i++) if (i == 4 || i == 7 ? s[n + i] != L'-' : s[n + i] < L'0' || s[n + i] > L'9') return false;
+    return true;
+}
+
+static const wchar_t* const g_kinds[] = { L"save*.txt", L"save*.txt.before", L"*.sav", L"*.sav.before" };
+static void copies_tidied(uint32_t game)
+{
+    wchar_t all[CAP], dir[CAP], file[CAP], names[64][40];
     WIN32_FIND_DATAW d;
-    in_dir(g_dir, L"savegame1-copy-*", all);
+    uint32_t n = 0;
+    in_dir(g_dir, L"savegame*-copy-*", all);
     HANDLE h = FindFirstFileW(all, &d);
-    if (h != INVALID_HANDLE_VALUE) { FindClose(h); return true; }
+    if (h == INVALID_HANDLE_VALUE) return;
+    do if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && n < 64 && copy_name(d.cFileName, game)) wcscpy(names[n++], d.cFileName); while (FindNextFileW(h, &d));
+    FindClose(h);
+    for (uint32_t i = 1; i < n; i++) for (uint32_t k = i; k && wcscmp(names[k], names[k - 1]) < 0; k--) { wchar_t t[40]; wcscpy(t, names[k]); wcscpy(names[k], names[k - 1]); wcscpy(names[k - 1], t); }
+    for (uint32_t i = 1; i + 3 < n; i++) {
+        in_dir(g_dir, names[i], dir);
+        for (int k = 0; k < 4; k++) {
+            in_dir(dir, g_kinds[k], all);
+            h = FindFirstFileW(all, &d);
+            if (h == INVALID_HANDLE_VALUE) continue;
+            do if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { in_dir(dir, d.cFileName, file); DeleteFileW(file); } while (FindNextFileW(h, &d));
+            FindClose(h);
+        }
+        RemoveDirectoryW(dir);      /* (only if nothing else lies in it) */
+    }
+}
+
+/* false: it couldn't be done (a full disk), and then the savegame isn't left */
+static bool copied(uint32_t game)
+{
+    wchar_t from[CAP], all[CAP], to[CAP], name[40], making[64], a[CAP], b[CAP];
+    WIN32_FIND_DATAW d;
     SYSTEMTIME t;
+    HANDLE h;
+    where_lies(game, from);
     GetLocalTime(&t);
-    _snwprintf(name, 40, L"savegame1-copy-%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay); name[39] = 0;
-    wchar_t making[64];
+    _snwprintf(name, 40, L"savegame%u-copy-%04d-%02d-%02d", game + 1, t.wYear, t.wMonth, t.wDay); name[39] = 0;
+    in_dir(g_dir, name, b);
+    if (GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES) return true;
     _snwprintf(making, 64, L"making-%ls", name); making[63] = 0;
     in_dir(g_dir, making, to);
-    CreateDirectoryW(to, NULL);
-    static const wchar_t* const kinds[] = { L"save*.txt", L"save*.txt.before", L"*.sav", L"*.sav.before" };
     uint32_t n = 0;
     for (int k = 0; k < 4; k++) {
-        in_dir(g_dir, kinds[k], all);
+        in_dir(from, g_kinds[k], all);
         h = FindFirstFileW(all, &d);
         if (h == INVALID_HANDLE_VALUE) continue;
         do {
             if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || !_wcsicmp(d.cFileName, L"savegame.txt")) continue;
-            in_dir(g_dir, d.cFileName, a); in_dir(to, d.cFileName, b);
-            if (!CopyFileW(a, b, FALSE)) { FindClose(h); printf("[warn] savegame: no copy of the first one could be made (%lu): it isn't left\n", GetLastError()); return false; }
+            if (!n) CreateDirectoryW(to, NULL);
+            in_dir(from, d.cFileName, a); in_dir(to, d.cFileName, b);
+            if (!CopyFileW(a, b, FALSE)) { printf("[warn] savegame: no copy of number %u could be made (%lu): it isn't left\n", game + 1, GetLastError()); FindClose(h); return false; }
             n++;
         } while (FindNextFileW(h, &d));
         FindClose(h);
     }
+    if (!n) return true;      /* (nothing was played in it) */
     in_dir(g_dir, name, a);      /* (its name only when it is whole) */
-    if (!MoveFileExW(to, a, 0)) { printf("[warn] savegame: the copy of the first one couldn't get its name (%lu): it isn't left\n", GetLastError()); return false; }
-    printf("[info] savegame: %u files of the first one are copied into %ls\n", n, name);
+    if (!MoveFileExW(to, a, 0)) { printf("[warn] savegame: the copy of number %u couldn't get its name (%lu): it isn't left\n", game + 1, GetLastError()); return false; }
+    printf("[info] savegame: %u files of number %u are copied into %ls\n", n, game + 1, name);
+    copies_tidied(game);
     return true;
 }
 
@@ -327,7 +364,7 @@ bool sv_choose(uint32_t game)
     const bool rest = g_writer && g_in != g_out;
     ReleaseSRWLockExclusive(&g_lock);
     if (rest) { printf("[warn] savegame: the disk doesn't answer, number %u stays\n", g_game + 1); return false; }
-    if (!g_game && !first_copied()) return false;
+    if (!copied(g_game)) return false;
     where_lies(game, to);
     CreateDirectoryW(g_dir, NULL);
     CreateDirectoryW(to, NULL);

@@ -159,7 +159,16 @@ static void savegames(const char* home, const char* copy, const char* dir)
     is("its name goes along", strstr(g_told, "Names=[0,0,0,0,1752459607,") ? "" : g_told, "");
     { char d[2200]; is("the game's own files go there", sv_game_dir(NULL, d, sizeof d) && strstr(d, "\\savegame2") ? "" : d, ""); is("with a folder of one's own, too", sv_game_dir(dir, d, sizeof d) && strstr(d, "\\savegame2") && !strncmp(d, dir, strlen(dir)) ? "" : d, ""); }
     sv_choose(0); sv_choose(2); sv_choose(0);
-    snprintf(q, sizeof q, "%s\\savegame1-copy-*", home); { WIN32_FIND_DATAA d; HANDLE h = FindFirstFileA(q, &d); int n = 0; if (h != INVALID_HANDLE_VALUE) { do n++; while (FindNextFileA(h, &d)); FindClose(h); } is("one copy is enough", n == 1 ? "" : "more", ""); }
+    snprintf(q, sizeof q, "%s\\savegame1-copy-*", home); { WIN32_FIND_DATAA d; HANDLE h = FindFirstFileA(q, &d); int n = 0; if (h != INVALID_HANDLE_VALUE) { do n++; while (FindNextFileA(h, &d)); FindClose(h); } is("one copy a day is enough", n == 1 ? "" : "more", ""); }
+    snprintf(q, sizeof q, "%s\\savegame2-copy-%s", home, p + strlen(p) - 10); is("the second one is copied when it is left, too", text_of(q, "save0.txt"), "22 8 9 0.5 0 0 0\n");
+    { /* older copies: the first and the last three stay, and what only looks like one */
+        static const char* const old[] = { "savegame1-copy-2026-01-01", "savegame1-copy-2026-02-01", "savegame1-copy-2026-03-01", "savegame1-copy-2026-04-01", "savegame1-copy-2026-05-01", "savegame1-copy-mine", "savegame1-copy-2026-02-01x" };
+        for (int i = 0; i < 7; i++) { snprintf(q, sizeof q, "%s\\%s", home, old[i]); CreateDirectoryA(q, NULL); fill(q, "save0.txt", "1 0 0 0 0 0 0\n", 14); }
+        snprintf(q, sizeof q, "%s\\%s", home, old[2]); fill(q, "a note of mine.txt", "x", 1);
+        snprintf(q, sizeof q, "rmdir /s /q \"%s\"", p); system(q); sv_choose(1); sv_choose(0);
+        char left[200] = ""; for (int i = 0; i < 7; i++) { snprintf(q, sizeof q, "%s\\%s", home, old[i]); strcat(left, GetFileAttributesA(q) != INVALID_FILE_ATTRIBUTES ? "1" : "0"); }
+        is("of many copies the first and the last three stay, and nothing of somebody's own goes", left, "1011111"); is("today's is there again", has(p, "save0.txt") ? "" : "no", "");
+    }
     is("back in the first", starts(copy, false), "Save0A=11 Save0B=8 Save0C=9 Save0X=0.5 Save1A=44 Save1B=8 Save1C=9 Save1X=0.5 Save8A=5 Save8B=8 Save8C=9 Save8X=0.5 ");
     const char* bad_ones[] = { "", "0\n", "4\n", "22\n", "x", "\n\n\n", "2x\n" };
     for (int i = 0; i < 7; i++) { fill(home, "savegame.txt", bad_ones[i], strlen(bad_ones[i])); starts(copy, false); char w[80]; snprintf(w, sizeof w, "a choice that can't be read (%d): the first", i); is(w, sv_game() == 0 ? "" : "another", ""); }
