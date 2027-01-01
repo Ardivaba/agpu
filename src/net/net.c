@@ -1610,6 +1610,14 @@ int sg_netc_player_address(const sg_netc* n, uint32_t slot, char* out, size_t ca
     return 1;
 }
 
+int sg_netc_player_addr(const sg_netc* n, uint32_t slot, sg_net_addr* out)
+{
+    memset(out, 0, sizeof *out);
+    if (!n || slot >= n->cap || !n->peers[slot].active) return 0;
+    *out = n->peers[slot].addr;
+    return 1;
+}
+
 int sg_netc_foreign_send(sg_netc* n, const sg_net_addr* to, const void* bytes, uint32_t len)
 {
     if (!n || !to || len > NETC_MTU) return -1;

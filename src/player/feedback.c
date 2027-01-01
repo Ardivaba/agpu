@@ -33,6 +33,7 @@
 #define COBJMACROS
 #include "feedback.h"
 #include "board.h"
+#include "owners.h"
 #include "signals.h"
 
 #include <shlobj.h>
@@ -345,7 +346,7 @@ static void tell_saved(pause* p)
         if (p->told[s] || blank(p->who[s].text) || p->thrown) continue;
         p->told[s] = true;
         if (s == fb.slot) { if (fb.hwnd) bd_line("Saved", p->who[s].text, L"", SAVED_FOR); }
-        else { uint8_t m[8] = { 5, (uint8_t)s, 0, 0, (uint8_t)p->number, (uint8_t)(p->number >> 8), (uint8_t)(p->number >> 16), (uint8_t)(p->number >> 24) }; sg_net_app_send(fb.game, (int32_t)s, m, sizeof m); }
+        else { uint8_t m[8] = { 5, (uint8_t)s, 0, 0, (uint8_t)p->number, (uint8_t)(p->number >> 8), (uint8_t)(p->number >> 16), (uint8_t)(p->number >> 24) }; ow_send(fb.game, (int32_t)s, m, sizeof m); }
     }
 }
 
@@ -510,7 +511,7 @@ static void send_part(int32_t to, uint8_t type, uint8_t slot, uint8_t want, cons
     m[0] = type; m[1] = slot; m[2] = want; m[3] = 0;
     for (int i = 0; i < 4; i++) m[4 + i] = (uint8_t)(fb.number >> (8 * i));
     if (len) memcpy(m + 8, data, len);
-    if (sg_net_app_send(fb.game, to, m, (uint32_t)(8 + len)) != SG_OK) say("[warn] feedback: %u bytes were not sent: %s\n", (unsigned)(8 + len), sg_last_error());
+    if (ow_send(fb.game, to, m, (uint32_t)(8 + len)) != SG_OK) say("[warn] feedback: %u bytes were not sent: %s\n", (unsigned)(8 + len), sg_last_error());
     free(m);
 }
 
@@ -555,7 +556,7 @@ void fb_message(uint32_t from, const uint8_t* m, uint32_t len)
                     sg_net_player_info i = { .size = sizeof i };
                     if (s == whose || sg_net_player_info_get(fb.game, s, &i) != SG_OK || !i.connected) continue;
                     if (!on && (on = (uint8_t*)malloc(len))) { memcpy(on, m, len); on[1] = (uint8_t)whose; }
-                    if (on) sg_net_app_send(fb.game, (int32_t)s, on, len);
+                    if (on) ow_send(fb.game, (int32_t)s, on, len);
                 }
                 free(on);
                 return;

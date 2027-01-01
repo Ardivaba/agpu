@@ -45,6 +45,7 @@
 #include "feedback.h"
 #include "find.h"
 #include "soundroom.h"
+#include "owners.h"
 #include <windowsx.h>
 #include "../../third_party/cjson/cJSON.h"
 
@@ -417,8 +418,8 @@ static bool post(int what, uint32_t whose, const void* data, size_t n, int excep
     uint32_t slot = 0;
     const int me = role(&slot);
     bool ok = true;
-    if (me == 2) ok = sg_net_app_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK;
-    else if (me == 1) for (uint32_t k = 0; k < PLAYERS; k++) if (k != slot && (int)k != except && there(k)) ok &= sg_net_app_send(H.game, (int32_t)k, m, (uint32_t)(4 + n)) == SG_OK;
+    if (me == 2) ok = ow_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK;
+    else if (me == 1) for (uint32_t k = 0; k < PLAYERS; k++) if (k != slot && (int)k != except && there(k)) ok &= ow_send(H.game, (int32_t)k, m, (uint32_t)(4 + n)) == SG_OK;
     free(m);
     return ok;
 }
@@ -591,7 +592,7 @@ static void mark(int fam, int v, const char* text)
         char* s = cJSON_PrintUnformatted(o);
         size_t n = s ? strlen(s) + 1 : 0;
         uint8_t* m = s ? malloc(4 + n) : NULL;
-        if (m) { m[0] = HD_MESSAGE; m[1] = 1; m[2] = m[3] = 0; memcpy(m + 4, s, n); ok = sg_net_app_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK; } else ok = false;
+        if (m) { m[0] = HD_MESSAGE; m[1] = 1; m[2] = m[3] = 0; memcpy(m + 4, s, n); ok = ow_send(H.game, 0, m, (uint32_t)(4 + n)) == SG_OK; } else ok = false;
         free(m);
         free(s);
     } else ok = keep(o, me ? slot : 0);

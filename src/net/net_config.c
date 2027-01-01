@@ -111,6 +111,8 @@ void sg_net_config_parse(const cJSON* project, sg_net_config* c)
         if (num_or(item(net, "joinWait"), &d) && d >= 0) c->join_wait = d;
         if (num_or(item(net, "steam"), &d) && d >= 0) c->steam_app = (uint32_t)d;
         if (cJSON_IsFalse(item(net, "steamDirect"))) c->steam_direct = 0;
+        v = item(net, "steamRooms");
+        if (cJSON_IsString(v)) c->steam_friends = strcmp(v->valuestring, "public") != 0;      /* (a word that isn't known: the narrower one) */
         v = item(net, "lan");
         if (cJSON_IsBool(v)) c->lan = cJSON_IsTrue(v) ? 1 : 0;
         v = item(net, "provider");

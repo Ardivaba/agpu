@@ -23,6 +23,9 @@ void sg_net_steam_poll(void);
 uint32_t sg_net_steam_overlay(void);
 void sg_net_steam_transport(sg_net_transport* t);
 void sg_net_steam_addr(uint64_t steam_id, sg_net_addr* a);
+/* who has this address; 0: it isn't one of ours. me: who is signed in here, 0 while Steam isn't open */
+uint64_t sg_net_steam_whose(const sg_net_addr* a);
+uint64_t sg_net_steam_me(void);
 /* A word between the two that isn't the game's: which addresses each has at home and in a VPN, so that they can try to play without Steam between them. It goes the
    same way as the datagrams, to somebody who is in the same lobby, and nobody else reads it. heard: the next one that came, 0: none. pump: nothing polls the transport yet. */
 #define SG_NET_STEAM_WORD 64
@@ -35,8 +38,9 @@ typedef struct sg_net_steam_room {
     uint32_t players, max_players, room_state, platform;
 } sg_net_steam_room;
 
-/* Opens the lobby, and keeps what it says up to date: call every frame while hosting. hidden: only found by its code. */
-void sg_net_steam_host(const sg_net_steam_room* room, int hidden);
+/* Opens the lobby, and keeps what it says up to date: call every frame while hosting. hidden: only by an invitation. friends: nobody but the host's friends
+   on Steam and who is invited sees it or comes in; its code works for them as well. */
+void sg_net_steam_host(const sg_net_steam_room* room, int hidden, int friends);
 void sg_net_steam_unhost(void);
 
 /* Looks for a lobby with this code. poll: 1 = found, 0 = still asking, -1 = nobody has it. */

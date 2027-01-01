@@ -165,6 +165,8 @@ int       sg_netc_foreign_send(sg_netc* net, const sg_net_addr* to, const void* 
 void      sg_netc_set_content_hash(sg_netc* net, uint64_t hash);
 /* host: where a client comes from, "1.2.3.4:27015"; 0 and "" over Steam, a data channel or a relay */
 int       sg_netc_player_address(const sg_netc* net, uint32_t slot, char* out, size_t cap);
+/* the address as its transport gives it: host: a client's, client: the host's (slot 0); 0: nobody there */
+int       sg_netc_player_addr(const sg_netc* net, uint32_t slot, sg_net_addr* out);
 /* host: closed (open = 0), a newcomer gets no answer and goes on asking, as if the host weren't up yet; who is in stays
    in. A new host is open. */
 void      sg_netc_set_open(sg_netc* net, int open);

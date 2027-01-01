@@ -62,6 +62,7 @@
 #include "share.h"
 #include "signals.h"
 #include "soundroom.h"
+#include "owners.h"
 #include "heard.h"
 #include "meet.h"
 #include <dbghelp.h>
@@ -295,6 +296,7 @@ static void messages(sg_game* game)
         if (!m) return;
         sg_net_app_recv(game, &from, m, len);
         if (m[0] == PT_MESSAGE) pt_message(game, from, m, len);
+        else if ((m[0] == BD_MESSAGE || m[0] == HD_MESSAGE || m[0] < SH_MESSAGES) && !ow_hears(game, from)) { }      /* (the owners' pages: from anybody else it counts for nothing, whatever their program is) */
         else if (m[0] == BD_MESSAGE) bd_message(game, from, m, len);
         else if (m[0] == HD_MESSAGE) hd_message(from, m, len);
         else if (m[0] >= SH_MESSAGES) sh_message(from, m, len); else fb_message(from, m, len);
@@ -1168,7 +1170,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) { a->quit = true; return 0; }
         /* F10: what was just heard (heard.c; the sound room is a button in there), for a game with a list of sounds; else the key is the game's */
-        if (a->game && wp == VK_F10 && !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000)) {
+        if (a->game && wp == VK_F10 && ow_mine(a->game) && !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000)) {
             if (lp & (1 << 30)) return 0;
             if (sr_pauses() ? sr_toggle() : hd_toggle()) { a->sound_key = true; set_lock(a, false); return 0; }
         }
@@ -1580,6 +1582,7 @@ load:
         cu_init(a->game, o->project);
         sr_init(a->game, o->project, NULL);
         hd_init(a->game, o->project, NULL);
+        ow_init(a->game, o->project, true);
         double game_clock = 0;     /* seconds of game time fed to sg_game_update */
         double prev_start = 0;     /* wall time the previous frame started */
         bool behind_warned = false;
@@ -1664,6 +1667,7 @@ load:
             hd_test((uint32_t)f);
             sr_frame();
             hd_frame();
+            ow_frame(a->game);
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
             sg_alive("the game's rules and the network");
@@ -1771,6 +1775,7 @@ load:
         cu_init(a->game, o->project);
         sr_init(a->game, o->project, a->hwnd);
         hd_init(a->game, o->project, a->hwnd);
+        ow_init(a->game, o->project, false);
         sg_view_set_vsync(a->view, o->vsync ? 1 : 0);   /* uncapped unless --vsync */
         recorder_setup(a, o);
         LARGE_INTEGER freq, last, now;
@@ -1817,6 +1822,7 @@ load:
             hd_test((uint32_t)shown_frames);
             sr_frame();
             hd_frame();
+            ow_frame(a->game);
             if (sr_pauses()) { Sleep(8); continue; }         /* (the last picture stays; nothing of the game goes on) */
             {
                 /* a cold start: the game's code is still compiling; the title says how far it is */

@@ -383,8 +383,12 @@ typedef struct sg_net_player_info {
     uint32_t rtt_ms;
     char     name[32];
     char     address[64];           /* host: where this client comes from, "" over Steam or a relay; client: "" */
+    uint64_t steam_id;              /* who this is on Steam, as Steam itself says it (a name can be copied, this can't): host: each client that plays over Steam;
+                                       client: the host; and one's own. 0: not known */
 } sg_net_player_info;
 SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out);
+/* Who plays here on Steam, also before any session (starts Steam's interface when the project has an app id); 0: without Steam. */
+SG_API uint64_t  sg_net_steam_id(sg_game* game);
 
 /* Messages of the host application (a player, an editor), beside the game's own: reliable, in order, up to 1 MB each; the
    game never sees them. host: slot = one client, or -1 = every client. client: the slot is ignored, the host gets it.

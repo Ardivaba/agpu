@@ -45,6 +45,7 @@
 #include <string.h>
 #include "board.h"
 #include "feedback.h"
+#include "owners.h"
 #include "find.h"
 #include "pointers.h"
 #include "saves.h"
@@ -150,7 +151,7 @@ static void post(int32_t to, int kind, const void* a, size_t an, const void* b, 
     m[0] = BD_MESSAGE; m[1] = (uint8_t)kind; m[2] = m[3] = 0;
     if (an) memcpy(m + 4, a, an);
     if (bn) memcpy(m + 4 + an, b, bn);
-    sg_net_app_send(B.game, to, m, (uint32_t)(4 + an + bn));
+    ow_send(B.game, to, m, (uint32_t)(4 + an + bn));
     free(m);
 }
 

@@ -381,7 +381,7 @@ static int read_room(uint64_t lobby, sg_net_steam_room* r)
     return 1;
 }
 
-void sg_net_steam_host(const sg_net_steam_room* room, int hidden)
+void sg_net_steam_host(const sg_net_steam_room* room, int hidden, int friends)
 {
     if (!S.on) return;
     if (S.joined || S.enter_state) sg_net_steam_leave();
@@ -389,7 +389,7 @@ void sg_net_steam_host(const sg_net_steam_room* room, int hidden)
     S.room = *room;
     S.room.host = S.me;
     if (!S.lobby && !S.create_call && now() >= S.create_after)
-        S.create_call = S.lobby_create(S.lobbies, hidden ? 3 : 2, room->max_players ? (int32_t)room->max_players : 4);   /* invisible / public */
+        S.create_call = S.lobby_create(S.lobbies, hidden ? 3 : friends ? 1 : 2, room->max_players ? (int32_t)room->max_players : 4);   /* invisible / friends only / public */
     if (S.lobby && now() >= S.tell_after && memcmp(&S.room, &S.told_room, sizeof S.room)) tell();
 }
 
@@ -440,6 +440,7 @@ static int is_friend(uint64_t id)
 static void listed(uint32_t n, int failed)
 {
     S.find_call = 0;
+    if (S.find_state) return;                         /* (a friend's was found meanwhile) */
     int best = 0;
     for (uint32_t i = 0; !failed && i < n && i < 50; i++) {
         sg_net_steam_room r;
@@ -450,6 +451,20 @@ static void listed(uint32_t n, int failed)
     if (best) S.find_state = 1;
     else if (now() >= S.find_until) S.find_state = -1;
     else S.find_again = now() + 1000;
+}
+
+/* A room for friends only is in no list that Steam gives: for a code one looks through what the friends play, too. */
+static void find_at_friends(void)
+{
+    if (S.find_state || !S.code[0] || now() >= S.find_until + 1000) return;
+    sg_net_steam_friends(NULL, 0);
+    for (uint32_t k = 0; k < S.list_count; k++) {
+        const sg_net_steam_room* r = &S.list[k].room;
+        if (!S.list[k].known || r->host == S.me || strcmp(r->code, S.code)) continue;
+        S.found = *r;
+        S.find_state = 1;
+        return;
+    }
 }
 
 /* ------------------------------------------------------------------ entering somebody's lobby */
@@ -664,6 +679,7 @@ void sg_net_steam_poll(void)
     callback_msg m;
     while (S.dispatch_next(S.pipe, &m)) { on_callback(&m); S.dispatch_free(S.pipe); }
     if (S.find_state == 0 && !S.find_call && S.find_again && now() >= S.find_again) { S.find_again = 0; ask_list(); }
+    find_at_friends();
     enter_update();
     look_after_guests();
 }
@@ -677,6 +693,14 @@ void sg_net_steam_addr(uint64_t id, sg_net_addr* a)
     memcpy(a->data, "STEA", 4);
     memcpy(a->data + 4, &id, 8);
 }
+
+uint64_t sg_net_steam_whose(const sg_net_addr* a)
+{
+    uint64_t id = 0;
+    if (a->len == 12 && !memcmp(a->data, "STEA", 4)) memcpy(&id, a->data + 4, 8);
+    return id;
+}
+uint64_t sg_net_steam_me(void) { return S.on ? S.me : 0; }
 
 static int32_t steam_send(void* user, const sg_net_addr* to, const void* data, uint32_t len)
 {
@@ -760,7 +784,9 @@ void sg_net_steam_poll(void) {}
 uint32_t sg_net_steam_overlay(void) { return 0; }
 void sg_net_steam_transport(sg_net_transport* t) { memset(t, 0, sizeof *t); }
 void sg_net_steam_addr(uint64_t id, sg_net_addr* a) { (void)id; memset(a, 0, sizeof *a); }
-void sg_net_steam_host(const sg_net_steam_room* room, int hidden) { (void)room; (void)hidden; }
+uint64_t sg_net_steam_whose(const sg_net_addr* a) { (void)a; return 0; }
+uint64_t sg_net_steam_me(void) { return 0; }
+void sg_net_steam_host(const sg_net_steam_room* room, int hidden, int friends) { (void)room; (void)hidden; (void)friends; }
 void sg_net_steam_unhost(void) {}
 void sg_net_steam_find(const char* code, uint64_t content_hash) { (void)code; (void)content_hash; }
 int  sg_net_steam_found(sg_net_steam_room* out) { (void)out; return -1; }

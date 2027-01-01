@@ -73,6 +73,7 @@ const INCLUDES = [
 const BASE_FLAGS = [
   ...TARGET, MAC ? "-std=gnu11" : "-std=c11", "-O2", ...(release ? [] : ["-g"]), "-Wall",
   "-fno-strict-aliasing", "-D_CRT_SECURE_NO_WARNINGS", "-DNOMINMAX",
+  `-fmacro-prefix-map=${ROOT}${path.sep}=`,      // (__FILE__ without the folder it was built in, and so without its user's name)
   // macOS: the CRT names of MSVC/MinGW, and volk + view.c agree on the Metal surface entry points
   ...(MAC ? ["-include", path.join(ROOT, "mac", "compat", "sgpu_posix_prelude.h"), "-DVK_USE_PLATFORM_METAL_EXT",
     "-Wno-unused-function", "-Wno-unused-variable", "-Wno-unused-but-set-variable"] : []),

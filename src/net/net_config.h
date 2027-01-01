@@ -22,6 +22,7 @@
  *     "provider": "standalone",    // "standalone" | "self" | "firebase" | an adapter the host registers ("central" later)
  *     "server": "",                // your own signalling server (tools/net/signal-server.mjs, sgpu-player --signal): 6-letter rooms
  *     "steam": 809710,             // Steam lobbies and NAT traversal under this app id (net_steam.h; 0 = off)
+ *     "steamRooms": "friends",     // who sees a host's room on Steam: "friends" (and whoever is invited), "public" (default)
  *     "joinWait": 0,               // seconds a join keeps trying (0 = forever)
  *     "gameId": "",                // what LAN lists / joins match on (default: the project's "name")
  *     "version": "",               // splits incompatible builds (default: the content hash)
@@ -78,6 +79,7 @@ typedef struct sg_net_config {
     uint8_t  web_signalling;      /* 1 */
     int32_t  steam_direct;        /* "steamDirect": two who found each other on Steam play over their home network or VPN when one of its addresses answers; default 1
                                      (SGPU_NET_STEAM_DIRECT overrides) */
+    int32_t  steam_friends;       /* "steamRooms": "friends" = 1; default 0, public */
     uint32_t steam_app;           /* "steam": a Steam app id, 0 = off (SGPU_NET_STEAM overrides) */
     double   join_wait;           /* "joinWait": seconds a join keeps trying, 0 = forever */
     uint8_t  reserved1[3];

@@ -356,7 +356,7 @@ static void host_steam(sess* s, sg_netc* n)
     r.max_players = sg_netc_max_players(n);
     r.room_state = s->room_state;
     r.platform = net_session_platform(s->game);
-    sg_net_steam_host(&r, (s->room_flags & SG_NET_ROOM_PRIVATE) != 0);
+    sg_net_steam_host(&r, (s->room_flags & SG_NET_ROOM_PRIVATE) != 0, s->cfg.steam_friends);
 }
 
 static void host_attach(sess* s, sg_netc* n)
@@ -1465,6 +1465,17 @@ const char* net_session_name(sg_game* game, int ask)
     return NULL;
 }
 
+SG_API uint64_t sg_net_steam_id(sg_game* game)
+{
+#if !defined(SGPU_WEB)
+    sess* s = get(game);
+    if (s && s->cfg.steam_app && sg_net_steam_open(s->cfg.steam_app)) return sg_net_steam_me();
+#else
+    (void)game;
+#endif
+    return 0;
+}
+
 SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_player_info* out)
 {
     if (!out) return sg_fail(SG_ERROR_INVALID_ARG, "net: out is NULL");
@@ -1487,9 +1498,18 @@ SG_API sg_result sg_net_player_info_get(sg_game* game, uint32_t slot, sg_net_pla
         if (host ? (slot && sg_netc_peer_stats(n, slot, &st) == SG_OK) : (slot == 0 && sg_netc_peer_stats(n, 0, &st) == SG_OK)) p.rtt_ms = st.rtt_ms;
         snprintf(p.name, sizeof p.name, "%s", name);
         if (host && slot) sg_netc_player_address(n, slot, p.address, sizeof p.address);
+#if !defined(SGPU_WEB)
+        /* (the host knows who each client is, a client only who the host is: what somebody says about themselves counts for nothing) */
+        sg_net_addr a;
+        if (slot == sg_netc_local_slot(n)) p.steam_id = sg_net_steam_me();
+        else if ((host || slot == 0) && sg_netc_player_addr(n, slot, &a)) p.steam_id = sg_net_steam_whose(&a);
+#endif
     }
     /* offline: nobody is connected, but this player has a name */
     if (!n && slot == 0) { const char* mine = net_session_name(game, 0); if (mine) snprintf(p.name, sizeof p.name, "%s", mine); }
+#if !defined(SGPU_WEB)
+    if (!n && slot == 0) p.steam_id = sg_net_steam_me();
+#endif
     rbm_replay_player_info(game, slot, &p);   /* a rollback replay: the recorded session's roster */
     memcpy(out, &p, size);
     return SG_OK;
