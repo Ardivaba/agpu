@@ -15,6 +15,7 @@ static double clock_;
 sg_result sg_net_get_info(sg_game* g, sg_net_info* i) { (void)g; i->role = M[now_at].role; i->local_slot = (uint32_t)now_at; i->player_count = (uint32_t)players; return SG_OK; }
 sg_result sg_net_player_info_get(sg_game* g, uint32_t slot, sg_net_player_info* p) { (void)g; p->connected = slot < (uint32_t)players; snprintf(p->name, sizeof p->name, "P%u", slot); return p->connected ? SG_OK : SG_ERROR_INVALID_ARG; }
 sg_result sg_net_app_send(sg_game* g, int32_t to, const void* m, uint32_t len) { (void)g; Q[queued].from = now_at; Q[queued].to = to; Q[queued].len = len; Q[queued].m = malloc(len); memcpy(Q[queued++].m, m, len); return SG_OK; }
+sg_result ow_send(sg_game* g, int32_t slot, const void* b, uint32_t len) { return sg_net_app_send(g, slot, b, len); }      /* (who is an owner: owners_test.c) */
 uint32_t sg_game_sounds_told(sg_game* g, double s, sg_sound_told* out, uint32_t max, double* now) { (void)g; (void)s; (void)max; *now = clock_; memcpy(out, M[now_at].told, M[now_at].many * sizeof *out); return M[now_at].many; }
 int32_t sg_game_project_value(sg_game* g, const char* key, char* out, uint32_t cap) { (void)g; int n = 0; if (sscanf(key, "sgpu.events.sounds.%d", &n) == 1 && n < 60) { snprintf(out, cap, "sounds/s%c%c.wav", 'a' + n / 26, 'a' + n % 26); return 1; } return 0; }
 void sg_game_set_paused(sg_game* g, int32_t on) { (void)g; (void)on; }

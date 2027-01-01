@@ -6,9 +6,9 @@
  * anybody else, and what comes from anybody else counts for nothing, whatever program it was sent with. A project without that list has no owners: then everybody is one, as before.
  *
  * Steam itself says who somebody is (net_steam.c): never a name, never what a player's program says about its player. Without Steam:
- *   - on one's own PC one is an owner where the game is worked on (its folder is git's), and in a run without a window (tests). SGPU_OWNER=1 or 0 says it outright. That opens one's
- *     own pages and nothing of anybody else's: whether a guest is one the host decides, and the host alone
- *   - a guest is one only on the host's own PC (127.0.0.1)
+ *   - on one's own PC one is an owner where the game is worked on (its folder is git's), and in a run without a window (tests). SGPU_OWNER=1 or 0 says it outright (0: an owner looks
+ *     at the game as anybody else has it). That opens one's own pages and nothing of anybody else's: whether a guest is one the host decides, and the host alone
+ *   - a guest is one only on the host's own PC (127.0.0.1). SGPU_OWNER_GUESTS=0 at the host: not there either (tests of what others get)
  */
 #include "owners.h"
 #include "signals.h"
@@ -23,7 +23,7 @@
 static struct {
     uint64_t id[OWNERS];
     uint32_t ids;
-    bool     listed, here, headless;
+    bool     listed, here, never, headless, near_;      /* near_: guests of this same PC count */
     int      told;                      /* 1 + whether the log says that this is an owner */
 } O;
 
@@ -50,13 +50,16 @@ void ow_init(sg_game* game, const char* project_dir, bool headless)
     char git[1100];
     snprintf(git, sizeof git, "%s\\.git", project_dir && project_dir[0] ? project_dir : ".");
     const char* e = getenv("SGPU_OWNER");
+    const char* n = getenv("SGPU_OWNER_GUESTS");
+    O.near_ = !(n && n[0] == '0');
+    O.never = e && e[0] == '0';
     O.here = e && e[0] ? e[0] == '1' : headless || GetFileAttributesA(git) != INVALID_FILE_ATTRIBUTES;
 }
 
 bool ow_mine(sg_game* game)
 {
     if (!O.listed || O.here) return true;
-    return !O.headless && in_list(sg_net_steam_id(game));
+    return !O.never && !O.headless && in_list(sg_net_steam_id(game));
 }
 
 static int role(sg_game* game, uint32_t* local)
@@ -78,7 +81,7 @@ bool ow_seat(sg_game* game, uint32_t slot)
     sg_net_player_info p = { .size = sizeof p };
     if (sg_net_player_info_get(game, slot, &p) != SG_OK || !p.connected) return false;
     if (in_list(p.steam_id)) return true;
-    if (r == 1) return !strncmp(p.address, "127.", 4);
+    if (r == 1) return O.near_ && !strncmp(p.address, "127.", 4);
     sg_net_info i = { .size = sizeof i };
     return slot == 0 && sg_net_get_info(game, &i) == SG_OK && !strncmp(i.address, "127.", 4);
 }

@@ -13,6 +13,7 @@ int32_t sg_game_project_value(sg_game* g, const char* k, char* o, uint32_t n) { 
 void sg_input_key(sg_game* g, uint32_t k, int down) { (void)g; if (down && k >= 240 && k < 242) g_pressed[k - 240]++; }
 const char* sg_last_error(void) { return ""; }
 sg_result sg_net_app_send(sg_game* g, int32_t slot, const void* b, uint32_t len) { (void)g; (void)slot; if (g_outs < 4000) { g_out[g_outs].m = malloc(len); memcpy(g_out[g_outs].m, b, len); g_out[g_outs++].len = len; } return SG_OK; }
+sg_result ow_send(sg_game* g, int32_t slot, const void* b, uint32_t len) { return sg_net_app_send(g, slot, b, len); }      /* (who is an owner: owners_test.c) */
 sg_result sg_net_get_info(sg_game* g, sg_net_info* o) { (void)g; o->role = g_role; o->state = SG_NET_STATE_CONNECTED; o->local_slot = g_slot; return SG_OK; }
 sg_result sg_net_player_info_get(sg_game* g, uint32_t s, sg_net_player_info* o) { (void)g; if (s > 1) return SG_ERROR; o->connected = 1; snprintf(o->name, sizeof o->name, "%s", s ? "Bo" : "Ada"); return SG_OK; }
 sg_result sg_view_read_pixels(sg_view* v, void* p, size_t n) { (void)v; memset(p, 120, n); return SG_OK; }

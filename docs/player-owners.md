@@ -4,7 +4,7 @@
 
 * Steam says who somebody is, never a name and never what a player's program says. The host decides it for every guest; a guest knows it only of itself and of the host.
 * Nothing of those pages is sent to anybody else, and what comes from anybody else is thrown away.
-* Without Steam: on one's own PC where the game's folder is git's, and in runs without a window. `SGPU_OWNER=1` or `0` says it outright, for one's own PC only. A guest without Steam is an owner only on the host's own PC.
+* Without Steam: on one's own PC where the game's folder is git's, and in runs without a window. `SGPU_OWNER=1` or `0` says it outright, for one's own PC only (0: what everybody else sees). A guest without Steam is an owner only on the host's own PC.
 
 The game hears it as keys: 251 is down while whoever plays here is an owner; 252 to 255, on the host's machine and alone, while whoever sits on seat 0 to 3 is. A game with rollback has its host tell the others by an input or a command, and lets its rules take an owner's command from nobody else: a locked key alone is no lock.
 

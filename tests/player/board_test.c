@@ -42,6 +42,7 @@ sg_result sg_net_app_send(sg_game* g, int32_t slot, const void* bytes, uint32_t 
     if (m[1] == M_ASKNEW) g_asked++;
     return SG_OK;
 }
+sg_result ow_send(sg_game* g, int32_t slot, const void* b, uint32_t len) { return sg_net_app_send(g, slot, b, len); }      /* (who is an owner: owners_test.c) */
 int32_t sg_game_loading(sg_game* g, uint32_t* d, uint32_t* t) { (void)g; (void)d; (void)t; return g_loading; }
 void sg_input_key(sg_game* g, uint32_t k, int down) { (void)g; (void)k; (void)down; }
 
