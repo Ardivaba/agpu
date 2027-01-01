@@ -65,6 +65,7 @@
 #include "owners.h"
 #include "heard.h"
 #include "meet.h"
+#include "loading.h"
 #include <dbghelp.h>
 #include <tlhelp32.h>
 
@@ -246,6 +247,8 @@ static wchar_t g_splash_name[256];
 /* "sgpu.splash": "game": it stays over the window until the game shows something itself (event 1119), with how far the programs are:
    on a card whose driver is slow the window was black for a minute, and people started the game again and again */
 static bool g_splash_stays;
+/* the game gives a page of its own for it ("sgpu.loading", loading.c): over the whole place where its window will be */
+static bool g_splash_page;
 static volatile LONG g_splash_done, g_splash_total;
 
 static LRESULT CALLBACK splash_proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -329,17 +332,18 @@ static DWORD WINAPI splash_thread(LPVOID unused)
 {
     (void)unused;
     WNDCLASSW wc = { 0 };
-    wc.lpfnWndProc = splash_proc;
+    wc.lpfnWndProc = g_splash_page ? ld_proc : splash_proc;
     wc.hInstance = GetModuleHandleW(NULL);
     wc.lpszClassName = L"SgpuLoadingSplash";
     wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_APPSTARTING);
     RegisterClassW(&wc);
     int w = 560, h = 180;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-    HWND hw = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"A&GPU \x2014 loading", WS_POPUP | WS_BORDER | WS_VISIBLE,
+    if (g_splash_page) { const RECT r = ld_place(); x = r.left; y = r.top; w = r.right - r.left; h = r.bottom - r.top; }
+    HWND hw = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"A&GPU \x2014 loading", WS_POPUP | WS_VISIBLE | (g_splash_page ? 0 : WS_BORDER),
                               x, y, w, h, NULL, NULL, wc.hInstance, NULL);
     if (!hw) return 0;
-    SetTimer(hw, 1, 250, NULL);
+    SetTimer(hw, 1, g_splash_page ? 16 : 250, NULL);
     mt_window(hw);
     g_splash = hw;
     MSG msg;
@@ -347,8 +351,10 @@ static DWORD WINAPI splash_thread(LPVOID unused)
     return 0;
 }
 
-static void splash_show(const char* project)
+static void splash_show(const char* project, bool whole, uint32_t width, uint32_t height)
 {
+    g_splash_page = ld_read(project);
+    ld_where(whole, width, height);
     const char* base = project;
     for (const char* p = project; *p; p++) if (*p == '\\' || *p == '/') { if (p[1]) base = p + 1; }
     MultiByteToWideChar(CP_UTF8, 0, base, -1, g_splash_name, 256);
@@ -363,6 +369,7 @@ static void splash_close(void)
     if (g_splash) PostMessageW(g_splash, WM_CLOSE, 0, 0);
     WaitForSingleObject(g_splash_thread, 2000);
     CloseHandle(g_splash_thread);
+    outf(0, "[info] player: the loading page is gone, %.1f s after the start\n", (double)(GetTickCount64() - g_splash_t0) / 1000.0);
     g_splash_thread = NULL;
     g_splash = NULL;
 }
@@ -1541,7 +1548,12 @@ static int run(options* o)
     if (!sh_before_load(o->project, o->join, o->tools[0] != 0, o->headless)) o->join[0] = 0;      /* the host's files, when ours are others */
     if (sh_ended()) { sg_context_destroy(a->ctx); return 0; }
 load:
-    if (!o->headless) splash_show(o->project);
+    if (!o->headless) {
+        char kept[32];      /* (what create_window will do: a window, or the whole screen) */
+        bool whole = sv_read(L"window.txt", kept, sizeof kept) ? !strncmp(kept, "whole", 5) : o->fullscreen;
+        if (getenv("SGPU_STOOD_ANEW")) whole = false;
+        splash_show(o->project, whole, o->width, o->height);
+    }
     snprintf(g_project_arg, sizeof g_project_arg, "%s", o->project);
     sg_result r = sg_game_load_ex(a->ctx, o->project, &gd, o->assets_root[0] ? o->assets_root : NULL, &a->game);
     char splash[16];
@@ -1835,6 +1847,7 @@ load:
         signal_set(a->game, 247u, o->fullscreen);
         set_title(a->hwnd, sg_game_name(a->game));
         mt_window(a->hwnd);
+        ld_window(a->hwnd);
         ShowWindow(a->hwnd, SW_SHOW);
         if (g_splash_stays && g_splash) SetWindowPos(g_splash, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         RECT rc;
