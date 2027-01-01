@@ -1060,7 +1060,10 @@ static void rbm_reset(sg_game* game, void* state, VkCommandBuffer cmd)
     if (!s) return;
     /* a fresh game (scene load, reset): the session keeps going from the game's tick; old ticks are gone */
     if (s->slot_tick) for (uint32_t i = 0; i < s->slots; i++) s->slot_tick[i] = UINT64_MAX;
-    if (s->rb && s->role != RB_ROLE_CLIENT) rb_set_tick(s->rb, sg_game_tick_index(game));
+    /* (alone there is nobody to keep the session for, and it has to begin anew: rb_set_tick never goes back, so a game
+       that began at tick 0 again took no key until it had run as long as the one before it) */
+    if (s->rb && s->role == RB_ROLE_OFFLINE) session_create(s, RB_ROLE_OFFLINE, 0, sg_game_tick_index(game));
+    else if (s->rb && s->role != RB_ROLE_CLIENT) rb_set_tick(s->rb, sg_game_tick_index(game));
 }
 
 static void rbm_update(sg_game* game, void* state, double dt)
