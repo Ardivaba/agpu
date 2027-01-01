@@ -1349,7 +1349,7 @@ static void savegame_frame(app* a, options* o, bool kept, uint32_t picture, bool
     sg_event evs[256];
     uint32_t n;
     while (sg_game_poll_events(a->game, evs, 256, &n) == SG_OK && n)
-        for (uint32_t k = 0; k < n; k++) if (evs[k].type >= 1100u && evs[k].type <= 1108u) sv_event(&evs[k]); else dy_event(&evs[k]);
+        for (uint32_t k = 0; k < n; k++) if (evs[k].type >= 1100u && evs[k].type <= 1108u) sv_event(&evs[k]); else if (evs[k].type == 1132u) savegame_event(&evs[k]); else dy_event(&evs[k]);
     dy_close();
     sg_game_save_close(a->game);
     sv_settle();
