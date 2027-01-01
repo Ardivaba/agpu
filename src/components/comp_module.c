@@ -5789,6 +5789,10 @@ static sg_result comp_create(sg_game* game, const cJSON* project, void** state)
     /* a scene-only game (sg_game_create_scene: inline scene, no file behind it) has no Code/ folder of its own; never
        scan the process's working directory for one */
     const cJSON* sgb = jget(project, "sgpu");
+    /* (sgpu.optimised: ["NoticeScreen", ...]: compile.c, wants_o) */
+    sg_compile_optimised(NULL);
+    const cJSON *opts = jget(sgb, "optimised"), *opt1;
+    cJSON_ArrayForEach(opt1, opts) if (cJSON_IsString(opt1)) sg_compile_optimised(opt1->valuestring);
     if (cJSON_IsObject(jget(sgb, "scene")) && !jget(sgb, "components")) return SG_OK;
     comp_state* st = calloc(1, sizeof *st);
     if (!st) return sg_fail(SG_ERROR, "out of memory");

@@ -510,9 +510,21 @@ static bool spirv_clamp_image_arrays(const sg_spirv* s, sg_spirv* out)
     return true;
 }
 
+/* A -O module that is larger than its plain one is only kept because project.json names it (sgpu.optimised): plain, it
+   spills into scratch memory. That is measured on AMD; another card takes the plain module, which lies beside it in the
+   cache (and in a shipped game), until it has been measured there too. SGPU_OPTIMISED=1 takes the optimised one on any
+   card, 0 on none. */
+static bool optimised_here(const sg_context* ctx)
+{
+    const char* e = getenv("SGPU_OPTIMISED");
+    return e && e[0] ? e[0] != '0' : ctx->props.vendorID == 0x1002;
+}
+
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
 {
     if (!s || !s->words || s->bytes < 20 || (s->bytes & 3)) return sg_fail(SG_ERROR_INVALID_ARG, "invalid SPIR-V");
+    sg_spirv smaller = { 0 };
+    if (!optimised_here(ctx) && sg_compile_plain_of(s, &smaller) && smaller.words && smaller.bytes >= 20 && !(smaller.bytes & 3) && smaller.bytes < s->bytes) s = &smaller;
 #ifdef __APPLE__
     /* a -O module that writes through buffer addresses: the plain module it was made from (see above) */
     sg_spirv plain = { 0 };

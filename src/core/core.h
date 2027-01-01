@@ -156,6 +156,8 @@ bool     sg_autotune_on(void);
 /* The unoptimised module of a "-O" stage whose -O module was the one kept (compile.c; a view, valid for the process
    lifetime): what pipeline.c creates the pipeline from when the driver refuses the -O one. False when there is none. */
 bool     sg_compile_plain_of(const sg_spirv* used, sg_spirv* plain);
+/* project.json sgpu.optimised: the components whose programs keep their -O module, whatever its size (compile.c). NULL forgets all. */
+void     sg_compile_optimised(const char* component);
 void     sg_autotune_register(const sg_spirv* plain, const sg_spirv* opt);
 bool     sg_autotune_alternate(const sg_spirv* plain, sg_spirv* alt, uint64_t* plain_hash, uint64_t* alt_hash);
 uint32_t sg_autotune_warps(uint32_t regs, uint32_t local_size);   /* local_size 0 = fragment */

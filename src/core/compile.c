@@ -113,6 +113,26 @@ static bool keep_o_policy(void)
     return v && v[0] == '1';
 }
 
+/* sgpu.optimised: the components whose programs keep the -O module though it is larger. Plain, a program with more values
+   alive than the card has registers spills the rest into scratch memory, and the card sets scratch aside for all its
+   lanes at once, as much as the neediest program wants (an RX 9070 XT: 128 KB a byte; one screen held 394 MB). -O keeps
+   fewer alive. It costs the driver up to twice the time at a first start, so a project names the few that need it. */
+static char     g_optimised[64][96];
+static uint32_t g_optimised_count;
+void sg_compile_optimised(const char* component)
+{
+    if (!component) { g_optimised_count = 0; return; }
+    for (uint32_t i = 0; i < g_optimised_count; i++) if (!strcmp(g_optimised[i], component)) return;
+    if (g_optimised_count < 64) snprintf(g_optimised[g_optimised_count++], sizeof g_optimised[0], "%s", component);
+}
+static bool wants_o(const char* debug_name, const char* stage)
+{
+    if (!g_optimised_count || strcmp(stage, "comp-O")) return false;
+    const size_t n = strcspn(debug_name, ".");   /* "Type.Kernel" */
+    for (uint32_t i = 0; i < g_optimised_count; i++) if (strlen(g_optimised[i]) == n && !strncmp(g_optimised[i], debug_name, n)) return true;
+    return false;
+}
+
 static void cache_path(const char* cache_dir, uint64_t key, const char* ext, char* out, size_t cap)
 {
     char name[64];
@@ -608,9 +628,9 @@ sg_result sg_compile_glsl_ex(const char* tool_dir, const char* cache_dir, const 
     key = hash_glsl_source(source, key);
     /* SGPU_COMPILE_KEEP_O=1 (A/B): keep the -O module even when it is larger than the unoptimised one. Its own cache
        keys, so the two policies never share cached SPIR-V. */
-    if (keep_o_policy()) key = sg_hash64("keep-O", 6, key);
+    if (keep_o_policy() || wants_o(debug_name, stage)) key = sg_hash64("keep-O", 6, key);
     /* -O autotune (autotune.c): <key>.spv is the plain module and <key>.alt.spv the -O one; pipeline.c picks per program */
-    const bool tune = strstr(stage, "-O") && sg_autotune_on() && !keep_o_policy();
+    const bool tune = strstr(stage, "-O") && sg_autotune_on() && !keep_o_policy() && !wants_o(debug_name, stage);
     if (tune) key = sg_hash64("autotune", 8, key);
     /* SGPU_DUMP_SOURCES=dir: every GLSL text asked for, as <key>.<stage>.glsl with its name on the first line (to see
        why another build of the runtime, the web one, asks for a different key: SGPU_DUMP_MISSES there) */
@@ -848,7 +868,9 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
            SGPU_COMPILE_O_BUDGET_MS (0: wait for it, as before). Past it, the optimiser is stopped and the plain module
            is used, the outcome -O already falls back to when it fails or grows the code. Huge programs (a whole active
            ragdoll brain per kernel) spent minutes in -O for modules it then discarded. */
+        const bool wanted = wants_o(debug_name, stage_arg);
         double budget = ms_plain * 8.0 > 20000.0 ? ms_plain * 8.0 : 20000.0;
+        if (wanted && budget < 180000.0) budget = 180000.0;   /* (asked for by name: a slow processor gets its time) */
         const char* env_budget = getenv("SGPU_COMPILE_O_BUDGET_MS");
         if (env_budget && env_budget[0]) budget = atof(env_budget);
         /* A compute module this large never got a usable -O one: on de_dust2's cold start every comp module of 480 KB
@@ -856,7 +878,7 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
            budget, while the driver waited for it ~20 s and it took a core from the driver compiles. Stop it now
            (SGPU_COMPILE_O_MAX_BYTES, 0 = no limit; SGPU_COMPILE_O_BUDGET_MS still overrides). Not fragment stages: the
            shadow / depth / capture variants are 0.5-0.8 MB plain and -O cuts them to 9-50 KB (their colour code is dead). */
-        if (!(env_budget && env_budget[0]) && code == 0 && strcmp(stage, "comp") == 0) {
+        if (!wanted && !(env_budget && env_budget[0]) && code == 0 && strcmp(stage, "comp") == 0) {
             size_t max_bytes = 480u * 1024u;
             const char* env_max = getenv("SGPU_COMPILE_O_MAX_BYTES");
             if (env_max && env_max[0]) max_bytes = (size_t)atof(env_max);
@@ -910,7 +932,7 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
     if (r == SG_OK && optimize) {
         char* opt_output = orun.output;
         sg_spirv opt = { 0 };
-        const bool tune = sg_autotune_on() && !keep_o_policy();
+        const bool keep = keep_o_policy() || wants_o(debug_name, stage_arg), tune = sg_autotune_on() && !keep;
         if (tune) {
             /* keep both: the plain module is the cache entry, the -O one (when spirv-opt changed anything) its .alt */
             if (orun.code == 0 && sg_spirv_load_file(opt_path, &opt) == SG_OK &&
@@ -923,7 +945,7 @@ static sg_result compile_glsl_claimed(const char* tool_dir, const char* cache_di
                 sg_autotune_register(out, &opt);
             }
             sg_spirv_free(&opt);
-        } else if (orun.code == 0 && sg_spirv_load_file(opt_path, &opt) == SG_OK && (keep_o_policy() || opt.bytes < out->bytes)) {
+        } else if (orun.code == 0 && sg_spirv_load_file(opt_path, &opt) == SG_OK && (keep || opt.bytes < out->bytes)) {
             if (spv[0]) {
                 char plain[1300];
                 snprintf(plain, sizeof plain, "%.*s.plain.spv", (int)(strlen(spv) - 4), spv);
