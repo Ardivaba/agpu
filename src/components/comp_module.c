@@ -3027,6 +3027,50 @@ static int32_t type_index(comp_state* st, const char* name)
 
 static uint32_t next_pow2(uint32_t v) { uint32_t p = 1; while (p < v) p <<= 1; return p; }
 
+/* The scene's components by their type, in the scene's order within a type: rebuild makes the list once, and each type finds its own in it. (Every type went through the whole scene twice: 150 types and
+   25,000 things took a second and more, at every start and at every reset.) */
+typedef struct scan_row { const char* type; uint32_t entity; } scan_row;
+static struct { scan_row* rows; uint32_t count; } g_scan;
+static int scan_cmp(const void* a, const void* b)
+{
+    const scan_row* x = a; const scan_row* y = b;
+    const int c = strcmp(x->type, y->type);
+    return c ? c : x->entity < y->entity ? -1 : x->entity > y->entity;
+}
+static void scan_free(void) { free(g_scan.rows); g_scan.rows = NULL; g_scan.count = 0; }
+static bool scan_make(sg_scene* scene)
+{
+    scan_free();
+    uint32_t cap = 0;
+    const uint32_t ne = scene ? sg_scene_entity_count(scene) : 0;
+    for (uint32_t e = 0; e < ne; e++) {
+        const cJSON* c;
+        cJSON_ArrayForEach(c, entity_components(sg_scene_entity_at(scene, e))) {
+            const cJSON* ty = jget(c, "type");
+            if (!cJSON_IsString(ty)) continue;
+            if (g_scan.count == cap) {
+                cap = cap ? cap * 2 : 4096;
+                scan_row* rows = realloc(g_scan.rows, (size_t)cap * sizeof *rows);
+                if (!rows) { scan_free(); return false; }
+                g_scan.rows = rows;
+            }
+            g_scan.rows[g_scan.count++] = (scan_row){ ty->valuestring, e };
+        }
+    }
+    if (g_scan.count > 1) qsort(g_scan.rows, g_scan.count, sizeof *g_scan.rows, scan_cmp);
+    return true;
+}
+/* where a type's rows begin; *n: how many */
+static const scan_row* scan_of(const char* type, uint32_t* n)
+{
+    uint32_t a = 0, b = g_scan.count;
+    while (a < b) { const uint32_t m = a + (b - a) / 2; if (strcmp(g_scan.rows[m].type, type) < 0) a = m + 1; else b = m; }
+    uint32_t e = a;
+    while (e < g_scan.count && !strcmp(g_scan.rows[e].type, type)) e++;
+    *n = e - a;
+    return g_scan.rows + a;
+}
+
 /* old_* describe the previous buffer of this type (may be NULL). keep_all: hot reload (copy every matching field);
    otherwise a scene change (properties from JSON, state + started flag from the old instance). */
 static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_file* old_f, const uint8_t* old_data,
@@ -3050,14 +3094,9 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
         for (uint32_t k = 0; k < nold; k++) if (olds[k].entity == ent) ord++;
         olds[nold++] = (old_inst){ ent, ord, d, (old_ldata && old_f->local_size) ? old_ldata + (size_t)i * old_f->local_size : NULL, false, i };
     }
-    /* count instances in the scene */
-    uint32_t n = 0, ne = scene ? sg_scene_entity_count(scene) : 0;
-    for (uint32_t e = 0; e < ne; e++) {
-        const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
-        const cJSON* comps = entity_components(ent);
-        const cJSON* c;
-        cJSON_ArrayForEach(c, comps) { const cJSON* ty = jget(c, "type"); if (cJSON_IsString(ty) && strcmp(ty->valuestring, f->name) == 0) n++; }
-    }
+    /* its instances in the scene */
+    uint32_t n = 0;
+    const scan_row* rows = scan_of(f->name, &n);
     uint32_t cap = n + (f->has_event[COMP_EV_DESTROY] ? nold : 0);
     rt->tex_n = 0;   /* the slots of this build's instances (sched_note_slot) */
     memset(rt->tex_mask, 0, sizeof rt->tex_mask);
@@ -3069,8 +3108,9 @@ static sg_result build_type(comp_state* st, comp_rt* rt, uint32_t t, const comp_
     /* [Buffer] blocks: the old instance each new one continues (UINT32_MAX = new) */
     uint32_t* bfrom = calloc(cap ? cap : 1, 4);
     if (!bfrom) { free(img); free(limg); free(olds); return sg_fail(SG_ERROR, "out of memory"); }
-    for (uint32_t e = 0; e < ne; e++) {
-        const sg_scene_entity* ent = sg_scene_entity_at(scene, e);
+    for (uint32_t row = 0; row < n; row++) {
+        if (row && rows[row].entity == rows[row - 1].entity) continue;      /* (an entity with two of them: both are taken at its first row) */
+        const sg_scene_entity* ent = sg_scene_entity_at(scene, rows[row].entity);
         const cJSON* comps = entity_components(ent);
         uint32_t ord = 0;
         const cJSON* c;
@@ -3359,6 +3399,7 @@ static bool reload_is_lazy(comp_state* st);   /* a background reload started for
 static sg_result rebuild(comp_state* st, comp_rt* olds, uint32_t old_count, bool keep_all, sg_str* diag)
 {
     sg_scene* scene = sg_scene_module_get(st->game);
+    if (!scan_make(scene)) return sg_fail(SG_ERROR, "out of memory");
     if (scene) {
         /* warn about component types the scene uses but no file defines */
         for (uint32_t e = 0; e < sg_scene_entity_count(scene); e++) {
@@ -3414,8 +3455,9 @@ static sg_result rebuild(comp_state* st, comp_rt* olds, uint32_t old_count, bool
                                  old ? (sg_buffer*)&old->bbuf : NULL, old ? old->bcap : 0, diag);
         free(data);
         free(ldata);
-        if (r) return r;
+        if (r) { scan_free(); return r; }
     }
+    scan_free();
     st->ray_dirty = true;   /* the ray scene's deformed instances: read the claims again */
     st->sched_dirty = true;
     lazy_check(st);
