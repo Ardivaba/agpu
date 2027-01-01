@@ -1309,6 +1309,61 @@ static void picture(app* a, float scale, float most, float took)
     if (most != was_most) { was_most = most; sg_view_set_frame_rate(a->view, most); if (most > 0) outf(0, "[info] picture: %.0f a second at most\n", most); else outf(0, "[info] picture: as many a second as the screen shows\n"); }
 }
 
+/* ---- several savegames (saves.c). The game's word: event 1133, a = the number of the one it wants (from 0 on); 1132: what one is called, 4 letters each in a, b, c, 3 each in x and y, and
+   its number in z. The change, without a new start of the program: what the old one still has on its way is fetched and written, its files are closed, then the folder changes, the new one's numbers are put where
+   the game begins, and it goes back to its beginning. Not in a game with others, and not while programs are still being built.
+   Tests: SGPU_SAVEGAME_AT="picture:number,picture:number" (numbers from 1 on). */
+static struct { int want; uint32_t wait; bool by_script; } g_savegame = { -1, 0, false };
+static void savegame_event(const sg_event* e)
+{
+    if (e->type == 1133u) { if (e->a < sv_games() && g_savegame.want < 0) { g_savegame.want = (int)e->a; g_savegame.wait = 15; } return; }
+    wchar_t name[20];
+    uint32_t n = 0;
+    const uint32_t u[3] = { e->a, e->b, e->c }, v[2] = { (uint32_t)e->x, (uint32_t)e->y };
+    for (; n < 16; n++) { const uint32_t c = n < 12 ? u[n / 4] >> (8 * (n % 4)) & 255u : v[(n - 12) / 3] >> (8 * ((n - 12) % 3)) & 255u; if (!c) break; name[n] = (wchar_t)c; }
+    name[n] = 0;
+    if (e->z >= 0 && e->z < (float)sv_games()) sv_call((uint32_t)e->z, name);
+}
+
+static void savegame_frame(app* a, options* o, bool kept, uint32_t picture, bool by_hand)
+{
+    static const char* script = NULL;
+    static bool looked;
+    if (!looked) { looked = true; script = getenv("SGPU_SAVEGAME_AT"); }
+    if (script && *script && g_savegame.want < 0) {
+        unsigned at = 0, to = 0;
+        if (sscanf(script, "%u:%u", &at, &to) != 2) script = NULL;
+        else if (picture >= at) { if (to && to <= sv_games()) { g_savegame.want = (int)to - 1; g_savegame.wait = 1; } script = strchr(script, ','); if (script) script++; }
+    }
+    if (g_savegame.want < 0 || (g_savegame.wait && --g_savegame.wait)) return;
+    const uint32_t to = (uint32_t)g_savegame.want;
+    if (to == sv_game()) { g_savegame.want = -1; return; }
+    uint32_t done = 0, total = 0;
+    if (sg_game_loading(a->game, &done, &total)) return;      /* (as soon as all is there) */
+    g_savegame.want = -1;
+    sg_net_info i = { .size = sizeof i };
+    if (!kept || (sg_net_get_info(a->game, &i) == SG_OK && i.role)) { outf(1, "[warn] savegame: number %u not now: %s\n", to + 1, kept ? "in a game with others" : "this run keeps nothing"); return; }
+    sg_alive("another savegame");
+    /* 1. all the card still has on its way, into the old one's files (sg_game_reset waits for it; nothing is drawn or reckoned before the next update) */
+    if (sg_game_reset(a->game) != SG_OK) { outf(1, "[warn] savegame: %s\n", sg_last_error()); return; }
+    sg_event evs[256];
+    uint32_t n;
+    while (sg_game_poll_events(a->game, evs, 256, &n) == SG_OK && n)
+        for (uint32_t k = 0; k < n; k++) if (evs[k].type >= 1100u && evs[k].type <= 1108u) sv_event(&evs[k]); else dy_event(&evs[k]);
+    dy_close();
+    sg_game_save_close(a->game);
+    sv_settle();
+    /* 2. the folder. (It can't be changed: the old one is loaded anew, for the game has gone back to its beginning.) */
+    const bool changed = sv_choose(to);
+    /* 3. the new one's numbers and files */
+    char where[2200];
+    sv_load_again(a->game);
+    if (sv_game_dir(o->save_dir, where, sizeof where) && sg_game_save_enable(a->game, where) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
+    sg_game_set_time_scale(a->game, 1);
+    signal_set(a->game, 239u, by_hand);
+    outf(0, "[info] savegame: number %u %s\n", sv_game() + 1, changed ? "is loaded" : "goes on");
+}
+
 /* The picture stands: the driver waits for a picture of the window, and Windows doesn't give one back (sg_stuck_set, src/core/view.c). After three seconds a window, and the setting stays there until somebody changes it. */
 static unsigned long long g_stood_before;       /* GetTickCount64 when the program before this one started it for that, 0: it didn't */
 static void stuck_window(void* user)
@@ -1532,10 +1587,8 @@ load:
     sv_load(a->game);
     /* a run that goes on where it was: not for a guest, whose game is the host's; what is the player's own is there for a guest, too */
     if (!o->no_save && (!o->headless || o->save_dir[0])) {
-        wchar_t w[1100];
         char where[2200] = "";
-        if (o->save_dir[0]) snprintf(where, sizeof where, "%s", o->save_dir);
-        else if (sv_path(L"", w, 1100)) WideCharToMultiByte(CP_UTF8, 0, w, -1, where, sizeof where, NULL, NULL);
+        if (!sv_game_dir(o->save_dir, where, sizeof where)) where[0] = 0;
         if (where[0] && (o->join[0] ? sg_game_save_own(a->game, where) : sg_game_save_enable(a->game, where)) != SG_OK) outf(1, "sgpu: %s\n", sg_last_error());
     }
     if (!o->no_save && (!o->headless || o->save_dir[0])) dy_open(a->game, o->save_dir);
@@ -1718,7 +1771,8 @@ load:
                     if (elog) fprintf(elog, "%u %u %u %u %u %.9g %.9g %.9g %.9g\n", f, t, evs[i].a, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
                     if (t == 1110u) sg_game_set_time_scale(a->game, evs[i].x);
                     if (t == 1111u) a->quit = true;               /* the game asks to quit */
-                    if (t >= 1100u && t < 1108u && saves) sv_event(&evs[i]);
+                    if (t >= 1100u && t <= 1108u && saves) sv_event(&evs[i]);
+                    if (t == 1132u || t == 1133u) savegame_event(&evs[i]);
                     if (t == 1113u) sh_event(&evs[i]);
                     dy_event(&evs[i]);
                     if (t == HD_EVENT || t == HD_EVENT + 1) hd_event(&evs[i]);
@@ -1733,6 +1787,7 @@ load:
             fb_frame();
             dy_frame();
             cu_frame(NULL);
+            savegame_frame(a, o, saves, f + 1, by_hand);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (a->quit) break;
         }
@@ -1910,7 +1965,8 @@ load:
             uint32_t n;
             while (sg_game_poll_events(a->game, evs, 256, &n) == SG_OK && n) {
                 for (uint32_t i = 0; i < n; i++) {
-                    if (evs[i].type >= 1100u && evs[i].type < 1108u) sv_event(&evs[i]);
+                    if (evs[i].type >= 1100u && evs[i].type <= 1108u) sv_event(&evs[i]);
+                    else if (evs[i].type == 1132u || evs[i].type == 1133u) savegame_event(&evs[i]);
                     else if (evs[i].type == 1110u) sg_game_set_time_scale(a->game, evs[i].x);   /* the game holds or frees its own clock (a pause menu) */
                     else if (evs[i].type == 1111u) PostMessageW(a->hwnd, WM_CLOSE, 0, 0);       /* the game asks to quit */
                     else if (evs[i].type == 1119u) {
@@ -1944,6 +2000,7 @@ load:
                 said_broken(sg_game_diagnostics(a->game));
                 break;
             }
+            savegame_frame(a, o, !o->no_save, shown_frames, by_hand);
             if (sh_frame(a->game)) break;                    /* it starts anew by itself, with the host's files */
             if (o->frames) { if (--o->frames == 0) break; }
         }

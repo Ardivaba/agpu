@@ -267,6 +267,8 @@ namespace Sandbox.Gpu
 	{
 		/// <summary>The letter at a place of a text (its byte: ASCII and Latin-1 as they are), 0 past its end: to send a text out with sgEmit.</summary>
 		[Glsl( "int(sgTextAt({0}, uint({1})))" )] public static int CharAt( string text, int index ) => 0;
+		/// <summary>Up to sixteen letters out of four numbers, the first one in the lowest byte of a; a 0 ends it: a name that is kept in int fields. CharAt takes a text apart the same way.</summary>
+		[Glsl( "sgTextLetters({0}, {1}, {2}, {3})" )] public static string Letters( int a, int b, int c, int d ) => null;
 		/// <summary>Seconds as m:ss (h:mm:ss from an hour).</summary>
 		[Glsl( "sgTextTime({0})" )] public static string Time( float seconds ) => null;
 		/// <summary>Seconds as m:ss.cc.</summary>

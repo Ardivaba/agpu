@@ -708,7 +708,7 @@ protected override void OnUpdate()
 * **Strings.** GPU# strings are values of up to 128 characters (Latin-1 and `• … – — ← ↑ → ↓ ✓ ★ ♥`): literals, `+`,
   `+=`, `==`, `$"..."` with formats (`{x:F1}`, `{n:D3}`, `{n:N0}`, `{f:P0}`, `{x,5}`, `{f:0.00}`), `x.ToString( "F2" )`,
   `Length`, `Substring`, `ToUpper`, `PadLeft`, `static readonly string[]` tables, and `Format.Time( s )` (m:ss),
-  `TimeMs`, `Number` (1,234), `Fixed`, `Percent`, `Int( n, digits )`, `Reveal( text, chars )` (typewriter),
+  `Letters( a, b, c, d )` (sixteen letters kept in four ints), `TimeMs`, `Number` (1,234), `Fixed`, `Percent`, `Int( n, digits )`, `Reveal( text, chars )` (typewriter),
   `Words( text, n )` (word-timed subtitles), `WordCount`, `CharAt( text, i )` (a letter as a number). They aren't component fields.
 * **Rules.** UI calls in draw methods are compile errors (draw code only reads). Instances of one type run in parallel:
   their UIs don't have a defined order between them (layer with separate types or one instance). Cost: nothing while no

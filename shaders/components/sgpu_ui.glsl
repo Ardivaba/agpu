@@ -44,6 +44,15 @@ SgText sgTextEmpty() { return sgTextLit(0u, uvec4(0u)); }
 
 uint sgTextAt(SgText t, uint i) { return i < t.len ? (t.c[i >> 4u][(i >> 2u) & 3u] >> ((i & 3u) * 8u)) & 0xFFu : 0u; }
 int  sgTextLength(SgText t) { return int(t.len); }
+/* sixteen letters in four numbers, the first in the lowest byte; the first 0 ends it (GPU# Format.Letters: a name that is kept in fields) */
+SgText sgTextLetters(int a, int b, int c, int d)
+{
+    uvec4 w = uvec4(a, b, c, d);
+    uint n = 0u;
+    while (n < 16u && ((w[n >> 2u] >> ((n & 3u) * 8u)) & 0xFFu) != 0u) n++;
+    for (uint i = 0u; i < 4u; i++) w[i] &= n >= 4u * i + 4u ? 0xFFFFFFFFu : n <= 4u * i ? 0u : (1u << ((n - 4u * i) * 8u)) - 1u;
+    return sgTextLit(n, w);
+}
 void sgTextPut(inout SgText t, uint ch)
 {
     if (t.len >= SG_TEXT_MAX) return;

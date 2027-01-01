@@ -8895,6 +8895,14 @@ static sg_result save_enable(sg_game* game, const char* dir, bool run)
 }
 SG_API sg_result sg_game_save_enable(sg_game* game, const char* dir) { return save_enable(game, dir, true); }
 SG_API sg_result sg_game_save_own(sg_game* game, const char* dir) { return save_enable(game, dir, false); }
+SG_API void sg_game_save_close(sg_game* game)
+{
+    comp_state* st = game ? sg_game_module_state(game, "components") : NULL;
+    if (!st) return;
+    save_close(st);
+    st->save = NULL;
+    st->save_shut = false;
+}
 SG_API void sg_game_save_over(sg_game* game)
 {
     comp_state* st = game ? sg_game_module_state(game, "components") : NULL;

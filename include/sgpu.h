@@ -1035,6 +1035,9 @@ SG_API sg_result sg_game_save_own(sg_game* game, const char* dir);
 /* Before the game is destroyed: it ends because the player wants it to, and not for a new version, a crash or a lost device. All is written as ever, but
    the next start finds 2 in "resumed" instead of 1 and may begin afresh. (An engine that doesn't know this sets 1.) */
 SG_API void sg_game_save_over(sg_game* game);
+/* Writes all of it once more and lets go of the files, now and not at the game's end; when it returns they are on the disk. For a game that goes on with other ones:
+   sg_game_save_close, sg_game_reset, sg_game_save_enable( other folder ). What sg_game_set_component_property set before the reset is there after it. */
+SG_API void sg_game_save_close(sg_game* game);
 /* Moves an entity (world space of sg_game_set_world_space). Any of position3/rotation4/scale3 may be NULL. Use it for
    static and kinematic objects: a dynamic physics body keeps simulating from its own state. */
 /* Level of detail (project "sgpu": { "lod": { "grid": [48, 24, 12], "screen": [0.3, 0.12, 0.05], "minVertices": 2000,
