@@ -241,6 +241,44 @@ static void load_pipeline_cache(sg_context* ctx)
     free(data);
 }
 
+/* A shipped game on Windows has no folder for the driver's cache: the driver keeps its own, and that serves. An old AMD card's hardly does (an RX 580, 2 January 2027: its second start was as slow as the
+   first, after a crash in the middle), so there this program keeps one, and writes it while the programs are still being built. file: UTF-8. Before the game is loaded. */
+SG_API void sg_programs_store(sg_context* ctx, const char* file)
+{
+    sg_core_state* core = ctx ? ctx->core : NULL;
+    const char* e = getenv("SGPU_STORE");      /* (1: on any card, 0: on none) */
+    if (!core || !file || !file[0] || core->pipeline_cache_path[0] || !core->pipeline_cache) return;
+    if (e && e[0] ? e[0] == '0' : ctx->props.vendorID != 0x1002u || core->ray_query) return;
+    sg_pipeline_cache_state* state = calloc(1, sizeof *state);
+    if (!state) return;
+    InitializeSRWLock(&state->lock);
+    InitializeConditionVariable(&state->cv);
+    InitializeSRWLock(&state->use);
+    state->interval = 20.0;
+    state->last_save = sg_time_seconds();
+    size_t size = 0;
+    char* data = sg_read_file(file, &size);
+    bool good = false;
+    if (data && size >= sizeof(VkPipelineCacheHeaderVersionOne)) {
+        const uint32_t* h = (const uint32_t*)data;
+        good = h[0] == sizeof(VkPipelineCacheHeaderVersionOne) && h[1] == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && h[2] == ctx->props.vendorID && h[3] == ctx->props.deviceID &&
+               memcmp(data + 16, ctx->props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+    }
+    if (good) {
+        VkPipelineCacheCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = size, .pInitialData = data };
+        VkPipelineCache kept = VK_NULL_HANDLE;
+        if (vkCreatePipelineCache(ctx->device, &ci, NULL, &kept) == VK_SUCCESS) {      /* (nothing has been built into the other yet but the few of the window's own) */
+            vkDestroyPipelineCache(ctx->device, core->pipeline_cache, NULL);
+            core->pipeline_cache = kept;
+        }
+    }
+    free(data);
+    snprintf(core->pipeline_cache_path, sizeof core->pipeline_cache_path, "%s", file);
+    core->pipeline_cache_state = state;
+    core->store_while_building = true;
+    sg_log(ctx, SG_LOG_INFO, "programs: what is built is kept (%s, %zu MB found)", good ? "this card's" : size ? "another card's or driver's: begun anew" : "nothing yet", good ? size >> 20 : (size_t)0);
+}
+
 /* one snapshot of the shared cache to disk; true when a complete one was written */
 static bool pipeline_cache_snapshot(sg_context* ctx, const VkPipelineCache* held, uint32_t held_count, size_t* bytes, bool wait)
 {
@@ -250,7 +288,8 @@ static bool pipeline_cache_snapshot(sg_context* ctx, const VkPipelineCache* held
     *bytes = 0;
     /* No pipeline may be created into the live cache while it is read (see sg_pipeline_cache_state.use). The saver only
        tries: a quiet moment comes as soon as the cold-start compiles finish; give up for now after 2 s of trying. */
-    if (state) {
+    const bool beside = core->store_while_building && !wait;      /* (Vulkan allows reading it beside a pipeline being built into it. The lock is for NVIDIA's driver, which crashed over that) */
+    if (state && !beside) {
         if (wait) AcquireSRWLockExclusive(&state->use);
         else {
             bool got = false;
@@ -286,7 +325,7 @@ static bool pipeline_cache_snapshot(sg_context* ctx, const VkPipelineCache* held
         free(data);
         if (r != VK_INCOMPLETE) break;
     }
-    if (state) ReleaseSRWLockExclusive(&state->use);
+    if (state && !beside) ReleaseSRWLockExclusive(&state->use);
     if (temp) vkDestroyPipelineCache(ctx->device, temp, NULL);
     return saved;
 }
@@ -322,7 +361,8 @@ static void pipeline_cache_saved(sg_context* ctx, sg_pipeline_cache_state* state
     if (saved && gen > state->saved) state->saved = gen;
     state->last_save = sg_time_seconds();
     if (bytes == (size_t)-1) { state->interval = 2.0; return; }   /* pipelines were being created: try again shortly */
-    state->interval = took * 20.0 > 2.0 ? (took * 20.0 < 120.0 ? took * 20.0 : 120.0) : 2.0;
+    const double least = ctx->core->store_while_building ? 20.0 : 2.0;
+    state->interval = took * 20.0 > least ? (took * 20.0 < 120.0 ? took * 20.0 : 120.0) : least;
     bool warn = !saved && !state->warned;
     state->warned = !saved;
     if (warn) sg_log(ctx, SG_LOG_WARN, "pipeline cache: checkpoint failed; previous disk cache preserved, will retry");
@@ -380,7 +420,7 @@ static bool pipeline_cache_runtime_snapshots(void)
 
 static void pipeline_cache_wake(sg_context* ctx, sg_pipeline_cache_state* state)
 {
-    if (!pipeline_cache_runtime_snapshots()) return;   /* saved at shutdown (pipeline_cache_shutdown) */
+    if (!ctx->core->store_while_building && !pipeline_cache_runtime_snapshots()) return;   /* saved at shutdown (pipeline_cache_shutdown) */
     if (!state->thread && !state->stop) state->thread = CreateThread(NULL, 0, pipeline_cache_saver, ctx, 0, NULL);
     WakeConditionVariable(&state->cv);
 }

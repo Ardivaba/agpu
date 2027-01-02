@@ -522,11 +522,27 @@ static bool optimised_here(const sg_context* ctx)
     return e && e[0] ? e[0] != '0' : ctx->props.vendorID == 0x1002 && ctx->core->ray_query;
 }
 
+/* fell.c: the driver has fallen over this module before. Its other form, which create_module takes as it is: the one
+   it wasn't given then, or the same one with its functions kept apart. false: there is none */
+static _Thread_local bool t_as_it_is;
+static bool other_form(const sg_context* ctx, const sg_spirv* s, sg_spirv* out, bool* owned)
+{
+    sg_spirv plain = { 0 };
+    *owned = false;
+    if (sg_compile_plain_of(s, &plain) && plain.words && plain.bytes >= 20) {
+        const bool had_plain = !optimised_here(ctx) && plain.bytes < s->bytes;
+        *out = had_plain ? *s : plain;
+        return true;
+    }
+    uint32_t marked = 0;
+    return *owned = sg_spirv_apart(s, out, &marked);
+}
+
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
 {
     if (!s || !s->words || s->bytes < 20 || (s->bytes & 3)) return sg_fail(SG_ERROR_INVALID_ARG, "invalid SPIR-V");
     sg_spirv smaller = { 0 };
-    if (!optimised_here(ctx) && sg_compile_plain_of(s, &smaller) && smaller.words && smaller.bytes >= 20 && !(smaller.bytes & 3) && smaller.bytes < s->bytes) s = &smaller;
+    if (!t_as_it_is && !optimised_here(ctx) && sg_compile_plain_of(s, &smaller) && smaller.words && smaller.bytes >= 20 && !(smaller.bytes & 3) && smaller.bytes < s->bytes) s = &smaller;
 #ifdef __APPLE__
     /* a -O module that writes through buffer addresses: the plain module it was made from (see above) */
     sg_spirv plain = { 0 };
@@ -1010,6 +1026,46 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
                                          sg_pipeline* out);
 
 /* a pending module (an asynchronous compile, compile.c) is resolved here, so every pipeline creation accepts one */
+/* The large programs of an old AMD card (no ray tracing) are built without the driver's optimising. Its compiler takes minutes for a single one, and it falls over one in the end
+   (an RX 580, 2 January 2027: 196 programs in 2,100 s of its work, one page 188 s, then an access violation in amdvlk64.dll, three times at the same place).
+   SGPU_QUICK=0: none; 1: on any card, those that are this machine's alone (pages, sounds, effects); 2: all large ones on any card. */
+#define QUICK_BYTES (32u * 1024u)
+static _Thread_local bool t_quick;
+static bool quick_here(const sg_context* ctx, size_t bytes)
+{
+    const char* e = getenv("SGPU_QUICK");
+    const int how = e && e[0] ? atoi(e) : ctx->props.vendorID == 0x1002u && !ctx->core->ray_query ? 2 : 0;
+    return bytes >= QUICK_BYTES && (how == 2 || (how == 1 && sg_fell_is_own()));
+}
+
+/* (fell.c) */
+static sg_result compute_or_other(sg_context* ctx, const sg_spirv* spirv, const char* entry,
+                                  const sg_binding_layout* bindings, uint32_t binding_count,
+                                  uint32_t push_bytes, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2,
+                                  sg_pipeline* out)
+{
+    const uint64_t key = spirv && spirv->words ? sg_hash64(spirv->words, spirv->bytes, 0) : 0;
+    const uint32_t times = key ? sg_fell_times(key) : 0;
+    sg_spirv other = { 0 };
+    bool owned = false;
+    const bool quick = key && quick_here(ctx, spirv->bytes);
+    /* in this order: as the card gets it; then the other way about optimising; then the other form without it. A card that gets them without: the other form without, then optimised */
+    const bool form = times == (quick ? 1u : 2u), has = form && other_form(ctx, spirv, &other, &owned);
+    if (times >= 3) {
+        memset(out, 0, sizeof *out);
+        sg_fell_leave_out();
+        return sg_fail(SG_ERROR, "left out: this card's driver falls over it");
+    }
+    if (has) { spirv = &other; t_as_it_is = true; }
+    t_quick = quick ? times == 0 || has : times > 0;
+    sg_fell_begin(key, times);
+    sg_result r = compute_pipeline_create(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
+    sg_fell_end();
+    t_as_it_is = t_quick = false;
+    if (owned) sg_spirv_free(&other);
+    return r;
+}
+
 sg_result sg_compute_pipeline_create_sets(sg_context* ctx, const sg_spirv* spirv, const char* entry,
                                           const sg_binding_layout* bindings, uint32_t binding_count,
                                           uint32_t push_bytes, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2,
@@ -1017,11 +1073,11 @@ sg_result sg_compute_pipeline_create_sets(sg_context* ctx, const sg_spirv* spirv
 {
     sg_pipe_batch* batch = sg_pipe_batch_current();   /* a progressive load (pipeline_batch.c): a worker creates it */
     if (batch) return sg_pipe_batch_add_compute(batch, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
-    if (!sg_spirv_pending(spirv)) return compute_pipeline_create(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
+    if (!sg_spirv_pending(spirv)) return compute_or_other(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
     sg_spirv real;
     sg_result r = sg_spirv_resolve(spirv, &real);
     if (r) { memset(out, 0, sizeof *out); return r; }
-    r = compute_pipeline_create(ctx, &real, entry, bindings, binding_count, push_bytes, set1, set2, out);
+    r = compute_or_other(ctx, &real, entry, bindings, binding_count, push_bytes, set1, set2, out);
     sg_spirv_free(&real);
     return r;
 }
@@ -1060,6 +1116,7 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
         .stage = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT,
                    .module = mod, .pName = entry ? entry : "main" },
         .layout = out->layout,
+        .flags = t_quick ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0,
     };
     VkPipelineCreationFeedback fb = { 0 }, stage_fb[1] = { 0 };
     VkPipelineCreationFeedbackCreateInfo fbi = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
@@ -1142,13 +1199,38 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
 }
 
 static sg_result graphics_pipeline_create(sg_context* ctx, const sg_graphics_desc* d, sg_pipeline* out);
+/* (fell.c; a pair of modules: one that has fallen gets its plain ones, where there are any) */
+static sg_result graphics_or_out(sg_context* ctx, const sg_graphics_desc* d, sg_pipeline* out)
+{
+    uint64_t key = d->vs && d->vs->words ? sg_hash64(d->vs->words, d->vs->bytes, 0) : 0;
+    if (d->fs && d->fs->words) key = sg_hash64(d->fs->words, d->fs->bytes, key);
+    const uint32_t times = key ? sg_fell_times(key) : 0;
+    sg_graphics_desc copy = *d;
+    sg_spirv v = { 0 }, f = { 0 };
+    bool ov = false, of = false;
+    if (times == 1) {
+        const bool a = d->vs && other_form(ctx, d->vs, &v, &ov), b = d->fs && other_form(ctx, d->fs, &f, &of);
+        if (a) copy.vs = &v;
+        if (b) copy.fs = &f;
+        if (!a && !b) { memset(out, 0, sizeof *out); sg_fell_leave_out(); return sg_fail(SG_ERROR, "left out: this card's driver falls over it"); }
+    }
+    if (times >= 2) { memset(out, 0, sizeof *out); sg_fell_leave_out(); return sg_fail(SG_ERROR, "left out: this card's driver falls over it"); }
+    t_as_it_is = times == 1;
+    sg_fell_begin(key, times);
+    sg_result r = graphics_pipeline_create(ctx, &copy, out);
+    sg_fell_end();
+    t_as_it_is = false;
+    if (ov) sg_spirv_free(&v);
+    if (of) sg_spirv_free(&f);
+    return r;
+}
 
 sg_result sg_graphics_pipeline_create(sg_context* ctx, const sg_graphics_desc* d, sg_pipeline* out)
 {
     sg_pipe_batch* batch = sg_pipe_batch_current();   /* a progressive load (pipeline_batch.c): a worker creates it */
     if (batch) return sg_pipe_batch_add_graphics(batch, d, out);
     const bool pv = sg_spirv_pending(d->vs), pf = d->fs && sg_spirv_pending(d->fs);
-    if (!pv && !pf) return graphics_pipeline_create(ctx, d, out);
+    if (!pv && !pf) return graphics_or_out(ctx, d, out);
     sg_graphics_desc copy = *d;
     sg_spirv vs = { 0 }, fs = { 0 };
     sg_result r = pv ? sg_spirv_resolve(d->vs, &vs) : SG_OK;
@@ -1156,7 +1238,7 @@ sg_result sg_graphics_pipeline_create(sg_context* ctx, const sg_graphics_desc* d
     if (r == SG_OK) {
         if (pv) copy.vs = &vs;
         if (pf) copy.fs = &fs;
-        r = graphics_pipeline_create(ctx, &copy, out);
+        r = graphics_or_out(ctx, &copy, out);
     } else memset(out, 0, sizeof *out);
     sg_spirv_free(&vs);
     sg_spirv_free(&fs);
