@@ -4287,6 +4287,7 @@ static uint32_t after_opaque_types(comp_state* st)
 
 static void trace_bounds_issue(comp_state* st, VkCommandBuffer cmd, const sg_scene_hook_info* info);
 
+static void second_poll(comp_state* st);
 static void render_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_info* info)
 {
     comp_state* st = user;
