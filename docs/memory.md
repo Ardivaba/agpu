@@ -16,9 +16,11 @@ and images. A program that runs as one thread costs as much as one that fills th
 Two things make it:
 
 1. **An array indexed by a variable**, inside a function or as a private variable. It cannot lie in registers, and an array
-   that is a parameter lies there once for every place its function is called from. Read elements by constant indices and
-   choose between the values, or keep the array in a buffer. GPU#'s texts do the former (`sgTextWord`, `SG_TEXT_OR` in
-   `sgpu_ui.glsl`). Constant tables are no problem: the driver keeps those beside the program.
+   that is a parameter lies there once for every place its function is called from. So let a program have ONE such array,
+   copy what is to be read into it (copying a whole array needs no scratch) and index only that. GPU#'s texts do so
+   (`_sgTextRead`, `_sgTextInto` in `sgpu_ui.glsl`). Naming every element and choosing between the values saves the last
+   array, too, but makes the program a third larger, and some drivers take minutes over that. Constant tables are no
+   problem: the driver keeps those beside the program.
 2. **More values alive at once than there are registers** (256 a lane on AMD). The rest spills over. Fewer texts and styles
    kept at the same time help, and so does `glslang -O`, which keeps the plain module only when it is smaller. A project
    names the components whose programs shall keep the optimised module whatever its size; the driver then takes up to

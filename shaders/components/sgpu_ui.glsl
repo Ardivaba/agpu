@@ -36,36 +36,26 @@ SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e) { return S
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f) { return SgText(n, uvec4[8](a, b, c, d, e, f, uvec4(0u), uvec4(0u))); }
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f, uvec4 g) { return SgText(n, uvec4[8](a, b, c, d, e, f, g, uvec4(0u))); }
 SgText sgTextLit(uint n, uvec4 a, uvec4 b, uvec4 c, uvec4 d, uvec4 e, uvec4 f, uvec4 g, uvec4 h) { return SgText(n, uvec4[8](a, b, c, d, e, f, g, h)); }
-/* NO TEXT IS EVER INDEXED BY A VARIABLE. An array that is lives in the driver's scratch memory, a text parameter once for
-   every place its function is called from, and a card sets scratch aside for all its lanes at once, as much as the
-   neediest program wants: one screen with 6.6 KB held 826 MB of an RX 9070 XT. So the eight parts of a text are always
-   named, and which one is meant is a choice between values: word w (four letters, w < 32) is read with sgTextWord and
-   added to with SG_TEXT_OR. Copying a whole text needs no scratch. */
-uint sgTextOf(uvec4 v, uint k) { return (k & 2u) == 0u ? ((k & 1u) == 0u ? v.x : v.y) : ((k & 1u) == 0u ? v.z : v.w); }
-uint sgTextWord(SgText t, uint w)
-{
-    uint p = w >> 2u;
-    uvec4 v = (p & 4u) == 0u ? ((p & 2u) == 0u ? ((p & 1u) == 0u ? t.c[0] : t.c[1]) : ((p & 1u) == 0u ? t.c[2] : t.c[3]))
-                             : ((p & 2u) == 0u ? ((p & 1u) == 0u ? t.c[4] : t.c[5]) : ((p & 1u) == 0u ? t.c[6] : t.c[7]));
-    return sgTextOf(v, w);
-}
-uvec4 sgTextPart(uint w, uint v) { uint k = w & 3u; return uvec4(k == 0u ? v : 0u, k == 1u ? v : 0u, k == 2u ? v : 0u, k == 3u ? v : 0u); }
-#define SG_TEXT_OR(T, W, V) { uint tw_ = (W); uvec4 tp_ = sgTextPart(tw_, (V)); tw_ >>= 2u; \
-    T.c[0] |= tw_ == 0u ? tp_ : uvec4(0u); T.c[1] |= tw_ == 1u ? tp_ : uvec4(0u); T.c[2] |= tw_ == 2u ? tp_ : uvec4(0u); T.c[3] |= tw_ == 3u ? tp_ : uvec4(0u); \
-    T.c[4] |= tw_ == 4u ? tp_ : uvec4(0u); T.c[5] |= tw_ == 5u ? tp_ : uvec4(0u); T.c[6] |= tw_ == 6u ? tp_ : uvec4(0u); T.c[7] |= tw_ == 7u ? tp_ : uvec4(0u); }
-/* What reads a text character by character puts it here first: one copy a program. Only for a loop that calls nothing
-   with a text of its own. */
-SgText _sgTextRead;
+/* An array that is indexed by a variable lives in the driver's scratch memory, a text parameter in every place its
+   function is called from. So what reads a text character by character puts it here first: one array a program. (Copying
+   a whole text needs no scratch.) Only for a loop that calls nothing with a text of its own. And what writes characters
+   into a text does it in the second one and copies that back: one place to read and one to write, for the whole program.
+   A card sets scratch aside for all its lanes at once, as much as the neediest program wants: one screen with 50 such
+   arrays held 826 MB of an RX 9070 XT (docs/memory.md). Word w is four characters, w < 32. Two macros and no functions:
+   a driver copies a function into every place that calls it. */
+SgText _sgTextRead, _sgTextInto;
+#define SG_TEXT_WORD(W) _sgTextRead.c[((W) >> 2u) & 7u][(W) & 3u]
+#define SG_TEXT_OR(W, V) _sgTextInto.c[((W) >> 2u) & 7u][(W) & 3u] |= (V)
 SgText sgTextEmpty() { return sgTextLit(0u, uvec4(0u)); }
 
-uint sgTextAt(SgText t, uint i) { return i < t.len ? (sgTextWord(t, i >> 2u) >> ((i & 3u) * 8u)) & 0xFFu : 0u; }
+uint sgTextAt(SgText t, uint i) { if (i >= t.len) return 0u; _sgTextRead = t; return (SG_TEXT_WORD(i >> 2u) >> ((i & 3u) * 8u)) & 0xFFu; }
 int  sgTextLength(SgText t) { return int(t.len); }
 /* sixteen letters in four numbers, the first in the lowest byte; the first 0 ends it (GPU# Format.Letters: a name that is kept in fields) */
 SgText sgTextLetters(int a, int b, int c, int d)
 {
     uvec4 w = uvec4(a, b, c, d);
     uint n = 0u;
-    while (n < 16u && ((sgTextOf(w, n >> 2u) >> ((n & 3u) * 8u)) & 0xFFu) != 0u) n++;
+    while (n < 16u && ((w[n >> 2u] >> ((n & 3u) * 8u)) & 0xFFu) != 0u) n++;
     for (uint i = 0u; i < 4u; i++) w[i] &= n >= 4u * i + 4u ? 0xFFFFFFFFu : n <= 4u * i ? 0u : (1u << ((n - 4u * i) * 8u)) - 1u;
     return sgTextLit(n, w);
 }
@@ -73,7 +63,9 @@ void sgTextPut(inout SgText t, uint ch)
 {
     if (t.len >= SG_TEXT_MAX) return;
     uint i = t.len;
-    SG_TEXT_OR(t, i >> 2u, (ch & 0xFFu) << ((i & 3u) * 8u))
+    _sgTextInto = t;
+    SG_TEXT_OR(i >> 2u, (ch & 0xFFu) << ((i & 3u) * 8u));
+    t = _sgTextInto;
     t.len = i + 1u;
 }
 SgText sgTextChar(uint ch) { SgText t = sgTextEmpty(); sgTextPut(t, ch); return t; }
@@ -83,13 +75,15 @@ SgText sgTextCat(SgText a, SgText b)
     uint L = a.len, n = min(b.len, SG_TEXT_MAX - L);
     if (n == 0u) return a;
     uint shift = (L & 3u) * 8u, w0 = L >> 2u;
+    _sgTextRead = b; _sgTextInto = a;
     for (uint w = 0u; w < (n + 3u) >> 2u; w++) {
-        uint v = sgTextWord(b, w);
+        uint v = SG_TEXT_WORD(w);
         if (w * 4u + 4u > n) v &= 0xFFFFFFFFu >> ((w * 4u + 4u - n) * 8u);   /* only n characters of b */
         uint d = w0 + w;
-        SG_TEXT_OR(a, d, v << shift)
-        if (shift != 0u && d + 1u < 32u) SG_TEXT_OR(a, d + 1u, v >> (32u - shift))
+        SG_TEXT_OR(d, v << shift);
+        if (shift != 0u && d + 1u < 32u) SG_TEXT_OR(d + 1u, v >> (32u - shift));
     }
+    a = _sgTextInto;
     a.len = L + n;
     return a;
 }
@@ -108,7 +102,9 @@ SgText sgTextUpper(SgText t)
 bool sgTextEquals(SgText a, SgText b)
 {
     if (a.len != b.len) return false;
-    return a.c[0] == b.c[0] && a.c[1] == b.c[1] && a.c[2] == b.c[2] && a.c[3] == b.c[3] && a.c[4] == b.c[4] && a.c[5] == b.c[5] && a.c[6] == b.c[6] && a.c[7] == b.c[7];
+    _sgTextRead = a; _sgTextInto = b;
+    for (int i = 0; i < 8; i++) if (_sgTextRead.c[i] != _sgTextInto.c[i]) return false;
+    return true;
 }
 
 /* unsigned digits, at least minDigits, with a thousands separator every 3 digits when sep != 0 */
@@ -867,7 +863,7 @@ float sgUiTextWidth(SgText t, int font, float size)
     uint base = sg_ui[SG_UI_OFF_GLYPH] + f * 256u * 8u;
     float w = 0.0;
     _sgTextRead = t;
-    for (uint i = 0u; i < t.len; i++) w += uintBitsToFloat(sg_ui[base + ((sgTextWord(_sgTextRead, i >> 2u) >> ((i & 3u) * 8u)) & 0xFFu) * 8u + 6u]);
+    for (uint i = 0u; i < t.len; i++) w += uintBitsToFloat(sg_ui[base + ((_sgTextRead.c[(i >> 4u) & 7u][(i >> 2u) & 3u] >> ((i & 3u) * 8u)) & 0xFFu) * 8u + 6u]);
     return w * size;
 }
 vec2 sgUiMeasure(SgText t, SgUiStyle s)
@@ -935,7 +931,7 @@ void sgUiTextRun_(vec4 r, SgText t, SgUiStyle s, bool shadow)
     sg_ui[at + 16u] = _sgUi.panel;
     sg_ui[at + 17u] = n;
     _sgTextRead = t;
-    for (uint w = 0u; w < 32u; w++) sg_ui[at + 18u + w] = sgTextWord(_sgTextRead, w);
+    for (uint w = 0u; w < 32u; w++) sg_ui[at + 18u + w] = _sgTextRead.c[w >> 2u][w & 3u];
     /* outline width and shadow blur in the distance field's units: the field falls 0.5 over the font's spread (the
        font record's word 4, in ems) */
     uint fr = sg_ui[SG_UI_OFF_GLYPH] + sg_ui[at + 2u] * 256u * 8u;
@@ -1272,7 +1268,8 @@ SgText sgUiTextEntry(vec4 r, SgText placeholder, SgUiStyle s)
         }
     }
     sg_ui[at + 1u] = t.len;
-    for (uint w = 0u; w < 8u; w++) sg_ui[at + 2u + w] = sgTextWord(t, w);
+    _sgTextRead = t;
+    for (uint w = 0u; w < 8u; w++) sg_ui[at + 2u + w] = SG_TEXT_WORD(w);
     sg_ui[at + 10u] = frame;
     float focus = sgUiAnim(id ^ 0x7654321u, editing || (st & 8u) != 0u ? 1.0 : 0.0, 16.0);
     SgUiStyle b = s;

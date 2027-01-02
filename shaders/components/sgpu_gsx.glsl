@@ -276,7 +276,8 @@ uint sgGsxKey(uint a, uint b, int k) { return sgGsxKey(sgGsxKey(a, b), uint(k));
 uint sgGsxKey(uint a, uint b, SgText k)
 {
     uint h = k.len;
-    for (uint w = 0u; w < (k.len + 3u) >> 2u; w++) h = sgGsxKey(h, sgTextWord(k, w));
+    _sgTextRead = k;
+    for (uint w = 0u; w < (k.len + 3u) >> 2u; w++) h = sgGsxKey(h, SG_TEXT_WORD(w));
     return sgGsxKey(sgGsxKey(a, b), h);
 }
 uint sgGsxScope() { return _sgGsxScope; }
@@ -530,7 +531,8 @@ void sgGsxWriteText_(uint at, SgText t)
 {
     sg_ui[at] = t.len;
     SG_GSX_MIX(t.len)
-    for (uint w = 0u; w < (t.len + 3u) >> 2u; w++) { uint v = sgTextWord(t, w); sg_ui[at + 1u + w] = v; SG_GSX_MIX(v) }
+    _sgTextRead = t;
+    for (uint w = 0u; w < (t.len + 3u) >> 2u; w++) { uint v = SG_TEXT_WORD(w); sg_ui[at + 1u + w] = v; SG_GSX_MIX(v) }
 }
 /* a text node under parent (0 when the texts are full) */
 uint sgGsxText(uint parent, SgText t)
@@ -556,8 +558,9 @@ void sgGsxAddText(uint parent, SgText t)
             /* appended in place, a word at a time: no copy of the text travels through registers */
             uint shift = (have & 3u) * 8u, w0 = at + 1u + (have >> 2u), words = (more + 3u) >> 2u;
             uint carry = shift != 0u ? sg_ui[w0] & ((1u << shift) - 1u) : 0u;
+            _sgTextRead = t;
             for (uint w = 0u; w < words; w++) {
-                uint v = sgTextWord(t, w);
+                uint v = SG_TEXT_WORD(w);
                 SG_GSX_MIX(v)
                 sg_ui[w0 + w] = carry | (v << shift);
                 carry = shift != 0u ? v >> (32u - shift) : 0u;
@@ -814,9 +817,10 @@ void sgGsxEntryValue(uint state, SgText v)
     if (more == 0u) return;
     uint len = min(v.len, 32u);
     sg_ui[more + 3u] = len;
+    _sgTextRead = v;
     for (uint w = 0u; w < 8u; w++) {
         uint keep = w * 4u + 4u <= len ? 0xFFFFFFFFu : w * 4u >= len ? 0u : (1u << ((len - w * 4u) * 8u)) - 1u;
-        sg_ui[more + 4u + w] = sgTextWord(v, w) & keep;
+        sg_ui[more + 4u + w] = SG_TEXT_WORD(w) & keep;
     }
 }
 void sgGsxEntryShow(uint n, uint state, SgText placeholder)
