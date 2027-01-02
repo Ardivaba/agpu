@@ -200,6 +200,7 @@ typedef struct comp_pending {
     uint32_t     count;              /* types */
     bool*        live;               /* per type */
     bool*        failed;             /* per type: a pipeline of it failed, it never goes live (reported once) */
+    bool*        left_out;           /* ... because the driver falls over it (fell.c), and the game can do without: a component of this machine alone. Nobody waits for it */
     uint8_t*     refs;               /* [count * count]: type a's code addresses type b (T_Send_* / T_Get_* / T_Find ...): a goes live
                                         only once b is ready too, so a cluster of types that talk to each other goes live together
                                         (a sender never runs before its targets can receive: the synchronous semantics) */
@@ -518,11 +519,14 @@ typedef struct pipe_job {
     char             error[512];
     int32_t          group;           /* the type whose program this is (-1 = shared: link programs, fused passes) */
     bool             done;            /* ran (result valid); set under the queue's lock */
+    bool             left_out;        /* the driver falls over it (fell.c) */
+    bool             own;             /* g_pipe_own */
 } pipe_job;
 #define PIPE_TOLD_BYTES (48u * 1024u)      /* a program this large stands in the log, begun and made: a driver that falls over one leaves no other trace */
 
 /* the group of the jobs this thread queues next (compile_programs sets it per type; -1 = shared) */
 static _Thread_local int32_t g_pipe_group = -1;
+static _Thread_local bool g_pipe_own;      /* ... and that type is this machine's alone (NetMode.Local) */
 /* a progressive load: a module this large (SPIR-V bytes, or a pending module's GLSL length) is a giant the driver
    takes tens of seconds on (the ragdoll brain's kernels are 0.8-1.4 MB; ordinary programs 10-150 KB) */
 #define PIPE_GIANT_BYTES (256u * 1024u)
@@ -603,6 +607,8 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
     const double begun = sg_time_seconds();
     const bool told = start < 0.0 && g_pipe_queue.progressive && pipe_job_cost(j) >= PIPE_TOLD_BYTES;
     if (told) sg_log(ctx, SG_LOG_INFO, "building %s (%s)", j->name, j->variant);
+    sg_fell_name(j->name, j->variant);
+    sg_fell_own(j->own);
     sg_pipeline_dump_label(j->name, j->variant);   /* worker threads: the label is per thread */
     if (j->graphics) {
         j->desc.vs = &j->vs;
@@ -613,6 +619,9 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
         j->result = sg_compute_pipeline_create_sets(ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, j->out);
     }
     if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error()); else name_crumb(j->out, j->name, j->variant);
+    j->left_out = j->result && sg_fell_left_out();
+    sg_fell_name("", "");
+    sg_fell_own(false);
     pipeline_trace_end(start, j->name, j->variant, j->result);
     if (told && !j->result) sg_log(ctx, SG_LOG_INFO, "built %s (%s) in %.1f s", j->name, j->variant, sg_time_seconds() - begun);
 }
@@ -679,6 +688,7 @@ static bool pipe_job_commit(pipe_job* j)
     if (ok) {
         if (!q->count) q->t0 = sg_time_seconds();
         j->group = g_pipe_group;
+        j->own = g_pipe_own && g_pipe_group >= 0;
         q->all[q->count++] = j;
         q->pending[q->pending_count++] = j;
         if (q->idle < q->pending_count && q->threads_n < pipe_worker_count() && q->threads_n < 64) {
@@ -698,6 +708,7 @@ static uint32_t pipe_worker_count(void)
     SYSTEM_INFO info;
     GetSystemInfo(&info);
     uint32_t n = info.dwNumberOfProcessors > 1 ? info.dwNumberOfProcessors - 1 : 1;
+    if (sg_fell_any() && n > 4) n = 4;      /* (this driver has fallen before: in case it is its own threads it falls over) */
     return n > 12 ? 12 : n;
 }
 
@@ -1619,6 +1630,7 @@ static sg_result compile_programs(sg_context* ctx, const char* tool_dir, const c
         /* no instance in the scene: none of its programs (compile only what the scene uses) */
         if (files[t].lazy_skip) continue;
         g_pipe_group = (int32_t)t;   /* its pipelines belong to the type (progressive load) */
+        g_pipe_own = files[t].net_mode == COMP_NET_LOCAL;
         char* prefix = comp_program_prefix(list, count, t);
         sg_str mg = { 0 };
         sg_str_append(&mg, modules ? modules : "");
@@ -5465,7 +5477,7 @@ static void pending_free(comp_state* st, comp_pending* p, bool destroy_left)
         for (int i = 0; i < COMP_LINK_PIPES; i++) if (!p->link_live[i]) sg_pipeline_destroy(st->ctx, &p->link[i]);
         for (uint32_t i = 0; i < 64; i++) if (!p->spipe_live[i]) sg_pipeline_destroy(st->ctx, &p->groups.spipe[i]);
     }
-    free(p->pipes); free(p->rpipes); free(p->kpipes); free(p->live); free(p->failed); free(p->refs);
+    free(p->pipes); free(p->rpipes); free(p->kpipes); free(p->live); free(p->failed); free(p->left_out); free(p->refs);
     free(p);
 }
 
@@ -5508,7 +5520,10 @@ static void pending_scan_job(const pipe_job* j, void* user)
     if (j->group >= 0 && (uint32_t)j->group < p->count) {
         s->group_jobs[j->group]++;
         if (j->result) {
-            if (!p->failed[j->group]) {
+            if (!p->failed[j->group] && j->left_out && s->st->types[j->group].f.net_mode == COMP_NET_LOCAL) {
+                p->failed[j->group] = p->left_out[j->group] = true;
+                sg_log(s->st->ctx, SG_LOG_WARN, "components: %s is left out, for this card's driver falls over %s", s->st->types[j->group].f.name, j->name);
+            } else if (!p->failed[j->group]) {
                 p->failed[j->group] = true;
                 p->failed_count++;
                 sg_log(s->st->ctx, SG_LOG_ERROR, "components: %s (%s) pipeline: %s; %s never goes live", j->name, j->variant, j->error,
@@ -5567,7 +5582,7 @@ static void pending_poll(comp_state* st)
     /* ready: every job done (a type without jobs is ready at once); live: ready, and every type it addresses ready too */
     bool* ready = calloc(p->count ? p->count : 1, 1);
     bool* seen = calloc(p->count ? p->count : 1, 1);
-    for (uint32_t t = 0; total && ready && t < p->count; t++) ready[t] = p->live[t] || (!p->failed[t] && group_jobs[t] == total[t]);
+    for (uint32_t t = 0; total && ready && t < p->count; t++) ready[t] = p->live[t] || p->left_out[t] || (!p->failed[t] && group_jobs[t] == total[t]);
     for (uint32_t t = 0; total && ready && seen && t < p->count; t++) {
         if (p->live[t] || p->failed[t] || !ready[t] || !pending_closure_ready(p, t, ready, seen)) continue;
         /* live: all of its pipelines in one step */
@@ -5706,8 +5721,8 @@ static sg_result load_types_ex(comp_state* st, const st_project* proj, comp_rt**
     bool progressive = !background && st->first_load && !st->pending && link && draws && groups && progressive_load(st);
     if (progressive) {
         pend = calloc(1, sizeof *pend);
-        if (pend) { pend->live = calloc(n ? n : 1, 1); pend->failed = calloc(n ? n : 1, 1); }
-        if (!pend || !pend->live || !pend->failed) { if (pend) { free(pend->live); free(pend->failed); } free(pend); pend = NULL; progressive = false; }
+        if (pend) { pend->live = calloc(n ? n : 1, 1); pend->failed = calloc(n ? n : 1, 1); pend->left_out = calloc(n ? n : 1, 1); }
+        if (!pend || !pend->live || !pend->failed || !pend->left_out) { if (pend) { free(pend->live); free(pend->failed); free(pend->left_out); } free(pend); pend = NULL; progressive = false; }
     }
     g_compiling_game = background ? NULL : st->game;
     r = compile_programs_async(st->ctx, st->ctx->tool_dir, st->cache_dir, proj, files, n, pipes, rpipes, kpipes,
