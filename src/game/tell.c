@@ -8,6 +8,7 @@
  * It stays in the player's own log; nothing is sent. */
 #include "game/game_internal.h"
 #include "game/module.h"
+#include "core/gpu.h"
 
 #include <stdio.h>
 #include <stdlib.h>
