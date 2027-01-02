@@ -228,6 +228,9 @@ typedef struct sg_game_stats {
     uint64_t sound_frames;          /* appended: sample frames the Sound pass rendered and handed to audio */
 } sg_game_stats;
 SG_API sg_result sg_game_get_stats(sg_game* game, sg_game_stats* out);
+/* For the log of a slow game (src/game/tell.c): where one is just now, in the host's own words; a setting was changed (the pictures a second before it and ten seconds after are told). */
+SG_API void sg_game_tell_where(sg_game* game, const char* text);
+SG_API void sg_game_tell_change(sg_game* game, const char* what);
 
 /* ---------------------------------------------------------------- input (local player) */
 
@@ -239,7 +242,7 @@ SG_API void sg_input_mouse_move(sg_game* game, float x, float y);
 SG_API void sg_input_mouse_button(sg_game* game, int32_t button, int32_t down); /* 0 left 1 right 2 middle */
 SG_API void sg_input_mouse_wheel(sg_game* game, float notches);                  /* since the last frame; positive away from the user */
 SG_API void sg_input_mouse_delta(sg_game* game, float dx, float dy);           /* raw relative motion */
-#define SG_KEY_SAID 239                                                          /* from here on no keyboard has a key: a host says by them how something stands */
+#define SG_KEY_SAID 235                                                          /* from here on no keyboard has a key: a host says by them how something stands */
 SG_API void sg_input_focus_lost(sg_game* game);                                /* release all keys but those (from SG_KEY_SAID on) */
 
 /* ---------------------------------------------------------------- GPU → CPU events */
@@ -556,6 +559,7 @@ SG_API int32_t   sg_game_ui_modal(sg_game* game);
 SG_API int32_t   sg_game_ui_typing(sg_game* game);
 /* 1 while the first load's component types are still going live (a cold compile): how many are, of how many */
 SG_API int32_t   sg_game_components_loading(sg_game* game, uint32_t* live, uint32_t* total);
+SG_API int32_t   sg_game_better_coming(sg_game* game);      /* 1: programs that were built quickly are being built once more, optimised (old AMD cards) */
 /* Folder that texture/data paths in the project resolve against when they aren't found next to project.json
    (e.g. a game exported from an s&box project whose paths are relative to Assets/). NULL clears it. Takes
    effect on the next load/reload/reset. */
@@ -1387,6 +1391,8 @@ SG_API uint32_t sg_game_sound_levels(sg_game* game, float* out, uint32_t count);
 /* A sound of the game's list (id k) tuned while it runs: its volume and pitch as made, times these (1, 1: as made);
    heard from what plays it next. "sgpu.audio.mix" in project.json does the same when the game starts. */
 SG_API void sg_game_sound_tune(sg_game* game, uint32_t sound, float volume, float pitch);
+/* Another window is in front of the host's (1) or not any more (0): the output fades to nothing and back; the mix, recordings and captures go on. */
+SG_API void sg_game_sound_away(sg_game* game, int32_t away);
 
 /* ================================================================ mobile: files, lifecycle, display (append-only)
  * Platform-neutral support a phone host (android/, ios/) needs; desktop hosts may use it as well (docs/mobile.md). */

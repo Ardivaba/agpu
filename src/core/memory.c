@@ -68,6 +68,18 @@ static void mem_gone(uint64_t handle)
 
 static int mem_larger(const void* a, const void* b) { const uint64_t x = ((const mem_row*)a)->size, y = ((const mem_row*)b)->size; return x < y ? 1 : x > y ? -1 : 0; }
 
+bool sg_mem_card(sg_context* ctx, uint64_t* used, uint64_t* own)
+{
+    *used = *own = 0;
+    if (!ctx->core->budget_there) return false;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+    VkPhysicalDeviceMemoryProperties2 mp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = &budget };
+    vkGetPhysicalDeviceMemoryProperties2(ctx->physical, &mp);
+    for (uint32_t i = 0; i < mp.memoryProperties.memoryHeapCount; i++)
+        if (mp.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) { *used += budget.heapUsage[i]; *own += mp.memoryProperties.memoryHeaps[i].size; }
+    return true;
+}
+
 void sg_mem_held(sg_context* ctx, const char* when)
 {
     if (!sg_mem_listed() || !ctx->core->has_memory_budget) return;

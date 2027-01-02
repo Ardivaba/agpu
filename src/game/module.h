@@ -244,6 +244,9 @@ const struct st_project* sg_game_st_project(sg_game* game);
 /* Milliseconds a picture of the program of this name in the last report (frame.c, parts), 0: not in it; and how many reports there were */
 float sg_game_part_ms(sg_game* g, const char* name);
 uint32_t sg_game_parts_seq(sg_game* g);
+/* comp_module.c: how many programs are still to build, and which are being built now; is the one of this scope of the profiler built without optimising? */
+uint32_t sg_components_to_build(sg_game* g, char* now, size_t cap);
+bool sg_components_plain(sg_game* g, const char* scope);
 void sg_game_parts_ask(sg_game* g);      /* measure now, not at the next minute */
 
 /* a first load still creating programs (the passes read it as iLoadDone / iLoadTotal); 0, 0 when it is over */

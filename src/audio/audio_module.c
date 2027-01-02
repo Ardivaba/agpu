@@ -217,6 +217,12 @@ SG_API void sg_game_sound_tune(sg_game* game, uint32_t sound, float volume, floa
     if (st && st->audio) sg_audio_tune(st->audio, sound + (st->sgpu_list ? 1u : 0u), volume, pitch);
 }
 
+SG_API void sg_game_sound_away(sg_game* game, int32_t away)
+{
+    audio_state* st = game ? (audio_state*)sg_game_module_state(game, "audio") : NULL;
+    if (st && st->audio) sg_audio_set_away(st->audio, away);
+}
+
 static void audio_destroy(sg_game* game, void* state)
 {
     (void)game;
