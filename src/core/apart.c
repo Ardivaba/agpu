@@ -7,6 +7,9 @@
  * there (VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT), so that the risky work is never done in the game after all. */
 #include "core.h"
 #include "gpu.h"
+#ifndef SG_BINDING_MAX
+#define SG_BINDING_MAX 32      /* (as in game/module.h, which the core doesn't know) */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
