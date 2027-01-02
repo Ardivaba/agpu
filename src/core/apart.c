@@ -58,7 +58,7 @@ void sg_apart_layout(VkDescriptorSetLayout handle, const VkDescriptorSetLayoutCr
 /* the cache this thread's next program is built into and out of, in place of the shared one; 0: the shared one. Then it is never compiled here: it is in there or it fails */
 VkPipelineCache sg_apart_cache(void) { return t_cache; }
 
-typedef struct head { uint32_t magic, spv, nb, push, set[2]; } head;
+typedef struct head { uint32_t magic, spv, nb, push, set[2]; char name[96]; } head;
 
 static bool put_layout(FILE* f, VkDescriptorSetLayout handle)
 {
@@ -72,11 +72,12 @@ static bool put_layout(FILE* f, VkDescriptorSetLayout handle)
     return fwrite(&c, sizeof c, 1, f) == 1;
 }
 
-static bool write_job(const char* path, const sg_spirv* s, const sg_binding_layout* b, uint32_t nb, uint32_t push, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2)
+static bool write_job(const char* path, const char* name, const sg_spirv* s, const sg_binding_layout* b, uint32_t nb, uint32_t push, VkDescriptorSetLayout set1, VkDescriptorSetLayout set2)
 {
     FILE* f = open_utf8(path, true);
     if (!f) return false;
-    const head h = { MAGIC, (uint32_t)s->bytes, nb, push, { set1 != VK_NULL_HANDLE, set2 != VK_NULL_HANDLE } };
+    head h = { MAGIC, (uint32_t)s->bytes, nb, push, { set1 != VK_NULL_HANDLE, set2 != VK_NULL_HANDLE }, "" };
+    snprintf(h.name, sizeof h.name, "%.95s", name);
     bool ok = fwrite(&h, sizeof h, 1, f) == 1 && (!nb || fwrite(b, sizeof *b, nb, f) == nb) && (!set1 || put_layout(f, set1)) && (!set2 || put_layout(f, set2)) && fwrite(s->words, 1, s->bytes, f) == s->bytes;
     return fclose(f) == 0 && ok;
 }
@@ -111,7 +112,11 @@ SG_API int32_t sg_optimise_apart(sg_context* ctx, const char* in, const char* ou
     VkPipelineCache shared = ctx->core->pipeline_cache;
     ctx->core->pipeline_cache = cache;
     sg_pipeline p;
+    h.name[sizeof h.name - 1] = 0;
+    sg_fell_name(h.name, "compute");
+    sg_fell_second(true);
     const sg_result r = sg_compute_pipeline_create_sets(ctx, &s, "main", b, h.nb, h.push, set[0], set[1], &p);
+    sg_fell_second(false);
     ctx->core->pipeline_cache = shared;
     if (r != SG_OK) return 3;
     size_t size = 0;
@@ -135,7 +140,7 @@ static HANDLE job_object(void)
 
 /* the game's side, on a worker's thread: as sg_compute_pipeline_create_sets, optimised, but the driver's compiling happens elsewhere. stop: give up (the game ends).
    SG_ERROR with *fell: the driver fell over it there */
-sg_result sg_compute_pipeline_create_apart(sg_context* ctx, const char* dir, const sg_spirv* s, const sg_binding_layout* b, uint32_t nb, uint32_t push, VkDescriptorSetLayout set1,
+sg_result sg_compute_pipeline_create_apart(sg_context* ctx, const char* dir, const char* name, const sg_spirv* s, const sg_binding_layout* b, uint32_t nb, uint32_t push, VkDescriptorSetLayout set1,
                                            VkDescriptorSetLayout set2, volatile bool* stop, bool* fell, sg_pipeline* out)
 {
     memset(out, 0, sizeof *out);
@@ -145,7 +150,7 @@ sg_result sg_compute_pipeline_create_apart(sg_context* ctx, const char* dir, con
     snprintf(in, sizeof in, "%s/%016llx.program", dir, key);
     snprintf(made, sizeof made, "%s/%016llx.made", dir, key);
     sg_spirv plain = { 0 };
-    if (!write_job(in, sg_spirv_given(ctx, s, &plain), b, nb, push, set1, set2)) { remove_utf8(in); return sg_fail(SG_ERROR, "the helper's file can't be written"); }
+    if (!write_job(in, name, sg_spirv_given(ctx, s, &plain), b, nb, push, set1, set2)) { remove_utf8(in); return sg_fail(SG_ERROR, "the helper's file can't be written"); }
     wchar_t exe[1200], line[4200], win[1300], wout[1300];
     GetModuleFileNameW(NULL, exe, 1200);
     MultiByteToWideChar(CP_UTF8, 0, in, -1, win, 1300);
