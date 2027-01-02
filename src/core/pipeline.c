@@ -1035,7 +1035,7 @@ static bool quick_here(const sg_context* ctx, size_t bytes)
 {
     const char* e = getenv("SGPU_QUICK");
     const int how = e && e[0] ? atoi(e) : ctx->props.vendorID == 0x1002u && !ctx->core->ray_query ? 2 : 0;
-    return bytes >= QUICK_BYTES && (how == 2 || (how == 1 && sg_fell_is_own()));
+    return bytes >= QUICK_BYTES && sg_fell_named() && (how == 2 || (how == 1 && sg_fell_is_own()));      /* (the engine's own were never the trouble, and they are in every picture) */
 }
 
 /* (fell.c) */
@@ -1045,6 +1045,13 @@ static sg_result compute_or_other(sg_context* ctx, const sg_spirv* spirv, const 
                                   sg_pipeline* out)
 {
     const uint64_t key = spirv && spirv->words ? sg_hash64(spirv->words, spirv->bytes, 0) : 0;
+    if (sg_fell_is_second()) {      /* (optimised, as any other card gets it. Falls it, that is written down for good: 10, fell.c) */
+        if (!key || sg_fell_quick_only(key)) { memset(out, 0, sizeof *out); return sg_fail(SG_ERROR, "it stays as it is"); }
+        sg_fell_begin(key, 10);
+        sg_result r2 = compute_pipeline_create(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
+        sg_fell_end();
+        return r2;
+    }
     const uint32_t times = key ? sg_fell_times(key) : 0;
     sg_spirv other = { 0 };
     bool owned = false;
@@ -1058,6 +1065,7 @@ static sg_result compute_or_other(sg_context* ctx, const sg_spirv* spirv, const 
     }
     if (has) { spirv = &other; t_as_it_is = true; }
     t_quick = quick ? times == 0 || has : times > 0;
+    sg_fell_note_quick(t_quick);
     sg_fell_begin(key, times);
     sg_result r = compute_pipeline_create(ctx, spirv, entry, bindings, binding_count, push_bytes, set1, set2, out);
     sg_fell_end();
