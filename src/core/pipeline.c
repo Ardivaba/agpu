@@ -1029,7 +1029,7 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
 /* The large programs of an old AMD card (no ray tracing) are built without the driver's optimising. Its compiler takes minutes for a single one, and it falls over one in the end
    (an RX 580, 2 January 2027: 196 programs in 2,100 s of its work, one page 188 s, then an access violation in amdvlk64.dll, three times at the same place).
    SGPU_QUICK=0: none; 1: on any card, those that are this machine's alone (pages, sounds, effects); 2: all large ones on any card. */
-#define QUICK_BYTES (32u * 1024u)
+#define QUICK_BYTES (80u * 1024u)      /* (below that it took ten seconds at most on the RX 580, optimised, and never fell: 141 programs in 222 s of its work) */
 static _Thread_local bool t_quick;
 static bool quick_here(const sg_context* ctx, size_t bytes)
 {

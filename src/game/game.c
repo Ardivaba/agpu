@@ -466,6 +466,17 @@ SG_API sg_result sg_game_update(sg_game* g, double dt)
                 sg_log(g->ctx, SG_LOG_INFO, "frame %llu fell %u ticks behind: ran one, dropped the rest (sgpu.tickBacklog %u)",
                        (unsigned long long)g->frame, g->ticks_due - before, backlog);
             g->ticks_dropped += g->ticks_due - before - 1;
+            {   /* (a game that always does is played in slow motion, and nobody is told: once a minute, how many) */
+                static uint64_t told;
+                static double when;
+                const double now = sg_time_seconds();
+                if (!when) when = now;
+                if (now - when >= 60.0) {
+                    if (g->ticks_dropped > told) sg_log(g->ctx, SG_LOG_INFO, "%llu ticks were dropped in the last %.0f s: the pictures come too slowly, so the game runs slower than it should", (unsigned long long)(g->ticks_dropped - told), now - when);
+                    told = g->ticks_dropped;
+                    when = now;
+                }
+            }
             g->ticks_due = before + 1;
             g->tick_acc = 0;
         }
