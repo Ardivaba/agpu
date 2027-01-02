@@ -537,6 +537,12 @@ SG_API sg_result sg_compile_project(const char* project_path, const char* tool_d
 /* Number of validation-layer errors reported on this context so far (0 without SG_CONTEXT_VALIDATION). */
 /* 1: the driver has said that the graphics card was lost (a driver reset, a card that dropped out): every call fails from then on, only a new start of the program helps. */
 SG_API int32_t   sg_context_lost(sg_context* ctx);
+/* A program the card's driver falls over (src/core/fell.c). remember: the file (UTF-8) those stand in, before the game is loaded; NULL: none. fallen: from the host's crash handler, on the
+   thread that crashed. 1: it was over a program, it is written down, and a new start of the host goes another way (at most three times for a program). */
+SG_API void      sg_programs_remember(sg_context* ctx, const char* path);
+SG_API int32_t   sg_program_fallen(void);
+/* Where a shipped game keeps the programs the driver has built, on cards whose driver hardly does it itself (context.c). Before the game is loaded. */
+SG_API void      sg_programs_store(sg_context* ctx, const char* file);
 SG_API uint32_t  sg_context_validation_error_count(sg_context* ctx);
 /* Pointer lock (mouse captured, cursor hidden): iMouse becomes an endless drag driven by sg_input_mouse_delta,
    scaled from view pixels to the game's resolution, like s&box's fullscreen mouse look and the web player. */

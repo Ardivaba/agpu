@@ -110,6 +110,15 @@ bool sg_spirv_downlevel(const sg_spirv* in, uint32_t target_minor, sg_spirv* out
 #define SG_NOINLINE_MIN_BYTES (96 * 1024)
 enum { OP_NAME = 5, OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_FUNCTION_CALL = 57, OP_ENTRY_POINT = 15 };
 
+static _Thread_local bool t_apart;      /* (sg_spirv_apart: whatever the environment says) */
+bool sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked);
+bool sg_spirv_apart(const sg_spirv* in, sg_spirv* out, uint32_t* marked)
+{
+    t_apart = true;
+    const bool done = sg_spirv_noinline(in, out, marked);
+    t_apart = false;
+    return done;
+}
 bool sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked)
 {
     memset(out, 0, sizeof *out);
@@ -117,7 +126,7 @@ bool sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked)
     if (!in || !in->words || in->bytes < 20 || (in->bytes & 3) || in->words[0] != 0x07230203u) return false;
     /* opt-in (SGPU_NOINLINE=1): measured on MoltenVK, a cold compile of UI Kit's GameUi.OnUpdate took 2.05 s without and
        2.26 s with it (MoltenVK / Metal don't keep the functions apart), so it stays off until a driver shows a gain */
-    const char* env = getenv("SGPU_NOINLINE");
+    const char* env = t_apart ? "1a" : getenv("SGPU_NOINLINE");
     if (!(env && env[0] == '1')) return false;
     if (in->bytes < SG_NOINLINE_MIN_BYTES && !(env[1] == 'a')) return false;   /* "1a": every module */
     const size_t n = in->bytes / 4;

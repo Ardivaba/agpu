@@ -17,6 +17,7 @@ typedef struct sg_core_state {
     uint64_t        timeline_value;     /* last value submitted */
     VkPipelineCache pipeline_cache;
     struct sg_pipeline_cache_state* pipeline_cache_state;
+    bool store_while_building;      /* sg_programs_store */
     struct { sg_sampler_desc desc; VkSampler sampler; } samplers[SG_MAX_SAMPLERS];
     uint32_t        sampler_count;
     uint32_t        validation_errors;
@@ -318,6 +319,17 @@ uint32_t  sg_spirv_minor(const sg_spirv* s);
 /* A big module (spv_level.c): DontInline on its functions called from several places, so a driver's compiler doesn't
    multiply it; a copy in *out, *marked = how many. false when nothing changes. */
 bool      sg_spirv_noinline(const sg_spirv* in, sg_spirv* out, uint32_t* marked);
+bool      sg_spirv_apart(const sg_spirv* in, sg_spirv* out, uint32_t* marked);      /* the same whatever SGPU_NOINLINE says */
+/* fell.c: programs the card's driver has fallen over. Per thread: what it is about to give to the driver, and that it was left out */
+void      sg_fell_name(const char* name, const char* variant);
+void      sg_fell_own(bool own);      /* the program is this machine's alone (NetMode.Local): no rule that others reckon, too */
+bool      sg_fell_is_own(void);
+void      sg_fell_begin(uint64_t key, uint32_t times);
+void      sg_fell_end(void);
+uint32_t  sg_fell_times(uint64_t key);
+bool      sg_fell_any(void);
+void      sg_fell_leave_out(void);
+bool      sg_fell_left_out(void);
 void      sg_spirv_salt(sg_spirv* s);   /* SGPU_SPIRV_SALT: measurements of cold driver compiles */
 /* Pipelines on worker threads (pipeline_batch.c): between begin and end, this thread's pipeline creations are queued
    (SG_OK, *out zeroed) and created by workers after end; nothing may use them before poll returns 1. */

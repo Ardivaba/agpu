@@ -90,6 +90,7 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS* ep)
     if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2)
         fprintf(stderr, ": %s %p", er->ExceptionInformation[0] ? "writing" : "reading", (void*)er->ExceptionInformation[1]);
     fprintf(stderr, "\n");
+    const bool fell = sg_program_fallen() != 0;      /* first of all: what follows may fall itself */
     HMODULE dh = LoadLibraryA("dbghelp.dll");
     pfn_SymInitialize sym_init = dh ? (pfn_SymInitialize)(void*)GetProcAddress(dh, "SymInitialize") : NULL;
     pfn_SymSetOptions sym_opts = dh ? (pfn_SymSetOptions)(void*)GetProcAddress(dh, "SymSetOptions") : NULL;
@@ -197,6 +198,11 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS* ep)
         }
     }
     fflush(stderr);
+    if (fell && (!getenv("SGPU_FALLS") || getenv("SGPU_FALL_ANEW")) && sh_once_more()) {      /* (it is written down: the new one goes another way, at most twice for a program) */
+        fprintf(stderr, "[crash] the game starts once more, without that\n");
+        fflush(stderr);
+        TerminateProcess(GetCurrentProcess(), 5);
+    }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -1540,6 +1546,19 @@ static int run(options* o)
     sg_game_desc gd = { .size = sizeof gd };
     if (!o->headless) dpi_aware();
     sv_open(o->project, o->headless);
+    {   /* (programs this card's driver falls over: they stand beside the saves. SGPU_FALLS: another file, for tests) */
+        wchar_t falls[1200];
+        char path[2400] = "";
+        const char* other = getenv("SGPU_FALLS");
+        if (other) snprintf(path, sizeof path, "%s", other);
+        else if (!o->headless && sv_path(L"fell.txt", falls, 1200)) WideCharToMultiByte(CP_UTF8, 0, falls, -1, path, sizeof path, NULL, NULL);
+        sg_programs_remember(a->ctx, path);
+        path[0] = 0;
+        const char* store = getenv("SGPU_STORE_FILE");      /* (tests) */
+        if (store) snprintf(path, sizeof path, "%s", store);
+        else if (!o->headless && sv_path(L"programs.bin", falls, 1200)) WideCharToMultiByte(CP_UTF8, 0, falls, -1, path, sizeof path, NULL, NULL);
+        sg_programs_store(a->ctx, path);
+    }
     bool anew = sh_anew();
     if (!mt_alone(o->headless, anew)) { sg_context_destroy(a->ctx); return 0; }       /* (its window is in front now) */
     /* a start by the player's own hand: nobody is joined and nothing is opened, the game asks what they want (key 239) */
