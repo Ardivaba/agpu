@@ -324,6 +324,12 @@ bool      sg_spirv_apart(const sg_spirv* in, sg_spirv* out, uint32_t* marked);  
 void      sg_fell_name(const char* name, const char* variant);
 void      sg_fell_own(bool own);      /* the program is this machine's alone (NetMode.Local): no rule that others reckon, too */
 bool      sg_fell_is_own(void);
+bool      sg_fell_named(void);               /* it is a component's (sg_fell_name), not one of the engine's own */
+void      sg_fell_note_quick(bool quick);    /* was it built without optimising? (pipeline.c says it, comp_module.c asks) */
+bool      sg_fell_was_quick(void);
+void      sg_fell_second(bool on);           /* what this thread builds now is built a second time, optimised */
+bool      sg_fell_is_second(void);
+bool      sg_fell_quick_only(uint64_t key);  /* the driver falls when it optimises this one */
 void      sg_fell_begin(uint64_t key, uint32_t times);
 void      sg_fell_end(void);
 uint32_t  sg_fell_times(uint64_t key);

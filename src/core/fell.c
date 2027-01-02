@@ -21,14 +21,15 @@
 #endif
 
 #define FELL_MAX 64
-static struct { uint64_t key; uint32_t times; } g_fell[FELL_MAX];
+static struct { uint64_t key; uint32_t times; bool quick_only; } g_fell[FELL_MAX];
+#define FELL_SECOND 10u      /* in the file, in place of how often: it fell when it was built a second time, optimised (comp_module.c, second_*). It stays as it is */
 static uint32_t g_fell_n;
 static char g_path[1200];                      /* UTF-8; "": nothing is remembered */
 static uint32_t g_vendor, g_device, g_driver;
 static _Thread_local uint64_t t_key;
 static _Thread_local uint32_t t_times;
 static _Thread_local char t_name[200];
-static _Thread_local bool t_left_out, t_own;
+static _Thread_local bool t_left_out, t_own, t_second, t_was_quick;
 
 static FILE* open_it(const char* mode)
 {
@@ -61,7 +62,8 @@ SG_API void sg_programs_remember(sg_context* ctx, const char* path)
         uint32_t i = 0;
         while (i < g_fell_n && g_fell[i].key != key) i++;
         if (i == FELL_MAX) break;
-        if (i == g_fell_n) { g_fell[g_fell_n].key = key; g_fell[g_fell_n++].times = 0; }
+        if (i == g_fell_n) { g_fell[g_fell_n].key = key; g_fell[g_fell_n].quick_only = false; g_fell[g_fell_n++].times = 0; }
+        if (times == FELL_SECOND) { g_fell[i].quick_only = true; sg_log(ctx, SG_LOG_WARN, "the driver fell over %s before when it optimised it: it stays without", name); continue; }
         if (times > g_fell[i].times) g_fell[i].times = times;
         sg_log(ctx, SG_LOG_WARN, "the driver fell over %s before: %s", name, times < 3 ? "it is built another way" : "it is left out");
     }
@@ -72,12 +74,13 @@ SG_API void sg_programs_remember(sg_context* ctx, const char* path)
 SG_API int32_t sg_program_fallen(void)
 {
     if (!t_key) return 0;
-    fprintf(stderr, "[crash] the driver fell over the program %s (form %u)\n", t_name, t_times + 1);
+    if (t_times == FELL_SECOND) fprintf(stderr, "[crash] the driver fell over the program %s while it optimised it\n", t_name);
+    else fprintf(stderr, "[crash] the driver fell over the program %s (form %u)\n", t_name, t_times + 1);
     fflush(stderr);
-    if (!g_path[0] || t_times >= 3) return 0;
+    if (!g_path[0] || (t_times >= 3 && t_times != FELL_SECOND)) return 0;
     FILE* f = open_it("ab");
     if (!f) return 0;
-    const bool ok = fprintf(f, "%016llx %u %x %x %x %s\r\n", (unsigned long long)t_key, t_times + 1, g_vendor, g_device, g_driver, t_name) > 0;
+    const bool ok = fprintf(f, "%016llx %u %x %x %x %s\r\n", (unsigned long long)t_key, t_times == FELL_SECOND ? t_times : t_times + 1, g_vendor, g_device, g_driver, t_name) > 0;
     return fclose(f) == 0 && ok ? 1 : 0;
 }
 
@@ -87,7 +90,13 @@ bool sg_fell_is_own(void) { return t_own; }
 bool sg_fell_left_out(void) { return t_left_out; }
 void sg_fell_leave_out(void) { t_left_out = true; }
 
-bool sg_fell_any(void) { return g_fell_n != 0; }
+bool sg_fell_any(void) { for (uint32_t i = 0; i < g_fell_n; i++) if (g_fell[i].times) return true; return false; }
+bool sg_fell_quick_only(uint64_t key) { for (uint32_t i = 0; i < g_fell_n; i++) if (g_fell[i].key == key) return g_fell[i].quick_only || g_fell[i].times; return false; }
+bool sg_fell_named(void) { return t_name[0] && t_name[0] != ' '; }
+void sg_fell_second(bool on) { t_second = on; }
+bool sg_fell_is_second(void) { return t_second; }
+void sg_fell_note_quick(bool quick) { t_was_quick = quick; }
+bool sg_fell_was_quick(void) { return t_was_quick; }
 
 uint32_t sg_fell_times(uint64_t key)
 {
@@ -106,6 +115,6 @@ void sg_fell_begin(uint64_t key, uint32_t times)
     char* c = strrchr(name, ':');
     unsigned forms = 1;
     if (c) { *c = 0; forms = (unsigned)atoi(c + 1); }
-    if (times < forms && !strncmp(t_name, name, strlen(name))) { volatile int* const seven = (volatile int*)(uintptr_t)7; (void)*seven; }
+    if ((times < forms || (times == FELL_SECOND && forms == FELL_SECOND)) && !strncmp(t_name, name, strlen(name))) { volatile int* const seven = (volatile int*)(uintptr_t)7; (void)*seven; }
 }
 void sg_fell_end(void) { t_key = 0; }
