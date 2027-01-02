@@ -5535,7 +5535,20 @@ static DWORD WINAPI second_worker(void* unused)
         sg_fell_name(j->name, j->variant);
         sg_fell_second(true);
         sg_pipeline made = { 0 };
-        const sg_result r = sg_compute_pipeline_create_sets(g_second.ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &made);
+        sg_result r;
+#ifdef _WIN32
+        {
+            const uint64_t key = sg_hash64(j->vs.words, j->vs.bytes, 0);
+            const char* dir = sg_fell_folder();
+            bool fell = false;
+            if (sg_fell_quick_only(key) || !dir[0]) r = sg_fail(SG_ERROR, "%s", dir[0] ? "the driver falls over it" : "there is no folder for the helper");
+            else r = sg_compute_pipeline_create_apart(g_second.ctx, dir, &j->vs, j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &g_second.stop, &fell, &made);
+            if (fell) { sg_fell_write_second(key, j->name); sg_log(g_second.ctx, SG_LOG_WARN, "the driver fell over %s in the helper: it stays as it is, and the game never notices", j->name); }
+            else if (r != SG_OK && !g_second.stop) sg_log(g_second.ctx, SG_LOG_INFO, "%s: %s", j->name, sg_last_error());
+        }
+#else
+        r = sg_compute_pipeline_create_sets(g_second.ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &made);
+#endif
         sg_fell_second(false);
         sg_fell_name("", "");
         sg_log(g_second.ctx, SG_LOG_INFO, "%s %s (%s) in %.1f s", r == SG_OK ? "optimised" : "left as it is:", j->name, j->variant, sg_time_seconds() - t0);
@@ -5633,7 +5646,7 @@ uint32_t sg_components_to_build(sg_game* g, char* now, size_t cap)
     return left;
 }
 
-SG_API int32_t sg_game_better_coming(sg_game* game) { (void)game; return g_second.jobs && g_second.placed < g_second.count ? 1 : 0; }
+SG_API int32_t sg_game_better_coming(sg_game* game) { (void)game; return g_second.jobs && !g_second.stop && g_second.placed < g_second.count ? 1 : 0; }
 
 bool sg_components_plain(sg_game* g, const char* scope)
 {

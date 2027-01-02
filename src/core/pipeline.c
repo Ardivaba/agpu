@@ -538,6 +538,12 @@ static bool other_form(const sg_context* ctx, const sg_spirv* s, sg_spirv* out, 
     return *owned = sg_spirv_apart(s, out, &marked);
 }
 
+/* the module the driver is given for this one: itself, or its plain form (apart.c: the helper process doesn't know the other) */
+const sg_spirv* sg_spirv_given(const sg_context* ctx, const sg_spirv* s, sg_spirv* storage)
+{
+    return !optimised_here(ctx) && sg_compile_plain_of(s, storage) && storage->words && storage->bytes >= 20 && !(storage->bytes & 3) && storage->bytes < s->bytes ? storage : s;
+}
+
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
 {
     if (!s || !s->words || s->bytes < 20 || (s->bytes & 3)) return sg_fail(SG_ERROR_INVALID_ARG, "invalid SPIR-V");
@@ -632,7 +638,7 @@ static VkResult autotune_create_locked(sg_context* ctx, uint64_t key, uint64_t p
                                 VkPipeline* out, bool* used_opt)
 {
     VkDevice dev = ctx->device;
-    VkPipelineCache cache = ctx->core->pipeline_cache;
+    VkPipelineCache cache = sg_apart_cache() ? sg_apart_cache() : ctx->core->pipeline_cache;
     const bool graphics = ga != NULL;
     *used_opt = decision == 1;
     if (decision >= 0) {
@@ -1124,7 +1130,7 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
         .stage = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT,
                    .module = mod, .pName = entry ? entry : "main" },
         .layout = out->layout,
-        .flags = t_quick ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0,
+        .flags = (t_quick ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0) | (sg_apart_cache() ? VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT : 0),      /* (apart.c: it was compiled elsewhere, and isn't here) */
     };
     VkPipelineCreationFeedback fb = { 0 }, stage_fb[1] = { 0 };
     VkPipelineCreationFeedbackCreateInfo fbi = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
@@ -1178,7 +1184,7 @@ static sg_result compute_pipeline_create(sg_context* ctx, const sg_spirv* spirv,
     sg_shader_stats_label("", "");
     /* the driver refused a -O module: the plain one it was made from (compile.c keeps it) */
     sg_spirv plain = { 0 };
-    if (vr != VK_SUCCESS && !stub && sg_compile_plain_of(spirv, &plain)) {
+    if (vr != VK_SUCCESS && !stub && !sg_apart_cache() && sg_compile_plain_of(spirv, &plain)) {
         VkShaderModule mod_plain = VK_NULL_HANDLE;
         if (create_module(ctx, &plain, &mod_plain) == SG_OK) {
             VkComputePipelineCreateInfo ci_plain = ci;

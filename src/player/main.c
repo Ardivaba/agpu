@@ -2115,6 +2115,8 @@ load:
     return 0;
 }
 
+static LONG WINAPI helper_fell(EXCEPTION_POINTERS* ep) { TerminateProcess(GetCurrentProcess(), ep->ExceptionRecord->ExceptionCode); return EXCEPTION_EXECUTE_HANDLER; }
+
 int main(int argc, char** argv)
 {
     SetUnhandledExceptionFilter(crash_report);
@@ -2136,6 +2138,16 @@ int main(int argc, char** argv)
     (void)argc; (void)argv;
     options o = { 0 };
     int code = 1;
+    if (wargc == 4 && !strcmp(args[1], "--optimise")) {      /* the game's own helper: one program is compiled here, and if the driver falls, only this ends (src/core/apart.c). No window, no message, no second start */
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        SetUnhandledExceptionFilter(helper_fell);
+        sg_context_desc hd = { .size = sizeof hd, .flags = SG_CONTEXT_HEADLESS };
+        sg_context* hc = NULL;
+        SetEnvironmentVariableA("SGPU_QUICK", "0");
+        code = sg_context_create(&hd, &hc) == SG_OK ? sg_optimise_apart(hc, args[2], args[3]) : 4;
+        fflush(stdout);
+        TerminateProcess(GetCurrentProcess(), (UINT)code);
+    }
     if (parse_args(&o, wargc, args)) {
         if (o.list[0]) { sv_open(o.project, false); code = o.verify ? sh_verify(o.list) : sh_sign(o.list); }
         else code = run(&o);
