@@ -177,6 +177,7 @@ void game_destroy_resources(sg_game* g)
     st_texture_cache_clear(ctx, &g->textures, false);
     free(g->sound_prev);
     g->sound_prev = NULL;
+    sg_steps_end(g);
     free(g->profile_stats);
     g->profile_stats = NULL;
     g->profile_enabled = g->profile_always = g->can_profile = false;
@@ -1049,6 +1050,7 @@ sg_result game_render(sg_game* g, sg_view* view)
         vkCmdResetQueryPool(cmd, slot->timestamps, 0, 2 + (slot->profiled ? SG_PROFILE_CAP * 2 : 0));
         vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_NONE, slot->timestamps, 0);
     }
+    sg_steps_frame(g, cmd);
     slot->upload_used = 0;
     slot->upload_current = NULL;
     slot->upload_error = SG_OK;

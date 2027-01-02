@@ -275,6 +275,8 @@ sg_result game_create_static_resources(sg_game* g);
 void      sg_perf_watch(sg_game* g, uint32_t what);
 bool      sg_perf_frame(sg_game* g);
 bool      sg_perf_ended(sg_game* g, float* whole, float* gpu, float* cpu, float* wait);      /* the picture that has just ended; gpu: one a few pictures older, for it comes later */
+void      sg_steps_frame(sg_game* g, VkCommandBuffer cmd);      /* steps.c: once in a start, what a step costs this card */
+void      sg_steps_end(sg_game* g);
 void      sg_tell_frame(sg_game* g);      /* tell.c */
 uint64_t  sg_perf_index(sg_game* g);
 void      sg_perf_gpu(sg_game* g, uint64_t index, double ms);
