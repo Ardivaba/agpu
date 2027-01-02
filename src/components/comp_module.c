@@ -5607,7 +5607,7 @@ static DWORD WINAPI second_worker(void* unused)
             const char* dir = sg_fell_folder();
             bool fell = false;
             if (sg_fell_quick_only(key) || !dir[0]) r = sg_fail(SG_ERROR, "%s", dir[0] ? "the driver falls over it" : "there is no folder for the helper");
-            else r = sg_compute_pipeline_create_apart(g_second.ctx, dir, &j->vs, j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &g_second.stop, &fell, &made);
+            else r = sg_compute_pipeline_create_apart(g_second.ctx, dir, j->name, &j->vs, j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &g_second.stop, &fell, &made);
             if (fell) { sg_fell_write_second(key, j->name); sg_log(g_second.ctx, SG_LOG_WARN, "the driver fell over %s in the helper: it stays as it is, and the game never notices", j->name); }
             else if (r != SG_OK && !g_second.stop) sg_log(g_second.ctx, SG_LOG_INFO, "%s: %s", j->name, sg_last_error());
         }

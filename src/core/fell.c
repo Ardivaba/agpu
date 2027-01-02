@@ -9,7 +9,8 @@
  *      (the plain module for an optimised one and the other way round, else one whose functions stay functions), and after three falls it is left out: its
  *      component never runs, all the others do (comp_module.c).
  * A line of the file holds: the program's checksum, how often, the card, its driver, the name. Another driver or a changed program is another line, so it
- * is tried afresh. SGPU_FALL_AT=NAME[:TIMES] (tests): falls over the program of that name, as long as it is given in one of its first TIMES forms. */
+ * is tried afresh. SGPU_FALL_AT=NAME[:TIMES] (tests): falls over the program of that name, as long as it is given in one of its first TIMES forms; :10: only when it is
+ * built a second time, optimised (in the helper, apart.c). */
 #include "core.h"
 #include "gpu.h"
 
@@ -131,6 +132,6 @@ void sg_fell_begin(uint64_t key, uint32_t times)
     char* c = strrchr(name, ':');
     unsigned forms = 1;
     if (c) { *c = 0; forms = (unsigned)atoi(c + 1); }
-    if ((times < forms || (times == FELL_SECOND && forms == FELL_SECOND)) && !strncmp(t_name, name, strlen(name))) { volatile int* const seven = (volatile int*)(uintptr_t)7; (void)*seven; }
+    if ((forms == FELL_SECOND ? times == FELL_SECOND : times < forms) && !strncmp(t_name, name, strlen(name))) { volatile int* const seven = (volatile int*)(uintptr_t)7; (void)*seven; }
 }
 void sg_fell_end(void) { t_key = 0; }
