@@ -247,7 +247,7 @@ struct sg_game {
     gpu_profile_stat* profile_stats;
     uint32_t         profile_stat_count, profile_frames;
     double           profile_gpu_sum;
-    /* what costs the card how much, by itself: forty pictures a minute are measured part by part and told in one line of the log (old AMD cards; SGPU_PARTS=1: any). parts_seq counts the reports */
+    /* what costs the card how much, by itself: forty pictures a minute are measured part by part and told in one line of the log twice a minute (old AMD cards, and wherever it is slow: tell.c; SGPU_PARTS=1: any). parts_seq counts the reports */
     bool             parts;
     uint32_t         parts_left, parts_seq, parts_n;
     double           parts_next;
@@ -273,6 +273,8 @@ sg_result game_create_static_resources(sg_game* g);
 #define SG_PERF_WORDS  (SG_PERF_HEADER + SG_PERF_RING * SG_PERF_FRAME + SG_PERF_PARTS * SG_PERF_PART)
 void      sg_perf_watch(sg_game* g, uint32_t what);
 bool      sg_perf_frame(sg_game* g);
+bool      sg_perf_ended(sg_game* g, float* whole, float* gpu, float* cpu, float* wait);      /* the picture that has just ended; gpu: one a few pictures older, for it comes later */
+void      sg_tell_frame(sg_game* g);      /* tell.c */
 uint64_t  sg_perf_index(sg_game* g);
 void      sg_perf_gpu(sg_game* g, uint64_t index, double ms);
 void      sg_perf_part(sg_game* g, const char* name, double self_ms);

@@ -245,5 +245,6 @@ char* sg_read_file(const char* path, size_t* out_size);
 bool sg_file_pending(const char* path);
 sg_result sg_write_file(const char* path, const void* data, size_t size);
 uint64_t sg_hash64(const void* data, size_t size, uint64_t seed);
+bool sg_mem_card(sg_context* ctx, uint64_t* used, uint64_t* own);      /* what this program holds of the card's own memory, and how much there is. false: the card doesn't say */
 
 #endif

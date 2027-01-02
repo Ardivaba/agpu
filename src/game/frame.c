@@ -708,7 +708,7 @@ void sg_game_parts_ask(sg_game* g) { if (g) { g->parts_next = 0; g->parts_left =
 static void parts_told(sg_game* g)
 {
     char line[1400];
-    int n = snprintf(line, sizeof line, "parts: %.1f ms of the card for a picture:", g->profile_gpu_sum / g->profile_frames);
+    int n = snprintf(line, sizeof line, "parts: %.1f ms of the card for a picture (*: a program built without optimising):", g->profile_gpu_sum / g->profile_frames);
     g->parts_n = 0;
     for (uint32_t k = 0; k < 64; k++) {
         uint32_t best = UINT32_MAX;
@@ -719,7 +719,7 @@ static void parts_told(sg_game* g)
         snprintf(g->parts_ms[k].name, sizeof g->parts_ms[k].name, "%s", s->name);
         g->parts_ms[k].ms = (float)ms;
         g->parts_n = k + 1;
-        if (k < 22 && n > 0 && n < (int)sizeof line - 120) n += snprintf(line + n, sizeof line - (size_t)n, "%s %s %.2f (x%.1f)", k ? "," : "", s->name, ms, (double)s->calls / g->profile_frames);
+        if (k < 22 && n > 0 && n < (int)sizeof line - 120) n += snprintf(line + n, sizeof line - (size_t)n, "%s %s%s %.2f (x%.1f)", k ? "," : "", s->name, sg_components_plain(g, s->name) ? "*" : "", ms, (double)s->calls / g->profile_frames);
         s->self = 0;
     }
     g->parts_seq++;
@@ -1035,8 +1035,10 @@ sg_result game_render(sg_game* g, sg_view* view)
     slot->profile_frame = g->frame;
     if (sg_mem_listed()) { static uint64_t at; static bool told; if (!at) at = strtoull(getenv("SGPU_MEMORY"), NULL, 10); if (!told && (g->frame <= 1 || g->frame % 50 == 0)) { char when[40]; snprintf(when, sizeof when, "picture %llu", (unsigned long long)g->frame); sg_mem_held(g->ctx, when); } if (!told && g->frame >= at) { told = true; sg_mem_report(g->ctx); } }
     const double parts_now = g->parts ? sg_time_seconds() : 0;
-    if (g->parts && !g->parts_left && g->frame > 60 && parts_now >= g->parts_next) { g->parts_left = PARTS_PICTURES; g->parts_next = parts_now + 60.0; }
+    if (g->parts && !g->profile_stats && !(g->profile_stats = calloc(SG_PROFILE_CAP, sizeof *g->profile_stats))) g->parts = false;
+    if (g->parts && !g->parts_left && g->frame > 60 && parts_now >= g->parts_next) { g->parts_left = PARTS_PICTURES; g->parts_next = parts_now + 30.0; }
     g->profile_enabled = sg_perf_frame(g) || g->profile_always || g->parts_left > 0;
+    sg_tell_frame(g);
     if (g->parts_left) g->parts_left--;
     slot->profiled = g->profile_enabled;
     slot->perf_index = sg_perf_index(g);

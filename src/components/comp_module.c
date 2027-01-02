@@ -521,6 +521,7 @@ typedef struct pipe_job {
     bool             done;            /* ran (result valid); set under the queue's lock */
     bool             left_out;        /* the driver falls over it (fell.c) */
     bool             quick;           /* it was built without the driver's optimising */
+    bool             begun;           /* a worker has it (under the queue's lock) */
     bool             own;             /* g_pipe_own */
 } pipe_job;
 #define PIPE_TOLD_BYTES (48u * 1024u)      /* a program this large stands in the log, begun and made: a driver that falls over one leaves no other trace */
@@ -672,6 +673,7 @@ static DWORD WINAPI pipe_worker(void* arg)
         }
         pipe_job* j = q->pending[best];
         q->pending[best] = q->pending[--q->pending_count];
+        j->begun = true;
         ReleaseSRWLockExclusive(&q->lock);
         while (q->progressive && sg_time_seconds() - q->t0 < q->hold) Sleep(10);
         pipe_job_run(q->ctx, j);
@@ -5564,7 +5566,7 @@ static void pending_scan_job(const pipe_job* j, void* user)
  * any other card gets it, at the lowest priority, and put in its place between two frames. First the one that gains most for its time: what it costs in a picture, as the card itself has just measured it (frame.c,
  * parts), by the square of its size, for that driver takes four times as long for twice as large a program. What all machines reckon alike is not exchanged while others are in the game.
  * The driver may fall over one of them (that was why): it is written down, the game starts once more, and that one stays as it is. */
-typedef struct second_job { pipe_job* j; sg_pipeline made; uint32_t type; int kind, at; bool done, begun; double gain; } second_job;
+typedef struct second_job { pipe_job* j; sg_pipeline made; uint32_t type; int kind, at; bool done, begun, stays; double gain; char name[96]; } second_job;
 static struct { SRWLOCK lock; sg_context* ctx; second_job* jobs; uint32_t count, placed, seq, base; const comp_rt* types; HANDLE threads[8]; uint32_t threads_n; volatile bool stop; double t0; } g_second = { .lock = SRWLOCK_INIT };
 
 static int second_before(const void* a, const void* b)
@@ -5625,6 +5627,7 @@ static void second_begin(comp_state* st, comp_pending* p)
         else if (j->out >= p->rpipes + t * COMP_RPIPES && j->out < p->rpipes + (t + 1) * COMP_RPIPES) { s.kind = 1; s.at = (int)(j->out - (p->rpipes + t * COMP_RPIPES)); }
         else if (j->out >= p->kpipes + t * COMP_MAX_KERNELS && j->out < p->kpipes + (t + 1) * COMP_MAX_KERNELS) { s.kind = 2; s.at = (int)(j->out - (p->kpipes + t * COMP_MAX_KERNELS)); }
         else continue;
+        snprintf(s.name, sizeof s.name, "%.95s", j->name);
         q->all[i] = NULL;
         g_second.jobs[g_second.count++] = s;
     }
@@ -5661,6 +5664,7 @@ static void second_poll(comp_state* st)
         if (!s->done || !s->j || (others && !s->j->own)) continue;
         pipe_job_free(s->j);
         s->j = NULL;
+        s->stays = !s->made.pipeline;
         g_second.placed++;
         sg_pipeline* at = s->type >= st->type_count ? NULL : s->kind == 0 ? &st->types[s->type].pipe[s->at] : s->kind == 1 ? &st->types[s->type].rpipe[s->at] : &st->types[s->type].kpipe[s->at];
         if (s->made.pipeline && at && at->pipeline && !g_second.stop) {
@@ -5673,6 +5677,36 @@ static void second_poll(comp_state* st)
         if (g_second.placed == g_second.count) sg_log(st->ctx, SG_LOG_INFO, "components: every program is optimised that could be, after %.0f s", sg_time_seconds() - g_second.t0);
     }
     ReleaseSRWLockExclusive(&g_second.lock);
+}
+
+uint32_t sg_components_to_build(sg_game* g, char* now, size_t cap)
+{
+    (void)g;
+    uint32_t left = 0;
+    size_t n = 0;
+    if (cap) now[0] = 0;
+#define NOW(j) do { if (n + 90 < cap) n += (size_t)snprintf(now + n, cap - n, "%s%.70s", n ? ", " : "", (j)->name); } while (0)
+    pipe_queue* q = &g_pipe_queue;
+    AcquireSRWLockExclusive(&q->lock);
+    if (q->detached) for (uint32_t i = 0; i < q->count; i++) if (q->all[i] && !q->all[i]->done) { left++; if (q->all[i]->begun) NOW(q->all[i]); }
+    ReleaseSRWLockExclusive(&q->lock);
+    AcquireSRWLockExclusive(&g_second.lock);
+    for (uint32_t i = 0; i < g_second.count; i++) if (g_second.jobs[i].j && !g_second.jobs[i].done) { left++; if (g_second.jobs[i].begun) NOW(g_second.jobs[i].j); }
+    ReleaseSRWLockExclusive(&g_second.lock);
+#undef NOW
+    return left;
+}
+
+SG_API int32_t sg_game_better_coming(sg_game* game) { (void)game; return g_second.jobs && g_second.placed < g_second.count ? 1 : 0; }
+
+bool sg_components_plain(sg_game* g, const char* scope)
+{
+    (void)g;
+    bool plain = false;
+    AcquireSRWLockShared(&g_second.lock);
+    for (uint32_t i = 0; i < g_second.count && !plain; i++) plain = (g_second.jobs[i].j || g_second.jobs[i].stays) && strstr(scope, g_second.jobs[i].name) != NULL;
+    ReleaseSRWLockShared(&g_second.lock);
+    return plain;
 }
 
 /* the game ends, or its programs are about to change: what is being built is waited for, nothing more is begun */

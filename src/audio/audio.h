@@ -189,6 +189,7 @@ sg_result sg_audio_create(const sg_audio_desc* desc, sg_audio** out);
 void      sg_audio_destroy(sg_audio* audio);
 
 void sg_audio_set_volume(sg_audio* audio, float volume);   /* master, 0..1 */
+void sg_audio_set_away(sg_audio* audio, int away);         /* another window is in front: unheard, everything goes on */
 void sg_audio_set_paused(sg_audio* audio, int paused);
 void sg_audio_suspend(sg_audio* audio, int suspended);    /* app in the background: the output device stops / starts */
 int  sg_audio_replace(sg_audio* audio, uint32_t sound, const char* path);   /* sgpu.h sg_game_sound_replace; 1: done */
