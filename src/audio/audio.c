@@ -240,6 +240,8 @@ struct sg_audio {
     pthread_t   dev_thread;
 #endif
 #endif
+    atomic_int  away;             /* another window is in front: 1 (sg_audio_set_away) */
+    float       away_now;         /* how far it is gone by now, 0..1 (the device's callback only) */
     int         silent;           /* SGPU_AUDIO_SILENT=1: the device is fed exact zeros (timing tests on a real device) */
     sg_audio_device_stats dev;    /* written by the device's callback thread only */
     double      dev_last_start;
@@ -1741,6 +1743,17 @@ static void device_callback(ma_device* d, void* out, const void* in, ma_uint32 f
     if (!st->callbacks) st->realtime = thread_realtime(&st->rt_computation_ms, &st->rt_constraint_ms);
     ma_engine_read_pcm_frames(&a->engine, out, frames, NULL);
     if (a->silent) memset(out, 0, (size_t)frames * (size_t)a->channels * sizeof(float));
+    /* another window is in front: everything goes in a third of a second and comes back in one. What sounds goes on unheard, so nothing piles up; the recorder and the captures, before this, stay whole */
+    const float want = atomic_load(&a->away) ? 1.0f : 0.0f;
+    if (want != 0.0f || a->away_now != 0.0f) {
+        const float step = 1.0f / (0.33f * 48000.0f);
+        float* o = (float*)out;
+        for (ma_uint32 i = 0; i < frames; i++) {
+            a->away_now = want > a->away_now ? fminf(want, a->away_now + step) : fmaxf(want, a->away_now - step);
+            const float k = (1.0f - a->away_now) * (1.0f - a->away_now);
+            for (int c = 0; c < (int)a->channels; c++) *o++ *= k;
+        }
+    }
     const double t1 = dev_now_ns();
     const double period = 1e9 * (double)frames / 48000.0, used = t1 - t0;
     st->callbacks++;
@@ -2042,6 +2055,8 @@ void sg_audio_destroy(sg_audio* a)
     sg_spatial_destroy(a->spatial);
     free(a);
 }
+
+void sg_audio_set_away(sg_audio* a, int away) { if (a) atomic_store(&a->away, away != 0); }
 
 void sg_audio_set_volume(sg_audio* a, float volume)
 {

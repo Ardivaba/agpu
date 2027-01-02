@@ -746,6 +746,7 @@ typedef struct app {
     sg_game*    game;
     sg_view*    view;
     HWND        hwnd;
+    bool        heard_away;      /* the game is heard behind another window, too (1136) */
     bool        locked, allow_lock, quit, again, minimized;      /* again: it quits to start once more by itself */
     bool        ui_modal;           /* a modal UI is open: a click does not capture the mouse */
     bool        soft;               /* ... or kept, the UI drawing the pointer at soft_x, soft_y (moved by the raw mouse) */
@@ -1963,6 +1964,14 @@ load:
                 }
                 a->ui_modal = modal;
             }
+            {   /* Silent while another program's window is in front (1136: what the player wants; until the game says it, as their settings have it). Our own pages are this process's: there one goes on hearing */
+                static bool known, away;
+                if (!known) { char own[256]; known = true; a->heard_away = sv_read(L"save1.txt", own, sizeof own) && (strtoul(own, NULL, 10) >> 12 & 1u); }
+                HWND front = GetForegroundWindow();
+                DWORD whose = 0;
+                if (front) { GetWindowThreadProcessId(front, &whose); away = whose != GetCurrentProcessId(); }      /* (none for a moment, while one changes: as it was) */
+                sg_game_sound_away(a->game, away && !a->heard_away);
+            }
             if (a->minimized) { a->fps_last = 0; a->fps_seconds = 0.0; a->fps_frames = 0; Sleep(16); continue; }
             update_debug_overlay(a);
             sg_alive("drawing the picture");
@@ -1996,6 +2005,7 @@ load:
                     else if (evs[i].type == 1118u) cu_event(&evs[i]);
                     else if (dy_event(&evs[i])) continue;
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
+                    else if (evs[i].type == 1136u) a->heard_away = evs[i].a == 0;
                     else if (evs[i].type == 1131u) picture(a, evs[i].x, evs[i].y, evs[i].z);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }

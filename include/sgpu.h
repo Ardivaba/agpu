@@ -1381,6 +1381,8 @@ SG_API uint32_t sg_game_sound_levels(sg_game* game, float* out, uint32_t count);
 /* A sound of the game's list (id k) tuned while it runs: its volume and pitch as made, times these (1, 1: as made);
    heard from what plays it next. "sgpu.audio.mix" in project.json does the same when the game starts. */
 SG_API void sg_game_sound_tune(sg_game* game, uint32_t sound, float volume, float pitch);
+/* Another window is in front of the host's (1) or not any more (0): the output fades to nothing and back; the mix, recordings and captures go on. */
+SG_API void sg_game_sound_away(sg_game* game, int32_t away);
 
 /* ================================================================ mobile: files, lifecycle, display (append-only)
  * Platform-neutral support a phone host (android/, ios/) needs; desktop hosts may use it as well (docs/mobile.md). */
