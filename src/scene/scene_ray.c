@@ -55,6 +55,7 @@ struct scene_ray {
     sg_buffer   instances;    uint32_t inst_cap;
     sg_buffer   tlas_buf;     VkAccelerationStructureKHR tlas; uint64_t tlas_address; uint32_t tlas_cap;
     sg_buffer   scratch;
+    VkDeviceSize scratch_need, scratch_tlas; uint32_t scratch_age;   /* scratch_settle */
     bool        built;
     uint32_t    mesh_count;   /* ray mesh records (scene meshes + override records) */
     bool        logged;
@@ -303,11 +304,25 @@ static bool mesh_source(sg_scene* s, struct scene_ray* r, uint32_t id, VkCommand
 
 static bool ensure_scratch(sg_scene* s, struct scene_ray* r, VkDeviceSize bytes)
 {
+    if (bytes > r->scratch_need) r->scratch_need = bytes;
     if (r->scratch.buffer && r->scratch.size >= bytes) return true;
     scene_retire_buffer(s, &r->scratch);
     VkDeviceSize n = bytes < (1u << 20) ? (1u << 20) : bytes;
     if (sg_buffer_create(s->ctx, n + s->ctx->core->as_scratch_align, 0, SG_MEM_GPU, &r->scratch)) { memset(&r->scratch, 0, sizeof r->scratch); return false; }
     return true;
+}
+
+/* The trees of all meshes are built at a start, many at once, and need a large workbench; afterwards a frame needs a
+   fraction of it (refits, the instances' tree). So what four seconds didn't need goes back: 40 MB in a game with 665 meshes. */
+static bool scratch_settle(sg_scene* s, struct scene_ray* r)
+{
+    if (++r->scratch_age < 240) return true;
+    VkDeviceSize need = r->scratch_need > r->scratch_tlas ? r->scratch_need : r->scratch_tlas;
+    r->scratch_age = 0;
+    r->scratch_need = 0;
+    if (!r->scratch.buffer || r->scratch.size < (4u << 20) || need > r->scratch.size / 2) return true;
+    scene_retire_buffer(s, &r->scratch);
+    return ensure_scratch(s, r, need + need / 4);
 }
 
 static uint64_t scratch_address(sg_scene* s, struct scene_ray* r, VkDeviceSize offset)
@@ -624,6 +639,7 @@ static bool ensure_tlas(sg_scene* s, struct scene_ray* r, uint32_t capacity)
     if (vkCreateAccelerationStructureKHR(ctx->device, &ci, NULL, &r->tlas) != VK_SUCCESS) { r->tlas = VK_NULL_HANDLE; return false; }
     VkAccelerationStructureDeviceAddressInfoKHR ai = { .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR, .accelerationStructure = r->tlas };
     r->tlas_address = vkGetAccelerationStructureDeviceAddressKHR(ctx->device, &ai);
+    r->scratch_tlas = sz.buildScratchSize;
     if (!ensure_scratch(s, r, sz.buildScratchSize)) return false;
     r->tlas_cap = capacity;
     return true;
@@ -647,7 +663,7 @@ void scene_ray_update(sg_scene* s, VkCommandBuffer cmd, uint32_t frame_flags)
     if (!r->dummy.buffer && sg_buffer_create(s->ctx, 64, 0, SG_MEM_GPU, &r->dummy)) { memset(&r->dummy, 0, sizeof r->dummy); return; }
     /* nested scopes (SGPU_GPU_PROFILE): the BLAS builds and refits with the tables, the instance records, the TLAS */
     uint32_t profile = sg_game_profile_begin(s->profile_game, cmd, "ray.blas");
-    bool ready = update_blas(s, r, cmd) && update_overrides(s, r, cmd) && ensure_tlas(s, r, s->capacity);
+    bool ready = scratch_settle(s, r) && update_blas(s, r, cmd) && update_overrides(s, r, cmd) && ensure_tlas(s, r, s->capacity);
     sg_game_profile_end(s->profile_game, cmd, profile);
     VkMemoryBarrier2 mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
