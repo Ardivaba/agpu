@@ -313,6 +313,10 @@ SG_API const char* sg_game_diagnostics(sg_game* g)
 SG_API void sg_game_set_paused(sg_game* g, int32_t paused) { if (g) g->paused = paused != 0; }
 void sg_game_set_load_progress(sg_game* g, uint32_t done, uint32_t total) { if (g) { g->load_done = (float)done; g->load_total = (float)total; } }
 SG_API void sg_game_set_time_scale(sg_game* g, double scale) { if (g) g->time_scale = scale >= 0 && scale <= 8 ? scale : 1.0; }
+/* (only while the first programs are still being made: whatever a game forgets, its scene comes when it has loaded) */
+SG_API void sg_game_cover_scene(sg_game* g, int32_t on) { if (g) g->covered = on != 0; }
+bool sg_game_covered(sg_game* g) { return g && g->covered && sg_game_loading(g, NULL, NULL); }
+
 SG_API void sg_game_set_render_scale(sg_game* g, float scale) { if (g) g->render_scale = scale >= 0.25f && scale < 1 ? scale : scale > 0 && scale < 0.25f ? 0.25f : 0; }
 float sg_game_render_scale(sg_game* g)
 {

@@ -2918,6 +2918,7 @@ static void sched_dispatch_add(comp_state* st, VkCommandBuffer cmd, sg_pipeline*
     char why[300];
     if (opaque && sg_sched_tracing()) { snprintf(why, sizeof why, "%s{%s}", name, p->access ? p->access->why : "no summary"); name = why; }
     sg_sched_add(st->sched, record_dispatch, NULL, &d, sizeof d, name, profile, res, n, opaque);
+    if (!args) sg_sched_direct(st->sched);
     if (solo) sched_end(st);
 }
 
@@ -5565,10 +5566,13 @@ static void pending_scan_job(const pipe_job* j, void* user)
 /* ---- a second time, optimised (old AMD cards: pipeline.c, quick_here)
  * Built without the driver's optimising a program is there soon, but it runs several times slower, and an RX 580 came to 12 pictures a second with that. So behind the game every one of them is built once more as
  * any other card gets it, at the lowest priority, and put in its place between two frames. First the one that gains most for its time: what it costs in a picture, as the card itself has just measured it (frame.c,
- * parts), by the square of its size, for that driver takes four times as long for twice as large a program. What all machines reckon alike is not exchanged while others are in the game.
+ * parts), by the time it takes there. What all machines reckon alike is not exchanged while others are in the game.
  * The driver may fall over one of them (that was why): it is written down, the game starts once more, and that one stays as it is. */
 typedef struct second_job { pipe_job* j; sg_pipeline made; uint32_t type; int kind, at; bool done, begun, stays; double gain; char name[96]; } second_job;
 static struct { SRWLOCK lock; sg_context* ctx; second_job* jobs; uint32_t count, placed, seq, base; const comp_rt* types; HANDLE threads[8]; uint32_t threads_n; volatile bool stop; double t0; } g_second = { .lock = SRWLOCK_INIT };
+
+/* how long that driver takes for it, by its size: the rules go by the square (22 of them, exponent 1.99), pages and sounds far less */
+static double second_time(bool own, double size) { return own ? pow(size, 1.2) : size * size; }
 
 static int second_before(const void* a, const void* b)
 {
@@ -5596,7 +5600,7 @@ static DWORD WINAPI second_worker(void* unused)
         if (!s) return 0;
         pipe_job* j = s->j;
         const double t0 = sg_time_seconds();
-        sg_log(g_second.ctx, SG_LOG_INFO, "optimising %s (%s), %.2f ms a picture", j->name, j->variant, s->gain * ((double)pipe_job_cost(j) / 1e5) * ((double)pipe_job_cost(j) / 1e5));
+        sg_log(g_second.ctx, SG_LOG_INFO, "optimising %s (%s), %.2f ms a picture", j->name, j->variant, s->gain * second_time(j->own, (double)pipe_job_cost(j) / 1e5));
         sg_fell_name(j->name, j->variant);
         sg_fell_second(true);
         sg_pipeline made = { 0 };
@@ -5651,8 +5655,8 @@ static void second_begin(comp_state* st, comp_pending* p)
     g_second.types = st->types;
     g_second.base = sg_game_parts_seq(st->game);
     sg_game_parts_ask(st->game);
-    uint32_t n = (pipe_worker_count() + 1) / 2;
-    if (n > 6) n = 6;
+    const uint32_t cores = pipe_worker_count() + 1;      /* (few at once: a PC that has nothing left stands still, 12 s in Steam's own thread once) */
+    const uint32_t n = cores >= 12 ? 3 : cores >= 8 ? 2 : 1;
     sg_log(st->ctx, SG_LOG_INFO, "components: %u programs were built without optimising; now each is built once more behind the game, %u at once", g_second.count, n);
     for (uint32_t i = 0; i < n; i++) { HANDLE th = CreateThread(NULL, 8u << 20, second_worker, NULL, 0, NULL); if (th) g_second.threads[g_second.threads_n++] = th; }
 }
@@ -5670,7 +5674,7 @@ static void second_poll(comp_state* st)
         g_second.seq = seq;
         for (uint32_t i = 0; i < g_second.count; i++) if (g_second.jobs[i].j && !g_second.jobs[i].begun) {
             const double size = (double)pipe_job_cost(g_second.jobs[i].j) / 1e5;
-            g_second.jobs[i].gain = sg_game_part_ms(st->game, g_second.jobs[i].j->name) / (size * size);
+            g_second.jobs[i].gain = sg_game_part_ms(st->game, g_second.jobs[i].j->name) / second_time(g_second.jobs[i].j->own, size);
         }
     }
     for (uint32_t i = 0; i < g_second.count; i++) {

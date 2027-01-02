@@ -2046,6 +2046,7 @@ load:
                     else if (dy_event(&evs[i])) continue;
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type == 1136u) a->heard_away = evs[i].a == 0;
+                    else if (evs[i].type == 1138u) sg_game_cover_scene(a->game, evs[i].a != 0);      /* the loading page covers all of the picture */
                     else if (evs[i].type == 1137u) {      /* where one is, for the log of a slow game (sg_game_tell_where): a = room | kind << 8 | stage << 16 | phase << 24, b = the page open, c = players; enemies, summons, shots, bolts */
                         char where[300];
                         snprintf(where, sizeof where, "room %u (kind %u, stage %u, phase %u), page %u, %u players, %.0f enemies, %.0f summons, %.0f shots, %.0f bolts", evs[i].a & 255u, evs[i].a >> 8 & 255u, evs[i].a >> 16 & 255u, evs[i].a >> 24, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);

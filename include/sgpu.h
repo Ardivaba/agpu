@@ -231,6 +231,8 @@ SG_API sg_result sg_game_get_stats(sg_game* game, sg_game_stats* out);
 /* For the log of a slow game (src/game/tell.c): where one is just now, in the host's own words; a setting was changed (the pictures a second before it and ten seconds after are told). */
 SG_API void sg_game_tell_where(sg_game* game, const char* text);
 SG_API void sg_game_tell_change(sg_game* game, const char* what);
+/* A page of the game's covers the whole picture while it loads: the scene under it isn't drawn (1), or it is again (0). */
+SG_API void sg_game_cover_scene(sg_game* game, int32_t on);
 
 /* ---------------------------------------------------------------- input (local player) */
 

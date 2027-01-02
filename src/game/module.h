@@ -249,6 +249,9 @@ uint32_t sg_components_to_build(sg_game* g, char* now, size_t cap);
 bool sg_components_plain(sg_game* g, const char* scope);
 void sg_game_parts_ask(sg_game* g);      /* measure now, not at the next minute */
 
+/* the scene needn't be drawn: a page covers all of it while the game loads (sg_game_cover_scene) */
+bool sg_game_covered(sg_game* g);
+
 /* a first load still creating programs (the passes read it as iLoadDone / iLoadTotal); 0, 0 when it is over */
 void sg_game_set_load_progress(sg_game* game, uint32_t done, uint32_t total);
 /* the components are not, or not all, there (why: added to sg_game_diagnostics; NULL: they are again) */

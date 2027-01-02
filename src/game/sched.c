@@ -1,6 +1,7 @@
 /* sched.c — dependency-aware recording of a batch of compute dispatches (sched.h). */
 #include "sched.h"
 
+#include "core/core.h"
 #include "core/spv_access.h"
 #include "module.h"
 
@@ -13,7 +14,7 @@ typedef struct node {
     void*    user;
     uint8_t  payload[SG_SCHED_PAYLOAD];
     char     name[96];
-    bool     profile, opaque;
+    bool     profile, opaque, direct;   /* direct: it reads no arguments of a start from memory (sg_sched_direct) */
     uint32_t res0, res_count;   /* into sg_sched.res, sorted by (kind, root) */
     uint32_t level;
     uint32_t dep;               /* trace: the node that set the level, and the two accesses */
@@ -80,18 +81,33 @@ void sg_sched_destroy(sg_sched* s)
     free(s);
 }
 
-void sg_sched_barrier(VkCommandBuffer cmd)
+/* indirect: among what follows is a start whose size a program has written. An AMD card before Vega reads such arguments past its large cache, so a barrier that announces them has all of that cache written out to
+   memory: with one at each step of a picture every program cost an RX 580 about a third of a millisecond, even one that did nothing at all (2 January 2027, found by workflow in a player's log) */
+static void step_barrier(VkCommandBuffer cmd, bool indirect)
 {
     VkMemoryBarrier2 b = {
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
         .srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT
+        .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | (indirect ? VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT : 0),
+        .dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | (indirect ? VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT : 0)
                        | VK_ACCESS_2_UNIFORM_READ_BIT,
     };
     VkDependencyInfo di = { .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &b };
     vkCmdPipelineBarrier2(cmd, &di);
+}
+
+void sg_sched_barrier(VkCommandBuffer cmd) { step_barrier(cmd, true); }
+
+/* the one just added reads no arguments from memory: a level with only such ones needs no barrier for them */
+void sg_sched_direct(sg_sched* s) { if (s && s->open && s->count) s->nodes[s->count - 1].direct = true; }
+
+/* SGPU_SCHED_INDIRECT=1: every barrier announces an indirect start, as before; 0: only where one follows. By itself the second on AMD cards without ray tracing */
+static bool announce_always(const sg_sched* s)
+{
+    static int always = -1;
+    if (always < 0) { const char* e = getenv("SGPU_SCHED_INDIRECT"); const sg_context* c = sg_game_context(s->game); always = e && e[0] ? e[0] != '0' : !(c && c->props.vendorID == 0x1002u && !c->core->ray_query); }
+    return always != 0;
 }
 
 static void record_node(sg_sched* s, const node* n)
@@ -306,7 +322,11 @@ void sg_sched_flush(sg_sched* s)
     uint32_t prev = 0;
     for (uint32_t i = 0; i < n; i++) {
         const node* a = &s->nodes[s->order[i]];
-        if (i && a->level != prev && s->cmd) sg_sched_barrier(s->cmd);
+        if (i && a->level != prev && s->cmd) {
+            bool indirect = announce_always(s);
+            for (uint32_t j = i; j < n && !indirect && s->nodes[s->order[j]].level == a->level; j++) indirect = !s->nodes[s->order[j]].direct;
+            step_barrier(s->cmd, indirect);
+        }
         prev = a->level;
         record_node(s, a);
     }

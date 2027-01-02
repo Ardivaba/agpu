@@ -53,6 +53,7 @@ int       sg_sched_trace_level(void);   /* 2: also each program's access summary
 void      sg_sched_flush(sg_sched* s);
 /* the barrier between levels: compute / indirect-argument writes -> compute and indirect reads */
 void      sg_sched_barrier(VkCommandBuffer cmd);
+void      sg_sched_direct(sg_sched* s);
 /* levels of the last flushed batch (tests) */
 uint32_t  sg_sched_levels(const sg_sched* s);
 
