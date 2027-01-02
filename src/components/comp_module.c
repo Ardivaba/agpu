@@ -510,6 +510,7 @@ typedef struct pipe_job {
     int32_t          group;           /* the type whose program this is (-1 = shared: link programs, fused passes) */
     bool             done;            /* ran (result valid); set under the queue's lock */
 } pipe_job;
+#define PIPE_TOLD_BYTES (48u * 1024u)      /* a program this large stands in the log, begun and made: a driver that falls over one leaves no other trace */
 
 /* the group of the jobs this thread queues next (compile_programs sets it per type; -1 = shared) */
 static _Thread_local int32_t g_pipe_group = -1;
@@ -586,9 +587,13 @@ static void name_crumb(const sg_pipeline* p, const char* name, const char* varia
     if (p && p->pipeline) sg_crumb_name(p->pipeline, s);
 }
 
+static size_t pipe_job_cost(const pipe_job* j);
 static void pipe_job_run(sg_context* ctx, pipe_job* j)
 {
     double start = pipeline_trace_begin(j->name, j->variant);
+    const double begun = sg_time_seconds();
+    const bool told = start < 0.0 && g_pipe_queue.progressive && pipe_job_cost(j) >= PIPE_TOLD_BYTES;
+    if (told) sg_log(ctx, SG_LOG_INFO, "building %s (%s)", j->name, j->variant);
     sg_pipeline_dump_label(j->name, j->variant);   /* worker threads: the label is per thread */
     if (j->graphics) {
         j->desc.vs = &j->vs;
@@ -600,6 +605,7 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
     }
     if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error()); else name_crumb(j->out, j->name, j->variant);
     pipeline_trace_end(start, j->name, j->variant, j->result);
+    if (told && !j->result) sg_log(ctx, SG_LOG_INFO, "built %s (%s) in %.1f s", j->name, j->variant, sg_time_seconds() - begun);
 }
 
 /* module size (a pending module: its GLSL length) for the largest-first order */
