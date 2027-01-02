@@ -1006,6 +1006,16 @@ SG_API sg_result sg_context_create(const sg_context_desc* desc, sg_context** out
     sg_log(ctx, SG_LOG_INFO, "device: %s (Vulkan %u.%u.%u)%s%s", ctx->device_name, VK_API_VERSION_MAJOR(best.props.apiVersion),
            VK_API_VERSION_MINOR(best.props.apiVersion), VK_API_VERSION_PATCH(best.props.apiVersion),
            layer_count ? ", validation on" : "", ctx->core->ray_query ? ", ray query" : "");
+    {   /* (what one asks for first when it doesn't run somewhere) */
+        VkPhysicalDeviceMemoryProperties mp;
+        vkGetPhysicalDeviceMemoryProperties(ctx->physical, &mp);
+        uint64_t own = 0;
+        for (uint32_t i = 0; i < mp.memoryHeapCount; i++) if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT && mp.memoryHeaps[i].size > own) own = mp.memoryHeaps[i].size;
+        const uint32_t v = ctx->props.driverVersion;
+        const bool nv = ctx->props.vendorID == 0x10DEu;
+        sg_log(ctx, SG_LOG_INFO, "device: driver %u.%u.%u, %llu MB of its own memory", nv ? v >> 22 : VK_API_VERSION_MAJOR(v), nv ? v >> 14 & 255u : VK_API_VERSION_MINOR(v),
+               nv ? v >> 6 & 255u : VK_API_VERSION_PATCH(v), (unsigned long long)(own >> 20));
+    }
     *out = ctx;
     return SG_OK;
 }

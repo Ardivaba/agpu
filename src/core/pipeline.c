@@ -512,12 +512,14 @@ static bool spirv_clamp_image_arrays(const sg_spirv* s, sg_spirv* out)
 
 /* A -O module that is larger than its plain one is only kept because project.json names it (sgpu.optimised): plain, it
    spills into scratch memory. That is measured on AMD; another card takes the plain module, which lies beside it in the
-   cache (and in a shipped game), until it has been measured there too. SGPU_OPTIMISED=1 takes the optimised one on any
+   cache (and in a shipped game), until it has been measured there too. And of AMD's only those that can trace rays: an
+   older one's driver (an RX 580, 2 January 2027) fell over a large program, and these are the most tangled ones there
+   are; the optimised form was measured on an RX 9070 XT. SGPU_OPTIMISED=1 takes the optimised one on any
    card, 0 on none. */
 static bool optimised_here(const sg_context* ctx)
 {
     const char* e = getenv("SGPU_OPTIMISED");
-    return e && e[0] ? e[0] != '0' : ctx->props.vendorID == 0x1002;
+    return e && e[0] ? e[0] != '0' : ctx->props.vendorID == 0x1002 && ctx->core->ray_query;
 }
 
 static sg_result create_module(sg_context* ctx, const sg_spirv* s, VkShaderModule* out)
