@@ -81,7 +81,7 @@ const BASE_FLAGS = [
 // warnings are errors here (our own code); other agents' modules only warn
 const STRICT_DIRS = ["src/core", "src/shadertoy", "src/game"];
 const DLL_LIBS = ["-luser32", "-lgdi32", "-lws2_32", "-lwinmm", "-lole32", "-lshell32"];
-const EXE_LIBS = ["-luser32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32", "-lbcrypt", "-loleaut32", "-luuid"];
+const EXE_LIBS = ["-luser32", "-ladvapi32", "-lgdi32", "-lshell32", "-lwinmm", "-lole32", "-lws2_32", "-lbcrypt", "-loleaut32", "-luuid"];
 const fw = names => names.flatMap(n => ["-framework", n]);
 const MAC_DYLIB_LIBS = [...fw(["Metal", "CoreFoundation", "CoreAudio", "AudioToolbox", "AudioUnit", "Foundation", "AVFoundation", "CoreMedia", "CoreVideo",
   "CoreText", "CoreGraphics"]), "-lpthread", "-lm"];

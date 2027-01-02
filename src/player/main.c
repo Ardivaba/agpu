@@ -1311,6 +1311,7 @@ static int g_vsync;      /* --vsync */
 static void picture(app* a, float scale, float most, float took)
 {
     static float was_scale = 1, was_most = 0, was_took = 0;
+    if ((scale != was_scale || most != was_most) && most >= 0) { char what[120]; snprintf(what, sizeof what, "scene at %.0f %%, %.0f a second at most", (scale > 0 && scale <= 1 ? scale : 1) * 100, most); sg_game_tell_change(a->game, what); }
     if (took > 0 && took != was_took) { was_took = took; outf(0, "[info] picture: measured, the card takes %.2f ms for one\n", took); }
     if (!(scale > 0) || scale > 1) scale = 1;
     most = most < 0 ? -1 : most >= 1 && most <= 1000 ? most : 0;
@@ -1546,6 +1547,24 @@ static int run(options* o)
     sg_game_desc gd = { .size = sizeof gd };
     if (!o->headless) dpi_aware();
     sv_open(o->project, o->headless);
+    {   /* the PC, for whoever reads a log of a slow game */
+        wchar_t cpu[160] = L"?";
+        DWORD size = sizeof cpu;
+        RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", RRF_RT_REG_SZ, NULL, cpu, &size);
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        MEMORYSTATUSEX m = { .dwLength = sizeof m };
+        GlobalMemoryStatusEx(&m);
+        typedef LONG (WINAPI *rtl_version)(OSVERSIONINFOW*);
+        rtl_version ask = (rtl_version)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+        OSVERSIONINFOW v = { .dwOSVersionInfoSize = sizeof v };
+        if (ask) ask(&v);
+        DEVMODEW dm = { .dmSize = sizeof dm };
+        EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm);
+        outf(0, "[info] pc: %ls, %lu threads, %llu MB of memory (%llu free), Windows %lu.%lu.%lu, the screen %lu x %lu at %lu Hz\n", cpu, (unsigned long)si.dwNumberOfProcessors,
+             (unsigned long long)(m.ullTotalPhys >> 20), (unsigned long long)(m.ullAvailPhys >> 20), (unsigned long)v.dwMajorVersion, (unsigned long)v.dwMinorVersion, (unsigned long)v.dwBuildNumber,
+             (unsigned long)dm.dmPelsWidth, (unsigned long)dm.dmPelsHeight, (unsigned long)dm.dmDisplayFrequency);
+    }
     {   /* (programs this card's driver falls over: they stand beside the saves. SGPU_FALLS: another file, for tests) */
         wchar_t falls[1200];
         char path[2400] = "";
@@ -1779,6 +1798,7 @@ load:
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at) { sg_game_set_suspended(a->game, 1); outf(0, "SGPU_SUSPEND {\"frame\":%u}\n", f); }
             if (o->suspend_at >= 0 && (int64_t)f == o->suspend_at + o->suspend_frames) { sg_game_set_suspended(a->game, 0); outf(0, "SGPU_RESUME {\"frame\":%u}\n", f); }
             sg_alive("the game's rules and the network");
+            signal_set(a->game, 235u, sg_game_better_coming(a->game) != 0);
             sg_game_update(a->game, frame_dt);
             if (minimized) continue;   /* as the windowed loop: the game updates, nothing renders */
             sg_alive("drawing the picture");
@@ -1928,6 +1948,7 @@ load:
                 outf(reset != SG_OK, reset == SG_OK ? "[info] player: the scene starts again\n" : "[warn] player: the scene would not start again: %s\n", sg_last_error());
             }
             sg_alive("the game's rules and the network");
+            signal_set(a->game, 235u, sg_game_better_coming(a->game) != 0);
             sg_game_update(a->game, dt);
             sg_alive("the program's own pages, saves and sounds");
             if (o->sound_room && shown_frames == o->sound_room) sr_toggle();
@@ -2025,6 +2046,11 @@ load:
                     else if (dy_event(&evs[i])) continue;
                     else if (evs[i].type == 1114u) whole_screen(a, evs[i].a != 0, true);
                     else if (evs[i].type == 1136u) a->heard_away = evs[i].a == 0;
+                    else if (evs[i].type == 1137u) {      /* where one is, for the log of a slow game (sg_game_tell_where): a = room | kind << 8 | stage << 16 | phase << 24, b = the page open, c = players; enemies, summons, shots, bolts */
+                        char where[300];
+                        snprintf(where, sizeof where, "room %u (kind %u, stage %u, phase %u), page %u, %u players, %.0f enemies, %.0f summons, %.0f shots, %.0f bolts", evs[i].a & 255u, evs[i].a >> 8 & 255u, evs[i].a >> 16 & 255u, evs[i].a >> 24, evs[i].b, evs[i].c, evs[i].x, evs[i].y, evs[i].z, evs[i].w);
+                        sg_game_tell_where(a->game, where);
+                    }
                     else if (evs[i].type == 1131u) picture(a, evs[i].x, evs[i].y, evs[i].z);
                     else if (evs[i].type >= FB_EVENT_FIRST && evs[i].type <= FB_EVENT_LAST) fb_event(&evs[i], a->view, a->width, a->height);
                 }

@@ -80,6 +80,16 @@ bool sg_perf_frame(sg_game* g)
     return parts;
 }
 
+bool sg_perf_ended(sg_game* g, float* whole, float* gpu, float* cpu, float* wait)
+{
+    struct sg_perf* p = g->perf;
+    if (!p || p->frames < 6) return false;
+    const frame* f = &p->ring[(p->frames - 1) % SG_PERF_RING];
+    *whole = f->whole; *cpu = f->cpu; *wait = f->wait;
+    *gpu = p->ring[(p->frames - 5) % SG_PERF_RING].gpu;
+    return true;
+}
+
 /* the number of the frame being recorded now, for sg_perf_gpu */
 uint64_t sg_perf_index(sg_game* g) { return g->perf ? g->perf->frames : 0; }
 
