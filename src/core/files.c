@@ -203,6 +203,21 @@ bool sg_file_pending(const char* path)
     return ok && !(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && d.nFileSizeHigh == 0 && d.nFileSizeLow == 0;
 }
 
+bool sg_file_ends(const char* path, void* head, size_t head_bytes, void* tail, size_t tail_bytes, uint64_t* size)
+{
+    VFS_MAP(path, SG_VFS_READ);
+    wchar_t* w = widen(path);
+    FILE* f = w ? _wfopen(w, L"rb") : NULL;
+    free(w);
+    if (!f) return false;
+    long n = -1;
+    bool ok = (!head_bytes || fread(head, 1, head_bytes, f) == head_bytes) && fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) >= 0 && (size_t)n >= tail_bytes
+           && (!tail_bytes || (fseek(f, n - (long)tail_bytes, SEEK_SET) == 0 && fread(tail, 1, tail_bytes, f) == tail_bytes));
+    fclose(f);
+    if (ok && size) *size = (uint64_t)n;
+    return ok;
+}
+
 bool sg_dir_exists(const char* path)
 {
     VFS_MAP(path, SG_VFS_READ);

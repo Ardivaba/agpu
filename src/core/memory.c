@@ -451,12 +451,22 @@ void sg_cmd_generate_mips(VkCommandBuffer cmd, sg_image* img)
     img->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
+VkDeviceSize sg_bc7_level_bytes(uint32_t w, uint32_t h, uint32_t level)
+{
+    w = w >> level ? w >> level : 1;
+    h = h >> level ? h >> level : 1;
+    return (VkDeviceSize)((w + 3) / 4) * ((h + 3) / 4) * 16;
+}
+
 sg_result sg_immediate_image_upload(sg_context* ctx, sg_image* img, const void* pixels, VkDeviceSize bytes, bool gen_mips)
 {
     bool blocks = img->format == VK_FORMAT_BC1_RGB_UNORM_BLOCK || img->format == VK_FORMAT_BC1_RGB_SRGB_BLOCK;   /* 4x4 texels in 8 bytes */
     bool astc = img->format == VK_FORMAT_ASTC_4x4_UNORM_BLOCK || img->format == VK_FORMAT_ASTC_4x4_SRGB_BLOCK;      /* 4x4 texels in 16 */
+    bool bc7 = img->format == VK_FORMAT_BC7_UNORM_BLOCK;      /* 4x4 texels in 16, and all levels one after the other */
+    uint32_t levels = bc7 && !gen_mips ? img->mips : 1;
     VkDeviceSize expect = blocks || astc ? (VkDeviceSize)((img->width + 3) / 4) * ((img->height + 3) / 4) * img->depth * img->layers * (astc ? 16 : 8)
                                  : (VkDeviceSize)img->width * img->height * img->depth * img->layers * format_texel_bytes(img->format);
+    if (bc7) { expect = 0; for (uint32_t m = 0; m < levels; m++) expect += sg_bc7_level_bytes(img->width, img->height, m) * img->depth * img->layers; }
     if (bytes < expect) return sg_fail(SG_ERROR_INVALID_ARG, "image upload: %llu bytes given, %llu needed",
                                        (unsigned long long)bytes, (unsigned long long)expect);
     sg_buffer staging;
@@ -467,12 +477,16 @@ sg_result sg_immediate_image_upload(sg_context* ctx, sg_image* img, const void* 
     r = sg_immediate_begin(ctx, &cmd);
     if (r == SG_OK) {
         sg_cmd_image_barrier(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        VkBufferImageCopy c = {
-            .bufferOffset = 0,
-            .imageSubresource = { aspect_of(img->format), 0, 0, img->layers },
-            .imageExtent = { img->width, img->height, img->depth },
-        };
-        vkCmdCopyBufferToImage(cmd, staging.buffer, img->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+        VkDeviceSize at = 0;
+        for (uint32_t m = 0; m < levels; m++) {
+            VkBufferImageCopy c = {
+                .bufferOffset = at,
+                .imageSubresource = { aspect_of(img->format), m, 0, img->layers },
+                .imageExtent = { img->width >> m ? img->width >> m : 1, img->height >> m ? img->height >> m : 1, img->depth },
+            };
+            vkCmdCopyBufferToImage(cmd, staging.buffer, img->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+            if (bc7) at += sg_bc7_level_bytes(img->width, img->height, m) * img->depth * img->layers;
+        }
         if (gen_mips && img->mips > 1) {
             VkFormatProperties fp;
             vkGetPhysicalDeviceFormatProperties(ctx->physical, img->format, &fp);

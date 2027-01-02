@@ -222,6 +222,8 @@ sg_result sg_mkdirs(const char* path);  /* creates every missing directory of pa
 void      sg_path_dir(const char* path, char* out, size_t cap);   /* parent folder, no trailing slash */
 void      sg_path_join(char* out, size_t cap, const char* a, const char* b);
 uint64_t  sg_file_mtime(const char* path);
+/* a file's size, its first and its last bytes (a file shorter than either: false), without reading what lies between */
+bool      sg_file_ends(const char* path, void* head, size_t head_bytes, void* tail, size_t tail_bytes, uint64_t* size);
 void      sg_delete_file(const char* path);
 /* Runs a command line (UTF-8), merges stdout+stderr into *output (malloc'd), returns the exit code (-1 = could not start). */
 int       sg_run_process(const char* cmdline, char** output);

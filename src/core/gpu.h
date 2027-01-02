@@ -118,8 +118,9 @@ sg_result sg_image_create_at(const char* who, sg_context* ctx, const sg_image_de
 #define sg_image_create(...) sg_image_create_at(SG_WHO(__VA_ARGS__), __VA_ARGS__)
 void      sg_image_destroy(sg_context* ctx, sg_image* img);
 /* Blocking upload of mip 0 (all layers packed), leaves image in SHADER_READ_ONLY_OPTIMAL. Generates
-   mips with blits when gen_mips. */
+   mips with blits when gen_mips. BC7 (which no blit writes): all of the image's mips, packed one after the other. */
 sg_result sg_immediate_image_upload(sg_context* ctx, sg_image* img, const void* pixels, VkDeviceSize bytes, bool gen_mips);
+VkDeviceSize sg_bc7_level_bytes(uint32_t w, uint32_t h, uint32_t level);
 void      sg_cmd_image_barrier(VkCommandBuffer cmd, sg_image* img, VkImageLayout new_layout);
 void      sg_cmd_generate_mips(VkCommandBuffer cmd, sg_image* img); /* leaves SHADER_READ_ONLY_OPTIMAL */
 

@@ -30,3 +30,21 @@ Two things make it:
 
    Both modules lie in the cache and in a shipped game, and the engine takes the optimised one on AMD cards only, where it is
    measured (`SGPU_OPTIMISED=1` or `0` for any card).
+
+## Pictures: BC7 beside the .png
+
+A picture lies on the card as RGBA8 with its levels: a sheet of 4096 x 4096 is 85 MB. As BC7 it takes a quarter, and a start
+unpacks no .png. `tools/bc7.c` makes one (the first lines say how to build it):
+
+```
+bc7 art/cards.png art/cards.dds
+```
+
+Nothing else changes: the project goes on naming `art/cards.png`, and the runtime takes the `.dds` of the same name beside it
+where the device samples BC7. Else, and for a channel with `vflip`, it takes the .png: both belong into a shipped game. The
+.dds knows which .png it was made from (the header carries the .png's size and last bytes); after a change of the .png the log
+says that it was made from another picture, and the .png is shown until `bc7` has run again. `SGPU_RAW_SHEETS=1` takes the .png
+in any case, for comparing. Phones and the web always take the .png.
+
+The colour's error is counted as far as a point is visible, and invisible points stay so exactly. Levels weight the colour by
+alpha, so edges get no seam from the colour of invisible points, which the card's own blits leave.

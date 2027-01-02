@@ -7,6 +7,13 @@
 
 #include "stb_image.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+#define ST_BC7_TWINS 1      /* a desktop: a picture's .dds beside it is taken in its place (bc7_twin) */
+#endif
+
 void st_noise_rgba(uint8_t* data, int size, bool gray)
 {
     uint32_t state = 0x9E3779B9u ^ (uint32_t)size ^ (gray ? 0x51ED27u : 0u);
@@ -149,8 +156,67 @@ static sg_result load_cubemap(sg_context* ctx, const st_project* p, const char* 
     return r;
 }
 
+/* Is it a whole .dds of BC7 blocks (a DX10 header, UNORM, one flat picture with any number of levels; tools/bc7.c writes
+   them)? d: its first DDS_DX10 bytes, size: the file's. */
+enum { DDS_DX10 = 148 };
+static uint32_t le32(const uint8_t* p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static bool bc7_header(const uint8_t* d, uint64_t size, uint32_t* w, uint32_t* h, uint32_t* mips)
+{
+    if (size < DDS_DX10 || memcmp(d, "DDS ", 4) != 0 || memcmp(d + 84, "DX10", 4) != 0 || le32(d + 128) != 98 || le32(d + 132) != 3 || le32(d + 140) != 1) return false;
+    *h = le32(d + 12); *w = le32(d + 16); *mips = le32(d + 28) ? le32(d + 28) : 1;
+    if (*w < 1 || *h < 1 || *w > 16384 || *h > 16384 || *mips > 15 || !((*w > *h ? *w : *h) >> (*mips - 1))) return false;
+    uint64_t need = DDS_DX10;
+    for (uint32_t m = 0; m < *mips; m++) need += sg_bc7_level_bytes(*w, *h, m);
+    return size >= need;
+}
+static sg_result bc7_image(sg_context* ctx, sg_image* img, const char* bytes, size_t size, uint32_t w, uint32_t h, uint32_t mips)
+{
+    sg_image_desc desc = { .width = w, .height = h, .depth = 1, .mips = mips, .layers = 1, .format = VK_FORMAT_BC7_UNORM_BLOCK, .view_type = VK_IMAGE_VIEW_TYPE_2D };
+    sg_result r = sg_image_create(ctx, &desc, img);
+    if (r) return r;
+    r = sg_immediate_image_upload(ctx, img, bytes + DDS_DX10, size - DDS_DX10, false);
+    if (r) sg_image_destroy(ctx, img);
+    return r;
+}
+
+#ifdef ST_BC7_TWINS
+/* art/cards.dds beside art/cards.png: the same picture as BC7 with its levels, a quarter of the memory and nothing to unpack.
+   Taken only if it was made from just this .png. tools/bc7.c writes into the header which one that was: "PNG1", its size and
+   its last 32 bytes, where a .png has the checksums of all its points (times of files say nothing after an installation).
+   Without that mark it mustn't be older than the .png. SGPU_RAW_SHEETS=1: always the .png, for comparing. */
+static bool bc7_twin(sg_context* ctx, const char* png, sg_image* img)
+{
+    const char* raw = getenv("SGPU_RAW_SHEETS");
+    size_t n = strlen(png);
+    char file[ST_PATH];
+    uint8_t d[DDS_DX10], head[24], tail[32];
+    uint64_t size = 0, png_size = 0;
+    uint32_t w, h, mips;
+    if ((raw && raw[0] == '1') || !sg_bc_supported(ctx) || n < 5 || n >= sizeof file || _stricmp(png + n - 4, ".png") != 0) return false;
+    snprintf(file, sizeof file, "%.*s.dds", (int)(n - 4), png);
+    if (!sg_file_exists(file) || !sg_file_ends(file, d, sizeof d, NULL, 0, &size) || !bc7_header(d, size, &w, &h, &mips)) return false;
+    if (!sg_file_ends(png, head, sizeof head, tail, sizeof tail, &png_size)) return false;
+    const bool marked = memcmp(d + 32, "PNG1", 4) == 0;
+    const uint32_t pw = (uint32_t)head[16] << 24 | (uint32_t)head[17] << 16 | (uint32_t)head[18] << 8 | head[19];
+    const uint32_t ph = (uint32_t)head[20] << 24 | (uint32_t)head[21] << 16 | (uint32_t)head[22] << 8 | head[23];
+    const char* why = pw != w || ph != h ? "has another size" : marked ? (le32(d + 36) != (uint32_t)png_size || memcmp(d + 40, tail, sizeof tail) != 0 ? "was made from another picture" : NULL)
+                    : sg_file_mtime(file) < sg_file_mtime(png) ? "is older" : NULL;
+    if (!why && ((w > h ? w : h) >> mips)) why = "has fewer levels";      /* (the .png would get them all) */
+    if (why) { sg_log(ctx, SG_LOG_WARN, "%s %s than its .png: the .png is taken", file, why); return false; }
+    size_t got = 0;
+    char* bytes = sg_read_file(file, &got);
+    sg_result r = bytes && got == size ? bc7_image(ctx, img, bytes, got, w, h, mips) : SG_ERROR_IO;
+    free(bytes);
+    if (r == SG_OK) sg_log(ctx, SG_LOG_INFO, "%s (BC7, %ux%u, %u levels) in place of its .png", file, w, h, mips);
+    return r == SG_OK;
+}
+#endif
+
 static sg_result load_image_file(sg_context* ctx, const char* file, bool flip, sg_image* img, sg_str* diag, const char* shown)
 {
+#ifdef ST_BC7_TWINS
+    if (!flip && bc7_twin(ctx, file, img)) return SG_OK;
+#endif
     size_t size = 0;
     char* bytes = sg_read_file(file, &size);
     if (!bytes) { sg_str_appendf(diag, "%s:0: warning: texture \"%s\" wasn't found (black)\n", shown, file); return SG_ERROR_IO; }
@@ -180,7 +246,8 @@ static sg_result load_image_file(sg_context* ctx, const char* file, bool flip, s
 }
 
 /* A .dds of one BC1 (DXT1) level: stays compressed on the GPU, an eighth of RGBA8 and no mips. For big flipbook
-   sheets (a tutorial film), which are only ever magnified. */
+   sheets (a tutorial film), which are only ever magnified. Or one of BC7 with all its levels (tools/bc7.c), for devices that
+   sample it: named by its .png (bc7_twin) it works everywhere. */
 static sg_result load_dds_file(sg_context* ctx, const char* file, sg_image* img, sg_str* diag, const char* shown)
 {
     size_t size = 0;
@@ -188,9 +255,16 @@ static sg_result load_dds_file(sg_context* ctx, const char* file, sg_image* img,
     if (!bytes) { sg_str_appendf(diag, "%s:0: warning: texture \"%s\" wasn't found (black)\n", shown, file); return SG_ERROR_IO; }
     uint32_t h = 0, w = 0;
     if (size >= 128) { memcpy(&h, bytes + 12, 4); memcpy(&w, bytes + 16, 4); }
+    uint32_t mips = 0;
+    if (bc7_header((const uint8_t*)bytes, size, &w, &h, &mips)) {
+        sg_result r = sg_bc_supported(ctx) ? bc7_image(ctx, img, bytes, size, w, h, mips) : SG_ERROR;
+        if (r) sg_str_appendf(diag, "%s:0: warning: this device can't take \"%s\" (BC7): name its .png instead (black)\n", shown, file);
+        free(bytes);
+        return r;
+    }
     size_t length = (size_t)((w + 3) / 4) * ((h + 3) / 4) * 8;
     if (size < 128 || memcmp(bytes, "DDS ", 4) != 0 || memcmp(bytes + 84, "DXT1", 4) != 0 || w < 1 || h < 1 || w > 16384 || h > 16384 || size < 128 + length) {
-        sg_str_appendf(diag, "%s:0: warning: \"%s\" isn't a BC1 (DXT1) .dds (black)\n", shown, file);
+        sg_str_appendf(diag, "%s:0: warning: \"%s\" isn't a BC1 (DXT1) or BC7 .dds (black)\n", shown, file);
         free(bytes);
         return SG_ERROR_IO;
     }
