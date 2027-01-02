@@ -151,6 +151,7 @@ static void layout_json(sg_str* s, const VkDescriptorSetLayoutCreateInfo* ci)
 
 void sg_pipeline_dump_set_layout(VkDescriptorSetLayout handle, const VkDescriptorSetLayoutCreateInfo* ci)
 {
+    sg_apart_layout(handle, ci);
     if (!sg_pipeline_dump_on() || !handle || !ci) return;
     sg_str s = { 0 };
     layout_json(&s, ci);

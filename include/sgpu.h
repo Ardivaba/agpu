@@ -546,6 +546,8 @@ SG_API void      sg_programs_remember(sg_context* ctx, const char* path);
 SG_API int32_t   sg_program_fallen(void);
 /* Where a shipped game keeps the programs the driver has built, on cards whose driver hardly does it itself (context.c). Before the game is loaded. */
 SG_API void      sg_programs_store(sg_context* ctx, const char* file);
+/* The host started as a helper: --optimise IN OUT (apart.c). Its exit code: 0 made. */
+SG_API int32_t   sg_optimise_apart(sg_context* ctx, const char* in, const char* out);
 SG_API uint32_t  sg_context_validation_error_count(sg_context* ctx);
 /* Pointer lock (mouse captured, cursor hidden): iMouse becomes an endless drag driven by sg_input_mouse_delta,
    scaled from view pixels to the game's resolution, like s&box's fullscreen mouse look and the web player. */

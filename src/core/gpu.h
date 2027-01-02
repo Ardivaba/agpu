@@ -245,6 +245,9 @@ char* sg_read_file(const char* path, size_t* out_size);
 bool sg_file_pending(const char* path);
 sg_result sg_write_file(const char* path, const void* data, size_t size);
 uint64_t sg_hash64(const void* data, size_t size, uint64_t seed);
+/* (apart.c) As above, but the driver compiles it in a helper process: a fall there costs nothing. dir: for its files; stop: give up; *fell: the driver fell over it */
+sg_result sg_compute_pipeline_create_apart(sg_context* ctx, const char* dir, const sg_spirv* spirv, const sg_binding_layout* bindings, uint32_t binding_count, uint32_t push_bytes,
+                                           VkDescriptorSetLayout set1, VkDescriptorSetLayout set2, volatile bool* stop, bool* fell, sg_pipeline* out);
 bool sg_mem_card(sg_context* ctx, uint64_t* used, uint64_t* own);      /* what this program holds of the card's own memory, and how much there is. false: the card doesn't say */
 
 #endif

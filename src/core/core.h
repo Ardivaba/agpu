@@ -333,6 +333,12 @@ bool      sg_fell_quick_only(uint64_t key);  /* the driver falls when it optimis
 void      sg_fell_begin(uint64_t key, uint32_t times);
 void      sg_fell_end(void);
 uint32_t  sg_fell_times(uint64_t key);
+const char* sg_fell_folder(void);            /* beside the file of the falls; "": nothing is remembered */
+void      sg_fell_write_second(uint64_t key, const char* name);      /* it fell in the helper (apart.c): written down for good */
+/* apart.c: a program is optimised in a process of its own */
+void      sg_apart_layout(VkDescriptorSetLayout handle, const VkDescriptorSetLayoutCreateInfo* ci);
+VkPipelineCache sg_apart_cache(void);
+const sg_spirv* sg_spirv_given(const sg_context* ctx, const sg_spirv* s, sg_spirv* storage);
 bool      sg_fell_any(void);
 void      sg_fell_leave_out(void);
 bool      sg_fell_left_out(void);

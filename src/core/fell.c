@@ -92,6 +92,22 @@ void sg_fell_leave_out(void) { t_left_out = true; }
 
 bool sg_fell_any(void) { for (uint32_t i = 0; i < g_fell_n; i++) if (g_fell[i].times) return true; return false; }
 bool sg_fell_quick_only(uint64_t key) { for (uint32_t i = 0; i < g_fell_n; i++) if (g_fell[i].key == key) return g_fell[i].quick_only || g_fell[i].times; return false; }
+const char* sg_fell_folder(void)
+{
+    static char dir[1200];
+    snprintf(dir, sizeof dir, "%s", g_path);
+    char* a = strrchr(dir, '/'); char* b = strrchr(dir, '\\');
+    char* cut = a > b ? a : b;
+    if (cut) *cut = 0; else if (dir[0]) snprintf(dir, sizeof dir, ".");
+    return dir;
+}
+void sg_fell_write_second(uint64_t key, const char* name)
+{
+    FILE* f = g_path[0] ? open_it("ab") : NULL;
+    if (!f) return;
+    fprintf(f, "%016llx %u %x %x %x %s\r\n", (unsigned long long)key, FELL_SECOND, g_vendor, g_device, g_driver, name);
+    fclose(f);
+}
 bool sg_fell_named(void) { return t_name[0] && t_name[0] != ' '; }
 void sg_fell_second(bool on) { t_second = on; }
 bool sg_fell_is_second(void) { return t_second; }
