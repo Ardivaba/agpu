@@ -90,7 +90,8 @@ sg_result game_create_static_resources(sg_game* g)
     g->can_profile = false;
     const char* counters = getenv("SGPU_GPU_STATS");
     g->profile_counters = g->profile_enabled && counters && strcmp(counters, "1") == 0;
-    if (g->profile_enabled) {
+    { const char* parts = getenv("SGPU_PARTS"); g->parts = parts && parts[0] ? parts[0] == '1' : ctx->props.vendorID == 0x1002u && !ctx->core->ray_query; }
+    if (g->profile_enabled || g->parts) {
         g->profile_stats = calloc(SG_PROFILE_CAP, sizeof *g->profile_stats);
         if (!g->profile_stats) return sg_fail(SG_ERROR, "out of memory (GPU profiler)");
     }
@@ -694,6 +695,40 @@ static module_inst* sound_consumer(sg_game* g)
     return NULL;
 }
 
+#define PARTS_PICTURES 40u
+float sg_game_part_ms(sg_game* g, const char* name)
+{
+    float ms = 0;
+    for (uint32_t i = 0; g && i < g->parts_n; i++) if (strstr(g->parts_ms[i].name, name)) ms += g->parts_ms[i].ms;
+    return ms;
+}
+uint32_t sg_game_parts_seq(sg_game* g) { return g ? g->parts_seq : 0; }
+void sg_game_parts_ask(sg_game* g) { if (g) { g->parts_next = 0; g->parts_left = 0; g->profile_frames = 0; g->profile_stat_count = 0; g->profile_gpu_sum = 0; if (g->profile_stats) memset(g->profile_stats, 0, sizeof *g->profile_stats * SG_PROFILE_CAP); } }
+
+static void parts_told(sg_game* g)
+{
+    char line[1400];
+    int n = snprintf(line, sizeof line, "parts: %.1f ms of the card for a picture:", g->profile_gpu_sum / g->profile_frames);
+    g->parts_n = 0;
+    for (uint32_t k = 0; k < 64; k++) {
+        uint32_t best = UINT32_MAX;
+        for (uint32_t i = 0; i < g->profile_stat_count; i++) if (g->profile_stats[i].self > 0 && (best == UINT32_MAX || g->profile_stats[i].self > g->profile_stats[best].self)) best = i;
+        if (best == UINT32_MAX) break;
+        gpu_profile_stat* s = &g->profile_stats[best];
+        const double ms = s->self / g->profile_frames;
+        snprintf(g->parts_ms[k].name, sizeof g->parts_ms[k].name, "%s", s->name);
+        g->parts_ms[k].ms = (float)ms;
+        g->parts_n = k + 1;
+        if (k < 22 && n > 0 && n < (int)sizeof line - 120) n += snprintf(line + n, sizeof line - (size_t)n, "%s %s %.2f (x%.1f)", k ? "," : "", s->name, ms, (double)s->calls / g->profile_frames);
+        s->self = 0;
+    }
+    g->parts_seq++;
+    sg_log(g->ctx, SG_LOG_INFO, "%s", line);
+    memset(g->profile_stats, 0, sizeof *g->profile_stats * SG_PROFILE_CAP);
+    g->profile_stat_count = g->profile_frames = 0;
+    g->profile_gpu_sum = 0;
+}
+
 /* t: (value, availability) pairs per query (VK_QUERY_RESULT_WITH_AVAILABILITY_BIT); a scope whose begin or end query is
    unavailable, or that was never closed, is skipped instead of taking the whole frame with it */
 static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, const uint64_t* counters)
@@ -720,7 +755,7 @@ static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, cons
     for (uint32_t i = 0; i < slot->profile_count; i++)
         if (span_ms[i] >= 0) sg_perf_part(g, slot->profile_spans[i].name, span_self[i] > 0 ? span_self[i] : 0);
     sg_perf_parts_done(g, (double)(t[2] - t[0]) * scale);
-    if (!g->profile_always || !g->profile_stats) return;
+    if ((!g->profile_always && !g->parts) || !g->profile_stats) return;
     g->profile_gpu_sum += (double)(t[2] - t[0]) * scale;
     for (uint32_t i = 0; i < slot->profile_count; i++) {
         if (span_ms[i] < 0) continue;
@@ -744,7 +779,8 @@ static void profile_collect(sg_game* g, ring_slot* slot, const uint64_t* t, cons
     }
     static int every = -1;   /* SGPU_GPU_PROFILE_EVERY: frames per report (default 120) */
     if (every < 0) { const char* e = getenv("SGPU_GPU_PROFILE_EVERY"); every = e && atoi(e) > 0 ? atoi(e) : 120; }
-    if (++g->profile_frames < (uint32_t)every) return;
+    if (++g->profile_frames < (g->profile_always ? (uint32_t)every : PARTS_PICTURES)) return;
+    if (!g->profile_always) { parts_told(g); return; }
     sg_log(g->ctx, SG_LOG_INFO, "SGPU_PROFILE {\"frame_end\":%llu,\"frames\":%u,\"gpu_ms\":%.5f,\"scopes\":%u}",
            (unsigned long long)slot->profile_frame, g->profile_frames, g->profile_gpu_sum / g->profile_frames, g->profile_stat_count);
     for (uint32_t i = 0; i < g->profile_stat_count; i++) {
@@ -998,7 +1034,10 @@ sg_result game_render(sg_game* g, sg_view* view)
     slot->profile_open = -1;
     slot->profile_frame = g->frame;
     if (sg_mem_listed()) { static uint64_t at; static bool told; if (!at) at = strtoull(getenv("SGPU_MEMORY"), NULL, 10); if (!told && (g->frame <= 1 || g->frame % 50 == 0)) { char when[40]; snprintf(when, sizeof when, "picture %llu", (unsigned long long)g->frame); sg_mem_held(g->ctx, when); } if (!told && g->frame >= at) { told = true; sg_mem_report(g->ctx); } }
-    g->profile_enabled = sg_perf_frame(g) || g->profile_always;
+    const double parts_now = g->parts ? sg_time_seconds() : 0;
+    if (g->parts && !g->parts_left && g->frame > 60 && parts_now >= g->parts_next) { g->parts_left = PARTS_PICTURES; g->parts_next = parts_now + 60.0; }
+    g->profile_enabled = sg_perf_frame(g) || g->profile_always || g->parts_left > 0;
+    if (g->parts_left) g->parts_left--;
     slot->profiled = g->profile_enabled;
     slot->perf_index = sg_perf_index(g);
     slot->stats_count = 0;
