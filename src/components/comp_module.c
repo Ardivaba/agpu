@@ -520,6 +520,7 @@ typedef struct pipe_job {
     int32_t          group;           /* the type whose program this is (-1 = shared: link programs, fused passes) */
     bool             done;            /* ran (result valid); set under the queue's lock */
     bool             left_out;        /* the driver falls over it (fell.c) */
+    bool             quick;           /* it was built without the driver's optimising */
     bool             own;             /* g_pipe_own */
 } pipe_job;
 #define PIPE_TOLD_BYTES (48u * 1024u)      /* a program this large stands in the log, begun and made: a driver that falls over one leaves no other trace */
@@ -609,6 +610,7 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
     if (told) sg_log(ctx, SG_LOG_INFO, "building %s (%s)", j->name, j->variant);
     sg_fell_name(j->name, j->variant);
     sg_fell_own(j->own);
+    sg_fell_note_quick(false);
     sg_pipeline_dump_label(j->name, j->variant);   /* worker threads: the label is per thread */
     if (j->graphics) {
         j->desc.vs = &j->vs;
@@ -620,6 +622,7 @@ static void pipe_job_run(sg_context* ctx, pipe_job* j)
     }
     if (j->result) snprintf(j->error, sizeof j->error, "%s", sg_last_error()); else name_crumb(j->out, j->name, j->variant);
     j->left_out = j->result && sg_fell_left_out();
+    j->quick = !j->result && !j->graphics && sg_fell_was_quick();
     sg_fell_name("", "");
     sg_fell_own(false);
     pipeline_trace_end(start, j->name, j->variant, j->result);
@@ -4374,6 +4377,7 @@ static void render_prepare(void* user, VkCommandBuffer cmd, const sg_scene_hook_
     /* a progressive load's finished types, and the types whose first instance just appeared (compile only what the
        scene uses: synchronous headless, in the background with a window while the editor keeps drawing) */
     if (st->pending) pending_poll(st);
+    else second_poll(st);
     if (reload_is_lazy(st)) reload_poll(st, false);
     else if (st->lazy_pending && !st->reload && !st->pending) lazy_reload(st);
     uint32_t list[64];
@@ -5555,6 +5559,137 @@ static void pending_scan_job(const pipe_job* j, void* user)
     }
 }
 
+/* ---- a second time, optimised (old AMD cards: pipeline.c, quick_here)
+ * Built without the driver's optimising a program is there soon, but it runs several times slower, and an RX 580 came to 12 pictures a second with that. So behind the game every one of them is built once more as
+ * any other card gets it, at the lowest priority, and put in its place between two frames. First the one that gains most for its time: what it costs in a picture, as the card itself has just measured it (frame.c,
+ * parts), by the square of its size, for that driver takes four times as long for twice as large a program. What all machines reckon alike is not exchanged while others are in the game.
+ * The driver may fall over one of them (that was why): it is written down, the game starts once more, and that one stays as it is. */
+typedef struct second_job { pipe_job* j; sg_pipeline made; uint32_t type; int kind, at; bool done, begun; double gain; } second_job;
+static struct { SRWLOCK lock; sg_context* ctx; second_job* jobs; uint32_t count, placed, seq, base; const comp_rt* types; HANDLE threads[8]; uint32_t threads_n; volatile bool stop; double t0; } g_second = { .lock = SRWLOCK_INIT };
+
+static int second_before(const void* a, const void* b)
+{
+    const pipe_job *x = ((const second_job*)a)->j, *y = ((const second_job*)b)->j;
+    if (x->own != y->own) return x->own ? 1 : -1;
+    const size_t cx = pipe_job_cost(x), cy = pipe_job_cost(y);
+    return cx < cy ? -1 : cx > cy;
+}
+
+static DWORD WINAPI second_worker(void* unused)
+{
+    (void)unused;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    for (;;) {
+        AcquireSRWLockExclusive(&g_second.lock);
+        second_job* s = NULL;
+        const bool over = g_second.stop, wait = !g_second.seq && sg_time_seconds() - g_second.t0 < 30;      /* (until the card has measured once) */
+        for (uint32_t i = 0; i < g_second.count && !over && !wait; i++) {
+            second_job* one = &g_second.jobs[i];
+            if (!one->begun && (!s || one->gain > s->gain)) s = one;      /* (as they lie: the rules first, small ones in front) */
+        }
+        if (s) s->begun = true;
+        ReleaseSRWLockExclusive(&g_second.lock);
+        if (!s && wait && !over) { Sleep(200); continue; }
+        if (!s) return 0;
+        pipe_job* j = s->j;
+        const double t0 = sg_time_seconds();
+        sg_log(g_second.ctx, SG_LOG_INFO, "optimising %s (%s), %.2f ms a picture", j->name, j->variant, s->gain * ((double)pipe_job_cost(j) / 1e5) * ((double)pipe_job_cost(j) / 1e5));
+        sg_fell_name(j->name, j->variant);
+        sg_fell_second(true);
+        sg_pipeline made = { 0 };
+        const sg_result r = sg_compute_pipeline_create_sets(g_second.ctx, &j->vs, "main", j->bindings, j->nb, j->push_bytes, j->set1, j->set2, &made);
+        sg_fell_second(false);
+        sg_fell_name("", "");
+        sg_log(g_second.ctx, SG_LOG_INFO, "%s %s (%s) in %.1f s", r == SG_OK ? "optimised" : "left as it is:", j->name, j->variant, sg_time_seconds() - t0);
+        AcquireSRWLockExclusive(&g_second.lock);
+        if (r == SG_OK) s->made = made;
+        s->done = true;
+        ReleaseSRWLockExclusive(&g_second.lock);
+    }
+}
+
+/* the load is over: those that were built quickly are taken out of the batch before it is freed */
+static void second_begin(comp_state* st, comp_pending* p)
+{
+    pipe_queue* q = &g_pipe_queue;
+    if (g_second.jobs || !q->count) return;
+    g_second.jobs = calloc(q->count, sizeof *g_second.jobs);
+    if (!g_second.jobs) return;
+    g_second.ctx = st->ctx;
+    for (uint32_t i = 0; i < q->count; i++) {
+        pipe_job* j = q->all[i];
+        if (!j || !j->quick || j->group < 0 || (uint32_t)j->group >= p->count) continue;
+        second_job s = { .j = j, .type = (uint32_t)j->group, .kind = -1 };
+        const size_t t = (size_t)j->group;
+        if (j->out >= p->pipes + t * COMP_EV_COUNT && j->out < p->pipes + (t + 1) * COMP_EV_COUNT) { s.kind = 0; s.at = (int)(j->out - (p->pipes + t * COMP_EV_COUNT)); }
+        else if (j->out >= p->rpipes + t * COMP_RPIPES && j->out < p->rpipes + (t + 1) * COMP_RPIPES) { s.kind = 1; s.at = (int)(j->out - (p->rpipes + t * COMP_RPIPES)); }
+        else if (j->out >= p->kpipes + t * COMP_MAX_KERNELS && j->out < p->kpipes + (t + 1) * COMP_MAX_KERNELS) { s.kind = 2; s.at = (int)(j->out - (p->kpipes + t * COMP_MAX_KERNELS)); }
+        else continue;
+        q->all[i] = NULL;
+        g_second.jobs[g_second.count++] = s;
+    }
+    if (!g_second.count) { free(g_second.jobs); g_second.jobs = NULL; return; }
+    qsort(g_second.jobs, g_second.count, sizeof *g_second.jobs, second_before);
+    g_second.t0 = sg_time_seconds();
+    g_second.types = st->types;
+    g_second.base = sg_game_parts_seq(st->game);
+    sg_game_parts_ask(st->game);
+    uint32_t n = (pipe_worker_count() + 1) / 2;
+    if (n > 6) n = 6;
+    sg_log(st->ctx, SG_LOG_INFO, "components: %u programs were built without optimising; now each is built once more behind the game, %u at once", g_second.count, n);
+    for (uint32_t i = 0; i < n; i++) { HANDLE th = CreateThread(NULL, 8u << 20, second_worker, NULL, 0, NULL); if (th) g_second.threads[g_second.threads_n++] = th; }
+}
+
+/* between two frames: what is done takes its place */
+static void second_poll(comp_state* st)
+{
+    if (!g_second.jobs || g_second.placed == g_second.count) return;
+    sg_net_info net = { .size = sizeof net };
+    const bool others = sg_net_get_info(st->game, &net) == SG_OK && net.role;
+    const uint32_t seq = sg_game_parts_seq(st->game) - g_second.base;
+    AcquireSRWLockExclusive(&g_second.lock);
+    if (st->types != g_second.types) g_second.stop = true;      /* (the game's code was changed: these belong to the one before) */
+    if (seq != g_second.seq) {
+        g_second.seq = seq;
+        for (uint32_t i = 0; i < g_second.count; i++) if (g_second.jobs[i].j && !g_second.jobs[i].begun) {
+            const double size = (double)pipe_job_cost(g_second.jobs[i].j) / 1e5;
+            g_second.jobs[i].gain = sg_game_part_ms(st->game, g_second.jobs[i].j->name) / (size * size);
+        }
+    }
+    for (uint32_t i = 0; i < g_second.count; i++) {
+        second_job* s = &g_second.jobs[i];
+        if (!s->done || !s->j || (others && !s->j->own)) continue;
+        pipe_job_free(s->j);
+        s->j = NULL;
+        g_second.placed++;
+        sg_pipeline* at = s->type >= st->type_count ? NULL : s->kind == 0 ? &st->types[s->type].pipe[s->at] : s->kind == 1 ? &st->types[s->type].rpipe[s->at] : &st->types[s->type].kpipe[s->at];
+        if (s->made.pipeline && at && at->pipeline && !g_second.stop) {
+            retire(st, NULL, at);
+            *at = s->made;
+            memset(&s->made, 0, sizeof s->made);
+            st->sched_dirty = true;
+            st->gate_on = false;
+        } else if (s->made.pipeline) sg_pipeline_destroy(st->ctx, &s->made);
+        if (g_second.placed == g_second.count) sg_log(st->ctx, SG_LOG_INFO, "components: every program is optimised that could be, after %.0f s", sg_time_seconds() - g_second.t0);
+    }
+    ReleaseSRWLockExclusive(&g_second.lock);
+}
+
+/* the game ends, or its programs are about to change: what is being built is waited for, nothing more is begun */
+static void second_end(comp_state* st)
+{
+    if (!g_second.jobs) return;
+    AcquireSRWLockExclusive(&g_second.lock);
+    g_second.stop = true;
+    ReleaseSRWLockExclusive(&g_second.lock);
+    for (uint32_t i = 0; i < g_second.threads_n; i++) { WaitForSingleObject(g_second.threads[i], INFINITE); CloseHandle(g_second.threads[i]); }
+    for (uint32_t i = 0; i < g_second.count; i++) { if (g_second.jobs[i].j) pipe_job_free(g_second.jobs[i].j); if (g_second.jobs[i].made.pipeline) sg_pipeline_destroy(st->ctx, &g_second.jobs[i].made); }
+    free(g_second.jobs);
+    g_second.jobs = NULL;
+    g_second.count = g_second.placed = g_second.seq = g_second.threads_n = 0;
+    g_second.stop = false;
+}
+
 /* every frame while a progressive load runs (comp_update / comp_begin_frame, between frames): the types whose programs
    all exist go live; when every pipeline is done the load ends */
 static const char* first_error(const char* diag);
@@ -5615,6 +5750,7 @@ static void pending_poll(comp_state* st)
     free(group_jobs);
     if (left) return;
     /* done: every job ran */
+    second_begin(st, p);
     pipe_queue_detached_finish();
     st->pending = NULL;
     if (p->live_count == p->count) sg_mem_held(st->ctx, "all programs are ready");
@@ -5965,6 +6101,7 @@ static void comp_destroy(sg_game* game, void* state)
     comp_state* st = state;
     if (!st) return;
     save_close(st);      /* the last word on where the game is, while its buffers are there */
+    second_end(st);
     comp_cpu_free(st->cpu_lib);
     comp_cpu_free(st->cpu_next);
     st->cpu_lib = st->cpu_next = NULL;
@@ -6488,6 +6625,7 @@ static void comp_begin_frame(sg_game* game, void* state, VkCommandBuffer cmd)
     /* a progressive load: the types whose programs finished go live here too (a loop that only renders: the editor in
        edit mode, sg_game_render_view without sg_game_update). The frame has recorded nothing of the components yet. */
     if (st->pending) pending_poll(st);
+    else second_poll(st);
     /* instances of a type left uncompiled (compile only what the scene uses): here as in comp_update, for the same loop */
     if (st->reload && st->reload->lazy) reload_poll(st, false);
     else if (st->lazy_pending && !st->reload && !st->pending) lazy_reload(st);

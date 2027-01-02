@@ -241,6 +241,11 @@ uint32_t     sg_game_external_binds(sg_game* game, VkCommandBuffer cmd, sg_buffe
 /* The loaded project (st_project, src/shadertoy/project.h), NULL before a successful load. Build programs exactly like
    passes with st_pass_source(project, &synthetic_compute_pass, game_module_glsl(project->json)). */
 const struct st_project* sg_game_st_project(sg_game* game);
+/* Milliseconds a picture of the program of this name in the last report (frame.c, parts), 0: not in it; and how many reports there were */
+float sg_game_part_ms(sg_game* g, const char* name);
+uint32_t sg_game_parts_seq(sg_game* g);
+void sg_game_parts_ask(sg_game* g);      /* measure now, not at the next minute */
+
 /* a first load still creating programs (the passes read it as iLoadDone / iLoadTotal); 0, 0 when it is over */
 void sg_game_set_load_progress(sg_game* game, uint32_t done, uint32_t total);
 /* the components are not, or not all, there (why: added to sg_game_diagnostics; NULL: they are again) */

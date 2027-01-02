@@ -247,6 +247,11 @@ struct sg_game {
     gpu_profile_stat* profile_stats;
     uint32_t         profile_stat_count, profile_frames;
     double           profile_gpu_sum;
+    /* what costs the card how much, by itself: forty pictures a minute are measured part by part and told in one line of the log (old AMD cards; SGPU_PARTS=1: any). parts_seq counts the reports */
+    bool             parts;
+    uint32_t         parts_left, parts_seq, parts_n;
+    double           parts_next;
+    struct { char name[96]; float ms; } parts_ms[64];
     bool             sound_primed;
 };
 
